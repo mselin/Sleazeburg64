@@ -17,7 +17,7 @@ in it: it is committed and public.
    later: `late_once`, `once_msg`, `once_basic`, `src/main.asm`), then `police.officer_down` from
    `people.crime`, message 18, the model (`play.mjs` `officerDown`, `people-model.mjs` `crime`) and three tests
    in `tests/e2e/police.test.mjs` ("officer down, ..."). Check: all 9 builds assemble, full `make test`, CI.
-   Status: the police tests pass (16, the 3 new ones included); full `make test` running, then PR.
+   Status: full `make test` passes; PR open, merge when green.
 2. Next item: the lights and siren switch (the player's, in a police car; relates to mselin/gta-c64#136).
 
 ## Established
@@ -36,7 +36,7 @@ in it: it is committed and public.
   `main` in and wait again (`.claude/CLAUDE.md`). CI: `.github/workflows/build.yml`, checks `build` and
   `All checks passed`.
 - **Testing.** `make test` runs everything in VICE (x64sc) with JavaScript models held to the program frame by
-  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run: 153 pass, tools 25 pass.
+  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (28 November 2026, PR D): 161 pass, tools 27 pass.
 - **Memory is the constraint.** The map of it, and what is left where, is in `docs/NOTES.md` ("Commodore 64
   port"). Since 27 November 2026, code that runs now and then lives under the I/O area (`$d000`-`$dfff`) and
   runs through `io_gate` (`src/main.asm`), interrupts off; the panel's messages are there too
@@ -65,6 +65,7 @@ in it: it is committed and public.
 - PR D: all 9 builds of `/tmp/claude-0/builds.sh` (a scratch script: assembles each variant and prints what is
   left) assemble. Left: `EXTRA_CODE` 11, `TOP` 2, `HIGH_CODE` 1, below `$2000` 21 (autopilot 5).
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
+- PR D: full `make test` on 28 November 2026: 161 pass, tools 27 pass, exit 0.
 
 ## Dead ends
 
@@ -106,7 +107,7 @@ in it: it is committed and public.
 
 ## Next
 
-Finish PR D: check the full `make test` log (`/tmp/claude-0/mt.log` while this session lasts), commit, push, open the PR (closes nothing: #8 stays open for the other browser-game changes), merge when green.
+Finish PR D: wait for its checks, merge when green (closes nothing: #8 stays open for the other browser-game changes).
 Then the lights and siren switch; check the officers' values against gta-c64#116; jobs wait on gta-c64#117.
 
 ## Subagent files
