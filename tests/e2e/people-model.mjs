@@ -299,7 +299,7 @@ export class People {
       for (let k = (traffic?.n ?? 0) - 1; k >= 0; k--) {
         const c = traffic.cars[k];
         if (c.on && near(c.px, c.py, x, y, G.HIT_CAR)) {
-          this.heat?.add(2); // 1, for hitting a car
+          this.heat?.add(c.cop ? 10 : 2); // 1 for hitting a car, 5 a police car
           b.ticks = 0;
           break;
         }

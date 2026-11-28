@@ -238,8 +238,11 @@ spent           ldx who
                 lda #OFF
                 sta ticks,x
                 rts
-car_hit         lda #2 * 1              ; 1 heat
-                jsr status.add_heat
+car_hit         lda #2 * 1              ; 1 heat, 5 for a police car (any: empty or a wreck too)
+                ldy police.cop,x
+                beq +
+                lda #2 * 5
++               jsr status.add_heat
                 jmp spent
 
 ; Car X within A of the point people.cx, people.cy either way? C clear if it is.
@@ -295,10 +298,12 @@ ticks           .fill BULLETS, 0        ; frames left; OFF: none
                 .send
                 .section low_code       ; (where there is room: main.asm)
 own             .fill BULLETS, 0        ; 1: an officer's (police.shoot_io), which hits only the player
+who             .byte 0
+high             .byte 0
+xf              .fill BULLETS, 0        ; where: x as fraction, pixel low and high (here, and the rest: below)
                 .send
                 .section low_more
-xf              .fill BULLETS, 0        ; where: x as fraction, pixel low and high; y the same
-xl              .fill BULLETS, 0
+xl              .fill BULLETS, 0        ; (x's fraction: above) pixel low and high; y the same
 xh              .fill BULLETS, 0
 yf              .fill BULLETS, 0
 yl              .fill BULLETS, 0
@@ -307,8 +312,6 @@ vxl             .fill BULLETS, 0        ; how fast, signed: 1/256 pixel a frame
 vxh             .fill BULLETS, 0
 vyl             .fill BULLETS, 0
 vyh             .fill BULLETS, 0
-who             .byte 0
-high             .byte 0
 bullet_end
                 .send
                 .bend
