@@ -393,17 +393,22 @@ export class World {
   /**
    * police.back_io, at the start of the pass the pause ends in (before foot.update): busted, a fifth of the
    * money and out of the car where it is, at the police station; wasted, full health and the hospital's bill, at
-   * the hospital.
+   * the hospital, or with less than the bill, full health and as busted.
    */
   back() {
     const { traffic, player, car } = this;
-    if (this.downKind === 'busted') {
+    if (this.downKind === 'wasted' && this.money < 500) this.hp = 100; // (the hospital hands them to the police)
+    else if (this.downKind === 'wasted') return this.billed();
+    {
       this.money -= Math.floor(this.money / 5);
       if (!player.on) player.out(traffic, Player.place(traffic), [car.px, car.py], 0);
       return this.putAt(BUSTED.STATION, true);
     }
+  }
+  /** police.back_io, wasted with the bill paid: full health, $500 less, at the hospital. */
+  billed() {
     this.hp = 100;
-    this.money = Math.max(0, this.money - 500);
+    this.money -= 500;
     this.putAt(HURT.HOSPITAL, true);
   }
   /** police.calm: busted or wasted, the police go, and the heat, and the count to being boxed in. */
@@ -442,10 +447,11 @@ export class World {
   }
   /**
    * police.wasted: the police take the weapons if they are about (as of the last frame's police.watch); the
-   * police and the heat go; full health; the hospital bills up to $500; the player is at the hospital; no siren.
+   * police and the heat go; full health; the hospital bills $500, at the hospital; no siren. With less than the
+   * bill it goes as busted (police.cant_pay): the weapons taken, a fifth of the money, at the police station.
    */
   wasted(shot = false) {
-    this.goDown('wasted', !!(this.traffic.around || this.traffic.patrolNear || shot));
+    this.goDown('wasted', !!(this.money < 500 || this.traffic.around || this.traffic.patrolNear || shot));
   }
   /** Every sprite that should be on screen, the one in front first: sprite 0, then sprites 1-7 as shared out. */
   sprites() {

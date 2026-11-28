@@ -13,10 +13,10 @@ in it: it is committed and public.
 
 ## Plan
 
-1. PR 2 (the player's switch): merged, mselin/Sleazeburg64#138.
-2. PR 3 (backup, mselin/Sleazeburg64#139, from mselin/gta-c64#139): an officer on foot calls
-   `police.backup`: up to 2 idle patrols chase, `MSG_BACKUP` (21), then `RADIO_WAIT` 750 frames.
-   Check: 9 builds, `police.test.mjs`, full `make test`, CI. Status: in progress.
+1. PR 3 (backup): merged, mselin/Sleazeburg64#140.
+2. PR 4 (flatlined without the bill is a bust, mselin/Sleazeburg64#141, from mselin/gta-c64#120): wasted with
+   less than $500, the weapons go (`down_io`) and `back_io` heals and goes on as `busted_io`.
+   Check: 9 builds, the wasted and busted tests, full `make test`, CI. Status: in progress.
 
 ## Established
 
@@ -34,7 +34,7 @@ in it: it is committed and public.
   `main` in and wait again (`.claude/CLAUDE.md`). CI: `.github/workflows/build.yml`, checks `build` and
   `All checks passed`.
 - **Testing.** `make test` runs everything in VICE (x64sc) with JavaScript models held to the program frame by
-  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (28 November 2026, PR 2): 166 pass, tools 27 pass.
+  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (28 November 2026, PR 3): 167 pass, tools 27 pass.
 - **Memory is the constraint.** The map of it, and what is left where, is in `docs/NOTES.md` ("Commodore 64
   port"). Since 27 November 2026, code that runs now and then lives under the I/O area (`$d000`-`$dfff`) and
   runs through `io_gate` (`src/main.asm`), interrupts off; the panel's messages are there too
@@ -54,16 +54,15 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 3 (branch `claude/confident-euler-70sqzi`, no PR yet): `src/police.asm` (`backup`, `backup_tick`,
-  `backup_wait` in `low_code`; `on_foot` and `lit_switch` call them), `src/status.asm` (MSG 21, in EXTRA),
-  `tests/e2e/play.mjs` (`World.backup`, `backupWait`), a new test in `police.test.mjs`, `docs/ROADMAP.md`.
-- PR 2 (mselin/Sleazeburg64#138, merged); before: #137, #136.
+- PR 4 (branch `claude/confident-euler-70sqzi`, no PR yet): `src/police.asm` (`cant_pay`; `down_io`,
+  `back_io`; `busted_io` keeps out of the car when no place is free), `tests/e2e/play.mjs` (`back`, `billed`,
+  `wasted`), `police.test.mjs` (a new test; two wasted tests given money for the bill), `docs/ROADMAP.md`.
+- PR 3 (mselin/Sleazeburg64#140, merged); before: #138, #137.
 
 ## Verification
 
-- PR 3: 9 builds assemble (default: `low_code` 46 free, EXTRA about 31, low_more about 21, stack page 4).
-  `police.test.mjs`: 34 pass. Full `make test`: running. CI: pending.
-- PR 2: full `make test` (28 November 2026): 166 pass, tools 27 pass.
+- PR 4: 9 builds assemble (default: `low_code` 46 free). The wasted, busted and hurt tests: 8 pass. Full `make test`: running.
+- PR 3: full `make test` (28 November 2026): 167 pass, tools 27 pass; CI green.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
 ## Dead ends
@@ -106,7 +105,7 @@ in it: it is committed and public.
 
 ## Next
 
-PR 3: when the full `make test` passes, open its PR (closes #139) and merge when CI is green. Also: check
+PR 4: when the tests pass, open its PR (closes #141) and merge when CI is green. Also: check
 the officers' values against gta-c64#116 once it merges; jobs wait on gta-c64#117.
 
 ## Subagent files
