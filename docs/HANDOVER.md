@@ -17,7 +17,7 @@ in it: it is committed and public.
 2. PR 1 (police lights, per car): `police.lit_on` per slot, set and cleared by `police.lit_switch` (the
    design's "Lights and siren"); an empty police car is `traffic.wreck` 2, not a wreck; the siren wails for a
    lit car within NOTICE, the border only for the police close. Model (`litSwitch`), tests in
-   `police.test.mjs`. Check: 9 builds, full `make test`, CI. Status: builds pass; police tests 31 pass; full `make test` running.
+   `police.test.mjs`. Check: 9 builds, full `make test`, CI. Status: builds pass; police tests 31 pass; full `make test` 164 + tools 27 pass; PR open.
 3. PR 2 (the player's switch): Space at the wheel of a police car switches it, the two messages, kept when
    the player gets out. Check: the same.
 
@@ -64,7 +64,7 @@ in it: it is committed and public.
 ## Verification
 
 - PR 1: all 9 builds assemble (default: below `$2000` 149 free, `EXTRA_CODE` 478, `HIGH_CODE` to `$bde1`).
-  `police.test.mjs`: 31 pass. Full `make test`: running.
+  `police.test.mjs`: 31 pass. Full `make test` (28 November 2026): 164 pass, tools 27 pass.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
 ## Dead ends
@@ -107,7 +107,7 @@ in it: it is committed and public.
 
 ## Next
 
-PR 1: police tests green, then full `make test`, commit, PR (refs #8), merge when green. Then PR 2. Also: check
+PR 1: merge when CI is green. Then PR 2. Also: check
 the officers' values against gta-c64#116 once it merges; jobs wait on gta-c64#117.
 
 ## Subagent files
