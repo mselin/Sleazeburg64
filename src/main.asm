@@ -115,6 +115,9 @@ MARKER_FRAMES                           ; the paint shop's marker, a P (pickups.
 SIGN_FRAME = MARKER_FRAMES + 64         ; the S beside the arrow to the shop (pickups.show_arrow)
                 .binary "marker.bin"
 ARROW_FRAME     .fill 64, 0             ; and the arrow, its way copied in when it changes (pickups.arrow_copy)
+COP_FRAMES      .fill 128, 0            ; and two of the three frames of lit police cars (police.lit_shade); the
+COP_FRAME_0     = $0800                 ; third is where the BASIC line was, once start has run
+                .cerror * != $1000, "the police cars' frames end where the code starts"
 .endif
 
 start           sei
@@ -246,7 +249,6 @@ boot            cld
                 #raise panel_image, PANEL_CODE, 1     ; (before video.init clears round it)
                 #lay_down stack_image, $0100, stack_end - $0100      ; (last: what waits after the map is all up now)
                 #lay_down gap_image, map_end, gap_end - map_end
-                #lay_down basic_image, $0800, basic_end - $0800
                 jsr police.init         ; (its variables are with its code, up there now)
 .endif
                 lda #<ignore            ; RESTORE does nothing (after the copy, which can run over the vectors)
@@ -548,6 +550,7 @@ player_at       .word ?, ?              ; the player's middle in the city, in a 
                 .send
 .endif
 
+                .section tile_room6     ; (room for the police cars' frames at $0f80: COP_FRAMES)
 ; In: X = 0 across or 1 down, step,x = how far.
 move_axis       .block
                 lda step,x
@@ -599,7 +602,9 @@ stay            lda busy
                 sta cam_lo,x
 done            rts
                 .bend
+                .send
 
+                .section tile_room2     ; (the same)
 max_lo          .byte <MAX_X, <MAX_Y
 max_hi          .byte >MAX_X, >MAX_Y
 
@@ -614,6 +619,7 @@ char_of         lda cam_hi,x
                 lsr tmp
                 ror
                 rts
+                .send
 
                 .include "irq.asm"
                 .include "input.asm"

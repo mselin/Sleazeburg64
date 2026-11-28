@@ -17,6 +17,8 @@ const player = readFileSync(join(dir, 'player.bin'));
 const playerMade = readFileSync(join(dir, 'player-made.bin'));
 const playerAll = readFileSync(join(dir, 'player-all.bin'));
 const skaters = readFileSync(join(dir, 'skaters.bin'));
+const barAt = readFileSync(join(dir, 'bar-at.bin'));
+const barMask = readFileSync(join(dir, 'bar-mask.bin'));
 
 test('the city is the same one as in the browser game', () => {
   const city = generate();
@@ -116,6 +118,36 @@ test('the car looks the same turned a quarter turn: its 16 directions are one sh
     }
   for (let k = 0; k < 16; k++) assert.ok(count(k) > 120 && count(k) < 200, `direction ${k} has a car-sized number of pixels (${count(k)})`);
   for (let k = 0; k < 16; k++) assert.equal(car[k * 64 + 63], 0, 'the 64th byte of each sprite is unused');
+});
+
+test('a lit police car\'s light bar: pixels added to the car\'s frame, the same list for k and k + 8, nubs both sides', () => {
+  const starts = [...barAt.subarray(0, 9)], bytes = barAt.subarray(9);
+  assert.equal(starts[0], 0);
+  assert.equal(starts[8], bytes.length, 'the last start is the end');
+  assert.equal(barMask.length, bytes.length);
+  for (let k = 0; k < 16; k++) {
+    const frame = car.subarray(k * 64, k * 64 + 64);
+    const lit = Uint8Array.from(frame);
+    const from = starts[k & 7], to = starts[(k & 7) + 1];
+    assert.ok(to - from >= 2, `direction ${k}: a list`);
+    for (let n = from; n < to; n++) {
+      assert.ok(bytes[n] < 63, 'within the sprite');
+      assert.ok(barMask[n] !== 0);
+      assert.equal(frame[bytes[n]] & barMask[n], 0, `direction ${k}: only pixels the car does not have`);
+      lit[bytes[n]] |= barMask[n];
+    }
+    // the nubs are either side of the car: across its middle, half of the added pixels each way from the centre
+    const a = (k * Math.PI) / 8;
+    let left = 0, right = 0;
+    for (let j = 0; j < 21; j++)
+      for (let i = 0; i < 24; i++)
+        if ((lit[j * 3 + (i >> 3)] & ~frame[j * 3 + (i >> 3)]) & (0x80 >> (i & 7))) {
+          const v = -(i - 12) * Math.sin(a) + (j - 10) * Math.cos(a);
+          if (v < 0) left++;
+          else right++;
+        }
+    assert.ok(left > 0 && right > 0, `direction ${k}: nubs both sides (${left}, ${right})`);
+  }
 });
 
 test('Big Honk: eight multicolour frames after the tile characters, outlined in black, in his colours', () => {

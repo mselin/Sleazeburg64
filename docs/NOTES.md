@@ -103,7 +103,8 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     frame with no colour memory. The city viewer keeps the old readout (`src/panel.asm`, `src/digits.asm`).
 - Room is short everywhere, and where things are is decided by what the video chip must see:
   - The paint shop's sprites (28 November 2026): the P at `$0ec0`, the S at `$0f00`, the arrow at `$0f40` (its
-    way copied in when it changes, `pickups.arrow_copy`), so code starts at `$0f80`. Not `$2500`: that is the
+    way copied in when it changes, `pickups.arrow_copy`), then two of a lit police car's frames at `$0f80` and
+    `$0fc0` (`COP_FRAMES`, `src/main.asm`; the third is at `$0800`), so code starts at `$1000`. Not `$2500`: that is the
     passers-by's lying-down frame (`people.bin` has 21 frames, `$2000`-`$253f`). `arrow_axes` is in tile room 4.
   - Below the screens (`$0ec0`-`$1fff`, after the car's, the pickups' and the skaters' sprites) there
     are about 150 bytes of code left (the skaters' five frames took 320 at `$0d80`, 25 November 2026).
@@ -153,7 +154,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     tile room 1), switching the I/O area out round the copy and putting the port back as it was, so that code
     under the I/O area can call it too. A message is at most 63 characters.
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
-    cosines, `people.turns`, are in `basic_code`). To make room, `status.add_heat` runs under the I/O area
+    cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area
     through a gate (`status.heat_io`, in `io_late`; code already under the I/O area calls `status.heat_a`
     directly, without the gate), and the messages' times (`status.msg_left_lo`/`_hi`) are in `io_code`, read by
     `say` while the I/O area is switched out. That filled what start runs once (`boot`, with `io_late` and the
@@ -173,18 +174,21 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     `tools/assets.mjs` refuses more than 96): the rest of six of the seven pages is `.section tile_room1`-`6`,
     160 bytes each (128 from 26 November 2026, measured as the one room with no cost left; 160 on 28 November
     2026 for driver assistance, which #123 took out again). The panel's messages are in rooms 1-4, and the
-    officers on foot have room 5, room 6 and what was left of 2 and 4. Left after #123, measured: room 1 81
-    bytes, 2 96, 3 51, 4 57, 5 88 and 6 102. The main code below `$2000` gained 6 bytes (39 are left in the game build), and `io_text`
+    officers on foot have room 5, room 6 and what was left of 2 and 4. Since the lit police cars (#126) the
+    rooms are nearly full: left, measured, room 1 3 bytes, 2 14, 3 3, 4 6, 5 7 and 6 6; `HIGH_CODE` 15 (29 in
+    the sixteen-car build), `EXTRA_CODE` 9, the stack page 2, the main code below `$2000` 27 (11 in the
+    autopilot build). The lights' code is in rooms 1-5; their bits (`police.bar_mask`) in `HIGH_CODE`, but not
+    in the sixteen-car test build, which has no room and never has heat. The main code below `$2000` gained 6 bytes (39 are left in the game build), and `io_text`
     has 55 left. Zero page is full (to `$df`). The sixteen-car build had no room for the table in bss. Room 3 also holds the passers-by's shirts (moved from `people_high`, which the sixteen-car test build ran a byte
     past on 28 November 2026; `gap_code` and `basic_code` had no room left for them then). Any code or data can go there:
     it is in the program file where it runs, and nothing is copied. Three more places for code since 27 November 2026, each copied in by the byte at the end of start's
     copying (`lay_down` in `src/main.asm`; `src/waiting.asm` has them): the stack page but its top 64 bytes
     (`.section stack_code`, `$0100`-`$01bf`: the stack went 16 bytes deep at most in 6000 frames of random
-    play with heat, officers and arrests, measured then; the officers' check `police.on_foot` is there, about
-    75 bytes left, and a test checks the stack never reaches it); from the end of the map to the first colour
-    routine (`.section gap_code`, `$6c84`-`$6cff`, 124 bytes, empty); and where the BASIC line was
-    (`.section basic_code`, `$0800`-`$083f`, 64 bytes, empty: `video.init` now clears the panel's screen only
-    up to `$07ff`). Mind that a store to `$00ff,x` is a zero-page store that wraps round in page 0: copying
+    play with heat, officers and arrests, measured then; the officers' check `police.on_foot` is there, 2 bytes
+    left since #126, and a test checks the stack never reaches it); from the end of the map to the first colour
+    routine (`.section gap_code`, `$6c84`-`$6cff`, 124 bytes; 3 left). Where the BASIC line was (`$0800`-`$083f`:
+    `video.init` clears the panel's screen only up to `$07ff`) is a lit police car's frame since 28 November
+    2026; the code that was there (`basic_code`) moved to the tile rooms. Mind that a store to `$00ff,x` is a zero-page store that wraps round in page 0: copying
     into the stack page needs a full address (`sta @w`). Code under the I/O area since 27 November 2026 (the owner's choice): `.section io_code`, at `IO_CODE`
     (`$d000`-`$dfff`, 4K, about 3.2K left), copied there at start with the I/O area switched out. It waits with
     what start runs once, where the screens will be (`boot`: about 1.1K left there), not after the map: what

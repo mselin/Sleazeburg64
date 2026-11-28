@@ -18,16 +18,24 @@ and flashing. And Sleazeburg64#123 (the owner's decision): the C64 version is th
 
 1. PR S (#126): bigger cars (20 × 11), people and riders drawn 1/1.2. Check: full `make test`. Status: merged
    (#127).
-2. PR M (#123): take out the difficulty, the scooter riders and cursed driver assistance (anti-theft, lane
-   assist). This cancels PR E (emergency braking, #61). Check: full `make test`, all three builds. Status: done
-   on the branch (merge of `classic-only`), PR to open.
-3. PR P (#126): the police car's look. A light bar in its own 16 frames, and while lit (the design's "Lights":
-   chasing with heat, or any police car with an officer from heat 3; never a wreck, an empty one or the player's)
-   the car's colour swaps light red (10) and light blue (14) every 8 frames (about 6 times a second). This is the
-   owner's choice, because a white hires sprite cannot show the design's two-coloured halves (multicolour sprites
-   share black and yellow). Room: 1K of frames in bank 0, which is full (see Established). Then a design-gap issue
-   in mselin/gta-c64 for the C64 note. Check: picture test of a lit and an unlit police car, full `make test`.
-   Status: working out the room.
+2. PR M (#123): classic only (the difficulty, scooter riders and driver assistance out; PR E, #61, cancelled).
+   Status: merged (#129).
+3. PR P (#126): the police car's look. While lit (the design's "Lights": a chasing car while heat > 0, any police
+   car with an officer from heat 3; never a wreck, which an empty police car is, nor the player's) the car shows
+   a light bar and its colour swaps light red (10) / light blue (14) every 8 frames. The owner's choice: a white
+   hires sprite cannot show the design's two-coloured halves. How:
+   - The bar is "nubs": a strip across the roof, centred, poking 1.5 px out of both sides (`tools/assets.mjs`).
+     Only pixels added, the same for k and k + 8, so 8 short lists of (byte, OR mask), about 60 bytes.
+   - Three cache slots in bank 0 (`$0800`, `$0f80`, `$0fc0`: move `basic_code` to `gap_code`, and about 90
+     bytes of the main code to the tile rooms, code starting at `$1000`). A slot is made from the car's frame
+     plus the bar, at most one a frame, only in a frame with time to spare (`busy` clear, `screen_moves` clear),
+     never one the last plan used. A lit car whose frame is not ready shows the plain one, still flashing.
+   - `traffic.show`'s `jsr water.shade` is patched to `police.lit_shade` in a frame with heat (`police.watch`),
+     and `lit_shade` puts it back when the heat is 0: no cycles in frames with no heat.
+   Then a design-gap issue in mselin/gta-c64. Check: the models and a picture test of a lit police car, full
+   `make test`. Status: code, models (`traffic-model.mjs` `makeLit`/`isLit`/`show`, `play.mjs` `pass` checks
+   the lights' state) and docs done; the old police tests pass with it (23/23); new test "a chasing police car
+   is lit" being run, then full `make test`, PR.
 
 ## Established
 
@@ -110,9 +118,8 @@ and flashing. And Sleazeburg64#123 (the owner's decision): the C64 version is th
 
 ## Next
 
-Open PR M (closes #123; #61 closed as not planned), merge when green. Then PR P: find 1K in bank 0 for the police
-frames (or make them on demand from the car's frames into a few buffers), the light bar drawn by `tools/assets.mjs`,
-`traffic.show` picking the police frame and the flashing colour.
+PR P: the lit test and all 23 other police tests pass, and tools tests pass (27); committed and pushed on the
+branch. Check the full `make test` (EXIT, "not ok", "error:"), then open the PR closing #126, merge when green. Then the design-gap issue in mselin/gta-c64 (a hires sprite cannot show two-coloured halves).
 
 ## Subagent files
 

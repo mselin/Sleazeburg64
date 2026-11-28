@@ -266,6 +266,40 @@ const car = new Uint8Array(16 * 64);
 for (let k = 0; k < 16; k++) car.set(carFrame(k), k * 64);
 writeFileSync(join(dir, 'car.bin'), car);
 
+// ---------- a lit police car's light bar ----------
+// The design's light bar across the roof, turning with the car (specs/design.md there, "Lights and siren"): a
+// strip BAR wide across the middle of the car, poking BAR_OUT past its sides. The car's sprite is one colour
+// (hires), so the bar shows only where it pokes out: nubs either side. They are pixels added to the car's frame,
+// the same in direction k and k + 8, so the program keeps eight lists of (byte, bits to set) (police.make_lit):
+// bar-at.bin, where each list starts in them (nine, the last its end), then the bytes; bar-mask.bin, the bits.
+export const BAR = 1.25, BAR_OUT = 1.5;
+export function barBits(k) {
+  const a = (k * Math.PI) / 8, c = Math.round(Math.cos(a) * 1e9) / 1e9, s = Math.round(Math.sin(a) * 1e9) / 1e9;
+  const bytes = new Uint8Array(64);
+  for (let j = 0; j < 21; j++)
+    for (let i = 0; i < 24; i++) {
+      const rx = i - 12, ry = j - 10;
+      const u = rx * c + ry * s, v = -rx * s + ry * c;
+      if (Math.abs(u) <= BAR && Math.abs(v) <= CAR.width / 2 + BAR_OUT) bytes[j * 3 + (i >> 3)] |= 0x80 >> (i & 7);
+    }
+  const frame = carFrame(k);
+  return bytes.map((b, n) => b & ~frame[n]);
+}
+export function copFrame(k) {
+  const bits = barBits(k);
+  return carFrame(k).map((b, n) => b | bits[n]);
+}
+const barAt = [], barByte = [], barMask = [];
+for (let k = 0; k < 8; k++) {
+  barAt.push(barByte.length);
+  barBits(k).forEach((b, n) => {
+    if (b) barByte.push(n), barMask.push(b);
+  });
+}
+barAt.push(barByte.length);
+writeFileSync(join(dir, 'bar-at.bin'), Uint8Array.from([...barAt, ...barByte]));
+writeFileSync(join(dir, 'bar-mask.bin'), Uint8Array.from(barMask));
+
 // ---------- the player on foot: a multicolour sprite facing eight ways in five walking poses, and swimming ----------
 // The browser game's person (specs/design.md there, "People on foot"): square shoulders with the corners cut,
 // a round head that pokes out in front, a hand each side and two feet, seen from above and facing east, then

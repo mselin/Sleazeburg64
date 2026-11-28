@@ -250,7 +250,8 @@ watch           lda chase_wait
 +               jsr patrols
                 jsr cruiser
                 jmp pave_look
-with_heat       jsr patrols             ; (a patrol car near joins the chase)
+with_heat       jsr make_lit            ; (the lights, before traffic.show)
+                jsr patrols             ; (a patrol car near joins the chase)
                 ldx #SLOTS - 1
 each            stx looked
                 lda traffic.on,x
@@ -584,8 +585,10 @@ paint_wait      .byte 0                 ; frames before the paint shop can be us
 gate_paint      #io_gate paint_io
                 .send
 
-                .section police_high
+                .section police_extra   ; (where there is room: waiting.asm)
 gate_join       #io_gate join_io        ; (gates to under the I/O area: main.asm)
+                .send
+                .section police_high
 gate_pave       #io_gate pave_io
 ; Once a frame with heat, or on the pavement (watch): driving on it faster than PAVE_FAST either way, the police
 ; around or a patrol car near, is a crime (pave_io), no sooner than PAVE_AGAIN frames after the last.
@@ -649,7 +652,7 @@ next_patrol     ldx looked
                 rts
                 .send
 
-                .section basic_code     ; (where there is room: waiting.asm)
+                .section tile_room5     ; (room for a police car's frame at $0800: COP_FRAMES)
 ; A stolen police car (watch, after boxed_in): driven with heat 1, the police around, the heat goes up to 2 (no
 ; crime: straight to the level's start), and the panel says they know it. Again whenever that holds.
 cruiser         lda stolen
@@ -736,17 +739,6 @@ no_officer      rts
                 .send
 
                 .section tile_room4
-                .send
-                .section tile_room2
-; Busted: the officers on foot go.
-officers_go     ldx #CROWD - 1
--               lda people.officer,x
-                beq +
-                lda #0
-                sta people.on,x
-+               dex
-                bpl -
-                rts
                 .send
 
                 .section police_extra   ; (where there is room: waiting.asm)
@@ -1185,7 +1177,14 @@ calm            lda #0
                 lda #1
                 sta status.stars_shown
                 sta status.changed
-                jmp officers_go         ; and the officers on foot
+                ldx #CROWD - 1          ; and the officers on foot
+-               lda people.officer,x
+                beq +
+                lda #0
+                sta people.on,x
++               dex
+                bpl -
+                rts
 ; Wasted (wasted, the gate): the police take the weapons if they are about; the police and the heat go; full
 ; health; the hospital bills up to $500; and the player is at the hospital, the window there.
 ; Going down (go_down, the gate), busted or wasted: the police take the weapons (busted, always; wasted, with
@@ -1428,12 +1427,14 @@ downed          dec paused
                 jsr frame.publish
                 jmp main_loop
 paused          .byte 0                 ; frames of the pause left; 0: playing
-down_kind       .byte 0                 ; 0 busted, 1 wasted
-down_reason     .byte 0                 ; R_...
-banner_x        .byte 0                 ; the title: its left edge (sprite x) ...
-banner_n        .byte 0                 ; ... how many sprites ...
-banner_sprite   .byte 0                 ; ... the first's frame (a pointer, the other screen's) ...
-banner_colour   .byte 0                 ; ... and their colour
+                .send
+                .section bss            ; (set by go_down and make_banner before they are read)
+down_kind       .byte ?                 ; 0 busted, 1 wasted
+down_reason     .byte ?                 ; R_...
+banner_x        .byte ?                 ; the title: its left edge (sprite x) ...
+banner_n        .byte ?                 ; ... how many sprites ...
+banner_sprite   .byte ?                 ; ... the first's frame (a pointer, the other screen's) ...
+banner_colour   .byte ?                 ; ... and their colour
                 .send
 
                 .section io_more        ; (under the I/O area too: main.asm)
@@ -1616,4 +1617,147 @@ reasons_lo      .byte <(r0, r1, r2, r3, r4)
 reasons_hi      .byte >(r0, r1, r2, r3, r4)
                 .enc "none"
                 .send
+
+; A lit police car (the design's "Lights and siren"): one chasing while there is heat, or any with an officer at
+; the wheel (not a wreck, which an empty one is here) from heat 3, not in the water. Its colour swaps light red /
+; light blue every 8 frames (6 times a second), and it shows the light bar (tools/assets.mjs: nubs poking out of
+; its sides) from one of three frames made from the car's with the bar added: COP_FRAME_0 and COP_FRAMES (main.asm).
+; A frame is made for a way a lit car faced with none made (lit_want), at most one a frame and only in a frame
+; with time to spare, into one the frame on the screen does not show (lit_used); till then the car shows its plain
+; frame, flashing. The traffic's colour is worked out here (traffic.show calls lit_shade in place of water.shade)
+; only from a frame with heat (make_lit puts it there): lit_shade puts water.shade back once the heat is 0.
+                .section tile_room2     ; (where there is room: main.asm)
+; traffic.show: car X's colour (A), and its frame as sprite Y with the bar if it is lit and one is made. X, Y kept.
+lit_shade       lda status.heat
+                beq unhook
+                lda traffic.wreck,x
+                ora traffic.sink,x
+                bne plain
+                lda cop,x
+                bne lit
+                lda patrol,x
+                beq plain
+                lda status.heat
+                cmp #3
+                bcc plain
+lit             stx traffic.t0
+                lda traffic.face,x
+                ldx #2
+-               cmp lit_dir,x
+                bne +
+                jmp lit_hit
++               dex
+                bpl -
+                sta lit_want
+                jmp lit_colour
+plain           jmp water.shade
+unhook          lda #<water.shade
+                sta traffic.shade_at + 1
+                lda #>water.shade
+                sta traffic.shade_at + 2
+                jmp water.shade
+                .send
+                .section tile_room4     ; (the same)
+lit_hit         lda lit_pointer,x
+                sta sprites.u_p,y
+                lda lit_bit,x
+                ora lit_used
+                sta lit_used
+lit_colour      ldx traffic.t0
+                lda lit_blink
+                and #8
+                lsr
+                ora #LIGHT_RED          ; (and LIGHT_BLUE = LIGHT_RED | 4)
+                rts
+; Sprite pointer A's address (bank 0) into the word at X in zero page (lit_make).
+frame_at        sta 1,x
+                lda #0
+                lsr 1,x
+                ror
+                lsr 1,x
+                ror
+                sta 0,x
+                rts
+lit_pointer     .byte COP_FRAME_0 / 64, COP_FRAMES / 64, COP_FRAMES / 64 + 1
+lit_bit         .byte 1, 2, 4
+lit_dir         .byte $ff, $ff, $ff     ; the way each of those faces ($ff: none made yet)
+lit_want        .byte $ff               ; a way wanted ($ff: none)
+lit_used        .byte 0                 ; which of them the frame worked out shows (bits 0-2)
+lit_blink       .byte 0                 ; frames with heat, for the flashing
+                .cerror LIGHT_BLUE != (LIGHT_RED | 4), "the lights' colours"
+                .send
+                .section tile_room1     ; (the same)
+; Once a frame with heat (watch, before traffic.show): the hook, the flashing, and a frame for a way wanted, if
+; there is time.
+make_lit        inc lit_blink
+                lda #<lit_shade
+                sta traffic.shade_at + 1
+                lda #>lit_shade
+                sta traffic.shade_at + 2
+                ldy lit_want
+                bmi lit_none
+                lda busy
+                bne lit_none
+                jsr screen_moves
+                bcs lit_none
+                ldx #2                  ; one the screen does not show now
+-               lda lit_bit,x
+                and lit_used
+                bne +
+                jmp lit_make
++               dex
+                bpl -
+lit_done        lda #$ff                ; (lit_make: none wanted now)
+                sta lit_want
+lit_none        lda #0                  ; (traffic.show says which the next shows)
+                sta lit_used
+                rts
+                .send
+                .section tile_room3     ; (the same)
+; Make frame X, for way Y: the car's frame (CAR_SPRITE + Y) with the bar's bits set.
+lit_make        tya
+                sta lit_dir,x
+                and #7                  ; (the bar is the same for Y and Y + 8)
+                pha
+                lda lit_pointer,x
+                ldx #traffic.cx         ; (free until traffic.show, as traffic.cy)
+                jsr frame_at
+                tya
+                clc
+                adc #CAR_SPRITE
+                ldx #traffic.cy
+                jsr frame_at
+                ldy #62
+-               lda (traffic.cy),y
+                sta (traffic.cx),y
+                dey
+                bpl -
+                pla
+                tax
+                lda bar_at,x            ; the bar's list, from its end down
+                sta traffic.cy
+                lda bar_at + 1,x
+                tax
+-               dex
+                ldy bar_byte,x
+                lda (traffic.cx),y
+                ora bar_mask,x
+                sta (traffic.cx),y
+                cpx traffic.cy
+                bne -
+                jmp lit_done
+                .send
+                .section tile_room5     ; (the same)
+bar_at          .binary "bar-at.bin", 0, 9      ; where each way's list starts in bar_byte and bar_mask
+bar_byte        .binary "bar-at.bin", 9
+                .send
+; (In the test build with more cars, whose variables run over code that runs only with heat, which it never has,
+; the bits are left out too: there is no room for them.)
+.if SLOTS <= 6
+                .section police_high    ; (the same: waiting.asm)
+bar_mask        .binary "bar-mask.bin"
+                .send
+.else
+bar_mask        = bar_byte
+.endif
                 .bend
