@@ -183,6 +183,15 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     (`car_extra`). Left after it, measured: `EXTRA_CODE` 11 bytes, `TOP` 2, `HIGH_CODE` 1, the main code below
     `$2000` 21 (5 in the autopilot build), `low_more` 21, `io_late` 35; the once places: `COP_FRAMES` 8,
     `msg_buf` 8, the BASIC page 8.
+  - A fourth once place (28 November 2026, for the lights and siren switch): the multiplications' table,
+    `SQUARES_START` (`$be01`) to the screen copies at `$c400` (1.5K), is made by `car.init`, which now runs
+    last of all, from `COP_FRAMES` (`.section late_once`, 4 bytes left there). Before it, start runs from there
+    `video.init` with what only it calls (`write_copies`, `write_colour`, `emit`, `delta_lo`/`_hi`),
+    `frame.init`, `sprites.init`, `pickups.init`, `honk.init`, `status.init`, `people.init` and `gun.init`
+    (`.section once_sq`, waiting where `car.init` waited, below `HIGH_CODE`, and copied up after `HIGH_CODE`,
+    whose last page spills over it). About 930 bytes, about 600 left. That gave `EXTRA_CODE` 640 bytes, the main
+    code below `$2000` 149 (133 in the autopilot build) and `HIGH_CODE` 40. Nothing before `car.init` may
+    multiply (`car.place` does not); the city viewer keeps all of it with its code.
   - The tables by tile (`$4000`-`$46ff`) have room for 96 tiles (`TILE_ROOM`; the city has 78, and
     `tools/assets.mjs` refuses more than 96): the rest of six of the seven pages is `.section tile_room1`-`6`,
     160 bytes each (128 from 26 November 2026, measured as the one room with no cost left; 160 on 28 November

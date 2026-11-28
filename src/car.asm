@@ -166,7 +166,7 @@ mul             .macro v, s, to         ; to = v * s / 256, rounded towards 0, f
                 #mov16 mr, \to
                 .endm
 
-                .section once           ; runs once, from where it waits in the program file (main.asm)
+                .section late_once      ; (run once, last at start, from where the police cars' frames go: main.asm)
 ; Build the quarter square table: n * n / 4, rounded down, for n = -255..511, the low bytes at SQUARES + n
 ; and the high bytes at SQUARES_HI + n, so that a * b = (a + b)^2 / 4 - (a - b)^2 / 4, from the one table.
 ; (Before, a second table, moved along by 255, held the negative half: 1K, for what is 510 bytes.)

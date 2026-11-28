@@ -100,10 +100,17 @@ EXTRA_PAGES     = (extra_end - EXTRA_CODE + 255) / 256
                 .cerror MORE_CODE < video.COPIES + 9 * video.COPY_SIZE, "MORE_CODE is in the screen copies"
                 .cerror more_end > $d000, "the code at MORE_CODE runs into the I/O area"
                 .cerror EXTRA_CODE + EXTRA_PAGES * 256 > TOP_CODE, "the code at EXTRA_CODE runs into TOP_CODE"
-once_start
-                .cerror once_start < video.COLOUR_11, "car.init would be written over by the code after the map"
-                .dsection once          ; car.init runs once, from here, before video.init writes over this
-                .cerror * > HIGH_CODE, "what waits after the map (car.init included) reaches where it is copied to"
+; What start runs once, from where the multiplications' table goes, which car.init makes last of all (video.init
+; and the routines only it calls, and the other inits but those in the once places of main.asm).
+once_sq_image
+                .logical SQUARES_START
+                .dsection once_sq
+once_sq_end
+                .endlogical
+ONCE_SQ_PAGES   = (once_sq_end - SQUARES_START + 255) / 256
+                .cerror once_sq_end > SQUARES_HI + 512, "what start runs once runs past the multiplications' table"
+                .cerror SQUARES_START + ONCE_SQ_PAGES * 256 > MORE_CODE, "copying up what start runs once reaches MORE_CODE"
+                .cerror * > HIGH_CODE, "what waits after the map reaches where it is copied to"
 ; The rest of the code under the I/O area waits last, as it may run on past HIGH_CODE: start copies it up first.
 more_io_image                           ; (the rest of the code under the I/O area: IO_MORE, main.asm)
                 .logical IO_MORE

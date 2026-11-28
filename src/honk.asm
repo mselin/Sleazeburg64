@@ -70,6 +70,7 @@ far             .byte ?                 ; struck
 wings           .byte ?                 ; show: 1 with his wings out
                 .send
 
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
 init            ldx #5
 -               lda start_pos,x
                 sta pos,x
@@ -85,6 +86,7 @@ init            ldx #5
                 sta seed
                 rts
 start_pos       .byte 0, <HONK_START_X, >HONK_START_X, 0, <HONK_START_Y, >HONK_START_Y
+                .send
 
 ; A random byte: an 8-bit linear feedback shift register, which goes through every value but 0.
 rnd             lda seed

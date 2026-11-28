@@ -123,7 +123,8 @@ ARROW_FRAME     .fill 64, 0             ; and the arrow, its way copied in when 
 COP_FRAMES                              ; and two of the three frames of lit police cars (police.lit_shade); the
 COP_FRAME_0     = $0800                 ; third is where the BASIC line was, once start has run
 ; Until a lit car's frame is made there (police.lit_make, all of it the video chip shows), they hold code that
-; start runs once, at its end, after video.init (people.init, gun.init and status.init).
+; start runs once, last of all (car.init, which makes the multiplications' table over the rest of what start
+; runs once: once_sq, waiting.asm).
                 .dsection late_once
                 .cerror * > COP_FRAMES + 128, "what start runs last, once, runs past the police cars' frames"
                 .fill COP_FRAMES + 128 - *, 0
@@ -160,6 +161,7 @@ start           sei
                 jsr panel.update
 .else
                 jsr status.init         ; after foot.init: the car's part of it depends on where the player is
+                jsr car.init            ; last: its table goes over what start runs once (once_sq)
 .endif
 .if MUSIC != 0
                 jsr tune.init
@@ -251,6 +253,7 @@ boot            cld
                 lda #$35
                 sta CPU_PORT
                 #raise high_image, HIGH_CODE, HIGH_PAGES   ; the code that runs from higher up, from where it
+                #raise once_sq_image, SQUARES_START, ONCE_SQ_PAGES ; (over the rest of HIGH_CODE's last page)
                 #raise more_image, MORE_CODE, MORE_PAGES   ; waits, before anything is written over it there
                 #raise top_image, TOP_CODE, TOP_PAGES
                 #raise extra_image, EXTRA_CODE, EXTRA_PAGES
@@ -277,7 +280,6 @@ boot            cld
                 lda #0
                 sta busy
 .if VIEWER == 0
-                jsr car.init
                 clc                     ; the car in the middle of the window
                 lda #<(START_X * 16 + CENTRE_X)
                 ldx #>(START_X * 16 + CENTRE_X)
@@ -644,6 +646,7 @@ char_of         lda cam_hi,x
 .if VIEWER != 0
                 .include "video.asm"    ; (in the game, it runs from EXTRA_CODE)
                 .dsection video_more
+                .dsection once_sq       ; (in the game, it runs once from SQUARES_START)
 .endif
 .if VIEWER != 0
                 .include "panel.asm"

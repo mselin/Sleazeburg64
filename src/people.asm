@@ -83,7 +83,7 @@ CAR_SQUARE      = 10                    ; the player's car, which turns any way:
 ROADWAY         = 0                     ; a tile's kind: a road or a car park (tools/assets.mjs)
 COP_PACE        = 241                   ; a police officer's: 47 pixels a second
 
-                .section late_once      ; (run once, at start, from where the police cars' frames go: main.asm)
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
 init            lda #0
                 ldx #CROWD - 1
 -               sta on,x

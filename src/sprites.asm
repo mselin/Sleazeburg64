@@ -65,6 +65,7 @@ b_hi            .fill 2 * MAX_SPRITES   ; ... its bit in SPRITE_X_HIGH if x is 2
 b_free          .fill 2 * MAX_SPRITES   ; ... and for a reuse, the line its hardware sprite is free from
                 .send
 
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
 init            lda #0
                 sta n
                 sta nxt
@@ -74,6 +75,7 @@ init            lda #0
                 lda #$f8
                 sta ptrs
                 rts
+                .send
 
 ; Add a thing to the next frame's list: sx, sy, sp and sc as its sprite registers would be, but with bit 7 of
 ; sc set for a multicolour sprite. One too many is not listed.

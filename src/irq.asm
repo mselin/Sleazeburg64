@@ -69,6 +69,7 @@ missed          .word ?         ; frames shown again because the main loop had n
                 .send
 
 ; Start the interrupts with the city shown as cur_ says. The caller clears the interrupt mask.
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
 init            lda #0
                 sta cur_d015            ; no sprite until the main loop places one
                 sta next_d015
@@ -99,6 +100,7 @@ init            lda #0
                 sta VIC_IRQ_MASK
                 sta VIC_IRQ             ; forget one that may be waiting
                 rts
+                .send
 
 ; Wait until the frame published last is taken by the bottom interrupt.
 wait            lda commit
