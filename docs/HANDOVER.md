@@ -118,7 +118,8 @@ and flashing. And Sleazeburg64#123 (the owner's decision): the C64 version is th
 
 ## Next
 
-PR P: the lit test and all 23 other police tests pass, and tools tests pass (27); committed and pushed on the
+PR P: full `make test` green but city-viewer #19 (the viewer put code in the tile rooms; fixed in the room
+macro, game builds byte-identical, city-viewer 22/22). Lit test, police 24/24, tools 27/27 pass. Pushed on the
 branch. Check the full `make test` (EXIT, "not ok", "error:"), then open the PR closing #126, merge when green. Then the design-gap issue in mselin/gta-c64 (a hires sprite cannot show two-coloured halves).
 
 ## Subagent files

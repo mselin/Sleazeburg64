@@ -632,6 +632,10 @@ char_of         lda cam_hi,x
                 .include "digits.asm"
 .endif
                 .include "sprites.asm"
+.if VIEWER != 0
+                .dsection tile_room2
+                .dsection tile_room6
+.endif
 .if VIEWER == 0
                 .include "car.asm"
                 .include "pickups.asm"
@@ -717,7 +721,9 @@ charset         .binary "chars.bin"     ; font in 0-63, tile characters after
 TILE_ROOM       = 96                    ; (the city has 78: 18 to spare; 96 since 28 November 2026, for room and time)
 room            .macro table, number
                 .binary "tiles.bin", \table * 256, TILE_ROOM
-                .dsection tile_room\number
+.if VIEWER == 0                         ; (the viewer keeps them with its code: it has room, and its test sees
+                .dsection tile_room\number      ; the tables by tile whole)
+.endif
                 .cerror * > $4000 + (\table + 1) * 256, "too much in tile_room\number"
                 .fill $4000 + (\table + 1) * 256 - *, 0
                 .endm
