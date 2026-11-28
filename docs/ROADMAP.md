@@ -503,6 +503,10 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
       runners, and now wait until it has (mselin/gta-c64#60). The handbrake test, driving down a street while
       random traffic appeared, failed now and then until it kept the street clear while it ran
       (mselin/gta-c64#64).
+    - And again (mselin/gta-c64#134, by mselin/gta-c64#135): two tests flaked in WebKit because a frame
+      counts at most 0.05 s of game time, so on a slow runner the game's clock runs behind the wall clock. One
+      gave the view a fixed 1.5 s to settle and now waits until it has stopped moving; the other allowed 8 s
+      for a 3.2 s pause in game time and now cuts that pause short, as it is not what it tests.
   - **An on-screen joystick of its own.** Once the emulator runs on our own page, phones need a joystick and a
     fire button on it. These parts of the browser game's touch spec apply as they stand:
     - targets at least 44 CSS pixels (FR-11);
