@@ -462,6 +462,12 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   car from its officer (or a patrol's) is 16 heat, and with heat below 2 it is as many points as reach level 2,
   so the heat goes straight up to 2 with the one announcement (`police.jack_heat`, called from `foot.take_io`).
   With heat 2 or more it only adds the 16. An empty police car taken is still no crime.
+- **Drivers leave a flooding car** (#8, the browser game's mselin/gta-c64#128): nothing to do yet. Here only the
+  player's car wades and floods (`water.asm`). Traffic keeps to its lanes, does not collide with other traffic,
+  and is never pushed: the player's car bounces off it (`traffic.bump`). So a car with a driver never reaches
+  the water, and the player's is the only car that floods. Passers-by do not swim either. If traffic is ever
+  pushed or wades, its driver gets out into the water and swims for land: an officer from a police car, and a
+  passer-by from any other.
 - Sound effects and an original tune, sharing the SID's three voices.
 - Loading from disk for anything that does not fit in memory at once.
 - NTSC support, if wanted.
