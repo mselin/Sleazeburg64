@@ -540,6 +540,7 @@ out_here        lda #0
                 sta police.cop,x
                 lda #0
                 sta police.patrol,x
+                sta police.lit_on,x     ; (its lights off)
                 sta police.stolen
                 sta car.vel_x
                 sta car.vel_x + 1

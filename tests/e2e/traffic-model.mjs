@@ -52,8 +52,9 @@ export class Rnd {
 /** One traffic car. Positions are in 1/256 pixel along both axes; only the axis it moves on has a fraction. */
 export class TrafficCar {
   constructor(fields) {
-    // sink: 0, or for a car that flooded the frames since, from 1 (water.asm).
-    Object.assign(this, { on: 1, x: 0, y: 0, dir: 0, sp: 0, cruise: 0, face: 0, col: 0, turn: 0xff, ta: 0, held: 0, ghost: 0, blocked: 0, entered: 0, wreck: 0, sink: 0, cop: 0, patrol: 0 }, fields);
+    // sink: 0, or for a car that flooded the frames since, from 1 (water.asm). wreck: 1 a wreck, 2 a police car its
+    // officer got out of. lit: a police car's switch for its lights and siren (police.lit_on).
+    Object.assign(this, { on: 1, x: 0, y: 0, dir: 0, sp: 0, cruise: 0, face: 0, col: 0, turn: 0xff, ta: 0, held: 0, ghost: 0, blocked: 0, entered: 0, wreck: 0, sink: 0, cop: 0, patrol: 0, lit: 0 }, fields);
   }
   get px() {
     return this.x >> 8;
@@ -107,10 +108,32 @@ export class Traffic {
     l.used = 0;
   }
 
-  /** Whether a car is lit (police.lit_shade): a police car chasing with heat, or one on patrol from heat 3. */
+  /**
+   * police.lit_switch, once a frame with heat before makeLit: each police car's switch. On in a chasing car, and
+   * from heat 3 in one on patrol with an officer at the wheel (switching on wins); off for good for one that
+   * flooded, and for a wreck; off with the heat below 3 and the player further than NOTICE (150) either way.
+   * litNear: one switched on is within NOTICE of the player.
+   */
+  litSwitch() {
+    const level = this.heat?.level ?? 0, { px, py } = this.player, within = (d) => w16(d + 150) <= 300;
+    this.litNear = 0;
+    for (const c of this.cars) {
+      if (!c.on) continue;
+      if (c.sink || c.wreck === 1) {
+        c.lit = 0;
+        continue;
+      }
+      const set = c.cop || (c.patrol && !c.wreck && level >= 3);
+      if (set) c.lit = 1;
+      if (!c.lit) continue;
+      if (within(c.px - px) && within(c.py - py)) this.litNear = 1;
+      else if (!set && level < 3) c.lit = 0;
+    }
+  }
+
+  /** Whether a car is lit (police.lit_shade): its switch on (litSwitch). */
   isLit(c) {
-    const level = this.heat?.level ?? 0;
-    return !c.wreck && !c.sink && ((c.cop && level > 0) || (c.patrol && level >= 3));
+    return !!c.lit;
   }
 
   /**
@@ -362,7 +385,10 @@ export class Traffic {
       if (t > LOWEST || u > 326) continue;
       const s = { y: t + 34, x: u + 8, pointer: CAR_SPRITE + c.face, colour: shade(c) };
       const l = this.lit;
-      if (l.hooked && !this.heat?.level) l.hooked = false; // (lit_shade puts water.shade back)
+      if (l.hooked && !this.heat?.level) { // (lit_shade puts water.shade back, and every switch goes off)
+        l.hooked = false;
+        for (const d of this.cars) d.lit = 0;
+      }
       else if (l.hooked && this.isLit(c)) {
         const k = [2, 1, 0].find((k) => l.dir[k] === c.face);
         if (k === undefined) l.want = c.face;

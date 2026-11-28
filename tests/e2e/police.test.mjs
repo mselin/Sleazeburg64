@@ -214,7 +214,7 @@ const quietRun = (body) =>
     await body(vice, w);
   });
 
-test('an officer gets out of a slow police car near the player, in light blue, and the car is left empty', () =>
+test('an officer gets out of a slow police car near the player, in light blue, and the car is left empty with its lights on', () =>
   quietRun(async (vice, w) => {
     const cop = await copNear(vice, w, 30);
     await pass(vice, Q, w, 0, 'the police car stands by');
@@ -222,7 +222,8 @@ test('an officer gets out of a slow police car near the player, in light blue, a
     assert.ok(o, 'an officer is out');
     assert.equal(o.col, P.OFFICER, 'light blue');
     assert.equal(o.spd, P.COP_PACE, 'at an officer\'s pace');
-    assert.equal(cop.wreck, 1, 'the car is left empty');
+    assert.equal(cop.wreck, 2, 'the car is left empty (a police car its officer got out of, not a wreck)');
+    assert.equal(cop.lit, 1, 'its lights stay on');
     assert.equal(w.traffic.around, 1, 'the police are around');
     for (let i = 1; i <= 20; i++) await pass(vice, Q, w, 0, `the officer comes, ${i} frames`);
     assert.equal(officers(w).length, 1, 'one officer from one car');
@@ -237,10 +238,10 @@ test('an officer gets out of a slow police car near the player, in light blue, a
     await assertPicture(vice, Q, w, 'an officer on foot');
   }));
 
-test('a chasing police car is lit: light red and light blue by turns every 8 frames, with the light bar; an empty one and one with no heat are not', () =>
+test('a chasing police car is lit: light red and light blue by turns every 8 frames, with the light bar; a wrecked one and one with no heat are not', () =>
   quietRun(async (vice, w) => {
     const cop = await copNear(vice, w, 152); // (not near: no siren, so the border stays black for the picture)
-    const empty = await putTrafficCar(vice, Q, w, 1, { x: 120, y: 24, dir: 0, cruise: 0, col: WHITE, wreck: 1 });
+    const empty = await putTrafficCar(vice, Q, w, 1, { x: 120, y: 24, dir: 0, cruise: 0, col: WHITE, wreck: 1 }); // (a wreck)
     empty.cop = 1;
     await vice.write(Q['police.cop'] + 1, [1]);
     const shown = (c) => w.list.find((s) => s.x === c.px - w.cam.x + 8 + 11 && s.y === c.py - w.cam.y + 34 + 10);
@@ -252,7 +253,7 @@ test('a chasing police car is lit: light red and light blue by turns every 8 fra
       assert.ok(s && e, 'both shown');
       colours.push(s.colour);
       if (s.pointer !== CAR_SPRITE + cop.face) barred++;
-      assert.deepEqual([e.pointer, e.colour], [CAR_SPRITE + empty.face, WHITE], 'an empty police car: plain and white');
+      assert.deepEqual([e.pointer, e.colour], [CAR_SPRITE + empty.face, WHITE], 'a wrecked police car: plain and white');
     }
     assert.ok(colours.every((c) => c === LIGHT_RED || c === LIGHT_BLUE), `light red and light blue (${colours})`);
     const runs = [];
@@ -270,6 +271,48 @@ test('a chasing police car is lit: light red and light blue by turns every 8 fra
     assert.deepEqual([shown(cop).pointer, shown(cop).colour], [CAR_SPRITE + cop.face, WHITE], 'not lit with no heat');
     assert.equal(w.traffic.lit.hooked, false, 'unhooked');
     await assertPicture(vice, Q, w, 'a police car with no heat');
+  }));
+
+test('from heat 3 a patrol car is lit wherever it is; below 3 it goes off once the player is further than 150 pixels', () =>
+  quietRun(async (vice, w) => {
+    await putCar(vice, Q, w, 200, 24, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+    await putHeat(vice, Q, w.heat, { level: 3, points: 3 * 8, cool: 60000 });
+    const far = await putPatrol(vice, w, 0, 450);
+    await pass(vice, Q, w, 0, 'heat 3');
+    assert.deepEqual([far.patrol, far.cop, far.lit], [1, 0, 1], 'a patrol car 250 pixels off, lit');
+    await putHeat(vice, Q, w.heat, { level: 2, points: 2 * 8, cool: 60000 });
+    await pass(vice, Q, w, 0, 'heat 2');
+    assert.equal(far.lit, 0, 'off: the heat below 3 and the player far');
+  }));
+
+test('a flooded police car is not lit, nor a wreck', () =>
+  quietRun(async (vice, w) => {
+    const cop = await copNear(vice, w, 152);
+    const wet = await putTrafficCar(vice, Q, w, 1, { x: 120, y: 24, dir: 0, cruise: 0, col: WHITE, sink: 1 });
+    wet.cop = 1;
+    await vice.write(Q['police.cop'] + 1, [1]);
+    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `a flooded one, ${i} frames`);
+    assert.deepEqual([cop.lit, wet.lit], [1, 0], 'the chasing one lit, the flooded one not');
+  }));
+
+test('a lit police car with nobody in it, within 150 pixels: the siren wails, but the border does not flash', () =>
+  quietRun(async (vice, w) => {
+    await putCar(vice, Q, w, 200, 24, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+    const left = await putTrafficCar(vice, Q, w, 0, { x: 300, y: 24, dir: 2, cruise: 0, col: WHITE, wreck: 2 });
+    left.cop = 1;
+    await vice.write(Q['police.cop'], [1]);
+    await putHeat(vice, Q, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
+    const tones = [];
+    for (let k = 1; k <= 40; k++) {
+      await pass(vice, Q, w, 0, `a lit empty car near, ${k} frames`);
+      tones.push(w.traffic.tone);
+      assert.equal(w.traffic.around, 0, 'no police around');
+      assert.equal(await border(vice), 0, 'the border black');
+    }
+    assert.equal(left.lit, 1, 'lit');
+    assert.ok(/1+2{17}0?1/.test(tones.join('')), `the wail (${tones.join('')})`);
   }));
 
 test('an officer at the window of the player\'s slow car arrests them after 0.7 seconds', () =>

@@ -184,6 +184,7 @@ export class World {
       }
       return;
     }
+    t.litSwitch(); // (each police car's switch for its lights and siren)
     t.makeLit(spare); // (the lights: a frame with the light bar made if there is time)
     t.patrols();
     for (let k = t.n - 1; k >= 0; k--) {
@@ -198,7 +199,10 @@ export class World {
       this.paintLook();
     }
     // The siren's sound (police.wailing): the low note, the high, a frame of nothing; with the siren off, quiet.
-    if (this.heat.level && t.around) {
+    // It wails for the police around, or a car with its switch on near (with none around, the counts to an
+    // arrest start again: police.hush).
+    if (this.heat.level && (t.around || t.litNear)) {
+      if (!t.around) this.boxed = this.window = 0;
       t.wail = (t.wail + 1) % SIREN.WAIL;
       t.tone = t.wail >= 2 * SIREN.NOTE ? 0 : t.wail >= SIREN.NOTE ? 2 : 1;
     } else this.quiet();
@@ -280,7 +284,7 @@ export class World {
     }
     Object.assign(people.setUp(i, ...at), { col: P.OFFICER, spd: P.COP_PACE, officer: 1 });
     this.aim[i] = 0; // (ready to shoot)
-    Object.assign(c, { wreck: 1, sp: 0, cruise: 0 });
+    Object.assign(c, { wreck: 2, sp: 0, cruise: 0 }); // (empty: its lights stay as they are)
   }
   /** police.on_foot: the officers on foot who are not down: near, and arresting. True if the player is busted. */
   onFoot() {
@@ -435,14 +439,21 @@ export async function pass(vice, L, w, bits, what) {
   assert.deepEqual(await readPeople(vice, L), w.people.state, `the passers-by ${what}`);
   if (w.pickups) assert.deepEqual(await readPickups(vice, L), w.pickups.state, `the pickups ${what}`);
   assert.deepEqual(await readHeat(vice, L), w.heat.state, `the heat ${what}`);
-  assert.deepEqual(await readLit(vice, L), litState(w.traffic.lit), `the police cars' lights ${what}`);
+  assert.deepEqual(await readLit(vice, L, w.traffic), litState(w.traffic), `the police cars' lights ${what}`);
 }
 
-/** The lights' state (police.lit_dir to lit_blink, and whether traffic.show calls lit_shade), as the model keeps it. */
-const litState = (l) => ({ dir: l.dir.map((d) => d & 255), want: l.want & 255, used: l.used, blink: l.blink, hooked: l.hooked });
-async function readLit(vice, L) {
+/**
+ * The lights' state (police.lit_dir to lit_blink, and whether traffic.show calls lit_shade), as the model keeps it,
+ * and each car's switch (police.lit_on; for the places with a car in them).
+ */
+const litState = (t) => {
+  const l = t.lit;
+  return { dir: l.dir.map((d) => d & 255), want: l.want & 255, used: l.used, blink: l.blink, hooked: l.hooked, on: t.cars.map((c) => (c.on ? c.lit : 0)) };
+};
+async function readLit(vice, L, t) {
   const b = await vice.read(L['police.lit_dir'], 6), at = await vice.read(L['traffic.shade_at'] + 1, 2);
-  return { dir: [...b.subarray(0, 3)], want: b[3], used: b[4], blink: b[5], hooked: at.readUInt16LE(0) === L['police.lit_shade'] };
+  const on = await vice.read(L['police.lit_on'], t.n);
+  return { dir: [...b.subarray(0, 3)], want: b[3], used: b[4], blink: b[5], hooked: at.readUInt16LE(0) === L['police.lit_shade'], on: t.cars.map((c, i) => (c.on ? on[i] : 0)) };
 }
 
 /**
@@ -488,7 +499,7 @@ export async function putOnFoot(vice, L, w, x, y, face = 0) {
 /**
  * Put a car into place `i` of the traffic's tables, in the program and the model: { x, y, dir, cruise } in
  * pixels, driving at its cruising speed, with the rest as new. `wreck: 1` and cruise 0 make it a car with no
- * driver, as the player leaves one.
+ * driver, as the player leaves one (and a police car that shows no lights; `wreck: 2`, one its officer got out of).
  */
 export async function putTrafficCar(vice, L, w, i, { x, y, dir, cruise, col = 5, face = dir * 4, wreck = 0, sink = 0 }) {
   const n1 = w.traffic.n + 1;
@@ -502,5 +513,6 @@ export async function putTrafficCar(vice, L, w, i, { x, y, dir, cruise, col = 5,
     await write(name, i, [value]);
   await write('dlo', i, [(cruise * 2) & 255]);
   await write('dhi', i, [(cruise * 2) >> 8]);
+  if (L['police.lit_on'] !== undefined) await vice.write(L['police.lit_on'] + i, [0]); // (its lights off, as new)
   return car;
 }

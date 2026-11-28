@@ -150,6 +150,7 @@ new_car         sta roll
                 lda #0
                 sta cop,x
                 sta patrol,x
+                sta lit_on,x            ; (its lights off)
                 lda status.heat
                 beq +
                 lda #1
@@ -274,7 +275,8 @@ watch           lda chase_wait
 +               jsr patrols
                 jsr cruiser
                 jmp pave_look
-with_heat       jsr make_lit            ; (the lights, before traffic.show)
+with_heat       jsr lit_switch          ; (each police car's lights and siren switch)
+                jsr make_lit            ; (the lights, before traffic.show)
                 jsr patrols             ; (a patrol car near joins the chase)
                 ldx #SLOTS - 1
 each            stx looked
@@ -320,8 +322,12 @@ sound           jsr boxed_in            ; (with heat: busted, after long enough 
                 lda status.heat         ; the siren: with heat and the police near
                 beq quiet
                 lda around
+                bne flashing
+                jsr hush                ; (no border, but the siren still, for a lit car near)
+                lda lit_near
                 beq quiet
-                dec siren
+                jmp wailing
+flashing        dec siren
                 bpl +
                 lda #SIREN_TIME - 1
                 sta siren
@@ -332,12 +338,8 @@ sound           jsr boxed_in            ; (with heat: busted, after long enough 
                 lda siren_colours,x
                 sta VIC_BORDER
                 jmp wailing             ; and the sound
-quiet           lda #0                  ; (afresh when they come back)
-                sta siren
-                sta flash
-                sta boxed_for           ; (and the counts to an arrest, with nobody near to arrest the player)
-                sta window_for
-                sta VIC_BORDER          ; (black)
+quiet           jsr hush
+                lda #0
                 sta wail
                 sta tone
                 lda #PULSE              ; (the gate off: silent)
@@ -611,6 +613,81 @@ gate_paint      #io_gate paint_io
 
                 .section police_extra   ; (where there is room: waiting.asm)
 gate_join       #io_gate join_io        ; (gates to under the I/O area: main.asm)
+; Once a frame with heat (watch): each police car's switch for its lights and siren (the design's "Lights and
+; siren"). The police switch it on in a chasing car, and from heat 3 in one on patrol with an officer at the
+; wheel; switching on wins over switching off. It stays as it is with the officer out (traffic.wreck 2); it goes
+; off for good when the car floods (and for a wreck, traffic.wreck 1, which shows none); and it goes off with the
+; heat below 3 and the player further than NOTICE either way, or with the heat at 0 (lit_shade). lit_near: a car
+; with its switch on is within NOTICE of the player, for the siren.
+lit_switch      lda #0
+                sta lit_near
+                ldx #SLOTS - 1
+lit_each        lda traffic.on,x
+                beq lit_next
+                lsr lit_now             ; (0)
+                lda traffic.sink,x      ; flooded: off for good
+                bne lit_off
+                ldy traffic.wreck,x
+                cpy #1                  ; a wreck: off
+                beq lit_off
+                lda cop,x               ; chasing: on
+                bne lit_set
+                lda patrol,x            ; on patrol, with an officer at the wheel, from heat 3: on
+                beq lit_kept
+                tya
+                bne lit_kept
+                lda status.heat
+                cmp #3
+                bcc lit_kept
+lit_set         lda #1
+                sta lit_on,x
+                sta lit_now
+lit_kept        lda lit_on,x
+                beq lit_next
+                stx lit_x               ; on: is the player near?
+                sec
+                lda traffic.pl,x
+                sbc traffic.pl + SLOTS
+                tay
+                lda traffic.ph,x
+                sbc traffic.ph + SLOTS
+                jsr within
+                ldx lit_x
+                bcs lit_far
+                sec
+                lda traffic.pl + N1,x
+                sbc traffic.pl + SLOTS + N1
+                tay
+                lda traffic.ph + N1,x
+                sbc traffic.ph + SLOTS + N1
+                jsr within
+                ldx lit_x
+                bcs lit_far
+                lda #1
+                sta lit_near
+                bne lit_next
+lit_far         lda lit_now             ; (switched on this frame: it stays on)
+                bne lit_next
+                lda status.heat
+                cmp #3
+                bcs lit_next
+lit_off         lda #0
+                sta lit_on,x
+lit_next        dex
+                bpl lit_each
+                rts
+; The border black and the counts to an arrest afresh, with none of the police near (watch).
+hush            lda #0                  ; (afresh when they come back)
+                sta siren
+                sta flash
+                sta boxed_for           ; (and the counts to an arrest, with nobody near to arrest the player)
+                sta window_for
+                sta VIC_BORDER          ; (black)
+                rts
+lit_on          .fill SLOTS, 0          ; 1: police car X's lights and siren are switched on
+lit_near        .byte 0                 ; 1: one switched on is within NOTICE of the player, this frame
+lit_now         .byte 0                 ; lit_switch: 1 if switched on this frame
+lit_x           .byte 0                 ; lit_switch: the car looked at
                 .send
                 .section police_extra
 ; Officer down (the design's "Officer down"): police officer X killed by the player (people.crime, after its 28
@@ -960,6 +1037,7 @@ officer_out     jsr people.set_up
                 lda #1
                 sta people.officer,x
                 ldx looked
+                lda #2                  ; (empty, not a wreck: its lights stay as they are)
                 sta traffic.wreck,x
                 lda #0
                 sta traffic.sp,x
@@ -1744,16 +1822,8 @@ reasons_hi      .byte >(r0, r1, r2, r3, r4)
 ; traffic.show: car X's colour (A), and its frame as sprite Y with the bar if it is lit and one is made. X, Y kept.
 lit_shade       lda status.heat
                 beq unhook
-                lda traffic.wreck,x
-                ora traffic.sink,x
-                bne plain
-                lda cop,x
-                bne lit
-                lda patrol,x
+                lda lit_on,x            ; (its switch: lit_switch)
                 beq plain
-                lda status.heat
-                cmp #3
-                bcc plain
 lit             stx traffic.t0
                 lda traffic.face,x
                 ldx #2
@@ -1765,7 +1835,14 @@ lit             stx traffic.t0
                 sta lit_want
                 jmp lit_colour
 plain           jmp water.shade
-unhook          lda #<water.shade
+unhook          stx traffic.t0          ; with no heat, every switch off
+                ldx #SLOTS - 1
+                lda #0
+-               sta lit_on,x
+                dex
+                bpl -
+                ldx traffic.t0
+                lda #<water.shade
                 sta traffic.shade_at + 1
                 lda #>water.shade
                 sta traffic.shade_at + 2

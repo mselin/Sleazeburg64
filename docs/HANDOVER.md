@@ -13,13 +13,11 @@ in it: it is committed and public.
 
 ## Plan
 
-1. PR R (room): run `video.init` and the other inits once from where the multiplications' table goes
-   (`.section once_sq` at `SQUARES_START`), `car.init` last from `COP_FRAMES` (`late_once`). Check: 9 builds,
-   full `make test`, CI. Status: builds pass (EXTRA_CODE 640 left, below `$2000` 149, HIGH_CODE 40); full
-   `make test` running.
-2. PR 1 (police lights, per car): `lit_on` per slot, set and cleared by the design's rules ("Lights and
-   siren", design.md), an empty police car not a wreck; siren wails for a lit car within NOTICE, border only
-   for the police close. Model, tests. Check: 9 builds, full `make test`, CI.
+1. PR R (room for the switch): merged, mselin/Sleazeburg64#136.
+2. PR 1 (police lights, per car): `police.lit_on` per slot, set and cleared by `police.lit_switch` (the
+   design's "Lights and siren"); an empty police car is `traffic.wreck` 2, not a wreck; the siren wails for a
+   lit car within NOTICE, the border only for the police close. Model (`litSwitch`), tests in
+   `police.test.mjs`. Check: 9 builds, full `make test`, CI. Status: builds pass; police tests running.
 3. PR 2 (the player's switch): Space at the wheel of a police car switches it, the two messages, kept when
    the player gets out. Check: the same.
 
@@ -56,15 +54,17 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR R (branch `claude/confident-euler-70sqzi`): `src/waiting.asm` (`once_sq_image`, replaces `once`),
-  `src/main.asm` (raise it after `high_image`; `car.init` last in start), `.section once_sq` round the inits in
-  `video.asm`, `irq.asm`, `sprites.asm`, `pickups.asm`, `honk.asm`, `status.asm`, `people.asm`, `gun.asm`;
-  `car.init` in `late_once`. `docs/NOTES.md`.
-- Merged before: PR D (officer down), #132 police carjack heat 2, PR F.
+- PR 1 (branch `claude/confident-euler-70sqzi`, uncommitted until the police tests pass): `src/police.asm`
+  (`lit_switch`, `hush`, `lit_on`, the siren for `lit_near`, `officer_out` stores wreck 2, `lit_shade`'s unhook
+  clears the switches), `src/foot.asm` (a car the player leaves: switch off), `tests/e2e/traffic-model.mjs`,
+  `tests/e2e/play.mjs` (`readLit` compares the switches), `tests/e2e/police.test.mjs` (three new tests),
+  `docs/ROADMAP.md`.
+- Merged before: PR R (mselin/Sleazeburg64#136), PR D (officer down), #132 police carjack heat 2.
 
 ## Verification
 
-- PR R: all 9 builds of `/tmp/claude-0/builds.sh` (a scratch script) assemble. Full `make test`: 160 of 161 passed; the unpacking test (pack.test.mjs) stopped at car.init, which now runs last, so it now stops at car.place, and passes.
+- PR 1: all 9 builds assemble (default: below `$2000` 149 free, `EXTRA_CODE` 478, `HIGH_CODE` to `$bde1`).
+  `police.test.mjs`: running. Full `make test`: not yet.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
 ## Dead ends
@@ -107,8 +107,8 @@ in it: it is committed and public.
 
 ## Next
 
-PR R: open, merge when green. Then PR 1 (plan step 2). Also: check the
-officers' values against gta-c64#116 once it merges; jobs wait on gta-c64#117.
+PR 1: police tests green, then full `make test`, commit, PR (refs #8), merge when green. Then PR 2. Also: check
+the officers' values against gta-c64#116 once it merges; jobs wait on gta-c64#117.
 
 ## Subagent files
 
