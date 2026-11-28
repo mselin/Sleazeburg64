@@ -38,7 +38,9 @@ if (!ROM_SET) throw new Error(`VICE_ROMS must be one of ${Object.keys(ROM_SETS).
 const ROMS = join(ROOT, ROM_SET.dir);
 const ROM_FILES = { kernal: ROM_SET.kernal[0], basic: ROM_SET.basic[0], chargen: ROM_SET.chargen[0] };
 
-export const JOY = { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, FIRE: 16 };
+// SPACE is no line of port 2's: it is the Space key, held as the fire of the joystick in port 1, which pulls the
+// keyboard's column for it (port B bit 4) low whichever row is scanned.
+export const JOY = { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, FIRE: 16, SPACE: 32 };
 
 // Binary monitor commands and replies, from the VICE manual ("Binary monitor").
 const CMD = { MEM_GET: 0x01, MEM_SET: 0x02, CHECKPOINT_SET: 0x12, CHECKPOINT_DELETE: 0x13, REGISTERS_GET: 0x31,
@@ -109,9 +111,9 @@ export class Vice {
     roms();
     const port = await freePort();
     // Control port 2 gets VICE's "I/O simulation" device, whose five lines the monitor can set: that is the
-    // joystick. Port 1 stays empty.
+    // joystick. Port 1 gets one too, let go but for its fire as the Space key (JOY.SPACE).
     const args = ['-a', 'x64sc', '-default', '-kernal', join(ROMS, ROM_FILES.kernal), '-basic', join(ROMS, ROM_FILES.basic),
-      '-chargen', join(ROMS, ROM_FILES.chargen), '-controlport2device', '37', '-sounddev', 'dummy', '-warp',
+      '-chargen', join(ROMS, ROM_FILES.chargen), '-controlport2device', '37', '-controlport1device', '37', '-sounddev', 'dummy', '-warp',
       '-autostartprgmode', '1', '-binarymonitor', '-binarymonitoraddress', `ip4://127.0.0.1:${port}`, ...extra];
     // In a process group of its own, so that quitting can stop xvfb-run's virtual display along with VICE.
     const child = spawn('xvfb-run', args, { cwd: ROOT, stdio: 'ignore', detached: true });
@@ -250,12 +252,21 @@ export class Vice {
     return { at: (x, line) => pixels[(line - 52 + offsetY) * width + (x - 24 + offsetX)] };
   }
 
-  /** Hold the given directions and fire (JOY bits) on the joystick in port 2. 0 lets go of everything. */
+  /**
+   * Hold the given directions and fire (JOY bits) on the joystick in port 2, and Space (JOY.SPACE) as port 1's
+   * fire. 0 lets go of everything.
+   */
   async joystick(bits) {
-    const body = Buffer.alloc(4);
-    body.writeUInt16LE(1, 0); // VICE counts the control ports from 0
-    body.writeUInt16LE(~bits & 0x1f, 2); // the lines themselves: a closed switch pulls its line low
-    await this.#command(CMD.JOYPORT_SET, body);
+    const set = async (port, lines) => {
+      const body = Buffer.alloc(4);
+      body.writeUInt16LE(port, 0); // VICE counts the control ports from 0
+      body.writeUInt16LE(~lines & 0x1f, 2); // the lines themselves: a closed switch pulls its line low
+      await this.#command(CMD.JOYPORT_SET, body);
+    };
+    await set(1, bits & 0x1f);
+    const space = bits & JOY.SPACE ? JOY.FIRE : 0;
+    if (space !== this.space) await set(0, space);
+    this.space = space;
   }
 
   /** Let the machine run until it is about to execute the instruction at `address`. */

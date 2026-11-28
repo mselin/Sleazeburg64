@@ -84,6 +84,8 @@ export class Traffic {
     // The police (src/police.asm): frames before another can appear, whether one is near the player this frame,
     // and the heat (heat-model.mjs), set by whoever steps the models (none: no heat).
     Object.assign(this, { chaseWait: 0, around: 0, heat: null, wail: 0, tone: 0, stolen: 0, patrolNear: 0 }); // (wail, tone: the siren's sound)
+    // The switch of the police car the player drives (police.mine_on), and Space last time (police.space_down).
+    Object.assign(this, { mineOn: 0, spaceDown: 0 });
     // A lit police car's frames (police.make_lit): the way each of the three faces (-1: none made), a way wanted,
     // which the last list showed, the frames with heat (the flashing), and whether show works the colours out.
     this.lit = { dir: [-1, -1, -1], want: -1, used: 0, blink: 0, hooked: false };
@@ -112,11 +114,11 @@ export class Traffic {
    * police.lit_switch, once a frame with heat before makeLit: each police car's switch. On in a chasing car, and
    * from heat 3 in one on patrol with an officer at the wheel (switching on wins); off for good for one that
    * flooded, and for a wreck; off with the heat below 3 and the player further than NOTICE (150) either way.
-   * litNear: one switched on is within NOTICE of the player.
+   * litNear: one switched on is within NOTICE of the player, the player's own included (ownSwitch: `space`).
    */
-  litSwitch() {
+  litSwitch(space = 0) {
     const level = this.heat?.level ?? 0, { px, py } = this.player, within = (d) => w16(d + 150) <= 300;
-    this.litNear = 0;
+    this.litNear = this.stolen ? (this.ownSwitch(space), this.mineOn) : 0;
     for (const c of this.cars) {
       if (!c.on) continue;
       if (c.sink || c.wreck === 1) {
@@ -129,6 +131,16 @@ export class Traffic {
       if (within(c.px - px) && within(c.py - py)) this.litNear = 1;
       else if (!set && level < 3) c.lit = 0;
     }
+  }
+
+  /**
+   * police.own_switch, at the wheel of a police car: Space pressed (down now, not last time) turns its switch over
+   * (and the panel says so: status.MSG_SIREN_ON, MSG_SIREN_OFF).
+   */
+  ownSwitch(space) {
+    const down = space ? 1 : 0, was = this.spaceDown;
+    this.spaceDown = down;
+    if (down && !was) this.mineOn ^= 1;
   }
 
   /** Whether a car is lit (police.lit_shade): its switch on (litSwitch). */

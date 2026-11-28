@@ -392,8 +392,9 @@ not_this        dex
                 ldx best
                 bpl take
                 rts
-; Car X becomes the player's (take_io, from under the I/O area: main.asm).
-take            #io_gate take_io
+; Car X becomes the player's (take_io, from under the I/O area: main.asm; a police car's, police.take_cop).
+take            jsr police.take_cop
+                #io_gate take_io
 
 ; C clear and A = the size of the 16-bit difference in A (high byte) and Y, if that is under 20; else C set.
 span            cmp #0
@@ -540,7 +541,7 @@ out_here        lda #0
                 sta police.cop,x
                 lda #0
                 sta police.patrol,x
-                sta police.lit_on,x     ; (its lights off)
+                sta police.lit_on,x     ; (its lights off: but for a police car's, police.left_car)
                 sta police.stolen
                 sta car.vel_x
                 sta car.vel_x + 1
@@ -555,6 +556,7 @@ out_here        lda #0
                 sta traffic.wreck,x
                 sta on
                 stx traffic.mine
+                jsr police.left_car     ; (a police car: empty, and its switch)
 ; The panel's message says what fire does now, or that the car is gone; and it shows the car's bar or not.
 hint            ldx #status.MSG_CAR
                 lda on
@@ -652,11 +654,8 @@ beyond_y
                                 .section io_code        ; (under the I/O area, through the gate: main.asm)
 ; Car X of the traffic's tables becomes the player's: heat 4, if it is taken from its driver (one driving: a car
 ; left standing has none), and 16 for a police car's, with the heat up to 2 if it was below; a police car,
-; driven, is a stolen one (police.cruiser).
-take_io         lda police.cop,x        ; (chasing, or on patrol)
-                ora police.patrol,x
-                sta police.stolen
-                lda traffic.cruise,x
+; driven, is a stolen one (police.cruiser, police.take_cop).
+take_io         lda traffic.cruise,x
                 beq taken
                 txa
                 pha

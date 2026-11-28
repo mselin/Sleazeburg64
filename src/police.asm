@@ -274,7 +274,11 @@ watch           lda chase_wait
                 rts
 +               jsr patrols
                 jsr cruiser
-                jmp pave_look
+                jsr pave_look
+                lda stolen              ; (and in a police car, its switch: own_alone)
+                bne +
+                rts
++               jmp own_alone
 with_heat       jsr lit_switch          ; (each police car's lights and siren switch)
                 jsr make_lit            ; (the lights, before traffic.show)
                 jsr patrols             ; (a patrol car near joins the chase)
@@ -618,9 +622,12 @@ gate_join       #io_gate join_io        ; (gates to under the I/O area: main.asm
 ; wheel; switching on wins over switching off. It stays as it is with the officer out (traffic.wreck 2); it goes
 ; off for good when the car floods (and for a wreck, traffic.wreck 1, which shows none); and it goes off with the
 ; heat below 3 and the player further than NOTICE either way, or with the heat at 0 (lit_shade). lit_near: a car
-; with its switch on is within NOTICE of the player, for the siren.
-lit_switch      lda #0
-                sta lit_near
+; with its switch on is within NOTICE of the player, for the siren, the player's own included (own_switch).
+lit_switch      lda stolen
+                beq +
+                jsr own_switch
+                lda mine_on
++               sta lit_near
                 ldx #SLOTS - 1
 lit_each        lda traffic.on,x
                 beq lit_next
@@ -684,6 +691,64 @@ hush            lda #0                  ; (afresh when they come back)
                 sta window_for
                 sta VIC_BORDER          ; (black)
                 rts
+; Once a frame at the wheel of a police car (watch, lit_switch): Space is its switch, the horn button of the
+; design's "The player's own" (the C64 reads only the joystick in port 2, whose fire gets in and out and is the
+; handbrake). Pressed, the switch turns over and the panel says so. The police do not touch it (the player's
+; car is no slot of theirs); foot.take_io sets it from the car's, and left_car leaves it in the car.
+own_switch      php                     ; Space: row 7 (port A bit 7 low), column 4 (port B bit 4 low if down)
+                sei                     ; (no interrupt sees port A as outputs)
+                lda #$7f
+                sta CIA1_PORT_A
+                lda #$ff
+                sta CIA1_DDR_A
+                lda CIA1_PORT_B
+                ldx #0
+                stx CIA1_DDR_A          ; (port A back to inputs, for the joystick)
+                plp
+                and #$10
+                eor #$10                ; $10: down
+                cmp space_down
+                beq no_press            ; (no change)
+                sta space_down
+                tax
+                beq no_press            ; (let go)
+                lda mine_on             ; pressed: switched over
+                eor #1
+                sta mine_on
+                ldx #status.MSG_SIREN_OFF
+                and #1
+                beq +
+                ldx #status.MSG_SIREN_ON
++               jmp status.say
+no_press        rts
+; foot.take: car X becomes the player's. A police car, chasing or on patrol, driven is a stolen one (cruiser),
+; and its switch is the player's now (own_switch). X kept.
+take_cop        lda cop,x
+                ora patrol,x
+                sta stolen
+                lda lit_on,x
+                sta mine_on
+                rts
+; With no heat, at the wheel of a police car (watch): its switch, which alone sounds the siren then.
+own_alone       jsr own_switch
+                lda mine_on
+                bne +
+                jmp quiet
++               jmp wailing
+; foot.out_here: car X, left by the player. A police car is one still, empty (traffic.wreck 2), its switch as
+; the player left it (lit_switch cools it down from there); with no heat, off, and the siren quiet (nothing
+; sounds it then). X kept.
+left_car        lda cop,x
+                beq +
+                inc traffic.wreck,x     ; (from 1)
+                lda status.heat
+                beq ++
+                lda mine_on
+                sta lit_on,x
++               rts
++               jmp quiet
+mine_on         .byte 0                 ; 1: the switch of the police car the player is driving is on
+space_down      .byte 0                 ; own_switch: $10 if Space was down last time
 lit_on          .fill SLOTS, 0          ; 1: police car X's lights and siren are switched on
 lit_near        .byte 0                 ; 1: one switched on is within NOTICE of the player, this frame
 lit_now         .byte 0                 ; lit_switch: 1 if switched on this frame

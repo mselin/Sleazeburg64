@@ -12,6 +12,7 @@ import { waterStep } from './water-model.mjs';
 import { G, P, People, inSight, readPeople, WALL } from './people-model.mjs';
 import { Pickups, readPickups } from './pickups-model.mjs';
 import { H, Heat, readHeat } from './heat-model.mjs';
+import { JOY } from './vice.mjs';
 
 export const START = [9 * 16, 8 * 16]; // the window's top left corner at start; the car is in its middle
 /** Busted (police.boxed_in, police.busted): slower than SLOW, a police car within BOXED, for AFTER frames. */
@@ -55,8 +56,9 @@ export async function readTraffic(vice, L, n) {
   const cop = await vice.read(L['police.cop'], n), [chaseWait] = await vice.read(L['police.chase_wait'], 1), [around] = await vice.read(L['police.around'], 1);
   const [wail] = await vice.read(L['police.wail'], 1), [tone] = await vice.read(L['police.tone'], 1), [stolen] = await vice.read(L['police.stolen'], 1);
   const patrol = await vice.read(L['police.patrol'], n), [patrolNear] = await vice.read(L['police.patrol_near'], 1);
+  const [mineOn] = await vice.read(L['police.mine_on'], 1);
   cars.forEach((c, i) => c.on && Object.assign(c, { cop: cop[i], patrol: patrol[i] }));
-  return { cars, seed: [seed[0], seed[1]], tick: tick[0], turns: turns[0], rot: rot[0], spawnWait: wait[0], mine: mine[0], chaseWait, around, wail, tone, stolen, patrolNear };
+  return { cars, seed: [seed[0], seed[1]], tick: tick[0], turns: turns[0], rot: rot[0], spawnWait: wait[0], mine: mine[0], chaseWait, around, wail, tone, stolen, patrolNear, mineOn };
 }
 
 /** The same, from the model. */
@@ -70,7 +72,7 @@ export function modelTraffic(t) {
     car.patrol = c.patrol;
     return car;
   });
-  return { cars, seed: [t.rnd.lo, t.rnd.hi], tick: t.tick, turns: t.turns, rot: t.rot, spawnWait: t.spawnWait, mine: t.mine, chaseWait: t.chaseWait, around: t.around, wail: t.wail, tone: t.tone, stolen: t.stolen, patrolNear: t.patrolNear };
+  return { cars, seed: [t.rnd.lo, t.rnd.hi], tick: t.tick, turns: t.turns, rot: t.rot, spawnWait: t.spawnWait, mine: t.mine, chaseWait: t.chaseWait, around: t.around, wail: t.wail, tone: t.tone, stolen: t.stolen, patrolNear: t.patrolNear, mineOn: t.mineOn };
 }
 
 const signed = (lo, hi) => ((hi << 8) | lo) << 16 >> 16;
@@ -149,7 +151,7 @@ export class World {
     if (this.player.on) this.hits();
     this.cam.follow(this.player.px, this.player.py);
     this.traffic.step(this.player.px, this.player.py, this.cam, busy);
-    this.policeWatch(!(((this.cam.x >> 3) ^ cell[0]) & 31 || ((this.cam.y >> 3) ^ cell[1]) & 31) && !busy);
+    this.policeWatch(!(((this.cam.x >> 3) ^ cell[0]) & 31 || ((this.cam.y >> 3) ^ cell[1]) & 31) && !busy, bits & JOY.SPACE);
     waterStep(this, cell);
     if (this.honk) this.honk.step(this.car, this.traffic, this.cam, cell);
     this.heat.tick(this.traffic.around); // (status.update)
@@ -171,7 +173,7 @@ export class World {
    * police.watch, after the traffic has moved: with heat, an officer gets out of each police car that may; the
    * wait for the next police car and whether one is near; the officers on foot; and boxed in.
    */
-  policeWatch(spare) {
+  policeWatch(spare, space) {
     const t = this.traffic;
     if (!this.heat.level) {
       t.watch();
@@ -182,9 +184,14 @@ export class World {
         this.cruiser();
         this.paveLook();
       }
+      if (t.stolen) { // (police.own_alone: the player's switch alone sounds the siren with no heat)
+        t.ownSwitch(space);
+        if (t.mineOn) this.wailing();
+        else this.quiet();
+      }
       return;
     }
-    t.litSwitch(); // (each police car's switch for its lights and siren)
+    t.litSwitch(space); // (each police car's switch for its lights and siren, the player's own too)
     t.makeLit(spare); // (the lights: a frame with the light bar made if there is time)
     t.patrols();
     for (let k = t.n - 1; k >= 0; k--) {
@@ -203,9 +210,14 @@ export class World {
     // arrest start again: police.hush).
     if (this.heat.level && (t.around || t.litNear)) {
       if (!t.around) this.boxed = this.window = 0;
-      t.wail = (t.wail + 1) % SIREN.WAIL;
-      t.tone = t.wail >= 2 * SIREN.NOTE ? 0 : t.wail >= SIREN.NOTE ? 2 : 1;
+      this.wailing();
     } else this.quiet();
+  }
+  /** police.wailing: the siren's next frame. */
+  wailing() {
+    const t = this.traffic;
+    t.wail = (t.wail + 1) % SIREN.WAIL;
+    t.tone = t.wail >= 2 * SIREN.NOTE ? 0 : t.wail >= SIREN.NOTE ? 2 : 1;
   }
   /** police.quiet: no siren, and the counts to an arrest start again. */
   quiet() {

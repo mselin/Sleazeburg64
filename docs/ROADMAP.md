@@ -459,8 +459,13 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   out (the car is then `traffic.wreck` 2, an empty police car, not a wreck: 1); off for a wreck or a flooded
   car, and, with the heat below 3, once the player is further than 150 pixels (NOTICE) from a car that is no
   longer switched on by the rule. At heat 0 `lit_shade` clears every switch as it unhooks itself. A lit car
-  within NOTICE makes the siren wail, though only the police close flash the border. No siren switch yet for
-  the player in a stolen police car (the horn button there is still the horn): next. `police.lit_shade` works the colours out only in frames
+  within NOTICE makes the siren wail, though only the police close flash the border. At the wheel of a police
+  car the switch is the player's (`police.mine_on`, taken from the car's `lit_on` on getting in): the design's
+  horn button is **Space** on the C64 (the joystick's one button is getting in and out and the handbrake), read
+  once a frame only in a police car, at any heat, with the design's two messages; switched on, the siren wails
+  even at heat 0. Getting out leaves the car an empty police car (wreck 2) with the player's switch, off at
+  heat 0. Where the C64 differs: the player's own car shows no light bar (it is sprite 0, not a traffic car),
+  only the siren and its messages. `police.lit_shade` works the colours out only in frames
   with heat (`police.make_lit` hooks it into `traffic.show`), so frames with no heat cost nothing more.
 - **Carjacking a police car raises the heat to 2** (#8, the browser game's mselin/gta-c64#126). Taking a police
   car from its officer (or a patrol's) is 16 heat, and with heat below 2 it is as many points as reach level 2,
