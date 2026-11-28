@@ -990,9 +990,11 @@ near_next       dey
 ; wreck that rolls to a stop and stays put. A traffic car is a box BOX_LONG pixels from its centre along its
 ; lane and BOX_SHORT across; the player's car is its three points with a 9 by 9 box each, as against walls.
 ; Only a move that takes the player's car nearer counts, so where traffic has driven into it, it can always
-; drive out.
+; drive out. One hit at RAM or faster is a crime (the design's ramming): 9 for a police car with an officer in
+; it, 2 for a car with a driver, 0.5 for one with none.
 
 HARD            = 180                   ; 0.7 pixels a frame
+RAM             = 205                   ; 0.8 pixels a frame: the browser game's 40 a second
 BOX_LONG        = 10
 BOX_SHORT       = 5
 NEAR_BOX        = 31                    ; nearby: within this either way
@@ -1130,22 +1132,19 @@ abs8            bpl +
 reach_a         .byte 4 + BOX_LONG, 4 + BOX_SHORT       ; lying along the axis moving, or across it
 reach_c         .byte 4 + BOX_SHORT, 4 + BOX_LONG
 
-; The player's car has run into car X at velocity (vel_off) Y: a wreck if that was hard.
-hit             lda car.vel_x + 1,y
+; The player's car has run into car X at velocity (vel_off) Y: a wreck if that was hard, and a crime harder still.
+hit             lda car.vel_x,y         ; |v|
+                sta t0
+                lda car.vel_x + 1,y
                 bpl +
-                lda car.vel_x,y         ; |v|
-                eor #$ff
-                clc
-                adc #1
+                lda #0
+                sec
+                sbc t0
                 sta t0
-                lda car.vel_x + 1,y
-                eor #$ff
-                adc #0
-                jmp ++
-+               lda car.vel_x,y
-                sta t0
-                lda car.vel_x + 1,y
+                lda #0
+                sbc car.vel_x + 1,y
 +               sta t1
+                jsr who                 ; (before it is a wreck)
                 lda t0
                 cmp #<HARD
                 lda t1
@@ -1158,7 +1157,28 @@ hit             lda car.vel_x + 1,y
                 lda #0
                 sta ghost,x
                 sta blocked,x
++               jmp rammed
+                .section low_more       ; (where there is room, and not in what waits after the map)
+; Y: the heat for ramming car X, in halves, by who was in it.
+who             ldy #1                  ; none
+                lda wreck,x
+                bne +
+                ldy #2 * 2              ; a driver
+                lda police.cop,x
+                beq +
+                ldy #2 * 9              ; an officer
 +               rts
+                .send
+                .section low_code       ; (where there is room, and not in what waits after the map)
+rammed          lda t0                  ; harder still: a crime (car.axis_move bounces next, from vel_off)
+                cmp #<RAM
+                lda t1
+                sbc #>RAM
+                bcc +
+                tya
+                jmp status.add_heat
++               rts
+                .send
 
 ; List the cars on screen for the multiplexer, starting with a different one each frame. After the window
 ; has moved for the next frame. A car shows if any of its sprite is inside the window, its centre from 11

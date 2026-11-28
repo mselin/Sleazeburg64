@@ -7,7 +7,7 @@ import { CAR_SPRITE, MAP_PIXELS, copBitmap } from './game.mjs';
 export const T = {
   ACCEL: 4, BRAKE: 11, CRUISE_MIN: 120, SLOW: 8, HELD: 175, GHOST: 80, AHEAD_MIN: 4, AHEAD_MAX: 36, SIDE: 8, P_AHEAD: 26, P_SIDE: 9,
   FAR_X: 400, FAR_Y: 320, NEAR: 37, SPAWN_GAP: 16, SHOWN_X: 182, SHOWN_Y: 110,
-  HARD: 180, BOX_LONG: 10, BOX_SHORT: 5, NEAR_BOX: 31,
+  HARD: 180, RAM: 205, BOX_LONG: 10, BOX_SHORT: 5, NEAR_BOX: 31,
 };
 const LANES = [24, 8, 8, 24];
 const KOFF = [-1, 0, 1, 0];
@@ -256,10 +256,14 @@ export class Traffic {
     return -1;
   }
 
-  /** traffic.hit: the player's car ran into car k at velocity v (1/256 pixel a frame) on that axis. */
+  /**
+   * traffic.hit: the player's car ran into car k at velocity v (1/256 pixel a frame) on that axis. A wreck from
+   * HARD; from RAM, ramming: 9 for a police car with an officer in it, 2 for one with a driver, 0.5 for none.
+   */
   hit(k, v) {
-    if (Math.abs(v) < T.HARD) return;
-    Object.assign(this.cars[k], { wreck: 1, turn: 0xff, ghost: 0, blocked: 0 });
+    const c = this.cars[k], halves = c.wreck ? 1 : c.cop ? 2 * 9 : 2 * 2;
+    if (Math.abs(v) >= T.HARD) Object.assign(c, { wreck: 1, turn: 0xff, ghost: 0, blocked: 0 });
+    if (Math.abs(v) >= T.RAM) this.heat?.add(halves);
   }
 
   /** Every car the program looks at: the traffic cars that are on, then the player's car. */

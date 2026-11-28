@@ -13,10 +13,9 @@ in it: it is committed and public.
 
 ## Plan
 
-1. PR 3 (backup): merged, mselin/Sleazeburg64#140.
-2. PR 4 (flatlined without the bill is a bust, mselin/Sleazeburg64#141, from mselin/gta-c64#120): wasted with
-   less than $500, the weapons go (`down_io`) and `back_io` heals and goes on as `busted_io`.
-   Check: 9 builds, the wasted and busted tests, full `make test`, CI. Status: in progress.
+1. PR 4 (flatlined without the bill is a bust): merged, mselin/Sleazeburg64#142.
+2. PR 5 (ramming is a crime, mselin/Sleazeburg64#143): `traffic.hit` adds 9 / 2 / 0.5 heat from `RAM`
+   (205/256 px a frame). Check: 9 builds, heat, traffic, car tests, full `make test`, CI. Status: in progress.
 
 ## Established
 
@@ -34,7 +33,7 @@ in it: it is committed and public.
   `main` in and wait again (`.claude/CLAUDE.md`). CI: `.github/workflows/build.yml`, checks `build` and
   `All checks passed`.
 - **Testing.** `make test` runs everything in VICE (x64sc) with JavaScript models held to the program frame by
-  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (28 November 2026, PR 3): 167 pass, tools 27 pass.
+  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (28 November 2026, PR 4): 168 pass, tools 27 pass.
 - **Memory is the constraint.** The map of it, and what is left where, is in `docs/NOTES.md` ("Commodore 64
   port"). Since 27 November 2026, code that runs now and then lives under the I/O area (`$d000`-`$dfff`) and
   runs through `io_gate` (`src/main.asm`), interrupts off; the panel's messages are there too
@@ -54,19 +53,22 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 4 (branch `claude/confident-euler-70sqzi`, no PR yet): `src/police.asm` (`cant_pay`; `down_io`,
-  `back_io`; `busted_io` keeps out of the car when no place is free), `tests/e2e/play.mjs` (`back`, `billed`,
-  `wasted`), `police.test.mjs` (a new test; two wasted tests given money for the bill), `docs/ROADMAP.md`.
-- PR 3 (mselin/Sleazeburg64#140, merged); before: #138, #137.
+- PR 5 (branch `claude/confident-euler-70sqzi`): `src/traffic.asm` (`RAM`, shorter `hit`, `who` in `low_more`,
+  `rammed` in `low_code`), `tests/e2e/traffic-model.mjs` (`hit` adds heat), `tests/e2e/heat.test.mjs` (a new
+  test), `docs/ROADMAP.md`.
+- PR 4 (mselin/Sleazeburg64#142, merged); before: #140, #138.
 
 ## Verification
 
-- PR 4: 9 builds assemble (default: `low_code` 46 free). The wasted, busted and hurt tests: 8 pass. Full `make test`: running.
-- PR 3: full `make test` (28 November 2026): 167 pass, tools 27 pass; CI green.
+- PR 5: 9 builds assemble (default `low_code` 31 free, autopilot 15; top_end fff2). Heat tests 3 pass;
+  traffic and car tests 33 pass. Full `make test`: running.
+- PR 4: full `make test` (28 November 2026): 168 pass, tools 27 pass; CI green.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
 ## Dead ends
 
+- Ramming's code in `TOP_CODE` or `car_extra`: both are in the waiting image, which is full (and `TOP` had
+  8 bytes). It went to `low_code` / `low_more`. `ram` as a label clashes with `RAM`.
 - The busted and wasted tests hung after `status.init` moved out: they wrote `bcd(7)` (3 bytes) to the one-byte
   `status.ammo`, and the third byte, past `status.knife`, is now `status.say` (it was the spent `init`). They
   write one byte now (`tests/e2e/police.test.mjs`). Write a variable's own size only.
@@ -105,8 +107,9 @@ in it: it is committed and public.
 
 ## Next
 
-PR 4: when the tests pass, open its PR (closes #141) and merge when CI is green. Also: check
-the officers' values against gta-c64#116 once it merges; jobs wait on gta-c64#117.
+PR 5: when the full run and CI pass, merge. Then: police ramming from heat 3 (design "Ramming, from heat 3",
+mselin/gta-c64#119/#121); shooting a police car may be 5 heat (people-model gives 1 for any car: check). Also:
+check the officers' values against gta-c64#116 once it merges; jobs wait on gta-c64#117.
 
 ## Subagent files
 

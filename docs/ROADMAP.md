@@ -167,8 +167,8 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   - **Heat** (started): points, kept in halves, at most 230; the levels from 8, 25, 60, 110 and 180, with their
     messages; it cools a level every 9 seconds with no police near, its points to that level's start, the time
     counted afresh with every crime (`status.add_heat`, `status.cooling`). The crimes the game has so far: a
-    punch that lands 3, a stab or a kill 6, a shot 1.5, a car hit by one 1, taking a car from its driver 4.
-    Still to come: ramming, and police cars (their crimes).
+    punch that lands 3, a stab or a kill 6, a shot 1.5, a car hit by one 1, taking a car from its driver 4,
+    ramming (see Milestone 4). Still to come: police cars' own crimes.
   - **The chase** (started, `src/police.asm`). With heat, up to min(5, heat) police cars, one every 2.2
     seconds: traffic cars marked in `police.cop`, white, at the fastest a traffic car goes (100 pixels a second
     where the design's do 188: a traffic car's speed is a byte), appearing where traffic does. While there is
@@ -503,6 +503,11 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   there are at most five traffic cars, a patrol is one in eight, and there was no room for the distances; and
   the wait counts down only in frames with heat (`police.backup_tick`, from `lit_switch`), the call needing heat
   anyway. The flooding half has nothing to do here: only the player's car floods (below).
+- **Ramming** (#143, the design's crime table). The player's car hitting a traffic car at `RAM` (205/256 pixels a
+  frame, the design's 40 a second) or faster is 9 heat for a police car with an officer in it, 2 for a car with a
+  driver, 0.5 for one with none (`traffic.hit`, `who`, `rammed`). Where the C64 differs: the speed is the
+  player's own on the axis of the hit, not the closing speed, traffic here never driving into the player; and
+  police cars do not ram yet, so the design's exception for one that rammed the player does not come up.
 - **Drivers leave a flooding car** (#8, the browser game's mselin/gta-c64#128): nothing to do yet. Here only the
   player's car wades and floods (`water.asm`). Traffic keeps to its lanes, does not collide with other traffic,
   and is never pushed: the player's car bounces off it (`traffic.bump`). So a car with a driver never reaches
