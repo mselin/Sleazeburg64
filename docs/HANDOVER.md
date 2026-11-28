@@ -29,11 +29,19 @@ Then three PRs, each merged when green:
    driving, stopped for good, the two messages, the bits travelling with the car. Check: a test where a car
    with anti-theft stops after its time and will not go again. Status: merged (#120).
 2. PR D. Lane assist. Check: a test of the swerve and its message. Status: merged (#121).
-3. PR E. Emergency braking (bit 6; anti-theft keeps the low 6 bits). Steps: E1 the bit, rolled in `police.fit`
-   (<64, sports <128, never police), masks `$7f` to `$3f`; E2 the scan, braking and latch, under the I/O area
-   through `io_gate`, only for a car with the bit going fast enough; E3 the models; E4 tests (a person, a car,
-   the latch and its message, reversing) and the frame budget. Check: those tests and a full `make test`
-   (both builds fit). Status: blocked on room (measured 28 November 2026, below); asking the owner.
+3. PR E. Emergency braking, cut down (the owner's choice, 28 November 2026, "Cut-down version": about 200
+   bytes). Bit 6 of the assist byte (anti-theft keeps the low 6, masks `$7f` to `$3f`), rolled in `police.fit`
+   (<64, flat, never police). Sees people (on, not down) and moving cars only, no walls, no 35 % rule; a box
+   ahead of the car (along: from 12 px behind the middle to 28 + fwd/32 px ahead; across 7.5 px). From RUN_OVER
+   forward: brakes at 60 to a stop (the brake operand `do_brake+3` is the state: 40 idle, 60 braking, 41
+   latched), then holds the car until the throttle is let go; one message. Steps: E1 the bit and dispatch; E2
+   `ebrake` and `look`; E3 models; E4 tests, frame budget, ROADMAP differences. Check: tests and a full
+   `make test`, all three builds fit. Status: E1 in progress.
+4. PR S (Sleazeburg64#126, the owner's request and choices, 28 November 2026, done before PR E): bigger cars
+   (19 × 10 to about 22 × 12, as far as a 24 × 21 sprite holds turned), people and riders about 2 pixels
+   smaller; the body numbers follow. Check: pictures and physics tests updated, full `make test`. Status: next.
+5. PR P (#126): the police car's own frames (light bar) and red/blue flashing while it chases; 1K of frames to
+   find room for. Status: later.
 (The alarm's sound waits for sound, milestone 4; its lights flash the car's sprite yellow.)
 Difficulty done: #118 (riders), #119 (title page, D).
 
@@ -124,11 +132,13 @@ Difficulty done: #118 (riders), #119 (title page, D).
 
 ## Next
 
-Emergency braking does not fit. Measured on 5d2e4a7 (`.warn` in `src/main.asm`, then restored): `boot` 123
-bytes left, the texts under the I/O area (`io_late` + `io_text`, to `$e000`) 16, `io_code` 7; the tile rooms
-32/5/30/19/22/1. NOTES' "about 1.1K left in boot" is stale. The full design (scan of people, cars and walls,
-braking to 3 px short, the latch, two messages of 59 characters) needs an estimated 500-600 bytes. Waiting for
-the owner: cut it down, make room, or shelve it.
+PR S first (#126): measure how big a car fits turned (`carFrame`, `tools/assets.mjs:247`), then the body
+numbers (`people.asm` BODY_LONG/SHORT, CAR_LONG; car-car circles, wall points), the person's figure
+(`personAt`), riders. Then back to PR E:
+
+Implement E1: move `officers_go` (police, room 2) to room 3; `anti` dispatch `asl / bcs a_lane / bmi a_eb`;
+masks `$3f`; the roll in `police.fit`; reset the brake operand in `foot.take_io`. Room on 5d2e4a7: tile rooms
+32/5/30/19/22/1, HIGH 33, EXTRA 14, io_code 7, io_more 19, I/O texts 16 (lower IO_LATE for the message).
 
 ## Subagent files
 
