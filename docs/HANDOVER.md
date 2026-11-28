@@ -107,7 +107,7 @@ in it: it is committed and public.
 
 ## Next
 
-PR R: when `make test` passes, commit, open the PR, merge when green. Then PR 1 (plan step 2). Also: check the
+PR R: open, merge when green. Then PR 1 (plan step 2). Also: check the
 officers' values against gta-c64#116 once it merges; jobs wait on gta-c64#117.
 
 ## Subagent files
