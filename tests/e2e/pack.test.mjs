@@ -20,10 +20,10 @@ test('the program file carries the map and the code that is copied up packed, an
 
 test('start unpacks it in place, byte for byte, before anything else is set up', () =>
   withProgram(game.prg, async (vice) => {
-    // The first thing after the unpacking and the copies up. (Run to the unpacker first: car.init runs from the
-    // waiting area, which reaches into the BASIC ROM's addresses, which run as the program loads.)
+    // The first thing after the unpacking, the copies up and police.init. (Run to the unpacker first, to be sure
+    // of stopping after it.)
     await vice.runTo(L.unpack);
-    await vice.runTo(L['car.init']);
+    await vice.runTo(L['car.place']);
     // (Bar the code copied in after the map by then, from its place further on, which is checked after; and
     // what waits past HIGH_CODE, the last of the code under the I/O area, which is copied up first and then
     // written over by the code copied to HIGH_CODE.)

@@ -13,12 +13,15 @@ in it: it is committed and public.
 
 ## Plan
 
-1. PR D (#8, mselin/gta-c64#132/#133): officer down. Make room (the inits run once from places written only
-   later: `late_once`, `once_msg`, `once_basic`, `src/main.asm`), then `police.officer_down` from
-   `people.crime`, message 18, the model (`play.mjs` `officerDown`, `people-model.mjs` `crime`) and three tests
-   in `tests/e2e/police.test.mjs` ("officer down, ..."). Check: all 9 builds assemble, full `make test`, CI.
-   Status: full `make test` passes; PR open, merge when green.
-2. Next item: the lights and siren switch (the player's, in a police car; relates to mselin/gta-c64#136).
+1. PR R (room): run `video.init` and the other inits once from where the multiplications' table goes
+   (`.section once_sq` at `SQUARES_START`), `car.init` last from `COP_FRAMES` (`late_once`). Check: 9 builds,
+   full `make test`, CI. Status: builds pass (EXTRA_CODE 640 left, below `$2000` 149, HIGH_CODE 40); full
+   `make test` running.
+2. PR 1 (police lights, per car): `lit_on` per slot, set and cleared by the design's rules ("Lights and
+   siren", design.md), an empty police car not a wreck; siren wails for a lit car within NOTICE, border only
+   for the police close. Model, tests. Check: 9 builds, full `make test`, CI.
+3. PR 2 (the player's switch): Space at the wheel of a police car switches it, the two messages, kept when
+   the player gets out. Check: the same.
 
 ## Established
 
@@ -53,19 +56,16 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR D (branch `claude/confident-euler-70sqzi`, not yet committed when this was written): `src/main.asm` (the
-  three once places), `src/status.asm` (`init` in `late_once`, `MSG_DOWN`, `m18` in `car_extra`),
-  `src/people.asm` (`crime` calls `police.officer_down`; `at_person` shared with `scatter`), `src/police.asm`
-  (`officer_down`, `at_wheel`, `all_units`, `unit`, `off_x`/`off_y`), the inits of `people`, `gun`, `traffic`,
-  `frames`, `foot` moved; models, tests, ROADMAP, NOTES.
-- Merged before: #132 police carjack heat 2, PR F (drivers leaving a flooding car: nothing to do yet).
+- PR R (branch `claude/confident-euler-70sqzi`): `src/waiting.asm` (`once_sq_image`, replaces `once`),
+  `src/main.asm` (raise it after `high_image`; `car.init` last in start), `.section once_sq` round the inits in
+  `video.asm`, `irq.asm`, `sprites.asm`, `pickups.asm`, `honk.asm`, `status.asm`, `people.asm`, `gun.asm`;
+  `car.init` in `late_once`. `docs/NOTES.md`.
+- Merged before: PR D (officer down), #132 police carjack heat 2, PR F.
 
 ## Verification
 
-- PR D: all 9 builds of `/tmp/claude-0/builds.sh` (a scratch script: assembles each variant and prints what is
-  left) assemble. Left: `EXTRA_CODE` 11, `TOP` 2, `HIGH_CODE` 1, below `$2000` 21 (autopilot 5).
+- PR R: all 9 builds of `/tmp/claude-0/builds.sh` (a scratch script) assemble. Full `make test`: 160 of 161 passed; the unpacking test (pack.test.mjs) stopped at car.init, which now runs last, so it now stops at car.place, and passes.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
-- PR D: full `make test` on 28 November 2026: 161 pass, tools 27 pass, exit 0.
 
 ## Dead ends
 
@@ -87,8 +87,8 @@ in it: it is committed and public.
 
 - A store to `$00ff,x` is a zero-page store that wraps round in page 0: it overwrote the CPU port at start.
   Copying into the stack page needs `sta @w` (`src/main.asm`, `lay_down`).
-- Code waiting after the map must end before `HIGH_CODE` with `car.init` included: once it did not, and copying
-  the code up wrote over `car.init` before it ran (the check in `src/waiting.asm` now covers it).
+- Code waiting after the map must end before `HIGH_CODE` (what start runs once included): once it did not, and
+  copying the code up wrote over `car.init` before it ran (the check in `src/waiting.asm` now covers it).
 - Writing the border black in every frame with no heat broke the timing-tight screen test (above).
 - 64tass labels are case-insensitive: a constant and a label of the same letters clash (`GET_OUT`/`get_out`,
   `WINDOW`/`window`, `pace`, `down`, `px`). Macros' names clash with labels too (`put`, `gate`).
@@ -107,8 +107,8 @@ in it: it is committed and public.
 
 ## Next
 
-Finish PR D: wait for its checks, merge when green (closes nothing: #8 stays open for the other browser-game changes).
-Then the lights and siren switch; check the officers' values against gta-c64#116; jobs wait on gta-c64#117.
+PR R: open, merge when green. Then PR 1 (plan step 2). Also: check the
+officers' values against gta-c64#116 once it merges; jobs wait on gta-c64#117.
 
 ## Subagent files
 

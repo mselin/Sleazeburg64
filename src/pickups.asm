@@ -70,6 +70,7 @@ a_at_hi         .byte ?, ?, ?, ?
                 .endv
 
 ; Place them all, at start.
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
 init            ldx #COUNT - 1
 -               stx who
                 jsr place
@@ -85,6 +86,7 @@ init            ldx #COUNT - 1
                 sta last_col
                 sty last_row
                 jmp all_near
+                .send
 
 ; Pickup who somewhere new: a pavement, grass or plaza tile, not by the start, its kind by the shares
 ; (place_io, under the I/O area).

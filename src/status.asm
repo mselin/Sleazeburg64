@@ -88,7 +88,7 @@ ink             = sum + 1
 lead            = sum                   ; printing the money (whose byte is in value): 0 while its digits are leading zeros
 
                 .section status
-                .section late_once      ; (run once, at start, from where the police cars' frames go: main.asm)
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
 ; The start of a game: nothing, full health, no ammo (no gun yet); and the first message.
 init            lda #0
                 ldx #2

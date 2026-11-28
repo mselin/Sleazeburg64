@@ -69,6 +69,7 @@ advance         .macro pointer, amount
 +
                 .endm
 
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
 init            lda #$ff                ; no copy made ahead yet
                 sta pre_way
                 lda #BLACK
@@ -143,6 +144,7 @@ init            lda #$ff                ; no copy made ahead yet
                 sta frame.cur_d018
                 sta frame.next_d018
                 jmp frame.init
+                .send
 
 ; The fine scroll for the window's position. Scrolling the picture right by 7 - n shows it from pixel n.
 fine            lda cam_lo
@@ -642,6 +644,7 @@ COPY_SIZE       = 2 + ROWS * 6 + 1 + 2 + 2 + 3 + 1      ; ldx #39, the rows, dex
                 .cerror COPIES < SQUARES_HI + 512, "the copies run into the multiplication table"
 copy_lo         .byte <(COPIES + range(9) * COPY_SIZE)
 copy_hi         .byte >(COPIES + range(9) * COPY_SIZE)
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
 delta_lo        .byte <(DELTAS + $10000)
 delta_hi        .byte >(DELTAS + $10000)
 
@@ -748,6 +751,7 @@ next_way        lda j                   ; each in its own place
                 dex
                 bpl -
                 rts
+                .send
 
 ; Draw every row of the screen at target from the map.
 draw_all        lda #$ff                ; (no copy made ahead is any good after this)
@@ -930,6 +934,7 @@ colour_hi       .byte >COLOUR_00, >COLOUR_10, >COLOUR_01, >COLOUR_11
 
 ; Write the colour routine for a window starting on a tile's column gx and row gy (0 for the first, 1 for
 ; the second), at ptr. Y stays 0, for emit.
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
 write_colour    ldy #0
                 lda gx
                 clc
@@ -1016,6 +1021,7 @@ emit            sta (ptr),y
                 bne +
                 inc ptr + 1
 +               rts
+                .send
 
 row40_lo        .byte <(range(ROWS) * 40)
 row40_hi        .byte >(range(ROWS) * 40)
