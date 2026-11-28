@@ -5,6 +5,7 @@
 import { MAP_PIXELS, MAP_SIZE, PUNCH_SPRITE, assets, spriteData } from './game.mjs';
 import { direction16 } from './car-model.mjs';
 import { TrafficCar } from './traffic-model.mjs';
+import { H } from './heat-model.mjs';
 
 export const F = {
   WALK: 297, WALK_DIAGONAL: 210, SWIM: 113, SWIM_DIAGONAL: 80, STRIDE: 184, SLOW: 230, REACH: 90,
@@ -105,7 +106,10 @@ export class Player {
     if (i < 0) return;
     const c = traffic.cars[i], car = this.car;
     traffic.stolen = c.cop || c.patrol ? 1 : 0; // a police car, chasing or on patrol: a stolen one (police.cruiser)
-    if (c.cruise) this.heat?.add(c.cop ? 2 * 16 : 2 * 4); // taken from its driver (heat-model.mjs)
+    // Taken from its driver (heat-model.mjs): 4, or a police car's 16, and that police car's heat straight up to 2 in
+    // the one rise, if it was below (mselin/gta-c64#126).
+    const h = this.heat;
+    if (c.cruise && h) h.add(traffic.stolen ? (h.level < 2 ? Math.max(2 * 16, H.LEVELS[2] - h.points) : 2 * 16) : 2 * 4);
     const v = (c.dir & 2 ? -c.sp * 2 : c.sp * 2) || 0; // (never -0)
     Object.assign(car, { x: c.x, y: c.y, angle: c.face << 12, vx: c.dir & 1 ? 0 : v, vy: c.dir & 1 ? v : 0, colour: c.col });
     traffic.cars[i] = new TrafficCar({ on: 0 });

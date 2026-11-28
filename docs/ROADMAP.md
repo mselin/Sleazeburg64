@@ -458,6 +458,10 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   and none once the officer is out, the car being a wreck then), and no siren switch for the player in a
   stolen police car (the horn button there is still the horn). `police.lit_shade` works the colours out only in frames
   with heat (`police.make_lit` hooks it into `traffic.show`), so frames with no heat cost nothing more.
+- **Carjacking a police car raises the heat to 2** (#8, the browser game's mselin/gta-c64#126). Taking a police
+  car from its officer (or a patrol's) is 16 heat, and with heat below 2 it is as many points as reach level 2,
+  so the heat goes straight up to 2 with the one announcement (`police.jack_heat`, called from `foot.take_io`).
+  With heat 2 or more it only adds the 16. An empty police car taken is still no crime.
 - Sound effects and an original tune, sharing the SID's three voices.
 - Loading from disk for anything that does not fit in memory at once.
 - NTSC support, if wanted.

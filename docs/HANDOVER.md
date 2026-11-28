@@ -118,11 +118,11 @@ and flashing. And Sleazeburg64#123 (the owner's decision): the C64 version is th
 
 ## Next
 
-PR P is mselin/Sleazeburg64#131 (closes #126). It is green, but it fell behind main (#130, the browser game's
-roadmap notes), so main is merged in; merge it when green again. The design gap is filed as mselin/gta-c64#136
-(no two-coloured halves on a C64; the switch rules). Then: the roadmap's new browser-game notes (police carjack heat,
-flooded drivers, the lights and siren switch, officer down), each needing an issue here; check the officers'
-values against gta-c64#116; jobs wait on gta-c64#117.
+PR J (#8, gta-c64#126): a police car taken from its officer sends heat below 2 straight to 2 (`police.jack_heat`
+in io_late, called from `foot.take_io`; io_code had 7 bytes free and the tile rooms none). Police tests pass
+(25/25); full `make test` then PR, merge when green. Then: drivers leave a flooding car, the lights and siren
+switch (relates to gta-c64#136), officer down; check the officers' values against gta-c64#116; jobs wait on
+gta-c64#117.
 
 ## Subagent files
 
