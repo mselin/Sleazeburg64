@@ -241,9 +241,9 @@ writeFileSync(join(dir, 'map.bin'), out);
 
 // ---------- the car: a two-colour sprite in 16 directions ----------
 // Sprite pixel (i, j) is the city pixel (x + i - 12, y + j - 10) for a car whose centre is at (x, y). The car
-// is 19 pixels long and 10 wide with rounded corners, and the windscreen and rear window are holes through
+// is 20 pixels long and 11 wide (the design's sedan, the most a sprite holds turned) with rounded corners, and the windscreen and rear window are holes through
 // it. Direction k points at k * 22.5 degrees clockwise from east, as the program counts angles.
-export const CAR = { length: 19, width: 10 };
+export const CAR = { length: 20, width: 11 };
 export function carFrame(k) {
   // Rounded, so that a quarter turn is exactly one and pixels on an edge fall the same way in every direction.
   const a = (k * Math.PI) / 8, c = Math.round(Math.cos(a) * 1e9) / 1e9, s = Math.round(Math.sin(a) * 1e9) / 1e9;
@@ -254,8 +254,9 @@ export function carFrame(k) {
       const u = rx * c + ry * s, v = -rx * s + ry * c;
       const au = Math.abs(u), av = Math.abs(v);
       let on = au <= CAR.length / 2 && av <= CAR.width / 2;
-      if (on && au > 7.5 && av > 3 && Math.hypot(au - 7.5, av - 3) > 2) on = false; // rounded corners
-      if ((u >= 2 && u <= 4.5 && av <= 3.5) || (u >= -7.5 && u <= -6 && av <= 3.5)) on = false; // windows
+      const cu = CAR.length / 2 - 2, cv = CAR.width / 2 - 2;
+      if (on && au > cu && av > cv && Math.hypot(au - cu, av - cv) > 2) on = false; // rounded corners
+      if ((u >= 2 && u <= 4.5 && av <= cv + 0.5) || (u >= -cu && u <= -cu + 1.5 && av <= cv + 0.5)) on = false; // windows
       if (on) bytes[j * 3 + (i >> 3)] |= 0x80 >> (i & 7);
     }
   return bytes;
@@ -287,7 +288,11 @@ writeFileSync(join(dir, 'car.bin'), car);
 // the other twenty-nine by flipping them when it starts (PLAYER_MADE says how): east and south in poses 0-2,
 // and south-east in all five.
 export const PLAYER_DIRS = 8, PLAYER_POSES = 5;
-const STRIDES = [-1, -0.5, 0, 0.5, 1];
+// Everyone on foot or riding is drawn 1 / FIGURE of the browser game's size at its zoom 1, so that beside a car
+// they look nearer their size (the owner's choice, Sleazeburg64#126): the shapes are sampled FIGURE times as far
+// apart. How big a target they are stays the design's.
+export const FIGURE = 1.2;
+const STRIDES = [-1, -0.75, 0, 0.75, 1];
 /**
  * A person facing +x with +y on their right: 0 nothing, 1 black, 2 white, 3 yellow. `punch`: the right arm
  * straight out in front, the design's punch, with a bigger fist about 7 pixels ahead of the middle.
@@ -317,7 +322,7 @@ function personAt(pose, x, y, punch = false) {
     if (nearLine(0, side * 4, hx * 0.6, hy, 1.1)) c = 3;
     if (disc(hx, hy, 1.3)) c = 2;
   }
-  if (disc(0.6, 0, 2.7)) c = x > 1.5 ? 2 : 1; // the head: hair, with the face to the front
+  if (disc(0.6, 0, 2.7)) c = x > 0.9 ? 2 : 1; // the head: hair, with the face to the front
   return c;
 }
 /** A ring a sprite pixel wide round whatever is drawn in a 12 x 21 grid of pixel pairs, in colour c. */
@@ -336,7 +341,7 @@ export function playerPixels(d, p, punch = false) {
   for (let br = 0; br < 10; br++)
     for (let m = 0; m < 12; m++) {
       const dx = 2 * m + 1 - 12, dy = 2 * br + 1 - 10; // the middle of the block
-      const c = personAt(p, cs * dx + sn * dy, -sn * dx + cs * dy, punch);
+      const c = personAt(p, FIGURE * (cs * dx + sn * dy), FIGURE * (-sn * dx + cs * dy), punch);
       px[2 * br * 12 + m] = px[(2 * br + 1) * 12 + m] = c;
     }
   ring(px, 1);
@@ -512,7 +517,7 @@ export function personPixels(d, p) {
   for (let br = 0; br < 10; br++)
     for (let m = 0; m < 12; m++) {
       const dx = 2 * m + 1 - 12, dy = 2 * br + 1 - 10;
-      const c = [0, 1, 3, 2][personAt(p, cs * dx + sn * dy, -sn * dx + cs * dy)]; // shirt and skin swap places
+      const c = [0, 1, 3, 2][personAt(p, FIGURE * (cs * dx + sn * dy), FIGURE * (-sn * dx + cs * dy))]; // shirt and skin swap places
       px[2 * br * 12 + m] = px[(2 * br + 1) * 12 + m] = c;
     }
   ring(px, 1);
@@ -544,7 +549,7 @@ export function downPixels() {
   const px = new Array(12 * 21).fill(0);
   for (let br = 0; br < 10; br++)
     for (let m = 0; m < 12; m++) {
-      const c = at(2 * m + 1 - 12, 2 * br + 1 - 10);
+      const c = at(FIGURE * (2 * m + 1 - 12), FIGURE * (2 * br + 1 - 10));
       px[2 * br * 12 + m] = px[(2 * br + 1) * 12 + m] = c;
     }
   ring(px, 1);
@@ -581,7 +586,7 @@ export function scooterPixels(d) {
   for (let br = 0; br < 10; br++)
     for (let m = 0; m < 12; m++) {
       const dx = 2 * m + 1 - 12, dy = 2 * br + 1 - 10;
-      px[2 * br * 12 + m] = px[(2 * br + 1) * 12 + m] = scooterAt(cs * dx + sn * dy, -sn * dx + cs * dy);
+      px[2 * br * 12 + m] = px[(2 * br + 1) * 12 + m] = scooterAt(FIGURE * (cs * dx + sn * dy), FIGURE * (-sn * dx + cs * dy));
     }
   ring(px, 1);
   return px;
@@ -589,8 +594,8 @@ export function scooterPixels(d) {
 export function scooterDownPixels() {
   const px = downPixels();
   // The scooter on its side to their right, along them: a black bar with a wheel at each end.
-  for (let j = 2; j < 19; j++) px[j * 12 + 10] = px[j * 12 + 10] || 1;
-  for (const j of [2, 3, 17, 18]) px[j * 12 + 11] = 1;
+  for (let j = 4; j < 17; j++) px[j * 12 + 10] = px[j * 12 + 10] || 1;
+  for (const j of [4, 5, 15, 16]) px[j * 12 + 11] = 1;
   return px;
 }
 export function scooterFrames() {
@@ -622,7 +627,7 @@ export function skaterPixels(d) {
   for (let br = 0; br < 10; br++)
     for (let m = 0; m < 12; m++) {
       const dx = 2 * m + 1 - 12, dy = 2 * br + 1 - 10;
-      px[2 * br * 12 + m] = px[(2 * br + 1) * 12 + m] = skaterAt(cs * dx + sn * dy, -sn * dx + cs * dy);
+      px[2 * br * 12 + m] = px[(2 * br + 1) * 12 + m] = skaterAt(FIGURE * (cs * dx + sn * dy), FIGURE * (-sn * dx + cs * dy));
     }
   ring(px, 1);
   return px;
@@ -630,8 +635,8 @@ export function skaterPixels(d) {
 export function skaterDownPixels() {
   const px = downPixels();
   // The board on its side to their right, along them: a shorter black bar, a wheel at each end.
-  for (let j = 4; j < 17; j++) px[j * 12 + 10] = px[j * 12 + 10] || 1;
-  for (const j of [4, 16]) px[j * 12 + 11] = 1;
+  for (let j = 5; j < 16; j++) px[j * 12 + 10] = px[j * 12 + 10] || 1;
+  for (const j of [5, 15]) px[j * 12 + 11] = 1;
   return px;
 }
 export function skaterFrames() {

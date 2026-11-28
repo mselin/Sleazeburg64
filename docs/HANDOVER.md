@@ -28,9 +28,21 @@ Then three PRs, each merged when green:
    always has anti-theft and never the other two, by the design now, not the ROADMAP) and anti-theft: the time while
    driving, stopped for good, the two messages, the bits travelling with the car. Check: a test where a car
    with anti-theft stops after its time and will not go again. Status: merged (#120).
-2. PR D. Lane assist. Check: a test of the swerve and its message. Status: code and tests done
-   (`tests/e2e/assist.test.mjs`, 4 pass; both builds fit); full `make test` and the PR next.
-3. PR E. Emergency braking. Check: tests stopping for a person and a car.
+2. PR D. Lane assist. Check: a test of the swerve and its message. Status: merged (#121).
+3. PR E. Emergency braking, cut down (the owner's choice, 28 November 2026, "Cut-down version": about 200
+   bytes). Bit 6 of the assist byte (anti-theft keeps the low 6, masks `$7f` to `$3f`), rolled in `police.fit`
+   (<64, flat, never police). Sees people (on, not down) and moving cars only, no walls, no 35 % rule; a box
+   ahead of the car (along: from 12 px behind the middle to 28 + fwd/32 px ahead; across 7.5 px). From RUN_OVER
+   forward: brakes at 60 to a stop (the brake operand `do_brake+3` is the state: 40 idle, 60 braking, 41
+   latched), then holds the car until the throttle is let go; one message. Steps: E1 the bit and dispatch; E2
+   `ebrake` and `look`; E3 models; E4 tests, frame budget, ROADMAP differences. Check: tests and a full
+   `make test`, all three builds fit. Status: E1 in progress.
+4. PR S (Sleazeburg64#126, the owner's request and choices, 28 November 2026, done before PR E): bigger cars
+   (19 × 10 to 20 × 11: a fit test showed 21 × 11 and 22 × 12 run off the sprite turned), people and riders
+   drawn 1/1.2 (`FIGURE`); body numbers BODY_LONG 64*25/2, BODY_SHORT 64*8, PUSH_LONG 64*23/2, PUSH_OUT 8.
+   Check: pictures and physics tests updated, full `make test`. Status: full `make test` running.
+5. PR P (#126): the police car's own frames (light bar) and red/blue flashing while it chases; 1K of frames to
+   find room for. Status: later.
 (The alarm's sound waits for sound, milestone 4; its lights flash the car's sprite yellow.)
 Difficulty done: #118 (riders), #119 (title page, D).
 
@@ -67,7 +79,11 @@ Difficulty done: #118 (riders), #119 (title page, D).
 
 ## Changes
 
-- PR D (branch, not merged): lane assist. `TILE_ROOM` 96 (`src/main.asm`, `tools/assets.mjs` + test);
+- PR S (branch `claude/confident-euler-70sqzi`, from 5d2e4a7): `tools/assets.mjs` (CAR 20×11, FIGURE, face
+  `x > 1`, STRIDES ±0.75, riders' bars), `tools/assets.test.mjs` (smaller counts), `src/people.asm` and
+  `tests/e2e/people-model.mjs` (body numbers), `tests/e2e/pickups.test.mjs` (floor of 12.5); ROADMAP.
+- PR E: emergency braking, waits for PR S.
+- Merged #121, PR D: lane assist. `TILE_ROOM` 96 (`src/main.asm`, `tools/assets.mjs` + test);
   `src/car.asm` (`wait`/`swerve`/`pull`; `anti` goes to `lane` for bit 7 and lane comes back to `a_back`;
   `lane` in pieces over rooms 1, 2, 4, 5, 6; `update` starts `turn` from `pull`, $40/$c0), `src/police.asm` (`fit`: bit 7), `src/foot.asm` (`park` clears it, `got`
   masks), `src/status.asm` (MSG_LANE in room 1); models car (`lane`), traffic (roll; `Rnd.carry`), foot,
@@ -92,6 +108,8 @@ Difficulty done: #118 (riders), #119 (title page, D).
 
 ## Dead ends
 
+- People at 1/1.2 with the old shapes: the face vanished (front and back alike) and the half strides
+  merged on diagonals (24 of 42 frames distinct). Fixed by the face from x > 1 and strides ±0.75.
 - Two colour routines (3c1fa91): 20 raster lines too slow, 3 late frames. Do not retry for room.
 - `low_code` holds only about 6 bytes in the default build and fewer in the autopilot one (`tools/emulator-test.sh`, last step of `make test`): do not put code there.
 - Lane assist as a detour in every frame (`wheel` round steer, `lane` round anti): 27 cycles, a late frame.
@@ -120,9 +138,11 @@ Difficulty done: #118 (riders), #119 (title page, D).
 
 ## Next
 
-Full `make test` for PR D, open the PR (refs #61), merge when green. Then PR E (emergency braking): room in
-NOTES (rooms 5-32 bytes; room 6 1); time is the harder part: the long traffic drive's frame 355 has about 13 cycles left
-(NOTES, frame budget), so emergency braking must cost nothing in a car without it, as lane assist does.
+PR S (#126): check the full `make test`, then open the PR, merge when green. Then PR P or back to PR E:
+
+Implement E1: move `officers_go` (police, room 2) to room 3; `anti` dispatch `asl / bcs a_lane / bmi a_eb`;
+masks `$3f`; the roll in `police.fit`; reset the brake operand in `foot.take_io`. Room on 5d2e4a7: tile rooms
+32/5/30/19/22/1, HIGH 33, EXTRA 14, io_code 7, io_more 19, I/O texts 16 (lower IO_LATE for the message).
 
 ## Subagent files
 

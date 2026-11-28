@@ -272,7 +272,7 @@ async function runOver(vice, w, seed) {
   const p = await putPerson(vice, L, w.people, 2, { x: 292, y: 24, way: 1, spd: 0, col: 4, wait: 255 });
   for (let i = 1; i <= 120 && !p.down; i++) await pass(vice, L, w, JOY.UP, `driving at them, ${i} frames`);
   assert.equal(p.down, P.DOWN_TIME, 'run over');
-  assert.equal(p.px - w.car.px, P.BODY_LONG / 64, 'by the front of the car');
+  assert.equal(p.px - w.car.px, Math.floor(P.BODY_LONG / 64), 'by the front of the car');
   return p;
 }
 

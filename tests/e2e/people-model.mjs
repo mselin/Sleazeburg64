@@ -7,7 +7,7 @@ import { LOWEST } from './traffic-model.mjs';
 
 export const P = {
   CROWD: 4, REACH: 9, TREAD: 4, ARRIVE_GAP: 16, FAR: 0x180, BACK_ODDS: 205, SPRITE: 0x2000 / 64,
-  RUN_OVER: 154, BODY_LONG: 64 * 12, BODY_SHORT: 64 * 15 / 2, MOVING: 5, PUSH_LONG: 64 * 11, PUSH_OUT: 7, DOWN_TIME: 200, DOWN_FRAME: 20, JAY_ODDS: 26,
+  RUN_OVER: 154, BODY_LONG: 64 * 25 / 2, BODY_SHORT: 64 * 8, MOVING: 5, PUSH_LONG: 64 * 23 / 2, PUSH_OUT: 8, DOWN_TIME: 200, DOWN_FRAME: 20, JAY_ODDS: 26,
   HALT: 10, TURN_AFTER: 75, PUNCH_WAIT: 18, STAB_WAIT: 14, STAB_REACH: 10, ARM_OUT: 10, PUNCH_REACH: 7, PUNCH_LIM: 7, SCARE: 60, FLEE_TURNS: 50, CAR_LONG: 13, CAR_SHORT: 8, CAR_SQUARE: 10,
   SHIRTS: [4, 8, 3, 2, 10, 9, 5, 1], // purple, orange, cyan, red, light red, brown, green, white
   // Riders, one time in seven or so, by the difficulty (people.difficulty): on classic (0), skaters in a light
@@ -414,7 +414,7 @@ export class People {
   }
   /**
    * people.push_io: `p`, within 15 of the slow car `car` (its picture's way `k`) both ways, whose footprint its
-   * body takes in (along it within PUSH_LONG, across it within 6 pixels, rounded), moved across it to PUSH_OUT
+   * body takes in (along it within PUSH_LONG, across it within 7 pixels, rounded), moved across it to PUSH_OUT
    * out, the nearer side first, then the other, to the first not into a wall nor a car of `traffic` (not the
    * player's car, which pushes them); with neither, knocked down, as by a punch.
    */
