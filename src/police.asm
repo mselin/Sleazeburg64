@@ -741,6 +741,21 @@ no_officer      rts
                 .section tile_room4
                 .send
 
+                .section io_late        ; (under the I/O area too: main.asm)
+; The heat for a police car taken from its officer (foot.take_io, through the gate): 16, and with heat below 2,
+; enough for 2 in the one rise (mselin/gta-c64#126). In A.
+jack_heat       lda status.heat
+                cmp #2
+                bcs +
+                sec                     ; (below 2, the points are less than a page)
+                lda status.level_lo + 2
+                sbc status.points
+                cmp #2 * 16
+                bcs ++
++               lda #2 * 16
++               rts
+                .send
+
                 .section police_extra   ; (where there is room: waiting.asm)
 gate_shoot      #io_gate shoot_io       ; (a gate, as those in low_more)
                 .send

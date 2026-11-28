@@ -648,7 +648,8 @@ beyond_y
                 .next
                                 .section io_code        ; (under the I/O area, through the gate: main.asm)
 ; Car X of the traffic's tables becomes the player's: heat 4, if it is taken from its driver (one driving: a car
-; left standing has none), and 16 for a police car's; a police car, driven, is a stolen one (police.cruiser).
+; left standing has none), and 16 for a police car's, with the heat up to 2 if it was below; a police car,
+; driven, is a stolen one (police.cruiser).
 take_io         lda police.cop,x        ; (chasing, or on patrol)
                 ora police.patrol,x
                 sta police.stolen
@@ -659,7 +660,7 @@ take_io         lda police.cop,x        ; (chasing, or on patrol)
                 lda #2 * 4
                 ldy police.stolen
                 beq +
-                lda #2 * 16
+                jsr police.jack_heat    ; (a police car's)
 +               jsr status.heat_a
                 pla
                 tax

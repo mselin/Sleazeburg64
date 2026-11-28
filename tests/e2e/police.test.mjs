@@ -321,22 +321,43 @@ test('knocking an officer down is 14 heat, killing one 28; one who is down arres
   }));
 
 // ---------- a stolen police car ----------
-test('a police car taken from its driver is 16 heat; driving it near the police at heat 1 puts the heat up to 2; out of it, it is an empty police car', () =>
+/** On foot in the street, a police car coming west at them: it stops for them, and they walk up and get in. */
+async function carjackCop(vice, w) {
+  await putOnFoot(vice, Q, w, 200, 24, 0);
+  for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+  const cop = await putTrafficCar(vice, Q, w, 0, { x: 250, y: 24, dir: 2, cruise: 255, col: WHITE });
+  cop.cop = 1;
+  await vice.write(Q['police.cop'], [1]);
+  let i = 0;
+  while (w.player.on && i < 200) {
+    const near = Math.abs(cop.px - w.player.px) < 16;
+    await pass(vice, Q, w, near ? (i & 1 ? JOY.FIRE : 0) : JOY.RIGHT, `up to the police car and in, ${++i} frames`);
+  }
+  assert.equal(w.player.on, 0, `in the police car (${i} frames)`);
+  assert.equal(w.traffic.stolen, 1, 'a stolen police car');
+}
+
+/** Out of the car, or into the one in reach, by pressing fire. */
+async function inOrOut(vice, w, on, what) {
+  let i = 0;
+  while (w.player.on !== on && i < 60) await pass(vice, Q, w, i++ & 1 ? JOY.FIRE : 0, `${what}, ${i} frames`);
+  assert.equal(w.player.on, on, what);
+}
+
+test('a police car taken from its officer is 16 heat and the heat straight up to 2; out of it, it is an empty police car; driving one near the police at heat 1 puts the heat up to 2', () =>
   quietRun(async (vice, w) => {
-    // On foot in the street, a police car coming west at them: it stops for them, and they walk up and get in.
-    await putOnFoot(vice, Q, w, 200, 24, 0);
-    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
-    const cop = await putTrafficCar(vice, Q, w, 0, { x: 250, y: 24, dir: 2, cruise: 255, col: WHITE });
-    cop.cop = 1;
-    await vice.write(Q['police.cop'], [1]);
-    let i = 0;
-    while (w.player.on && i < 200) {
-      const near = Math.abs(cop.px - w.player.px) < 16;
-      await pass(vice, Q, w, near ? (i & 1 ? JOY.FIRE : 0) : JOY.RIGHT, `up to the police car and in, ${++i} frames`);
-    }
-    assert.equal(w.player.on, 0, `in the police car (${i} frames)`);
+    await carjackCop(vice, w);
+    assert.deepEqual([w.heat.level, w.heat.points], [2, 2 * 25], 'heat 2, in the one rise, for taking it from its officer');
+    // Out of it: no longer stolen, and the car is an empty police car.
+    await inOrOut(vice, w, 1, 'getting out');
+    assert.equal(w.traffic.stolen, 0);
+    const left = w.traffic.cars[w.traffic.mine];
+    assert.deepEqual([left.cop, left.wreck, left.col], [1, 1, WHITE], 'an empty police car');
+    // With heat 1, back in it: no crime, but a stolen police car again.
+    await putHeat(vice, Q, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
+    await inOrOut(vice, w, 0, 'back in');
     assert.equal(w.traffic.stolen, 1, 'a stolen police car');
-    assert.deepEqual([w.heat.level, w.heat.points], [1, 2 * 16], '16 heat for taking it from its driver');
+    assert.deepEqual([w.heat.level, w.heat.points], [1, 2 * 8], 'an empty police car taken is no crime');
     // Another police car comes near (60 pixels off, standing): the heat goes straight up to 2, and the panel says so.
     const other = await putTrafficCar(vice, Q, w, 1, { x: w.car.px + 60, y: 24, dir: 2, cruise: 0, col: WHITE });
     other.cop = 1;
@@ -345,13 +366,13 @@ test('a police car taken from its driver is 16 heat; driving it near the police 
     assert.deepEqual([w.heat.level, w.heat.points], [2, 2 * 25], 'heat 2, from its start');
     for (let k = 1; k <= 5; k++) await pass(vice, Q, w, 0, `the message, ${k} frames`);
     assert.ok((await readPanel(vice)).some((r) => r.startsWith('THE COPS KNOW THAT CRUISER.')), 'the panel says they know it');
-    // Out of it: no longer stolen, and the car is an empty police car.
-    i = 0;
-    while (!w.player.on && i < 60) await pass(vice, Q, w, i++ & 1 ? JOY.FIRE : 0, `getting out, ${i} frames`);
-    assert.equal(w.player.on, 1, 'out');
-    assert.equal(w.traffic.stolen, 0);
-    const left = w.traffic.cars[w.traffic.mine];
-    assert.deepEqual([left.cop, left.wreck, left.col], [1, 1, WHITE], 'an empty police car');
+  }));
+
+test('with heat 2 already, a police car taken from its officer adds the 16 and no more', () =>
+  quietRun(async (vice, w) => {
+    await putHeat(vice, Q, w.heat, { level: 2, points: 2 * 30, cool: 60000 });
+    await carjackCop(vice, w);
+    assert.deepEqual([w.heat.level, w.heat.points], [2, 2 * 46], '16 more');
   }));
 
 // ---------- hurt, and wasted ----------
