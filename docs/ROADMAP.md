@@ -294,6 +294,12 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     two small flashing squares on chasing cars. In the design's
     [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police),
     under "The response", **Lights**.
+  - **The title screen's bottom lines stay put** (mselin/gta-c64#124, by mselin/gta-c64#125). The text page and
+    the sunset picture now put "PRESS FIRE TO COMMIT CRIMES" (blinking) at y 184 and the greetings at y 192,
+    under the 180-pixel picture, so neither jumps when the pages change over. Before, the text page had them at
+    176 and 188. In the design's
+    [Title screen and icon](https://github.com/mselin/gta-c64/blob/main/specs/design.md#title-screen-and-icon),
+    under "The two pages".
 - Fighting on foot, by the design's
   [Fighting on foot](https://github.com/mselin/gta-c64/blob/main/specs/design.md#fighting-on-foot): fire uses
   the gun while there is ammo, then the knife if the player has one, otherwise fists. A punch knocks someone
