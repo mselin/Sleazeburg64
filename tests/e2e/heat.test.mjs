@@ -89,3 +89,31 @@ test('running someone over adds 6 heat, and taking a car from its driver 4; a ca
     assert.equal(w.player.on, 0, 'in');
     assert.equal((await heat(vice)).points, 10, 'nobody to take it from: no heat');
   }));
+
+test('ramming: a car with a driver adds 2 heat, an empty one 0.5, a police car with an officer in it 9; a nudge, none', () =>
+  run(async (vice, w) => {
+    // On the street at the top of the city, facing east, a car with its driver standing 40 pixels ahead.
+    await putCar(vice, L, w, 200, 24, 0);
+    await hold(vice, w, 0, 3, 'put there');
+    const c = await putTrafficCar(vice, L, w, 0, { x: 240, y: 24, dir: 0, cruise: 0 });
+    for (let i = 1; i <= 120 && !c.wreck; i++) await pass(vice, L, w, JOY.UP, `driving at it, ${i} frames`);
+    assert.equal(c.wreck, 1, 'rammed hard: a wreck');
+    assert.equal((await heat(vice)).points, 2, 'it had a driver: 2');
+    // Pressing on against it, too slowly to be ramming: none.
+    await hold(vice, w, JOY.UP, 20, 'pushing on');
+    assert.equal((await heat(vice)).points, 2, 'a nudge is no crime');
+    // Back off and ram the wreck, which has nobody in it: 0.5.
+    await hold(vice, w, JOY.DOWN, 40, 'backing off');
+    for (let i = 1; i <= 120 && (await heat(vice)).points === 2; i++) await pass(vice, L, w, JOY.UP, `at the wreck, ${i} frames`);
+    assert.equal((await heat(vice)).points, 2.5, 'an empty car: 0.5');
+    // A police car with an officer in it, further along the street: 9, and the first level.
+    await hold(vice, w, JOY.DOWN, 40, 'backing off again');
+    await putCar(vice, L, w, 600, 24, 0);
+    await hold(vice, w, 0, 3, 'put there');
+    const cop = await putTrafficCar(vice, L, w, 1, { x: 640, y: 24, dir: 0, cruise: 0, col: 1 });
+    cop.cop = 1;
+    await vice.write(L['police.cop'] + 1, [1]);
+    for (let i = 1; i <= 120 && !cop.wreck; i++) await pass(vice, L, w, JOY.UP, `driving at the police car, ${i} frames`);
+    assert.equal(cop.wreck, 1, 'rammed hard');
+    assert.deepEqual([(await heat(vice)).points, (await heat(vice)).level], [11.5, 1], 'a police car with an officer in it: 9');
+  }));
