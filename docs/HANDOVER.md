@@ -9,42 +9,25 @@ in it: it is committed and public.
 
 ## Task
 
-"continue with implementation" (after #119): cursed driver assistance, modern only (Sleazeburg64#61; ROADMAP
-"Cursed driver assistance (#61)", which already plans the C64 way). Design: "Cursed driver assistance" in
-`specs/design.md` in mselin/gta-c64, and "Difficulty" (going to classic, every car loses its assistance).
+"continue with implementation", and the owner's request of 28 November 2026 (Sleazeburg64#126): "Human and
+skater (scoote?) sprites are bit too large compared to cars. Cars should be bit larger. Also police car should be
+like a police car, and if chasing with lights on." The owner's choices: bigger cars, smaller people; a light bar
+and flashing. And Sleazeburg64#123 (the owner's decision): the C64 version is the classic game only.
 
 ## Plan
 
-Room first (the owner's choice, 28 November 2026, asked when it did not fit): about 240 bytes are free, in a
-dozen small gaps (io_code 19, io_more 19, texts 56, HIGH_CODE 28 to `$be00`, EXTRA 23, MORE 8, TOP 4, bss 7,
-stack page about 75); anti-theft alone needs about 190.
-
-0. PR R, two colour routines in place of four: measured and shelved (the owner's choice, 28 November 2026):
-   about 20 raster lines more in the worst frame, 3 late frames on the long drive with traffic. Status: done.
-
-Then three PRs, each merged when green:
-
-1. PR C (anti-theft first, the owner's choice). Which cars (three bits a car, from `rnd` as it appears, modern only; never the hospital car; a police car
-   always has anti-theft and never the other two, by the design now, not the ROADMAP) and anti-theft: the time while
-   driving, stopped for good, the two messages, the bits travelling with the car. Check: a test where a car
-   with anti-theft stops after its time and will not go again. Status: merged (#120).
-2. PR D. Lane assist. Check: a test of the swerve and its message. Status: merged (#121).
-3. PR E. Emergency braking, cut down (the owner's choice, 28 November 2026, "Cut-down version": about 200
-   bytes). Bit 6 of the assist byte (anti-theft keeps the low 6, masks `$7f` to `$3f`), rolled in `police.fit`
-   (<64, flat, never police). Sees people (on, not down) and moving cars only, no walls, no 35 % rule; a box
-   ahead of the car (along: from 12 px behind the middle to 28 + fwd/32 px ahead; across 7.5 px). From RUN_OVER
-   forward: brakes at 60 to a stop (the brake operand `do_brake+3` is the state: 40 idle, 60 braking, 41
-   latched), then holds the car until the throttle is let go; one message. Steps: E1 the bit and dispatch; E2
-   `ebrake` and `look`; E3 models; E4 tests, frame budget, ROADMAP differences. Check: tests and a full
-   `make test`, all three builds fit. Status: E1 in progress.
-4. PR S (Sleazeburg64#126, the owner's request and choices, 28 November 2026, done before PR E): bigger cars
-   (19 × 10 to 20 × 11: a fit test showed 21 × 11 and 22 × 12 run off the sprite turned), people and riders
-   drawn 1/1.2 (`FIGURE`); body numbers BODY_LONG 64*25/2, BODY_SHORT 64*8, PUSH_LONG 64*23/2, PUSH_OUT 8.
-   Check: pictures and physics tests updated, full `make test`. Status: full `make test` running.
-5. PR P (#126): the police car's own frames (light bar) and red/blue flashing while it chases; 1K of frames to
-   find room for. Status: later.
-(The alarm's sound waits for sound, milestone 4; its lights flash the car's sprite yellow.)
-Difficulty done: #118 (riders), #119 (title page, D).
+1. PR S (#126): bigger cars (20 × 11), people and riders drawn 1/1.2. Check: full `make test`. Status: merged
+   (#127).
+2. PR M (#123): take out the difficulty, the scooter riders and cursed driver assistance (anti-theft, lane
+   assist). This cancels PR E (emergency braking, #61). Check: full `make test`, all three builds. Status: done
+   on the branch (merge of `classic-only`), PR to open.
+3. PR P (#126): the police car's look. A light bar in its own 16 frames, and while lit (the design's "Lights":
+   chasing with heat, or any police car with an officer from heat 3; never a wreck, an empty one or the player's)
+   the car's colour swaps light red (10) and light blue (14) every 8 frames (about 6 times a second). This is the
+   owner's choice, because a white hires sprite cannot show the design's two-coloured halves (multicolour sprites
+   share black and yellow). Room: 1K of frames in bank 0, which is full (see Established). Then a design-gap issue
+   in mselin/gta-c64 for the C64 note. Check: picture test of a lit and an unlit police car, full `make test`.
+   Status: working out the room.
 
 ## Established
 
@@ -79,32 +62,21 @@ Difficulty done: #118 (riders), #119 (title page, D).
 
 ## Changes
 
-- PR S (branch `claude/confident-euler-70sqzi`, from 5d2e4a7): `tools/assets.mjs` (CAR 20×11, FIGURE, face
-  `x > 1`, STRIDES ±0.75, riders' bars), `tools/assets.test.mjs` (smaller counts), `src/people.asm` and
-  `tests/e2e/people-model.mjs` (body numbers), `tests/e2e/pickups.test.mjs` (floor of 12.5); ROADMAP.
-- PR E: emergency braking, waits for PR S.
-- Merged #121, PR D: lane assist. `TILE_ROOM` 96 (`src/main.asm`, `tools/assets.mjs` + test);
-  `src/car.asm` (`wait`/`swerve`/`pull`; `anti` goes to `lane` for bit 7 and lane comes back to `a_back`;
-  `lane` in pieces over rooms 1, 2, 4, 5, 6; `update` starts `turn` from `pull`, $40/$c0), `src/police.asm` (`fit`: bit 7), `src/foot.asm` (`park` clears it, `got`
-  masks), `src/status.asm` (MSG_LANE in room 1); models car (`lane`), traffic (roll; `Rnd.carry`), foot,
-  `play.mjs` (reads wait/swerve/pull); `tests/e2e/assist.test.mjs`; ROADMAP, NOTES.
-- Merged #120, PR C: anti-theft (`car.anti`, `police.fit`, `traffic.assist`, `foot.park`/`got`).
-- Merged #119, PR B: the title page's difficulty. `src/title-page.asm`
-  (`.section title_code`, D, `turn`), `src/main.asm` (TITLE_HOME, PACK_ABOVE), `tools/picture.mjs` (`title()`,
-  the line, the stash at `$c800`), `tests/e2e/vice.mjs` (`setRegisters`), `tests/e2e/title-page.test.mjs`;
-  ROADMAP, NOTES.
-- Merged #118, PR A: riders by difficulty, skaters on classic. `src/people.asm`,
-  `src/pickups.asm`, `src/main.asm` (skaters.bin at SCOOTER_FRAMES), `tools/assets.mjs` (+test),
-  `tests/e2e/riders.test.mjs` (renamed from scooter.test), `game.mjs` (`assets.riders`), `people-model.mjs`;
-  ROADMAP (Pedestrians, Title screen), NOTES, README memory map.
-- Merged #117 (d393de7): the slow push aside. Earlier: #116, #115.
+- PR M (branch `claude/confident-euler-70sqzi`, merging `classic-only`: a08bfa9 code, tools and tests; 70aaad2
+  README, NOTES, ROADMAP). Most of it is #118-#121 reversed, file by file. `police.fit` never called `rnd` on
+  classic, so the random stream and the models are unchanged. `foot.park` (tile room 4) keeps `out_here` small
+  enough for HIGH_CODE. BRAKING stays (used elsewhere). Messages are 0-17 again. PACK_HOME `$b500` to `$b300`.
+  `tests/e2e/assist.test.mjs` deleted.
+- Merged #127, PR S: CAR 20×11, FIGURE 1.2, body numbers BODY_LONG 64*25/2, BODY_SHORT 64*8, PUSH_LONG 64*23/2,
+  PUSH_OUT 8. Earlier: #121 lane assist, #120 anti-theft, #119 the difficulty, #118 riders (now taken out again).
 
 ## Verification
 
-- Last full `make test` (PR 2, #114): 153 pass, tools 25 pass (28 November 2026). PR D's first run: 163/164, the long traffic drive's frame 355 late (lane assist's 27 cycles a frame; main had 17 to spare there). Fixed (no cost without assist). Second full run: e2e 164/164, tools 26, but the autopilot screenshot build ran 13 bytes into the passers-by's frames (`low_code`); `l_hold` moved to room 6: screenshots ok, assist + traffic + car tests 37/37.
-- PR B: full `make test`: e2e 160/160 (after fixing disk.test, which compared the title page without its line), tools 26, emulator screenshots ok; the 16-car build; loader picture unchanged (cmp).
+- PR M: full `make test` exit 0, e2e 156/156, tools 26/26, the three screenshots made; `make -s`, the 16-car and
+  AUTOPILOT=1 builds assemble. Room gained: tile rooms 49/91/21/38/66/101 (now 79/64/109/103/72/58 used of 160),
+  io_code 13, io_text 40, status 9, title_code 485 (not bank 0). Nothing in bank 0 itself.
+- PR S: full `make test` exit 0 (e2e 164/164, tools 26), CI green.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
-
 
 ## Dead ends
 
@@ -138,11 +110,9 @@ Difficulty done: #118 (riders), #119 (title page, D).
 
 ## Next
 
-PR S (#126): check the full `make test`, then open the PR, merge when green. Then PR P or back to PR E:
-
-Implement E1: move `officers_go` (police, room 2) to room 3; `anti` dispatch `asl / bcs a_lane / bmi a_eb`;
-masks `$3f`; the roll in `police.fit`; reset the brake operand in `foot.take_io`. Room on 5d2e4a7: tile rooms
-32/5/30/19/22/1, HIGH 33, EXTRA 14, io_code 7, io_more 19, I/O texts 16 (lower IO_LATE for the message).
+Open PR M (closes #123; #61 closed as not planned), merge when green. Then PR P: find 1K in bank 0 for the police
+frames (or make them on demand from the car's frames into a few buffers), the light bar drawn by `tools/assets.mjs`,
+`traffic.show` picking the police frame and the flashing colour.
 
 ## Subagent files
 
