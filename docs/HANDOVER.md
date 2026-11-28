@@ -17,7 +17,7 @@ in it: it is committed and public.
 2. PR 1 (police lights, per car): `police.lit_on` per slot, set and cleared by `police.lit_switch` (the
    design's "Lights and siren"); an empty police car is `traffic.wreck` 2, not a wreck; the siren wails for a
    lit car within NOTICE, the border only for the police close. Model (`litSwitch`), tests in
-   `police.test.mjs`. Check: 9 builds, full `make test`, CI. Status: builds pass; police tests running.
+   `police.test.mjs`. Check: 9 builds, full `make test`, CI. Status: builds pass; police tests 31 pass; full `make test` running.
 3. PR 2 (the player's switch): Space at the wheel of a police car switches it, the two messages, kept when
    the player gets out. Check: the same.
 
@@ -54,7 +54,7 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 1 (branch `claude/confident-euler-70sqzi`, uncommitted until the police tests pass): `src/police.asm`
+- PR 1 (branch `claude/confident-euler-70sqzi`, commit 882394f): `src/police.asm`
   (`lit_switch`, `hush`, `lit_on`, the siren for `lit_near`, `officer_out` stores wreck 2, `lit_shade`'s unhook
   clears the switches), `src/foot.asm` (a car the player leaves: switch off), `tests/e2e/traffic-model.mjs`,
   `tests/e2e/play.mjs` (`readLit` compares the switches), `tests/e2e/police.test.mjs` (three new tests),
@@ -64,7 +64,7 @@ in it: it is committed and public.
 ## Verification
 
 - PR 1: all 9 builds assemble (default: below `$2000` 149 free, `EXTRA_CODE` 478, `HIGH_CODE` to `$bde1`).
-  `police.test.mjs`: running. Full `make test`: not yet.
+  `police.test.mjs`: 31 pass. Full `make test`: running.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
 ## Dead ends
