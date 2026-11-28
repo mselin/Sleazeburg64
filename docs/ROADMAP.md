@@ -79,12 +79,11 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   then gets up and runs from the player for two seconds at twice their pace, as does anyone within 60. The player's
   arm goes out for 0.2 seconds with each punch, in eight frames drawn from the same figure, at `$0200` (the
   KERNAL's pages, unused once it is switched out). Punches, running people over and taking a car
-  from its driver add heat (below). The knife and the gun are in (Pickups, below). Scooter riders are in:
-  about one in seven of those who arrive (a random byte below 36), in light green, which no passer-by wears,
-  at the scooter's speed (255/256 of a pixel a frame, 50 pixels a second, as near the design's 52 as a byte
-  holds), standing on the deck the way they go in four frames of their own, and lying beside the scooter when
-  knocked down; killed, they drop nothing (the design: they pay $0). The scooter is black, the design's grey
-  being no colour a multicolour sprite has besides its own. Not yet: the design's "+$0 (PUBLIC SERVICE)",
+  from its driver add heat (below). The knife and the gun are in (Pickups, below). Riders are in. They were scooter riders at first,
+  and since #123 they are always skaters (Pedestrians, below). About one in seven of those who arrive is one (a
+  random byte below 36), in light grey, which no passer-by wears, at 46 pixels a second. They ride the way they
+  go in four frames of their own and lie beside the board when knocked down. Killed, they drop nothing (the
+  design: they pay $0). Not yet: the design's "+$0 (PUBLIC SERVICE)",
   which the browser game floats over them. Still to come: the police. The design draws people about 12 pixels across in
   chunky 2 × 2 pixels with a black outline, more than one character, and police officers in light blue with a
   white cap; passers-by never look like the player or the police. Walkers have five walking poses, arms and feet
@@ -114,14 +113,12 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     a light grey hoodie and stands side on across a cyan skateboard with black wheels, at 46 px/s. The two rider
     jobs, the news line and the title's greetings speak of skaters on classic. See "The riders" under
     "Difficulty" in the design's [Title screen and icon](https://github.com/mselin/gta-c64/blob/main/specs/design.md#title-screen-and-icon).
-    In the C64 version: the riders follow `people.difficulty` (0 classic, as the program file starts, or 1
-    modern), through two bytes beside it, the riders' colour and speed, which mark them out wherever the
-    program asks (the new person, their picture, what they drop). On classic they are skaters, in light grey
-    (no passer-by's shirt either), at 46 pixels a second (235/256 of a pixel a frame), side on across a black
-    board (cyan is no colour a multicolour sprite has besides its own, so the board and its wheels are black,
-    as the scooter is), in four frames of their own and one lying beside the board. The program file holds the
-    skaters' frames at `$0d80`; the title page puts the scooter riders' there for modern, with the three
-    bytes (Title screen, below). Still to come: the jobs, the news line and the greetings, with those.
+    In the C64 version the riders are always skaters, as the C64 version is the classic game only. A skater is
+    in light grey (no passer-by's shirt either), at 46 pixels a second (235/256 of a pixel a frame), side on
+    across a black board. Cyan is no colour a multicolour sprite has besides its own, so the board and its
+    wheels are black. The skaters have four frames of their own and one lying beside the board, at `$0d80` in
+    the program file. The scooter riders that the C64 version once had for modern were removed by #123. Still to
+    come: the jobs, the news line and the greetings that speak of skaters.
   - **Fixed in the browser game: running over, end to end** (mselin/gta-c64#110). Running someone over was
     two circles, round the car's middle and its nose, so a sedan's back corners and a limousine's ends could pass
     over people. Now a car at 30 px/s or more runs over anyone whose shoulders (5 × PERSON) touch its body, its
@@ -299,84 +296,11 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   the gun while there is ammo, then the knife if the player has one, otherwise fists. A punch knocks someone
   down for 4 seconds, for half a kill's heat; a police officer who is down cannot arrest, shoot or notice the
   player. A stab kills, and reaches farther. The panel shows `AMMO12`, then `KNIFE` or `FIST`.
-- Cursed driver assistance (#61), by the design's
-  [Cursed driver assistance](https://github.com/mselin/gta-c64/blob/main/specs/design.md#cursed-driver-assistance)
-  (mselin/gta-c64#42). Some cars have lane assist that now and then takes the wheel and swerves
-  (`CURSED LANE ASSIST TOOK OVER`), emergency braking that stops for people and cars on the move every time but
-  for things standing still only 35 % of the time (`EMERGENCY BRAKING ENGAGED`), or anti-theft. It works only
-  while the player drives. Here each is a bit a car, set from `rnd` when the car appears, and the times are frames.
-  - **Which cars.** Each car rolls for each of the three on its own when it appears: lane assist 20 %, emergency
-    braking 25 %, anti-theft 20 %, sports cars twice as often. As random bytes: under 51, 64 and 51, or 102, 128
-    and 102 for a sports car. Never the job's limo, nor the first car beside the hospital, so the first car the
-    player takes is clean; never anti-theft in a police car. Nothing shows which a car has until it acts.
-  - **Cursed lane assist.** After 6 to 14 seconds (300 to 700 frames, from `rnd`) of driving faster than 50 px/s
-    (1 pixel a frame), it takes the wheel for 0.8 seconds (40 frames): hard one way, then every 10 frames hard one
-    way or the other, changing its mind 2 times in 3 (a random byte under 171). Meanwhile the stick's left and
-    right do nothing; up, down and fire still work. In `src/car.asm` that is `update` taking `turn` from the
-    assist rather than the stick, so the swerve is held to the grip like any steering: flat out it is a sharp
-    wiggle, not a spin. `CURSED LANE ASSIST TOOK OVER` is 28 characters, and a chime goes with it once there is
-    sound.
-    - Done (PR D): bit 7 of `traffic.assist` (and `car.assist`), rolled in `police.fit` on modern for a car that
-      is not a police car. `car.lane` counts steps of 16 frames going forward at 256 or more (`wait`, rolled
-      16 + r & 31, 16 to 48: 5 to 15 seconds), then holds the wheel 40 frames (`swerve`, `pull`), changing its
-      mind every 8 frames, 2 times in 3; `update` starts `turn` from `pull`, and `car.anti` goes to `lane` only
-      for bit 7, so a car without it pays nothing. Unlike the design, the time belongs
-      to the player's driving, not the car: getting out (`foot.park`) clears it, and every 8 frames rather than
-      10 is what fitted. Tests: `tests/e2e/assist.test.mjs`.
-  - **Emergency braking.** It looks out only from 154 (30 px/s), the speed `people.RUN_OVER` runs someone over
-    at, so below it nobody can be hurt and there is nothing to look for. It looks as far ahead as the car needs
-    to stop braking half as hard again as its own brakes (60 where `BRAKE` is 40), with 3 frames to notice and 4
-    pixels to spare: flat out, at 4 pixels a frame, about 50 pixels. That is a table by speed, not a sum.
-    - **What it looks at:** the few people about, each within the run-over distance (and a pixel) of the line
-      the car drives along, which is two multiplications each with `cs`, the car's cosine and sine; the other
-      cars' bodies; and walls, a character at a time, as walls are whole characters.
-    - **What it sees:** people and cars on the move every time, and things standing still (parked cars and
-      wrecks, someone lying down) only 35 % of the time: a random byte under 90, decided once for each thing.
-      It keeps the slot it decided for until nothing has been ahead for 50 frames.
-    - **Seen:** the car brakes at 60, whatever the stick says, until the way has been clear for 15 frames or it
-      is down to 26, where down stops meaning brake (`BRAKING`).
-    - In a frame that works out colour memory, which has the least time to spare, it can keep the last frame's
-      answer, as the car already does for turning its picture. `EMERGENCY BRAKING ENGAGED` is 25 characters;
-      three quick beeps go with it once there is sound.
-  - **Anti-theft devices.** After 10 to 25 seconds with the player at the wheel, it stops the car for good. Every
-    police car has it (the design now; it once said never), and one car in five else (`rnd` under 51), rolled as
-    the car comes (`police.fit`, on modern only).
-    - **The time** counts only while the player drives the car, and does not start again when they get back in.
-      Done (PR C): one byte a car, `traffic.assist` (0 none, 1 stopped for good, else 32-frame steps left, rolled
-      17 + r/16 + r/32, 17 to 39: 11 to 25 seconds), counted in `car.anti`; it travels with the car both ways
-      (`foot.take_io`, `foot.park`). Tests: `tests/e2e/assist.test.mjs`.
-    - **Stopped for good:** the throttle does nothing, and down is held for the player until the car is under
-      `BRAKING` (26). The stick still steers while it rolls. Once there is sound, the engine note stops too.
-    - **The messages:** `ANTI-THEFT ENGAGED: ENGINE IMMOBILISED` (38 characters, inside row 3's 40). Getting back
-      in, `THE IMMOBILISER SAYS NO`, and it still will not go.
-    - **What travels with the car.** A car the player takes leaves the traffic's tables with its place, picture,
-      speed and colour (`src/foot.asm`). Its assist bits go with those, as do a fourth bit for "stopped for good"
-      and the byte of time left, and they go back into the tables when the player gets out. A stopped car stays
-      in the place the tables keep for the player's last car, however far they go, as any car they leave does,
-      until they leave another.
-    - **The alarm** sounds for 20 seconds after it stops the car: a high note and a low one in turn, 12 or 13
-      frames each, quieter the further away the player is. It takes a SID voice that long, so it waits for sound
-      (milestone 4). With one voice there is one alarm: a second car stopped while the first still sounds takes
-      it over.
-    - **The lights.** The browser game flashes four hazard lights at the car's corners with the high note. Here,
-      lit corners on the car's picture would double its frames in every direction. Flashing the car's own sprite
-      colour yellow (7) instead costs no frames.
-  - **Changed in the browser game since:**
-    - The car alarm has a status line, 7 seconds in, picked at random (mselin/gta-c64#50).
-    - Emergency braking brakes to a full stop, even if the way clears; then the gas does nothing until the
-      player lets go of it and presses again. It works reversing too, looking 1 car length behind, and going
-      forward it looks at least 2 car lengths ahead (mselin/gta-c64#48).
-    - Police cars never have lane assist or emergency braking, but every one has anti-theft, on the usual time,
-      and a stolen police car's alarm says `CAR ALARM: WHAT DID YOU EXPECT?` (mselin/gta-c64#56). The notes
-      above on which cars have what, and on emergency braking, were written before these changes.
-    - Emergency braking comes to rest about 3 pixels short of what it brakes for, rather than a car length or two:
-      it brakes no harder than it must, the faster the car the harder, measuring how far is left each frame
-      (mselin/gta-c64#72).
-
-    See the design's [Cursed driver assistance](https://github.com/mselin/gta-c64/blob/main/specs/design.md#cursed-driver-assistance).
-  - **Changed in the browser game: modern only** (mselin/gta-c64#85). Cursed driver assistance, its car alarms
-    and the GAGGLE cameras are now only on the modern difficulty; classic, where a visit starts, has none of them.
-    See "Difficulty" under the design's [Title screen and icon](https://github.com/mselin/gta-c64/blob/main/specs/design.md#title-screen-and-icon).
+- Cursed driver assistance (#61). This entry was removed by #123. The browser game has cursed driver
+  assistance only on the modern difficulty (mselin/gta-c64#85), and the C64 version is the classic game only
+  (see "The modern difficulty" under What will not carry over, below). Anti-theft (#120) and lane assist (#121)
+  had been built here, and #123 took both out again, with their status lines and the assist bytes in the
+  traffic's tables and the car.
 - Jobs, starting with deliveries and the cult of 6-7.
 - Pickups, money, getting arrested, the hospital. Pickups include the knife (a **K**, also dropped now and then
   by someone the player kills), and ammo stops at 99 so the panel always shows two digits.
@@ -474,18 +398,10 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     [Title screen and icon](https://github.com/mselin/gta-c64/blob/main/specs/design.md#title-screen-and-icon).
   - **Changed in the browser game: a new picture** (mselin/gta-c64#105). The owner's new artwork: the car in it
     is now a purple supercar, which suits both difficulties. `assets/title-sunset.png` there is the new picture.
-  - **Changed in the browser game: the difficulty** (mselin/gta-c64#85). The title screen has a setting, CLASSIC
-    (where a visit starts) or MODERN, which D goes through on the title screen. More settings may come. Modern
-    adds the cursed driver assistance, car alarms and GAGGLE cameras, and scooter riders instead of skaters. See
-    "Difficulty" under the design's [Title screen and icon](https://github.com/mselin/gta-c64/blob/main/specs/design.md#title-screen-and-icon).
-    In the C64 version: the difficulty byte, the riders that follow it (skaters on classic, under Pedestrians
-    above), and the title page's line, DIFFICULTY: CLASSIC - PRESS D, grey, above the picture (its top
-    character row, black in the picture: the C64 has no text page to put it on), which D, once a press, turns
-    to MODERN, in yellow, and back. It swaps the line's bitmap with the other's, kept beside the picture, and
-    the riders' frames with the scooter riders', kept with the title page's code. Still to come on modern: the
-    driver assistance, car alarms and GAGGLE cameras.
-    **Not for the C64 version:** the C64 version is the classic game only, and the difficulty and everything
-    modern come out ("The modern difficulty" under What will not carry over, below).
+  - **Changed in the browser game: the difficulty** (mselin/gta-c64#85). The browser game's title screen has a
+    setting, CLASSIC or MODERN. This entry was removed by #123, because the C64 version is the classic game
+    only. The C64 version had a difficulty byte and a DIFFICULTY line on the title page that D turned (#118,
+    #119). #123 took them out, and the title page is the picture alone again, as it was before #119.
 
 ## Milestone 4: sound and polish
 
@@ -566,10 +482,11 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   - the GAGGLE cameras;
   - scooter riders: the riders on the pavements are skaters, always.
 
-  What is already built for modern comes out again: the difficulty byte and its title line, the scooter riders'
-  frames and their swap, and the driver assistance's bits in `traffic.assist` and `car.assist`. Notes above that
-  say "on modern" or "still to come on modern" describe work that will not be done. Changes the browser game
-  makes later on modern only need no note here; changes to classic, or to both, still do.
+  Done (#123): what had been built for modern came out again. That was the difficulty byte and its title
+  line with the D key, the scooter riders' frames and their swap, and the driver assistance (anti-theft and lane
+  assist) with its bits in `traffic.assist` and `car.assist`. The entries above for the difficulty and for
+  cursed driver assistance say that #123 removed them. Changes the browser game makes later on modern only
+  need no note here; changes to classic, or to both, still do.
 
 - **The touch controls.** The browser game is played on a phone by holding a finger on the screen: you walk, or
   drive, towards it. Buttons fire, get in and out, and work the handbrake (`specs/touch-controls.md` there). A
