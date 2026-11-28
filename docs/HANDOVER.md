@@ -118,11 +118,9 @@ and flashing. And Sleazeburg64#123 (the owner's decision): the C64 version is th
 
 ## Next
 
-PR J (#8, gta-c64#126): a police car taken from its officer sends heat below 2 straight to 2 (`police.jack_heat`
-in io_late, called from `foot.take_io`; io_code had 7 bytes free and the tile rooms none). Police tests pass
-(25/25); full `make test` then PR, merge when green. Then: drivers leave a flooding car, the lights and siren
-switch (relates to gta-c64#136), officer down; check the officers' values against gta-c64#116; jobs wait on
-gta-c64#117.
+PR J (#132) is merged: police carjack heat 2. PR F (docs only): ROADMAP says drivers leaving a flooding car needs
+nothing yet (traffic never reaches water here). Merge it when green. Then: the lights and siren switch (relates to
+gta-c64#136), officer down; check the officers' values against gta-c64#116; jobs wait on gta-c64#117.
 
 ## Subagent files
 
