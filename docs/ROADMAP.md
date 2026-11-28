@@ -276,6 +276,24 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     their pace (47 × PERSON), their way (straight at the player, stopping within 6 × PERSON) and the arrest of a
     player on foot (within 7 × PERSON, at once). The design's [Cars](https://github.com/mselin/gta-c64/blob/main/specs/design.md#cars)
     now gives the traffic's mix: sedan 50 %, van 15 %, taxi 15 %, sports car 13 %, police car on patrol 7 %.
+  - **Flatlined without the hospital's bill is a bust** (mselin/gta-c64#118, by mselin/gta-c64#120). Wasted with
+    less than the $500 bill, the player goes as if busted: to the police station, weapons taken, fined a fifth of
+    their cash; with $0 it is the jail ending (BUSTED AND BROKE). The banner still says FLATLINED. In the design's
+    [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), under
+    "Wasted or busted".
+  - **The police ram the player's car from heat 3** (mselin/gta-c64#119, by mselin/gta-c64#121). A chasing car
+    aims where the player's car is going, keeps the throttle down into it, and when pressed against it drops back
+    for a run-up and charges again. A knock the police car drove into is no longer the player's crime. Below heat
+    3, and against a player on foot, nothing changes. In the design's
+    [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police),
+    under "The response" and the crime table.
+  - **Police cars flash a light bar** (mselin/gta-c64#122, by mselin/gta-c64#123). Across the roof, turning with
+    the car: light red (10) on one side and light blue (14) on the other, the two halves swapping 6 times a
+    second. It shows on a chasing car while there is heat, and from heat 3 on every police car with an officer
+    at the wheel, patrols too; never on a wreck, an empty police car or one the player drives. It replaces the
+    two small flashing squares on chasing cars. In the design's
+    [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police),
+    under "The response", **Lights**.
 - Fighting on foot, by the design's
   [Fighting on foot](https://github.com/mselin/gta-c64/blob/main/specs/design.md#fighting-on-foot): fire uses
   the gun while there is ammo, then the knife if the player has one, otherwise fists. A punch knocks someone
@@ -466,6 +484,8 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     to MODERN, in yellow, and back. It swaps the line's bitmap with the other's, kept beside the picture, and
     the riders' frames with the scooter riders', kept with the title page's code. Still to come on modern: the
     driver assistance, car alarms and GAGGLE cameras.
+    **Not for the C64 version:** the C64 version is the classic game only, and the difficulty and everything
+    modern come out ("The modern difficulty" under What will not carry over, below).
 
 ## Milestone 4: sound and polish
 
@@ -537,6 +557,19 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     copied: the C64's title page is the picture alone.
 
 ## What will not carry over from the browser game
+
+- **The modern difficulty** (the owner's decision, 2026-11-28; the removal is #123). The
+  original C64 version is the classic game only. Everything the browser game keeps for MODERN stays out:
+  - the difficulty setting itself, and the title page's DIFFICULTY line with its D key;
+  - cursed driver assistance: lane assist, emergency braking and anti-theft, and their status lines;
+  - car alarms, and their status lines;
+  - the GAGGLE cameras;
+  - scooter riders: the riders on the pavements are skaters, always.
+
+  What is already built for modern comes out again: the difficulty byte and its title line, the scooter riders'
+  frames and their swap, and the driver assistance's bits in `traffic.assist` and `car.assist`. Notes above that
+  say "on modern" or "still to come on modern" describe work that will not be done. Changes the browser game
+  makes later on modern only need no note here; changes to classic, or to both, still do.
 
 - **The touch controls.** The browser game is played on a phone by holding a finger on the screen: you walk, or
   drive, towards it. Buttons fire, get in and out, and work the handbrake (`specs/touch-controls.md` there). A
