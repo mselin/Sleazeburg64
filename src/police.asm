@@ -1347,7 +1347,8 @@ busted_io       sed                     ; a fifth of the money: twice it, a digi
                 beq +
                 dex
                 bpl -
-+               stx foot.slot           ; (one is free: a police car has gone)
++               bmi station_at          ; (none free, wasted in a car: as wasted is)
+                stx foot.slot           ; (one is free when busted: a police car has gone)
                 lda car.angle + 1
                 clc
                 adc #8
@@ -1435,6 +1436,8 @@ calm            lda #0
 down_io         ldx #status.MSG_WASTED
                 lda down_kind
                 beq +
+                jsr cant_pay            ; (wasted with less than the bill: as busted)
+                bcc +
                 lda around
                 ora patrol_near
                 ora shot
@@ -1446,22 +1449,23 @@ down_io         ldx #status.MSG_WASTED
 +               stx said
                 jsr calm
                 jmp make_banner
-; Back from the pause (downed, the gate): wasted (busted_io for busted): full health, the hospital's bill of up
-; to $500, at the hospital.
+; Back from the pause (downed, the gate): wasted (busted_io for busted): full health, the hospital's bill of
+; $500, at the hospital; with less than the bill, the hospital hands them to the police: busted_io.
 back_io         lda down_kind
-                bne +
-                jmp busted_io
-+               lda #100
+                beq +
+                lda #100
                 sta status.hp
-                lda status.money + 2    ; the bill: $500, or what there is
-                bne pay
+                jsr cant_pay
+                bcs pay
++               jmp busted_io
+; Carry clear with less than the hospital's bill.
+cant_pay        lda status.money + 2
+                bne +
                 lda status.money + 1
                 cmp #>BILL
-                bcs pay
-                lda #0
-                sta status.money
-                sta status.money + 1
-                beq billed
+                rts
++               sec
+                rts
 pay             sed
                 sec
                 lda status.money + 1

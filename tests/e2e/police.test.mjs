@@ -653,7 +653,7 @@ test('with no health left the player is wasted: at the hospital, healed, billed 
     assert.ok((await readPanel(vice)).some((r) => r.startsWith('ST. INVOICE HOSPITAL: AMBULANCE RIDE')), 'the bill');
   }));
 
-test('wasted with the police about: the police take the weapons, and go; a bill bigger than the money takes it all', () =>
+test('wasted with the police about: the police take the weapons, and go', () =>
   quietRun(async (vice, w) => {
     await putOnFoot(vice, Q, w, 200, 24, 0);
     for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
@@ -665,8 +665,8 @@ test('wasted with the police about: the police take the weapons, and go; a bill 
     assert.equal(w.traffic.around, 1);
     w.hp = 10;
     await vice.write(Q['status.hp'], [10]);
-    w.money = 120;
-    await vice.write(Q['status.money'], bcd(120));
+    w.money = 620;
+    await vice.write(Q['status.money'], bcd(620));
     await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
     await vice.write(Q['status.knife'], [1]);
     Object.assign(w.pickups, { ammo: 7, knife: 1 });
@@ -674,7 +674,7 @@ test('wasted with the police about: the police take the weapons, and go; a bill 
     await pass(vice, Q, w, 0, 'wasted');
     await bannerAndPause(vice, w, 'FLATLINED', 'A PEDESTRIAN. IN THIS ECONOMY?');
     assert.deepEqual([w.player.x >> 8, w.player.y >> 8], HURT.HOSPITAL);
-    assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 0, 'all of it');
+    assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 120, '$500 billed');
     assert.equal((await vice.read(Q['status.ammo'], 1))[0], 0, 'the ammo taken');
     assert.equal((await vice.read(Q['status.knife'], 1))[0], 0, 'and the knife');
     assert.equal(w.heat.level, 0, 'no heat');
@@ -683,6 +683,30 @@ test('wasted with the police about: the police take the weapons, and go; a bill 
     for (let i = 1; i <= 5; i++) await pass(vice, Q, w, 0, `at the hospital, ${i} frames`);
     const rows = await readPanel(vice);
     assert.ok(rows.some((r) => r.startsWith('AMBULANCE RIDE BILLED. THE POLICE KEPT')), `the line says so (${rows.join(' | ')})`);
+  }));
+
+test('wasted with less than the bill, it goes as a bust: the weapons taken, a fifth of the money, at the police station', () =>
+  quietRun(async (vice, w) => {
+    await putOnFoot(vice, Q, w, 200, 24, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+    w.hp = 10;
+    await vice.write(Q['status.hp'], [10]);
+    w.money = 495;
+    await vice.write(Q['status.money'], bcd(495));
+    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
+    await vice.write(Q['status.knife'], [1]);
+    Object.assign(w.pickups, { ammo: 7, knife: 1 });
+    await carOnThem(vice, w);
+    await pass(vice, Q, w, 0, 'wasted');
+    await bannerAndPause(vice, w, 'FLATLINED', 'A PEDESTRIAN. IN THIS ECONOMY?');
+    assert.deepEqual([w.player.x >> 8, w.player.y >> 8], BUSTED.STATION, 'at the police station');
+    assert.equal(await hp(vice), 100, 'healed');
+    assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 495 - 99, 'a fifth of the money gone');
+    assert.equal((await vice.read(Q['status.ammo'], 1))[0], 0, 'the ammo taken, with no police about');
+    assert.equal((await vice.read(Q['status.knife'], 1))[0], 0, 'and the knife');
+    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `at the station, ${i} frames`);
+    await assertPicture(vice, Q, w, 'at the police station');
+    assert.ok((await readPanel(vice)).includes('BUSTED. YOUR WEAPONS ARE NOW EVIDENCE'), 'the forfeiture line');
   }));
 
 // ---------- officers shoot ----------
@@ -727,6 +751,8 @@ test('shot dead by an officer, the player is wasted and the police keep the weap
     await officerAfter(vice, w, 3);
     w.hp = 5;
     await vice.write(Q['status.hp'], [5]);
+    w.money = 1234; // (enough for the bill: at the hospital)
+    await vice.write(Q['status.money'], bcd(1234));
     await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
     await vice.write(Q['status.knife'], [1]);
     Object.assign(w.pickups, { ammo: 7, knife: 1 });

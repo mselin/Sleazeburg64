@@ -229,7 +229,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     its body near the player (12 pixels along it, 7 across, from its middle) hurts them, by its speed × 0.28 (the design's),
     and nothing hurts them again for 0.4 seconds; the browser game also pushes them along, which is not done
     here yet. At no health left they are wasted: the police and the heat go, health is full again, the
-    hospital bills $500 (or all there is) and the player is at the hospital (where the browser game has it).
+    hospital bills $500 and the player is at the hospital (where the browser game has it).
     The police take the knife and the ammo if they were about; the message is ST. INVOICE HOSPITAL:
     AMBULANCE RIDE (OUT OF NETWORK), or AMBULANCE RIDE BILLED. THE POLICE KEPT YOUR WEAPONS (the panel's
     messages are fixed: no amount). **Officers shoot** (done): from heat 3, an officer on foot who is not down
@@ -486,6 +486,13 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   does), and the panel says `RADIO: OFFICER DOWN. ALL UNITS, ALL OF THEM.` (scrolling: it is 44 characters).
   Unseen, it is the 28 and no more. Where the C64 differs: no banner (no sprites or room to spare for one), and
   no district in the message, the C64 city having no districts to name.
+- **Flatlined without the hospital's bill is a bust** (#141, the browser game's mselin/gta-c64#118 and
+  mselin/gta-c64#120). Wasted with less than $500 (`police.cant_pay`), the police take the weapons as they go
+  down (`down_io`), and coming back (`back_io`) the player has full health and goes as busted (`busted_io`): a
+  fifth of the money, out of the car if in one, at the police station. The banner still says FLATLINED. Where the
+  C64 differs: the panel says only the forfeiture line, `BUSTED. YOUR WEAPONS ARE NOW EVIDENCE` (no room for
+  the design's `CAN'T PAY ST. INVOICE? THE POLICE CAN.` before it), and with no money the game goes on, as for
+  any bust here (no jail ending yet).
 - **Backup** (#139, the browser game's mselin/gta-c64#138 and mselin/gta-c64#139). An officer on foot chasing
   the player (`police.on_foot`, so not down, heat above 0, within `FOOT_NOTICE`) calls `police.backup`: if
   `police.backup_wait` is 0 it sends up to `BACKUP_CARS` (2) police cars on patrol with their officer (not
