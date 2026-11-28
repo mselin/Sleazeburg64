@@ -131,14 +131,14 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     the design's
     [People on foot](https://github.com/mselin/gta-c64/blob/main/specs/design.md#people-on-foot).
     - On the C64 (28 November 2026), the player's car runs over by its whole body: someone's middle within
-      12 pixels of the car's middle along it and 7.5 across (its body, 19 by 10, with their shoulders),
+      12.5 pixels of the car's middle along it and 8 across (its body, 20 by 11 since #126, with their shoulders),
       turned with the car's picture (one of 16 ways), worked out in 64ths of a pixel with the multiplication's
       table (`people.struck`). A traffic car hurts the player on foot by its body too: their middle within 12
       pixels of its middle along it and 7 across (`police.hits`), turned to the axis it faces nearer (it turns
       only at crossings; the design turns it all the way).
     - On the C64 (28 November 2026), the push aside: the player's car going slower than that, but at least 1
-      pixel a second on either axis, pushes someone whose middle it covers (within 11 pixels along it and 6
-      across, rounded) out to 7 pixels across it, the side they were nearer first, then the other, to the first
+      pixel a second on either axis, pushes someone whose middle it covers (within 11.5 pixels along it and 7
+      across, rounded) out to 8 pixels across it, the side they were nearer first, then the other, to the first
       that is not a wall nor a traffic car's body; with neither, they are knocked down as by a punch (they get
       up, half a kill's heat, and who is near them runs; `people.push_io`, under the I/O area). Not done yet:
       traffic pushing people aside (on the C64 people keep off the roads), and Big Honk being ruffled (here
@@ -469,6 +469,14 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
 
 ## Milestone 4: sound and polish
 
+- **Sizes: bigger cars, smaller people** (#126, the owner's request, 28 November 2026). People and riders
+  looked as big as the cars. The cars' pictures grow from 19 by 10 to 20 by 11, the design's sedan and the
+  most a sprite holds turned any of the 16 ways (22 by 12 does not fit). Everyone on foot or riding is drawn
+  1/1.2 of the size (`FIGURE`, `tools/assets.mjs`), with a slightly longer half stride so every pose still
+  differs; how big a target they are stays the design's. The body numbers follow the car (`people.asm`
+  BODY_LONG, BODY_SHORT, PUSH_LONG, PUSH_OUT). Every car keeps the one picture: the design's sizes per model
+  (van 22 by 12, limousine 28 by 11) do not fit a sprite. Still to come: the police car's own picture, a
+  light bar, flashing red and blue while it chases (#126).
 - Sound effects and an original tune, sharing the SID's three voices.
 - Loading from disk for anything that does not fit in memory at once.
 - NTSC support, if wanted.

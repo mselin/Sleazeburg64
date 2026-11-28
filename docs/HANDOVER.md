@@ -38,8 +38,9 @@ Then three PRs, each merged when green:
    `ebrake` and `look`; E3 models; E4 tests, frame budget, ROADMAP differences. Check: tests and a full
    `make test`, all three builds fit. Status: E1 in progress.
 4. PR S (Sleazeburg64#126, the owner's request and choices, 28 November 2026, done before PR E): bigger cars
-   (19 × 10 to about 22 × 12, as far as a 24 × 21 sprite holds turned), people and riders about 2 pixels
-   smaller; the body numbers follow. Check: pictures and physics tests updated, full `make test`. Status: next.
+   (19 × 10 to 20 × 11: a fit test showed 21 × 11 and 22 × 12 run off the sprite turned), people and riders
+   drawn 1/1.2 (`FIGURE`); body numbers BODY_LONG 64*25/2, BODY_SHORT 64*8, PUSH_LONG 64*23/2, PUSH_OUT 8.
+   Check: pictures and physics tests updated, full `make test`. Status: full `make test` running.
 5. PR P (#126): the police car's own frames (light bar) and red/blue flashing while it chases; 1K of frames to
    find room for. Status: later.
 (The alarm's sound waits for sound, milestone 4; its lights flash the car's sprite yellow.)
@@ -78,7 +79,10 @@ Difficulty done: #118 (riders), #119 (title page, D).
 
 ## Changes
 
-- PR E (branch `claude/confident-euler-70sqzi`, from 5d2e4a7): emergency braking, in progress.
+- PR S (branch `claude/confident-euler-70sqzi`, from 5d2e4a7): `tools/assets.mjs` (CAR 20×11, FIGURE, face
+  `x > 1`, STRIDES ±0.75, riders' bars), `tools/assets.test.mjs` (smaller counts), `src/people.asm` and
+  `tests/e2e/people-model.mjs` (body numbers), `tests/e2e/pickups.test.mjs` (floor of 12.5); ROADMAP.
+- PR E: emergency braking, waits for PR S.
 - Merged #121, PR D: lane assist. `TILE_ROOM` 96 (`src/main.asm`, `tools/assets.mjs` + test);
   `src/car.asm` (`wait`/`swerve`/`pull`; `anti` goes to `lane` for bit 7 and lane comes back to `a_back`;
   `lane` in pieces over rooms 1, 2, 4, 5, 6; `update` starts `turn` from `pull`, $40/$c0), `src/police.asm` (`fit`: bit 7), `src/foot.asm` (`park` clears it, `got`
@@ -104,6 +108,8 @@ Difficulty done: #118 (riders), #119 (title page, D).
 
 ## Dead ends
 
+- People at 1/1.2 with the old shapes: the face vanished (front and back alike) and the half strides
+  merged on diagonals (24 of 42 frames distinct). Fixed by the face from x > 1 and strides ±0.75.
 - Two colour routines (3c1fa91): 20 raster lines too slow, 3 late frames. Do not retry for room.
 - `low_code` holds only about 6 bytes in the default build and fewer in the autopilot one (`tools/emulator-test.sh`, last step of `make test`): do not put code there.
 - Lane assist as a detour in every frame (`wheel` round steer, `lane` round anti): 27 cycles, a late frame.
@@ -132,9 +138,7 @@ Difficulty done: #118 (riders), #119 (title page, D).
 
 ## Next
 
-PR S first (#126): measure how big a car fits turned (`carFrame`, `tools/assets.mjs:247`), then the body
-numbers (`people.asm` BODY_LONG/SHORT, CAR_LONG; car-car circles, wall points), the person's figure
-(`personAt`), riders. Then back to PR E:
+PR S (#126): check the full `make test`, then open the PR, merge when green. Then PR P or back to PR E:
 
 Implement E1: move `officers_go` (police, room 2) to room 3; `anti` dispatch `asl / bcs a_lane / bmi a_eb`;
 masks `$3f`; the roll in `police.fit`; reset the brake operand in `foot.take_io`. Room on 5d2e4a7: tile rooms

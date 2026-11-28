@@ -177,7 +177,7 @@ test('the player on foot: 42 multicolour frames, each one of the twelve the prog
         assert.equal(pair(playerAll, n, m, j), pair(player, from, h ? 11 - m : m, v && j < 20 ? 19 - j : j), `frame ${n}, pixel ${m},${j}`);
     assert.ok(playerAll.subarray(n * 64 + 60, n * 64 + 64).every((b) => b === 0), `frame ${n}: line 20 and the 64th byte are empty`);
   }
-  // The forty walking frames: yellow jacket, black hair and feet, white face and hands, and round all of it a
+  // The forty walking frames (drawn 1/FIGURE size, #126): yellow jacket, black hair and feet, white face and hands, and round all of it a
   // black outline and then a white one, so no black or yellow touches the outside.
   for (let n = 0; n < 40; n++) {
     const counts = [0, 0, 0, 0];
@@ -191,7 +191,7 @@ test('the player on foot: 42 multicolour frames, each one of the twelve the prog
           assert.ok(mm >= 0 && mm < 12 && jj >= 0 && jj < 21 && pair(playerAll, n, mm, jj) !== 0, `frame ${n}: pixel ${m},${j} is inside the white outline`);
         }
       }
-    assert.ok(counts[3] >= 4 && counts[1] >= 20 && counts[2] >= 30, `frame ${n} has yellow, black and white (${counts})`);
+    assert.ok(counts[3] >= 4 && counts[1] >= 14 && counts[2] >= 20, `frame ${n} has yellow, black and white (${counts})`);
   }
   // Standing looks the same from either side: facing east it is its own mirror image top to bottom.
   for (let j = 0; j < 20; j++) for (let m = 0; m < 12; m++) assert.equal(pair(playerAll, 2, m, j), pair(playerAll, 2, m, 19 - j));

@@ -52,11 +52,11 @@ people          .block
 REACH           = 9                     ; how far ahead they look to choose a way
 RUN_OVER        = 154                   ; the player's car runs someone over going this fast on either axis,
                                         ; in 1/256 pixel a frame (30 pixels a second), with their shoulders
-BODY_LONG       = 64 * 12               ; touching its body: half its length (9.5) and 2.5 more, along it,
-BODY_SHORT      = 64 * 15 / 2           ; and half its width (5) and 2.5, across it, in 1/64 pixel (struck)
+BODY_LONG       = 64 * 25 / 2           ; touching its body: half its length (10) and 2.5 more, along it,
+BODY_SHORT      = 64 * 8                ; and half its width (5.5) and 2.5, across it, in 1/64 pixel (struck)
 MOVING          = 5                     ; slower, but at least this (1 pixel a second), it pushes them aside
-PUSH_LONG       = 64 * 11               ; when its body (9.5 pixels) and their footprint (1.5) reach them, along
-PUSH_OUT        = 7                     ; it; to this far out across it (push_io)
+PUSH_LONG       = 64 * 23 / 2           ; when its body (10 pixels) and their footprint (1.5) reach them, along
+PUSH_OUT        = 8                     ; it; to this far out across it (push_io)
 DOWN_TIME       = 200                   ; frames they lie, 4 seconds, then gone
 DOWN_FRAME      = 20                    ; their picture lying (tools/assets.mjs)
 SCOOTER_SPRITE  = SCOOTER_FRAMES / 64   ; a rider's (a skater's or a scooter rider's), the way they go; then lying
@@ -823,7 +823,7 @@ no_push         rts
 
 ; The design's slow car, which never rolls through anyone: person X, walking, within 15 pixels of the car
 ; down, whose footprint (1.5 pixels) its body takes in, along it (|u| <= PUSH_LONG) and across it (|v|
-; rounded to whole pixels at most 6, the design's 6.5), is moved across it to PUSH_OUT pixels out (the design's
+; rounded to whole pixels at most 7, the design's 7), is moved across it to PUSH_OUT pixels out (the design's
 ; half its width, the footprint and half a pixel), the side they were nearer first (from the middle line: that
 ; side), then the other: to the first not into a wall nor another car's body (car_in_way). With neither free,
 ; they are knocked down, as by a punch. u and v as struck has them. X is kept.
