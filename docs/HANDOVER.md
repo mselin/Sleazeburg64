@@ -118,9 +118,11 @@ and flashing. And Sleazeburg64#123 (the owner's decision): the C64 version is th
 
 ## Next
 
-PR P: full `make test` green but city-viewer #19 (the viewer put code in the tile rooms; fixed in the room
-macro, game builds byte-identical, city-viewer 22/22). Lit test, police 24/24, tools 27/27 pass. Pushed on the
-branch. Check the full `make test` (EXIT, "not ok", "error:"), then open the PR closing #126, merge when green. Then the design-gap issue in mselin/gta-c64 (a hires sprite cannot show two-coloured halves).
+PR P is mselin/Sleazeburg64#131 (closes #126). It is green, but it fell behind main (#130, the browser game's
+roadmap notes), so main is merged in; merge it when green again. The design gap is filed as mselin/gta-c64#136
+(no two-coloured halves on a C64; the switch rules). Then: the roadmap's new browser-game notes (police carjack heat,
+flooded drivers, the lights and siren switch, officer down), each needing an issue here; check the officers'
+values against gta-c64#116; jobs wait on gta-c64#117.
 
 ## Subagent files
 
