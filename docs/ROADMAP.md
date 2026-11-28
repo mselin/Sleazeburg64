@@ -287,6 +287,13 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     3, and against a player on foot, nothing changes. In the design's
     [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police),
     under "The response" and the crime table.
+  - **Police cars flash a light bar** (mselin/gta-c64#122, by mselin/gta-c64#123). Across the roof, turning with
+    the car: light red (10) on one side and light blue (14) on the other, the two halves swapping 6 times a
+    second. It shows on a chasing car while there is heat, and from heat 3 on every police car with an officer
+    at the wheel, patrols too; never on a wreck, an empty police car or one the player drives. It replaces the
+    two small flashing squares on chasing cars. In the design's
+    [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police),
+    under "The response", **Lights**.
 - Fighting on foot, by the design's
   [Fighting on foot](https://github.com/mselin/gta-c64/blob/main/specs/design.md#fighting-on-foot): fire uses
   the gun while there is ammo, then the knife if the player has one, otherwise fists. A punch knocks someone
