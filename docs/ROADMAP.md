@@ -297,6 +297,31 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     176 and 188. In the design's
     [Title screen and icon](https://github.com/mselin/gta-c64/blob/main/specs/design.md#title-screen-and-icon),
     under "The two pages".
+  - **Carjacking a police car raises the heat to 2** (mselin/gta-c64#126, by mselin/gta-c64#127). Taking a police
+    car from its officer sends the heat straight up to 2, with one announcement, as well as being the 16-point
+    crime. With heat 2 or more already, it only adds the 16. An empty police car taken is no crime and keeps the
+    noticed-by-the-police rule. In the design's
+    [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), under "A stolen police car".
+  - **Drivers leave a flooding car** (mselin/gta-c64#128, by mselin/gta-c64#129). When a car with a driver floods,
+    the driver gets out into the water where it went down and swims for the nearest land: a police officer from a
+    police car, a civilian from any other. An empty car leaves nobody. In the design's
+    [Water](https://github.com/mselin/gta-c64/blob/main/specs/design.md#water), under "Flooding".
+  - **A switch for a police car's lights and siren** (mselin/gta-c64#130, by mselin/gta-c64#131). Each police car
+    has one switch for its light bar and siren together. The police switch it on as before (a chasing car with
+    any heat; from heat 3 every police car with an officer at the wheel), and it stays on with the officer out of
+    the car. It goes off for good when the car floods, or cools down once the heat is below 3 and the player is
+    farther than a chasing car notices them at (at heat 0, wherever the player is). The siren also wails with a
+    switched-on police car near the player. At the wheel of a police car the horn button is the switch, at any
+    heat, with `SIREN ON. TRAFFIC LAWS ARE NOW MORE OF A SUGGESTION.` and
+    `SIREN OFF. BACK TO BEING A REGULAR CRIMINAL.`; in other cars it is still the horn. In the design's
+    [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), under "The response", **Lights and siren**.
+  - **Officer down** (mselin/gta-c64#132, by mselin/gta-c64#133). When the player kills a police officer (shot,
+    run over or knifed) where another officer sees it (one on foot, not knocked down, or one at the wheel of a
+    police car, at the distances the police notice the player at), the banner shows `OFFICER DOWN` in red with
+    `ALL UNITS RESPOND. THIS TIME IT IS PERSONAL.` for 2.5 seconds, the message line says
+    `RADIO: OFFICER DOWN IN <DISTRICT>. ALL UNITS, ALL OF THEM.`, the heat goes up to at least 3, and every police
+    car with an officer at the wheel chases the player. Unseen, it is the 28 points and no more. In the design's
+    [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), the crime table and "Officer down".
 - Fighting on foot, by the design's
   [Fighting on foot](https://github.com/mselin/gta-c64/blob/main/specs/design.md#fighting-on-foot): fire uses
   the gun while there is ammo, then the knife if the player has one, otherwise fists. A punch knocks someone
