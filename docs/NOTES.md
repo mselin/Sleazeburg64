@@ -268,6 +268,9 @@ A briefing for whoever picks this project up next, person or assistant. Written 
   decision to confirm or change: the browser game has a key for it, and a C64 joystick has one button. It
   leaves fire with a direction, and fire held, free for the handbrake now and for fists and weapons later,
   but standing still by a car it will always mean "get in".
+- Space is the second input, only at the wheel of a police car (its siren switch): CIA1 port A goes to output
+  for the scan of row 7 and back to input after (`police.own_switch`). The tests press it as a port-1
+  joystick's fire, which pulls the same line (`tests/e2e/vice.mjs`, `JOY.SPACE`).
 - Sprites cannot be cut off part way down: switching one off only stops it starting, so a sprite carries on
   over the black band and the panel, and its fetches take cycles the split's timed writes need. So traffic is
   only shown while all of its sprite is above the band.

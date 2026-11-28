@@ -106,6 +106,7 @@ export class Player {
     if (i < 0) return;
     const c = traffic.cars[i], car = this.car;
     traffic.stolen = c.cop || c.patrol ? 1 : 0; // a police car, chasing or on patrol: a stolen one (police.cruiser)
+    traffic.mineOn = c.lit ?? 0; // (its switch, the player's now: police.take_cop)
     // Taken from its driver (heat-model.mjs): 4, or a police car's 16, and that police car's heat straight up to 2 in
     // the one rise, if it was below (mselin/gta-c64#126).
     const h = this.heat;
@@ -147,8 +148,11 @@ export class Player {
   out(traffic, slot, at, sink) {
     const car = this.car, k = direction16(car.angle);
     Object.assign(this, { on: 1, x: at[0] << 8, y: at[1] << 8, phase: 0, face: ((k + 1) >> 1) & 7 });
-    // (A police car the player drove is one still, empty; and getting out ends its being stolen.)
-    traffic.cars[slot] = new TrafficCar({ x: car.x, y: car.y, dir: ((k + 2) >> 2) & 3, sp: 0, cruise: 0, face: k, col: car.colour, wreck: 1, sink, cop: traffic.stolen ?? 0 });
+    // (A police car the player drove is one still, empty: wreck 2, its switch as the player left it, but off with
+    // no heat, and the siren quiet then (police.left_car); and getting out ends its being stolen.)
+    const cop = traffic.stolen ?? 0, heat = this.heat?.level ?? 0;
+    traffic.cars[slot] = new TrafficCar({ x: car.x, y: car.y, dir: ((k + 2) >> 2) & 3, sp: 0, cruise: 0, face: k, col: car.colour, wreck: 1 + cop, sink, cop, lit: cop && heat ? traffic.mineOn : 0 });
+    if (cop && !heat) traffic.wail = traffic.tone = 0;
     traffic.stolen = 0;
     traffic.mine = slot;
     car.vx = car.vy = 0;

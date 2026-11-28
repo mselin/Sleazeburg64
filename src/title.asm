@@ -39,7 +39,6 @@ LOW_SIZE        = game.boot_end - game.PLAYER_FRAMES     ; more code, another ga
 DATA_SIZE       = game.file_end - game.charset          ; carried (the game unpacks the rest)
 LOAD_LIMIT      = $d000                                 ; LOAD stops at the I/O area
 PAL_FLAG        = $02a6         ; set by the KERNAL at power-on: 1 on a PAL machine. The tune reads it too.
-CIA1_DDR_A      = $dc02
 AUTO_FRAMES     = 600
 
 from            = $fb           ; zero page the tune leaves alone, used once it has stopped

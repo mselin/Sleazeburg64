@@ -14,12 +14,11 @@ in it: it is committed and public.
 ## Plan
 
 1. PR R (room for the switch): merged, mselin/Sleazeburg64#136.
-2. PR 1 (police lights, per car): `police.lit_on` per slot, set and cleared by `police.lit_switch` (the
-   design's "Lights and siren"); an empty police car is `traffic.wreck` 2, not a wreck; the siren wails for a
-   lit car within NOTICE, the border only for the police close. Model (`litSwitch`), tests in
-   `police.test.mjs`. Check: 9 builds, full `make test`, CI. Status: builds pass; police tests 31 pass; full `make test` 164 + tools 27 pass; PR open.
-3. PR 2 (the player's switch): Space at the wheel of a police car switches it, the two messages, kept when
-   the player gets out. Check: the same.
+2. PR 1 (police lights, per car): merged, mselin/Sleazeburg64#137.
+3. PR 2 (the player's switch): Space at the wheel of a police car switches it (`police.mine_on`,
+   `police.own_switch`), the two messages (MSG 19, 20), the siren wails at any heat for it, kept when the
+   player gets out (the car left is wreck 2 with `lit_on` set; at heat 0 it goes off). Check: 9 builds,
+   `police.test.mjs`, full `make test`, CI. Status: in progress.
 
 ## Established
 
@@ -37,7 +36,7 @@ in it: it is committed and public.
   `main` in and wait again (`.claude/CLAUDE.md`). CI: `.github/workflows/build.yml`, checks `build` and
   `All checks passed`.
 - **Testing.** `make test` runs everything in VICE (x64sc) with JavaScript models held to the program frame by
-  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (28 November 2026, PR D): 161 pass, tools 27 pass.
+  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (28 November 2026, PR 2): 166 pass, tools 27 pass.
 - **Memory is the constraint.** The map of it, and what is left where, is in `docs/NOTES.md` ("Commodore 64
   port"). Since 27 November 2026, code that runs now and then lives under the I/O area (`$d000`-`$dfff`) and
   runs through `io_gate` (`src/main.asm`), interrupts off; the panel's messages are there too
@@ -50,21 +49,26 @@ in it: it is committed and public.
   knife and the gun, heat, the police (chase, siren and its sound, busted, officers on foot who shoot, the
   stolen police car, patrol cars, the pavement, the paint shop), hurt and wasted, the BUSTED and FLATLINED
   banners, the title page and the disk loader, the play page.
+- **Space for the siren switch.** The C64 reads only joystick port 2, and fire is getting in and out and the
+  handbrake, so the browser's horn button is Space here: read once a frame only while in a police car, with
+  CIA1's port A set to output for the scan and back to input after (`src/title.asm` leaves it input).
 - **Not tried on real hardware:** everything C64 has run only in VICE. The owner tests on a C64 and a C128D.
 
 ## Changes
 
-- PR 1 (branch `claude/confident-euler-70sqzi`, commit 882394f): `src/police.asm`
-  (`lit_switch`, `hush`, `lit_on`, the siren for `lit_near`, `officer_out` stores wreck 2, `lit_shade`'s unhook
-  clears the switches), `src/foot.asm` (a car the player leaves: switch off), `tests/e2e/traffic-model.mjs`,
-  `tests/e2e/play.mjs` (`readLit` compares the switches), `tests/e2e/police.test.mjs` (three new tests),
-  `docs/ROADMAP.md`.
-- Merged before: PR R (mselin/Sleazeburg64#136), PR D (officer down), #132 police carjack heat 2.
+- PR 2 (branch `claude/confident-euler-70sqzi`, no PR yet): `src/police.asm` (`own_switch`, `take_cop`,
+  `own_alone`, `left_car`, `mine_on`, `space_down`; `watch` and `lit_switch` call them), `src/foot.asm` (`take`
+  calls `police.take_cop`, `out_here` calls `police.left_car`), `src/status.asm` (MSG 19, 20), `src/c64.inc`
+  (CIA1 port B, DDR A), `src/title.asm`, tests (`vice.mjs` Space as port-1 fire, models, `play.mjs`, two new
+  tests in `police.test.mjs`), `docs/ROADMAP.md`, `docs/NOTES.md`.
+- PR 1 (mselin/Sleazeburg64#137, merged); before: #136, PR D, #132.
 
 ## Verification
 
-- PR 1: all 9 builds assemble (default: below `$2000` 149 free, `EXTRA_CODE` 478, `HIGH_CODE` to `$bde1`).
-  `police.test.mjs`: 31 pass. Full `make test` (28 November 2026): 164 pass, tools 27 pass.
+- PR 2: 9 builds assemble (default: below `$2000` 149 free, `EXTRA_CODE` 256, `HIGH_CODE` to `$bdf0`).
+  `police.test.mjs` + `foot.test.mjs`: 51 pass. Full `make test` (28 November 2026): 166 pass, tools 27 pass.
+  CI: pending.
+- PR 1: 9 builds, full `make test` (28 November 2026): 164 pass, tools 27 pass.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
 ## Dead ends
@@ -107,7 +111,7 @@ in it: it is committed and public.
 
 ## Next
 
-PR 1: merge when CI is green. Then PR 2. Also: check
+PR 2: merge its PR when CI is green. Also: check
 the officers' values against gta-c64#116 once it merges; jobs wait on gta-c64#117.
 
 ## Subagent files

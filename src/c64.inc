@@ -29,7 +29,9 @@ VIC_MULTI2      = $d023         ; shared multicolour 2
 
 SID             = $d400         ; 25 write-only sound registers
 
-CIA1_PORT_A     = $dc00         ; joystick port 2
+CIA1_PORT_A     = $dc00         ; joystick port 2 (and the keyboard's rows, as outputs)
+CIA1_PORT_B     = $dc01         ; the keyboard's columns (and joystick port 1)
+CIA1_DDR_A      = $dc02         ; port A's directions: 0 (all in) but for a keyboard scan
 CIA1_IRQ        = $dc0d
 CIA2_PORT_A     = $dd00         ; bits 0-1 choose the VIC bank
 CIA2_IRQ        = $dd0d

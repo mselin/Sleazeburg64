@@ -459,7 +459,7 @@ test('a police car taken from its officer is 16 heat and the heat straight up to
     await inOrOut(vice, w, 1, 'getting out');
     assert.equal(w.traffic.stolen, 0);
     const left = w.traffic.cars[w.traffic.mine];
-    assert.deepEqual([left.cop, left.wreck, left.col], [1, 1, WHITE], 'an empty police car');
+    assert.deepEqual([left.cop, left.wreck, left.col], [1, 2, WHITE], 'an empty police car');
     // With heat 1, back in it: no crime, but a stolen police car again.
     await putHeat(vice, Q, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
     await inOrOut(vice, w, 0, 'back in');
@@ -480,6 +480,85 @@ test('with heat 2 already, a police car taken from its officer adds the 16 and n
     await putHeat(vice, Q, w.heat, { level: 2, points: 2 * 30, cool: 60000 });
     await carjackCop(vice, w);
     assert.deepEqual([w.heat.level, w.heat.points], [2, 2 * 46], '16 more');
+  }));
+
+// ---------- the player's own switch ----------
+const SIREN_ON = 'SIREN ON. TRAFFIC LAWS ARE NOW MORE OF A SUGGESTION.'.slice(0, 40), SIREN_OFF = 'SIREN OFF. BACK TO BEING A REGULAR CRIMINAL.'.slice(0, 40);
+/** Space pressed once (down a frame, then let go), then `frames` more frames: the siren's tones those frames. */
+async function space(vice, w, what, frames = 5) {
+  await pass(vice, Q, w, JOY.SPACE, `${what}: Space down`);
+  const tones = [];
+  for (let k = 1; k <= frames; k++) {
+    await pass(vice, Q, w, 0, `${what}, ${k} frames`);
+    tones.push(w.traffic.tone);
+  }
+  return tones;
+}
+const says = async (vice, line) => (await readPanel(vice)).some((r) => r.startsWith(line));
+
+test('at the wheel of a police car, Space is its switch, at any heat: with no heat it alone sounds the siren, and the panel says on and off', () =>
+  quietRun(async (vice, w) => {
+    await putOnFoot(vice, Q, w, 200, 24, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+    const cruiser = await putTrafficCar(vice, Q, w, 1, { x: 212, y: 24, dir: 0, cruise: 0, col: WHITE, wreck: 2 });
+    cruiser.cop = 1;
+    await vice.write(Q['police.cop'] + 1, [1]);
+    await inOrOut(vice, w, 0, 'getting in');
+    assert.deepEqual([w.traffic.stolen, w.traffic.mineOn, w.heat.level], [1, 0, 0], 'stolen, its switch off, no heat');
+    for (let k = 1; k <= 5; k++) await pass(vice, Q, w, 0, `in it, ${k} frames`);
+    assert.equal(w.traffic.tone, 0, 'no siren');
+    const tones = await space(vice, w, 'switched on', 3);
+    assert.equal(w.traffic.mineOn, 1, 'on');
+    assert.ok(await says(vice, SIREN_ON), `the panel says it is on (${(await readPanel(vice)).join('|')})`);
+    for (let k = 4; k <= 40; k++) {
+      await pass(vice, Q, w, 0, `switched on, ${k} frames`);
+      tones.push(w.traffic.tone);
+    }
+    assert.ok(/1+2{17}0?1/.test(tones.join('')), `the wail (${tones.join('')})`);
+    assert.equal(await border(vice), 0, 'the border black: no police near');
+    assert.equal(w.heat.level, 0, 'and no heat for it');
+    // Held down: once only.
+    for (let k = 1; k <= 10; k++) await pass(vice, Q, w, JOY.SPACE, `Space held, ${k} frames`);
+    assert.equal(w.traffic.mineOn, 0, 'off: pressed once more');
+    for (let k = 1; k <= 3; k++) await pass(vice, Q, w, 0, `let go, ${k} frames`);
+    assert.equal(w.traffic.mineOn, 0, 'still off');
+    assert.equal(w.traffic.tone, 0, 'the siren quiet');
+    assert.ok(await says(vice, SIREN_OFF), 'the panel says it is off');
+    // On again, and out of the car with no heat: the switch goes off, and the siren with it.
+    await space(vice, w, 'on again');
+    assert.equal(w.traffic.mineOn, 1);
+    await inOrOut(vice, w, 1, 'getting out');
+    const left = w.traffic.cars[w.traffic.mine];
+    assert.deepEqual([left.cop, left.wreck, left.lit, w.traffic.stolen], [1, 2, 0, 0], 'an empty police car, its switch off');
+    assert.equal(w.traffic.tone, 0, 'the siren quiet');
+    await pass(vice, Q, w, JOY.SPACE, 'Space on foot');
+    assert.equal(w.traffic.tone, 0, 'Space on foot is nothing');
+  }));
+
+test('left on with heat, the player\'s switch stays on in the car: the siren wails near it, and back in, it is on still', () =>
+  quietRun(async (vice, w) => {
+    await carjackCop(vice, w);
+    assert.equal(w.heat.level, 2, 'heat 2');
+    const was = w.traffic.mineOn;
+    let tones = await space(vice, w, 'switched over');
+    assert.equal(w.traffic.mineOn, was ^ 1);
+    if (!w.traffic.mineOn) tones = await space(vice, w, 'switched on');
+    assert.equal(w.traffic.mineOn, 1, 'on');
+    assert.ok(tones.some((t) => t), `the siren wails (${tones.join('')})`);
+    await inOrOut(vice, w, 1, 'getting out');
+    const left = w.traffic.cars[w.traffic.mine];
+    assert.deepEqual([left.cop, left.wreck, left.lit], [1, 2, 1], 'an empty police car, its switch on');
+    tones = [];
+    for (let k = 1; k <= 30; k++) {
+      await pass(vice, Q, w, 0, `by it on foot, ${k} frames`);
+      tones.push(w.traffic.tone);
+    }
+    assert.ok(/1+2{17}0?1/.test(tones.join('')), `the wail goes on (${tones.join('')})`);
+    await inOrOut(vice, w, 0, 'back in');
+    assert.deepEqual([w.traffic.stolen, w.traffic.mineOn], [1, 1], 'its switch on still');
+    await space(vice, w, 'switched off');
+    assert.equal(w.traffic.mineOn, 0, 'off');
+    assert.equal(w.traffic.tone, 0, 'the siren quiet: no police near');
   }));
 
 // ---------- hurt, and wasted ----------
