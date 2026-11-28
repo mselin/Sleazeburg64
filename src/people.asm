@@ -83,7 +83,7 @@ CAR_SQUARE      = 10                    ; the player's car, which turns any way:
 ROADWAY         = 0                     ; a tile's kind: a road or a car park (tools/assets.mjs)
 COP_PACE        = 241                   ; a police officer's: 47 pixels a second
 
-
+                .section late_once      ; (run once, at start, from where the police cars' frames go: main.asm)
 init            lda #0
                 ldx #CROWD - 1
 -               sta on,x
@@ -94,6 +94,7 @@ init            lda #0
                 lda #1
                 sta lull
                 rts
+                .send
 
 ; A random byte: an 8-bit linear feedback shift register, as honk.rnd.
 rnd             lda seed
@@ -1315,14 +1316,7 @@ knock           lda #DOWN_TIME
                 ldy status.knife        ; heat: 3, half a kill, for a punch; 6, a kill, for a stab
                 lda heat_of,y
                 jsr crime
-scatter         lda xl,x                ; who is near them runs (push_io too)
-                sta cx
-                lda xh,x
-                sta cx + 1
-                lda yl,x
-                sta cy
-                lda yh,x
-                sta cy + 1
+scatter         jsr at_person           ; who is near them runs (push_io too)
                 ldx #CROWD - 1
 -               lda on,x
                 beq +
@@ -1337,16 +1331,27 @@ scatter         lda xl,x                ; who is near them runs (push_io too)
 +               dex
                 bpl -
                 rts
-; Heat A (in halves: 6 half a kill, 12 a kill) for what was done to person X; for a police officer, 14 and 28.
-; X kept.
+; cx, cy = where person X is. X kept.
+at_person       lda xl,x
+                sta cx
+                lda xh,x
+                sta cx + 1
+                lda yl,x
+                sta cy
+                lda yh,x
+                sta cy + 1
+                rts
+; Heat A (in halves: 6 half a kill, 12 a kill) for what was done to person X; for a police officer, 14 and 28,
+; and a kill may be officer down (police.officer_down). X kept.
 crime           ldy officer,x
-                beq ++
+                beq heat_for
                 cmp #2 * 6
                 lda #2 * 14
-                bcc +
+                bcc heat_for
                 lda #2 * 28
-+
-+               tay
+                jsr heat_for
+                jmp police.officer_down
+heat_for        tay
                 txa
                 pha
                 tya

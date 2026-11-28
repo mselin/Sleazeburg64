@@ -9,33 +9,16 @@ in it: it is committed and public.
 
 ## Task
 
-"continue with implementation", and the owner's request of 28 November 2026 (Sleazeburg64#126): "Human and
-skater (scoote?) sprites are bit too large compared to cars. Cars should be bit larger. Also police car should be
-like a police car, and if chasing with lights on." The owner's choices: bigger cars, smaller people; a light bar
-and flashing. And Sleazeburg64#123 (the owner's decision): the C64 version is the classic game only.
+"continue with implementation": the next roadmap items, each on a branch, merged when green.
 
 ## Plan
 
-1. PR S (#126): bigger cars (20 × 11), people and riders drawn 1/1.2. Check: full `make test`. Status: merged
-   (#127).
-2. PR M (#123): classic only (the difficulty, scooter riders and driver assistance out; PR E, #61, cancelled).
-   Status: merged (#129).
-3. PR P (#126): the police car's look. While lit (the design's "Lights": a chasing car while heat > 0, any police
-   car with an officer from heat 3; never a wreck, which an empty police car is, nor the player's) the car shows
-   a light bar and its colour swaps light red (10) / light blue (14) every 8 frames. The owner's choice: a white
-   hires sprite cannot show the design's two-coloured halves. How:
-   - The bar is "nubs": a strip across the roof, centred, poking 1.5 px out of both sides (`tools/assets.mjs`).
-     Only pixels added, the same for k and k + 8, so 8 short lists of (byte, OR mask), about 60 bytes.
-   - Three cache slots in bank 0 (`$0800`, `$0f80`, `$0fc0`: move `basic_code` to `gap_code`, and about 90
-     bytes of the main code to the tile rooms, code starting at `$1000`). A slot is made from the car's frame
-     plus the bar, at most one a frame, only in a frame with time to spare (`busy` clear, `screen_moves` clear),
-     never one the last plan used. A lit car whose frame is not ready shows the plain one, still flashing.
-   - `traffic.show`'s `jsr water.shade` is patched to `police.lit_shade` in a frame with heat (`police.watch`),
-     and `lit_shade` puts it back when the heat is 0: no cycles in frames with no heat.
-   Then a design-gap issue in mselin/gta-c64. Check: the models and a picture test of a lit police car, full
-   `make test`. Status: code, models (`traffic-model.mjs` `makeLit`/`isLit`/`show`, `play.mjs` `pass` checks
-   the lights' state) and docs done; the old police tests pass with it (23/23); new test "a chasing police car
-   is lit" being run, then full `make test`, PR.
+1. PR D (#8, mselin/gta-c64#132/#133): officer down. Make room (the inits run once from places written only
+   later: `late_once`, `once_msg`, `once_basic`, `src/main.asm`), then `police.officer_down` from
+   `people.crime`, message 18, the model (`play.mjs` `officerDown`, `people-model.mjs` `crime`) and three tests
+   in `tests/e2e/police.test.mjs` ("officer down, ..."). Check: all 9 builds assemble, full `make test`, CI.
+   Status: full `make test` passes; PR open, merge when green.
+2. Next item: the lights and siren switch (the player's, in a police car; relates to mselin/gta-c64#136).
 
 ## Established
 
@@ -53,7 +36,7 @@ and flashing. And Sleazeburg64#123 (the owner's decision): the C64 version is th
   `main` in and wait again (`.claude/CLAUDE.md`). CI: `.github/workflows/build.yml`, checks `build` and
   `All checks passed`.
 - **Testing.** `make test` runs everything in VICE (x64sc) with JavaScript models held to the program frame by
-  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run: 153 pass, tools 25 pass.
+  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (28 November 2026, PR D): 161 pass, tools 27 pass.
 - **Memory is the constraint.** The map of it, and what is left where, is in `docs/NOTES.md` ("Commodore 64
   port"). Since 27 November 2026, code that runs now and then lives under the I/O area (`$d000`-`$dfff`) and
   runs through `io_gate` (`src/main.asm`), interrupts off; the panel's messages are there too
@@ -70,23 +53,29 @@ and flashing. And Sleazeburg64#123 (the owner's decision): the C64 version is th
 
 ## Changes
 
-- PR M (branch `claude/confident-euler-70sqzi`, merging `classic-only`: a08bfa9 code, tools and tests; 70aaad2
-  README, NOTES, ROADMAP). Most of it is #118-#121 reversed, file by file. `police.fit` never called `rnd` on
-  classic, so the random stream and the models are unchanged. `foot.park` (tile room 4) keeps `out_here` small
-  enough for HIGH_CODE. BRAKING stays (used elsewhere). Messages are 0-17 again. PACK_HOME `$b500` to `$b300`.
-  `tests/e2e/assist.test.mjs` deleted.
-- Merged #127, PR S: CAR 20×11, FIGURE 1.2, body numbers BODY_LONG 64*25/2, BODY_SHORT 64*8, PUSH_LONG 64*23/2,
-  PUSH_OUT 8. Earlier: #121 lane assist, #120 anti-theft, #119 the difficulty, #118 riders (now taken out again).
+- PR D (branch `claude/confident-euler-70sqzi`, not yet committed when this was written): `src/main.asm` (the
+  three once places), `src/status.asm` (`init` in `late_once`, `MSG_DOWN`, `m18` in `car_extra`),
+  `src/people.asm` (`crime` calls `police.officer_down`; `at_person` shared with `scatter`), `src/police.asm`
+  (`officer_down`, `at_wheel`, `all_units`, `unit`, `off_x`/`off_y`), the inits of `people`, `gun`, `traffic`,
+  `frames`, `foot` moved; models, tests, ROADMAP, NOTES.
+- Merged before: #132 police carjack heat 2, PR F (drivers leaving a flooding car: nothing to do yet).
 
 ## Verification
 
-- PR M: full `make test` exit 0, e2e 156/156, tools 26/26, the three screenshots made; `make -s`, the 16-car and
-  AUTOPILOT=1 builds assemble. Room gained: tile rooms 49/91/21/38/66/101 (now 79/64/109/103/72/58 used of 160),
-  io_code 13, io_text 40, status 9, title_code 485 (not bank 0). Nothing in bank 0 itself.
-- PR S: full `make test` exit 0 (e2e 164/164, tools 26), CI green.
+- PR D: all 9 builds of `/tmp/claude-0/builds.sh` (a scratch script: assembles each variant and prints what is
+  left) assemble. Left: `EXTRA_CODE` 11, `TOP` 2, `HIGH_CODE` 1, below `$2000` 21 (autopilot 5).
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
+- PR D: full `make test` on 28 November 2026: 161 pass, tools 27 pass, exit 0.
 
 ## Dead ends
+
+- The busted and wasted tests hung after `status.init` moved out: they wrote `bcd(7)` (3 bytes) to the one-byte
+  `status.ammo`, and the third byte, past `status.knife`, is now `status.say` (it was the spent `init`). They
+  write one byte now (`tests/e2e/police.test.mjs`). Write a variable's own size only.
+
+- A `.dsection` declared inside a `.section` is that section's child: `.section once_msg` alone is "not
+  defined"; nest it in `.section tile_room1`. A dotted section name is a syntax error.
+- `ARROW_FRAME` cannot hold run-once code: `arrow_copy` writes only 22 bytes and relies on zeros.
 
 - People at 1/1.2 with the old shapes: the face vanished (front and back alike) and the half strides
   merged on diagonals (24 of 42 frames distinct). Fixed by the face from x > 1 and strides ±0.75.
@@ -118,9 +107,8 @@ and flashing. And Sleazeburg64#123 (the owner's decision): the C64 version is th
 
 ## Next
 
-PR J (#132) is merged: police carjack heat 2. PR F (docs only): ROADMAP says drivers leaving a flooding car needs
-nothing yet (traffic never reaches water here). Merge it when green. Then: the lights and siren switch (relates to
-gta-c64#136), officer down; check the officers' values against gta-c64#116; jobs wait on gta-c64#117.
+Finish PR D: wait for its checks, merge when green (closes nothing: #8 stays open for the other browser-game changes).
+Then the lights and siren switch; check the officers' values against gta-c64#116; jobs wait on gta-c64#117.
 
 ## Subagent files
 

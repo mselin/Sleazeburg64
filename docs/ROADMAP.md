@@ -462,6 +462,14 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   car from its officer (or a patrol's) is 16 heat, and with heat below 2 it is as many points as reach level 2,
   so the heat goes straight up to 2 with the one announcement (`police.jack_heat`, called from `foot.take_io`).
   With heat 2 or more it only adds the 16. An empty police car taken is still no crime.
+- **Officer down** (#8, the browser game's mselin/gta-c64#132 and mselin/gta-c64#133). A police officer killed by
+  the player (shot, run over or stabbed) is the 28 heat (`people.crime`), then `police.officer_down` looks for
+  someone who saw it: an officer on foot who is not down within 120 pixels either way (`FOOT_NOTICE`), or a
+  police car with an officer at the wheel (on, chasing or on patrol, not a wreck, not going down) within 150
+  (`NOTICE`). Seen, the heat goes up to at least 3, every such car chases (as a patrol car joining the chase
+  does), and the panel says `RADIO: OFFICER DOWN. ALL UNITS, ALL OF THEM.` (scrolling: it is 44 characters).
+  Unseen, it is the 28 and no more. Where the C64 differs: no banner (no sprites or room to spare for one), and
+  no district in the message, the C64 city having no districts to name.
 - **Drivers leave a flooding car** (#8, the browser game's mselin/gta-c64#128): nothing to do yet. Here only the
   player's car wades and floods (`water.asm`). Traffic keeps to its lanes, does not collide with other traffic,
   and is never pushed: the player's car bounces off it (`traffic.bump`). So a car with a driver never reaches

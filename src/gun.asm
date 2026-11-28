@@ -29,7 +29,7 @@ FLEE_SHOT       = 100                   ; for 4 seconds (people.asm counts their
 BULLET_SPRITE   = BULLET_FRAME / 64
 OFF             = 0                     ; ticks: no bullet
 
-                .section low_code       ; (where there is room: main.asm)
+                .section late_once      ; (run once, at start, from where the police cars' frames go: main.asm)
 ; Its frame, at start (after the passers-by's frames are copied up: the page they come in reaches it).
 init            ldx #63
                 lda #0

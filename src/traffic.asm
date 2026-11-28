@@ -125,6 +125,8 @@ sink            .fill SLOTS             ; 0, or for a car that flooded the frame
 mine            .byte ?                 ; the car the player left last, which stays however far they go; or $ff
                 .send
 
+                .section tile_room1     ; (run once, at start, from where the panel's message goes: main.asm)
+                .section once_msg
 init            ldx #SLOTS - 1
                 lda #0
 -               sta on,x
@@ -145,6 +147,8 @@ init            ldx #SLOTS - 1
                 sta rot
                 sta spawn_wait
                 rts
+                .send
+                .send
 
 ; A random byte, 16-bit xorshift (7, 9, 8). Out: A, with N set from its top bit.
 rnd             lda seed + 1

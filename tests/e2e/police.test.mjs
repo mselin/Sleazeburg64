@@ -117,7 +117,7 @@ const boxedIn = (gap, body) =>
     await putHeat(vice, Q, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
     w.money = 12345;
     await vice.write(Q['status.money'], bcd(w.money));
-    await vice.write(Q['status.ammo'], bcd(7));
+    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
     await vice.write(Q['status.knife'], [1]);
     Object.assign(w.pickups, { ammo: 7, knife: 1 });
     await body(vice, w, cop);
@@ -320,6 +320,70 @@ test('knocking an officer down is 14 heat, killing one 28; one who is down arres
     assert.ok(w.heat.level >= 1);
   }));
 
+// ---------- officer down ----------
+/**
+ * On foot, a knife in hand, heat 1, a police officer just ahead, and `put` (others about), then the stab that
+ * kills them: what officer down did (police.officer_down) is held to the model (play.mjs) frame by frame.
+ */
+async function stabOfficer(vice, w, put) {
+  await putOnFoot(vice, Q, w, 200, 24, 0);
+  for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+  await vice.write(Q['status.knife'], [1]);
+  w.pickups.knife = 1;
+  await putHeat(vice, Q, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
+  const o = await putPerson(vice, Q, w.people, 3, { x: 210, y: 24, way: 2, spd: P.COP_PACE, col: P.OFFICER, officer: 1 });
+  const others = await put();
+  await pass(vice, Q, w, JOY.FIRE, 'the stab');
+  assert.deepEqual([o.down, o.ko], [P.DOWN_TIME - 1, 0], 'killed');
+  return others;
+}
+const putPatrol = async (vice, w, i, x, fields = {}) => {
+  const c = await putTrafficCar(vice, Q, w, i, { x, y: 24, dir: 2, cruise: 0, col: WHITE, ...fields });
+  c.patrol = 1;
+  await vice.write(Q['police.patrol'] + i, [1]);
+  return c;
+};
+const radio = async (vice, w) => {
+  for (let k = 1; k <= 5; k++) await pass(vice, Q, w, 0, `the message, ${k} frames`);
+  return (await readPanel(vice)).some((r) => r.startsWith('RADIO: OFFICER DOWN.'));
+};
+
+test('officer down, seen by an officer on foot: the heat up to 3, every police car with an officer at the wheel chases, and the radio says so', () =>
+  quietRun(async (vice, w) => {
+    const [far, wreck] = await stabOfficer(vice, w, async () => [
+      await putPatrol(vice, w, 0, 450),                         // far from it all, but it chases too
+      await putPatrol(vice, w, 1, 300, { wreck: 1 }),           // an empty one does not
+      await putPerson(vice, Q, w.people, 2, { x: 300, y: 24, way: 2, spd: P.COP_PACE, col: P.OFFICER, officer: 1 }),
+    ]);
+    assert.deepEqual([w.heat.level, w.heat.points], [3, 2 * 60], 'heat 3');
+    assert.deepEqual([far.cop, far.patrol, far.cruise], [1, 0, 255], 'the far patrol car chases');
+    assert.deepEqual([wreck.cop, wreck.patrol], [0, 1], 'the empty one does not');
+    assert.ok(await radio(vice, w), 'the radio');
+  }));
+
+test('officer down, seen by a police car within 150 pixels: the same; with heat 3 already, the 28 and no more', () =>
+  quietRun(async (vice, w) => {
+    const [near] = await stabOfficer(vice, w, async () => [await putPatrol(vice, w, 0, 350)]); // 140 from them
+    assert.deepEqual([w.heat.level, w.heat.points], [3, 2 * 60], 'heat 3');
+    assert.deepEqual([near.cop, near.patrol, near.cruise], [1, 0, 255], 'it chases');
+    assert.ok(await radio(vice, w), 'the radio');
+  }));
+
+test('an officer killed with nobody to see it is only the 28 heat: an officer who is down sees nothing, a car too far', () =>
+  quietRun(async (vice, w) => {
+    const [far] = await stabOfficer(vice, w, async () => {
+      const c = await putPatrol(vice, w, 0, 450);
+      const lying = await putPerson(vice, Q, w.people, 2, { x: 250, y: 24, way: 2, spd: P.COP_PACE, col: P.OFFICER, officer: 1 });
+      lying.down = 200;
+      await vice.write(Q['people.down'] + 2, [200]);
+      await putPerson(vice, Q, w.people, 1, { x: 340, y: 24, way: 0, spd: P.COP_PACE, col: P.OFFICER, officer: 1 }); // 130 away
+      return [c];
+    });
+    assert.deepEqual([w.heat.level, w.heat.points], [2, 2 * 8 + 2 * 28], 'the 28');
+    assert.deepEqual([far.cop, far.patrol], [0, 1], 'nobody chases');
+    assert.ok(!(await radio(vice, w)), 'no radio');
+  }));
+
 // ---------- a stolen police car ----------
 /** On foot in the street, a police car coming west at them: it stops for them, and they walk up and get in. */
 async function carjackCop(vice, w) {
@@ -422,7 +486,7 @@ test('with no health left the player is wasted: at the hospital, healed, billed 
     await vice.write(Q['status.hp'], [20]);
     w.money = 1234;
     await vice.write(Q['status.money'], bcd(1234));
-    await vice.write(Q['status.ammo'], bcd(7));
+    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
     await vice.write(Q['status.knife'], [1]);
     Object.assign(w.pickups, { ammo: 7, knife: 1 });
     await carOnThem(vice, w);
@@ -456,7 +520,7 @@ test('wasted with the police about: the police take the weapons, and go; a bill 
     await vice.write(Q['status.hp'], [10]);
     w.money = 120;
     await vice.write(Q['status.money'], bcd(120));
-    await vice.write(Q['status.ammo'], bcd(7));
+    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
     await vice.write(Q['status.knife'], [1]);
     Object.assign(w.pickups, { ammo: 7, knife: 1 });
     await carOnThem(vice, w);
@@ -516,7 +580,7 @@ test('shot dead by an officer, the player is wasted and the police keep the weap
     await officerAfter(vice, w, 3);
     w.hp = 5;
     await vice.write(Q['status.hp'], [5]);
-    await vice.write(Q['status.ammo'], bcd(7));
+    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
     await vice.write(Q['status.knife'], [1]);
     Object.assign(w.pickups, { ammo: 7, knife: 1 });
     let i = 0;
