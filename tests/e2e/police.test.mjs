@@ -427,6 +427,31 @@ test('an officer killed with nobody to see it is only the 28 heat: an officer wh
     assert.ok(!(await radio(vice, w)), 'no radio');
   }));
 
+// ---------- backup ----------
+test('an officer on foot near the player radios for backup: two patrol cars chase, the radio says so, and nobody calls again for 15 seconds', () =>
+  quietRun(async (vice, w) => {
+    await putOnFoot(vice, Q, w, 200, 24, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+    await putHeat(vice, Q, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
+    const [last, middle, first] = [await putPatrol(vice, w, 0, 600), await putPatrol(vice, w, 1, 650), await putPatrol(vice, w, 2, 700)];
+    const wreck = await putPatrol(vice, w, 3, 550, { wreck: 1 }); // (an empty police car sends nobody)
+    await putPerson(vice, Q, w.people, 2, { x: 300, y: 24, way: 2, spd: P.COP_PACE, col: P.OFFICER, officer: 1 }); // 100 away
+    await pass(vice, Q, w, 0, 'the officer near');
+    assert.deepEqual([first, middle].map((c) => [c.cop, c.patrol, c.cruise]), [[1, 0, 255], [1, 0, 255]], 'two patrol cars chase');
+    assert.deepEqual([last.cop, last.patrol, wreck.cop], [0, 1, 0], 'no more than two, and not the empty one');
+    assert.equal(w.backupWait, OFFICERS.RADIO_WAIT, 'the wait');
+    const wait = await vice.read(Q['police.backup_wait'], 2);
+    assert.equal(wait[0] | wait[1] << 8, OFFICERS.RADIO_WAIT, 'the wait, in the program');
+    for (let k = 1; k <= 5; k++) await pass(vice, Q, w, 0, `the message, ${k} frames`);
+    assert.ok((await readPanel(vice)).some((r) => r.startsWith('RADIO: FOOT PURSUIT. REQUESTING BACKUP.')), 'the radio');
+    for (let k = 1; k <= 20; k++) await pass(vice, Q, w, 0, `the officer still near, ${k} frames`);
+    assert.deepEqual([last.cop, last.patrol], [0, 1], 'nobody calls again while the wait lasts');
+    w.backupWait = 1;
+    await vice.write(Q['police.backup_wait'], [1, 0]);
+    await pass(vice, Q, w, 0, 'the wait over');
+    assert.deepEqual([last.cop, last.patrol], [1, 0], 'then the officer calls the last one');
+  }));
+
 // ---------- a stolen police car ----------
 /** On foot in the street, a police car coming west at them: it stops for them, and they walk up and get in. */
 async function carjackCop(vice, w) {

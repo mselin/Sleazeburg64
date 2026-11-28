@@ -58,6 +58,8 @@ STILL           = 154                   ; ... and the player too, in 1/256 pixel
 OFFICERS        = 4                     ; at most this many on foot
 BESIDE            = 12                    ; where: this far to the car's side (the design's, beside a door)
 FOOT_NOTICE     = 120                   ; an officer this near either way is the police around
+BACKUP_CARS     = 2                     ; backup: an officer on foot calls this many police cars ...
+RADIO_WAIT      = 750                   ; ... and none calls again for this many frames (15 seconds)
 ARREST          = 7                     ; an officer this near either way arrests the player on foot ...
 AT_WINDOW       = 13                    ; ... or this near the player's car ...
 WINDOW_SLOW     = 113                   ; ... going slower than this (22 pixels a second) ...
@@ -523,8 +525,7 @@ each_officer    stx looked
 +               lda #FOOT_NOTICE
                 jsr officer_near
                 bcs next_officer
-                lda #1
-                sta around
+                jsr backup              ; (the police are around)
                 jsr may_shoot
                 lda foot.on
                 beq at_car
@@ -623,7 +624,8 @@ gate_join       #io_gate join_io        ; (gates to under the I/O area: main.asm
 ; off for good when the car floods (and for a wreck, traffic.wreck 1, which shows none); and it goes off with the
 ; heat below 3 and the player further than NOTICE either way, or with the heat at 0 (lit_shade). lit_near: a car
 ; with its switch on is within NOTICE of the player, for the siren, the player's own included (own_switch).
-lit_switch      lda stolen
+lit_switch      jsr backup_tick         ; (first: the wait before an officer may radio for backup)
+                lda stolen
                 beq +
                 jsr own_switch
                 lda mine_on
@@ -1576,6 +1578,58 @@ unit            lda traffic.on,x
                 rts
 +               sec
                 rts
+                .send
+                .section low_code       ; (where there is room: main.asm)
+; on_foot, officer `looked` on foot, not down, within FOOT_NOTICE of the player, with heat: the police are around,
+; and they radio for backup (the design's "Backup") unless an officer did in the last RADIO_WAIT frames with heat.
+; BACKUP_CARS police cars with an officer at the wheel that are not chasing yet (unit, on patrol) chase the
+; player, and the radio says so (no districts to name). With none to send, nobody calls. Not the nearest, as in
+; the design: the later in the tables first. (At most CARS cars, a patrol one in eight: more than BACKUP_CARS on
+; patrol at once is rare, and then all of them is the same.) X lost.
+backup          lda #1
+                sta around
+                lda backup_wait
+                ora backup_wait + 1
+                bne b_out
+                lda looked
+                sta b_officer
+                lda #BACKUP_CARS
+                sta b_left
+                ldx #SLOTS - 1
+b_each          stx looked
+                jsr unit
+                bcs b_next
+                lda patrol,x            ; (not chasing: join_io clears it)
+                beq b_next
+                jsr gate_join
+                dec b_left
+                beq +
+b_next          ldx looked
+                dex
+                bpl b_each
++               lda b_officer
+                sta looked
+                lda b_left
+                cmp #BACKUP_CARS
+                beq b_out
+                lda #<RADIO_WAIT
+                sta backup_wait
+                lda #>RADIO_WAIT
+                sta backup_wait + 1
+                ldx #status.MSG_BACKUP
+                jmp status.say
+b_out           rts
+; lit_switch, once a frame with heat, before on_foot: the wait before an officer may radio for backup again.
+backup_tick     lda backup_wait
+                bne +
+                lda backup_wait + 1
+                beq ++
+                dec backup_wait + 1
++               dec backup_wait
++               rts
+backup_wait     .word 0                 ; frames with heat before an officer may radio for backup again
+b_officer       .byte 0                 ; backup: the officer calling
+b_left          .byte 0                 ; ... and how many cars are still to send
                 .send
                 .section low_code       ; (where there is room: main.asm)
 ; Bullet gun.who, an officer's, not spent on a wall (gun.hits): it hits the player if it is within

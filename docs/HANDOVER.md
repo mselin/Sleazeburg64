@@ -13,12 +13,10 @@ in it: it is committed and public.
 
 ## Plan
 
-1. PR R (room for the switch): merged, mselin/Sleazeburg64#136.
-2. PR 1 (police lights, per car): merged, mselin/Sleazeburg64#137.
-3. PR 2 (the player's switch): Space at the wheel of a police car switches it (`police.mine_on`,
-   `police.own_switch`), the two messages (MSG 19, 20), the siren wails at any heat for it, kept when the
-   player gets out (the car left is wreck 2 with `lit_on` set; at heat 0 it goes off). Check: 9 builds,
-   `police.test.mjs`, full `make test`, CI. Status: in progress.
+1. PR 2 (the player's switch): merged, mselin/Sleazeburg64#138.
+2. PR 3 (backup, mselin/Sleazeburg64#139, from mselin/gta-c64#139): an officer on foot calls
+   `police.backup`: up to 2 idle patrols chase, `MSG_BACKUP` (21), then `RADIO_WAIT` 750 frames.
+   Check: 9 builds, `police.test.mjs`, full `make test`, CI. Status: in progress.
 
 ## Established
 
@@ -46,7 +44,7 @@ in it: it is committed and public.
   with about 15 more cycles in every frame with no heat: keep such frames as they are.
 - **Done on the roadmap** (see `docs/ROADMAP.md` for each): the city, scrolling, the car, the panel, traffic and
   the multiplexer, the player on foot, passers-by and scooter riders, water, Big Honk, pickups and drops, the
-  knife and the gun, heat, the police (chase, siren and its sound, busted, officers on foot who shoot, the
+  knife and the gun, heat, the police (chase, siren and its sound, busted, officers on foot who shoot and radio for backup, the
   stolen police car, patrol cars, the pavement, the paint shop), hurt and wasted, the BUSTED and FLATLINED
   banners, the title page and the disk loader, the play page.
 - **Space for the siren switch.** The C64 reads only joystick port 2, and fire is getting in and out and the
@@ -56,19 +54,16 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 2 (branch `claude/confident-euler-70sqzi`, no PR yet): `src/police.asm` (`own_switch`, `take_cop`,
-  `own_alone`, `left_car`, `mine_on`, `space_down`; `watch` and `lit_switch` call them), `src/foot.asm` (`take`
-  calls `police.take_cop`, `out_here` calls `police.left_car`), `src/status.asm` (MSG 19, 20), `src/c64.inc`
-  (CIA1 port B, DDR A), `src/title.asm`, tests (`vice.mjs` Space as port-1 fire, models, `play.mjs`, two new
-  tests in `police.test.mjs`), `docs/ROADMAP.md`, `docs/NOTES.md`.
-- PR 1 (mselin/Sleazeburg64#137, merged); before: #136, PR D, #132.
+- PR 3 (branch `claude/confident-euler-70sqzi`, no PR yet): `src/police.asm` (`backup`, `backup_tick`,
+  `backup_wait` in `low_code`; `on_foot` and `lit_switch` call them), `src/status.asm` (MSG 21, in EXTRA),
+  `tests/e2e/play.mjs` (`World.backup`, `backupWait`), a new test in `police.test.mjs`, `docs/ROADMAP.md`.
+- PR 2 (mselin/Sleazeburg64#138, merged); before: #137, #136.
 
 ## Verification
 
-- PR 2: 9 builds assemble (default: below `$2000` 149 free, `EXTRA_CODE` 256, `HIGH_CODE` to `$bdf0`).
-  `police.test.mjs` + `foot.test.mjs`: 51 pass. Full `make test` (28 November 2026): 166 pass, tools 27 pass.
-  CI: pending.
-- PR 1: 9 builds, full `make test` (28 November 2026): 164 pass, tools 27 pass.
+- PR 3: 9 builds assemble (default: `low_code` 46 free, EXTRA about 31, low_more about 21, stack page 4).
+  `police.test.mjs`: 34 pass. Full `make test`: running. CI: pending.
+- PR 2: full `make test` (28 November 2026): 166 pass, tools 27 pass.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
 ## Dead ends
@@ -111,7 +106,7 @@ in it: it is committed and public.
 
 ## Next
 
-PR 2: merge its PR when CI is green. Also: check
+PR 3: when the full `make test` passes, open its PR (closes #139) and merge when CI is green. Also: check
 the officers' values against gta-c64#116 once it merges; jobs wait on gta-c64#117.
 
 ## Subagent files

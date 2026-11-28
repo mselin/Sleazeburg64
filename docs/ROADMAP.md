@@ -322,6 +322,13 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     `RADIO: OFFICER DOWN IN <DISTRICT>. ALL UNITS, ALL OF THEM.`, the heat goes up to at least 3, and every police
     car with an officer at the wheel chases the player. Unseen, it is the 28 points and no more. In the design's
     [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), the crime table and "Officer down".
+  - **Police on foot radio for backup** (mselin/gta-c64#138, by mselin/gta-c64#139). An officer on foot who is
+    not knocked down, with heat above 0 and the player within the foot notice distance, calls the 2 nearest police
+    cars with an officer at the wheel that are not chasing yet; they give up their patrol and chase. The message
+    line says `RADIO: FOOT PURSUIT IN <DISTRICT>. REQUESTING BACKUP.` After a call nobody calls again for 15
+    seconds; with no car to send nobody calls. The same PR stops a flooding car running over its own driver. In
+    the design's
+    [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), **Backup**.
 - Fighting on foot, by the design's
   [Fighting on foot](https://github.com/mselin/gta-c64/blob/main/specs/design.md#fighting-on-foot): fire uses
   the gun while there is ammo, then the knife if the player has one, otherwise fists. A punch knocks someone
@@ -479,6 +486,16 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   does), and the panel says `RADIO: OFFICER DOWN. ALL UNITS, ALL OF THEM.` (scrolling: it is 44 characters).
   Unseen, it is the 28 and no more. Where the C64 differs: no banner (no sprites or room to spare for one), and
   no district in the message, the C64 city having no districts to name.
+- **Backup** (#139, the browser game's mselin/gta-c64#138 and mselin/gta-c64#139). An officer on foot chasing
+  the player (`police.on_foot`, so not down, heat above 0, within `FOOT_NOTICE`) calls `police.backup`: if
+  `police.backup_wait` is 0 it sends up to `BACKUP_CARS` (2) police cars on patrol with their officer (not
+  chasing, not a wreck, not going down) to chase, as a patrol joining the chase does, says
+  `RADIO: FOOT PURSUIT. REQUESTING BACKUP.`, and sets the wait to `RADIO_WAIT` (750 frames, 15 seconds at 50).
+  With no car to send it says nothing and does not wait. Where the C64 differs: no district in the message; the
+  cars sent are the first two idle patrols in slot order (highest slot first), not the two nearest the officer:
+  there are at most five traffic cars, a patrol is one in eight, and there was no room for the distances; and
+  the wait counts down only in frames with heat (`police.backup_tick`, from `lit_switch`), the call needing heat
+  anyway. The flooding half has nothing to do here: only the player's car floods (below).
 - **Drivers leave a flooding car** (#8, the browser game's mselin/gta-c64#128): nothing to do yet. Here only the
   player's car wades and floods (`water.asm`). Traffic keeps to its lanes, does not collide with other traffic,
   and is never pushed: the player's car bounces off it (`traffic.bump`). So a car with a driver never reaches

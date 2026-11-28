@@ -30,6 +30,7 @@ export const HURT = { FAST: 115, LONG: 12, SHORT: 7, WAIT: 20, HOSPITAL: [(1 * 1
 export const OFFICERS = {
   NEAR: 36, CAR_STILL: 77, STILL: 154, MOST: 4, BESIDE: 12, NOTICE: 120, ARREST: 7, WINDOW: 13, WINDOW_SLOW: 113, WINDOW_AFTER: 35,
   SHOOT_HEAT: 3, SHOOT_RANGE: 95, AIM_MIN: 55, SHOT_HURT: 11, // (police.may_shoot, shoot_io, cop_bullet)
+  BACKUP_CARS: 2, RADIO_WAIT: 750, // (police.backup)
 };
 const TRAFFIC_FIELDS = ['dir', 'sp', 'cruise', 'face', 'col', 'turn', 'held', 'ghost', 'blocked', 'entered', 'wreck', 'sink'];
 
@@ -119,6 +120,7 @@ export class World {
     this.hitWait = 0;
     this.paveWait = 0; // (police.pave_wait)
     this.paintWait = 0; // (police.paint_wait)
+    this.backupWait = 0; // (police.backup_wait: frames with heat before an officer may radio for backup again)
     this.paused = 0; // (police.paused: frames of the pause, busted or wasted)
     this.downKind = null;
     this.money = 0; // (only for busted's fine: the tests that use it put it in)
@@ -191,6 +193,7 @@ export class World {
       }
       return;
     }
+    if (this.backupWait) this.backupWait--; // (police.backup_tick, first in lit_switch)
     t.litSwitch(space); // (each police car's switch for its lights and siren, the player's own too)
     t.makeLit(spare); // (the lights: a frame with the light bar made if there is time)
     t.patrols();
@@ -309,6 +312,7 @@ export class World {
       if (this.aim[k]) this.aim[k]--;
       if (!by(O.NOTICE)) continue;
       this.traffic.around = 1;
+      this.backup();
       if (this.heat.level >= O.SHOOT_HEAT && !this.aim[k] && by(O.SHOOT_RANGE)) this.shootAt(k);
       if (player.on) {
         if (by(O.ARREST)) return this.busted(), true;
@@ -317,6 +321,21 @@ export class World {
     if (!windowed) this.window = 0;
     else if (++this.window >= O.WINDOW_AFTER) return this.busted(), true;
     return false;
+  }
+  /**
+   * police.backup: an officer on foot near the player, with heat, radios for backup, unless one did in the last
+   * RADIO_WAIT frames with heat: BACKUP_CARS police cars with an officer at the wheel that are on patrol (not
+   * chasing yet) join the chase, the later in the tables first, and the radio says so. With none, nobody calls.
+   */
+  backup() {
+    if (this.backupWait) return;
+    const t = this.traffic, unit = (c) => c.on && !c.wreck && !c.sink && (c.cop || c.patrol);
+    let left = OFFICERS.BACKUP_CARS;
+    for (let k = t.n - 1; k >= 0 && left; k--) {
+      const c = t.cars[k];
+      if (unit(c) && c.patrol) Object.assign(c, { cop: 1, patrol: 0, cruise: 255 }), left--;
+    }
+    if (left < OFFICERS.BACKUP_CARS) this.backupWait = OFFICERS.RADIO_WAIT;
   }
   /**
    * police.shoot_io: officer `k` shoots, unless in the water: a bullet of theirs (own) from their middle, the one
