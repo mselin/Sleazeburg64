@@ -445,7 +445,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   (van 22 by 12, limousine 28 by 11) do not fit a sprite.
 - **Lit police cars** (#126, the owner's choice of 28 November 2026). The design's **Lights** (mselin/gta-c64#122):
   a police car chasing while there is heat, and from heat 3 every police car with an officer at the wheel
-  (patrols too), is lit; never a wreck (an empty police car is one here), one in the water, or the player's.
+  (patrols too), is lit; never a wreck, one in the water, or the player's.
   A lit car's colour swaps between light red (10) and light blue (14) every 8 frames, and it shows the light
   bar: a strip across the roof, turning with the car, which in a one-colour sprite shows only where it pokes
   1.5 pixels out of the car's sides (`tools/assets.mjs`, `barBits`). The bar is the same for way k and k + 8, so
@@ -453,10 +453,14 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   with the bar into one of three sprites in bank 0 (`$0800`, where the BASIC line was, and `$0f80`, `$0fc0`):
   at most one a frame, only in a frame with time to spare, never one the frame on the screen shows. Till its
   frame is made (a frame or two) a lit car shows the plain one, still flashing. Where the C64 differs: the
-  design's two-coloured halves cannot be shown in a hires sprite, so the whole car flashes; there is no
-  per-car switch, so the lights follow the rule above frame by frame (no staying on until the car cools down,
-  and none once the officer is out, the car being a wreck then), and no siren switch for the player in a
-  stolen police car (the horn button there is still the horn). `police.lit_shade` works the colours out only in frames
+  design's two-coloured halves cannot be shown in a hires sprite, so the whole car flashes. Each car has the
+  design's switch (mselin/gta-c64#130), `police.lit_on`, worked out by `police.lit_switch` in every frame with
+  heat: on for a chasing car, and from heat 3 for a patrol with its officer; it stays on once the officer is
+  out (the car is then `traffic.wreck` 2, an empty police car, not a wreck: 1); off for a wreck or a flooded
+  car, and, with the heat below 3, once the player is further than 150 pixels (NOTICE) from a car that is no
+  longer switched on by the rule. At heat 0 `lit_shade` clears every switch as it unhooks itself. A lit car
+  within NOTICE makes the siren wail, though only the police close flash the border. No siren switch yet for
+  the player in a stolen police car (the horn button there is still the horn): next. `police.lit_shade` works the colours out only in frames
   with heat (`police.make_lit` hooks it into `traffic.show`), so frames with no heat cost nothing more.
 - **Carjacking a police car raises the heat to 2** (#8, the browser game's mselin/gta-c64#126). Taking a police
   car from its officer (or a patrol's) is 16 heat, and with heat below 2 it is as many points as reach level 2,
