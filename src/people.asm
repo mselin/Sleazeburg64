@@ -59,11 +59,9 @@ PUSH_LONG       = 64 * 23 / 2           ; when its body (10 pixels) and their fo
 PUSH_OUT        = 8                     ; it; to this far out across it (push_io)
 DOWN_TIME       = 200                   ; frames they lie, 4 seconds, then gone
 DOWN_FRAME      = 20                    ; their picture lying (tools/assets.mjs)
-SCOOTER_SPRITE  = SCOOTER_FRAMES / 64   ; a rider's (a skater's or a scooter rider's), the way they go; then lying
-SCOOT_ODDS      = 36                    ; a random byte below this: someone new is a rider (14 %)
-SCOOTER         = LIGHT_GREEN           ; on modern, scooter riders: light green ...
-SCOOT_SPEED     = 255                   ; ... 50 pixels a second (the design's 52 is more than a byte holds)
-SKATER          = LIGHT_GREY            ; on classic, skaters: a light grey hoodie ...
+RIDER_SPRITE    = RIDER_FRAMES / 64     ; a rider's (a skater's), the way they go; then lying
+RIDER_ODDS      = 36                    ; a random byte below this: someone new is a rider (14 %)
+SKATER          = LIGHT_GREY            ; the riders, skaters: a light grey hoodie (which marks them out) ...
 SKATE_SPEED     = 235                   ; ... 46 pixels a second
 TREAD            = 4                     ; and to take a step
 ARRIVE_GAP       = 16                    ; frames with time to spare between looking for a place for someone
@@ -584,12 +582,12 @@ set_up          ldx who                 ; in the middle of its tile
                 jsr rnd
                 and #3
                 sta way,x
-                jsr rnd                 ; one time in seven or so, a rider: the difficulty's colour, and
-                cmp #SCOOT_ODDS         ; their speed (rider_col)
+                jsr rnd                 ; one time in seven or so, a rider: a skater, in their colour and at
+                cmp #RIDER_ODDS         ; their speed
                 bcs +
-                lda rider_col
+                lda #SKATER
                 sta col,x
-                lda rider_spd
+                lda #SKATE_SPEED
                 sta spd,x
 +
                 lda #0
@@ -736,15 +734,15 @@ listed          sec                     ; down: 0 to LOWEST - 1 from cy
                 bcc +
                 inc sprites.sx + 1
 +               lda col,x               ; a rider: on the deck or the board, the way they go; or lying
-                cmp rider_col
+                cmp #SKATER
                 bne walker
                 lda down,x
                 beq +
-                lda #SCOOTER_SPRITE + 4
+                lda #RIDER_SPRITE + 4
                 bne picture
 +               lda way,x
                 clc
-                adc #SCOOTER_SPRITE
+                adc #RIDER_SPRITE
                 bne picture
 walker          lda down,x
                 beq walking
@@ -1556,14 +1554,4 @@ first           .byte 0
 nx              .word 0                 ; ahead: the point looked at
 ny              .word 0
 
-
-                .section tile_room3     ; (where there is room: main.asm; in the program file where it is used,
-                                        ; so the title page can set it before anything is unpacked)
-; The difficulty (the design's "Difficulty", under the title screen): 0 classic, where a visit starts, or 1
-; modern. The riders follow it: their colour (which marks them out: drop, show) and speed. The title page
-; (title-page.asm) sets all three, and puts the difficulty's frames at SCOOTER_FRAMES.
-difficulty      .byte 0
-rider_col       .byte SKATER
-rider_spd       .byte SKATE_SPEED
-                .send
                 .bend

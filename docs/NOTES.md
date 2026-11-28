@@ -93,14 +93,11 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     frames' worth at a time, and knows whether they are on a road from their last step, as a walk with the
     car test came to about 25 lines each. With four of them, jaywalking and cars solid for them, the long
     drive with traffic has no late frame and its busiest is ready 293 lines after the bottom interrupt.
-  - Lane assist (28 November 2026): on main, the long drive with traffic's frame 355 (a colour memory frame
-    in which the passers-by walk) was ready 311 lines after the bottom interrupt, 17 cycles before the next.
-    Lane assist as first written cost 27 cycles in every frame (a detour round steer and one round anti), and
-    made it late. Now a car with no assist pays nothing for it: anti, which looks at `assist` anyway, goes to
-    lane only for bit 7, and lane assist steers by starting `turn` from `pull` in update (4 cycles), so that
-    frame has about 13 cycles left. That frame is the place to look first when the next thing that runs every
-    frame (emergency braking) makes a frame late; the way to find it is to time each routine of the main
-    loop in that pass (run to each in turn and read the raster), on main and on the branch.
+  - The long drive with traffic's frame 355 (a colour memory frame in which the passers-by walk) was the
+    busiest measured on 28 November 2026: ready 311 lines after the bottom interrupt, 17 cycles before the
+    next. That frame is the place to look first when the next thing that runs every frame makes a frame late.
+    The way to find it is to time each routine of the main loop in that pass (run to each in turn and read the
+    raster), on main and on the branch.
   - The status panel (`src/status.asm`) writes only what changed, and only in a frame that does not move the
     screen: row 3 about 8 lines, 16 when its colour changes, and row 1 whole about 25, which also waits for a
     frame with no colour memory. The city viewer keeps the old readout (`src/panel.asm`, `src/digits.asm`).
@@ -108,9 +105,8 @@ A briefing for whoever picks this project up next, person or assistant. Written 
   - The paint shop's sprites (28 November 2026): the P at `$0ec0`, the S at `$0f00`, the arrow at `$0f40` (its
     way copied in when it changes, `pickups.arrow_copy`), so code starts at `$0f80`. Not `$2500`: that is the
     passers-by's lying-down frame (`people.bin` has 21 frames, `$2000`-`$253f`). `arrow_axes` is in tile room 4.
-  - Below the screens (`$0ec0`-`$1fff`, after the car's, the pickups' and the scooter riders' sprites) there
-    are about 150 bytes of code left (the riders' five frames took 320 at `$0d80`, 25 November 2026: the
-    skaters' in the program file, the scooter riders' put there for modern).
+  - Below the screens (`$0ec0`-`$1fff`, after the car's, the pickups' and the skaters' sprites) there
+    are about 150 bytes of code left (the skaters' five frames took 320 at `$0d80`, 25 November 2026).
     There were about 460 bytes of
     code left since what start runs once moved out (25 November 2026: `boot`, the title page, the unpacker and
     the copying up are in the program file at `$3000`, where the screens will be, and run from there before
@@ -172,17 +168,14 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     start a page: the texts after it are copied up in whole pages, the last over the start of `EXTRA_CODE`,
     which is copied after them). Code there that adds heat calls `status.heat_a`, never `crime` or
     `status.add_heat`: a second gate would switch the I/O area back in under it. Left: `io_more` 19 bytes, the
-    texts 56 (to `$dfff`), `EXTRA_CODE` 24 (moving `hunting` out gave it 14).
+    texts 55 (to `$dfff`), `EXTRA_CODE` 34 (moving `hunting` out gave it 14, and #123 10 more).
   - The tables by tile (`$4000`-`$46ff`) have room for 96 tiles (`TILE_ROOM`; the city has 78, and
     `tools/assets.mjs` refuses more than 96): the rest of six of the seven pages is `.section tile_room1`-`6`,
-    160 bytes each (128 from 26 November 2026, measured as the one room with no cost left; 144 on 28 November
-    2026 for lane assist, and 160 the same day for the time it cost: see the frame budget). The panel's messages
-    are in rooms 1-4; the officers on foot have room 5, room 6 and what was left of 2 and 4; anti-theft (PR C)
-    and lane assist (PR D) the rest. Left after lane assist, measured: room 1 32 bytes (21 in the sixteen-car
-    build: `traffic.assist` is there), 2 5, 3 30, 4 19, 5 22, 6 1 (lane assist's hold: `low_code` was full for the autopilot screenshot build); the main code's `low_code` about 6;
-    `io_text` about 16. Zero page is full (to `$df`). The sixteen-car build had no room for the table in bss. Room 3 also holds the
-    difficulty and the riders' colour and speed (`people.difficulty`: the title page sets them before anything is
-    unpacked) and the passers-by's shirts (moved from `people_high`, which the sixteen-car test build ran a byte
+    160 bytes each (128 from 26 November 2026, measured as the one room with no cost left; 160 on 28 November
+    2026 for driver assistance, which #123 took out again). The panel's messages are in rooms 1-4, and the
+    officers on foot have room 5, room 6 and what was left of 2 and 4. Left after #123, measured: room 1 81
+    bytes, 2 96, 3 51, 4 57, 5 88 and 6 102. The main code below `$2000` gained 6 bytes (39 are left in the game build), and `io_text`
+    has 55 left. Zero page is full (to `$df`). The sixteen-car build had no room for the table in bss. Room 3 also holds the passers-by's shirts (moved from `people_high`, which the sixteen-car test build ran a byte
     past on 28 November 2026; `gap_code` and `basic_code` had no room left for them then). Any code or data can go there:
     it is in the program file where it runs, and nothing is copied. Three more places for code since 27 November 2026, each copied in by the byte at the end of start's
     copying (`lay_down` in `src/main.asm`; `src/waiting.asm` has them): the stack page but its top 64 bytes
@@ -230,9 +223,9 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     while it does, all of memory is RAM, as the packed copy can reach into the I/O area's (up to `$e000`).
     The title page's code (`src/title-page.asm`, `.section title_code`) is in the file after the picture, at
     `TITLE_HOME` (the page past `program_end`, `$b200`), and runs from there: nothing writes over it before fire.
-    `PACK_HOME` is the page past it (`$b500`), and the packed copy moved there reaches `$fa35`: about 1.4K are
-    left before the interrupt vectors, the nearer of the two limits (the file ends at `$b47e`, below the
-    loader's `$be00`; 28 November 2026, with D and the difficulty's line).
+    `PACK_HOME` is the page past it (`$b300`), and the packed copy moved there reaches `$f80a`: about 2K are
+    left before the interrupt vectors, the nearer of the two limits (the file ends at `$b299`, below the
+    loader's `$be00`; measured after #123 took out the difficulty).
     The game file went from 33K to 25K (28K with the passers-by),
     and the music title build, which carries it, from 45K to 39K, well below the `$d000` it must LOAD under.
     The tests build the game packed too (`tests/e2e/game.mjs`), and `tests/e2e/pack.test.mjs` checks the
