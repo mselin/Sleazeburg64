@@ -134,7 +134,7 @@ export class World {
     if (this.player.on) this.hits();
     this.cam.follow(this.player.px, this.player.py);
     this.traffic.step(this.player.px, this.player.py, this.cam, busy);
-    this.policeWatch();
+    this.policeWatch(!(((this.cam.x >> 3) ^ cell[0]) & 31 || ((this.cam.y >> 3) ^ cell[1]) & 31) && !busy);
     waterStep(this, cell);
     if (this.honk) this.honk.step(this.car, this.traffic, this.cam, cell);
     this.heat.tick(this.traffic.around); // (status.update)
@@ -156,7 +156,7 @@ export class World {
    * police.watch, after the traffic has moved: with heat, an officer gets out of each police car that may; the
    * wait for the next police car and whether one is near; the officers on foot; and boxed in.
    */
-  policeWatch() {
+  policeWatch(spare) {
     const t = this.traffic;
     if (!this.heat.level) {
       t.watch();
@@ -169,6 +169,7 @@ export class World {
       }
       return;
     }
+    t.makeLit(spare); // (the lights: a frame with the light bar made if there is time)
     t.patrols();
     for (let k = t.n - 1; k >= 0; k--) {
       const c = t.cars[k];
@@ -419,6 +420,14 @@ export async function pass(vice, L, w, bits, what) {
   assert.deepEqual(await readPeople(vice, L), w.people.state, `the passers-by ${what}`);
   if (w.pickups) assert.deepEqual(await readPickups(vice, L), w.pickups.state, `the pickups ${what}`);
   assert.deepEqual(await readHeat(vice, L), w.heat.state, `the heat ${what}`);
+  assert.deepEqual(await readLit(vice, L), litState(w.traffic.lit), `the police cars' lights ${what}`);
+}
+
+/** The lights' state (police.lit_dir to lit_blink, and whether traffic.show calls lit_shade), as the model keeps it. */
+const litState = (l) => ({ dir: l.dir.map((d) => d & 255), want: l.want & 255, used: l.used, blink: l.blink, hooked: l.hooked });
+async function readLit(vice, L) {
+  const b = await vice.read(L['police.lit_dir'], 6), at = await vice.read(L['traffic.shade_at'] + 1, 2);
+  return { dir: [...b.subarray(0, 3)], want: b[3], used: b[4], blink: b[5], hooked: at.readUInt16LE(0) === L['police.lit_shade'] };
 }
 
 /**

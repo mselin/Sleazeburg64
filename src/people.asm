@@ -648,7 +648,7 @@ seen            clc
 unseen          sec
                 rts
                 .send
-                .section tile_room3     ; (where there is room: main.asm; people_high was full)
+                .section tile_room2     ; (where there is room: main.asm; people_high was full)
 shirts          .byte PURPLE, ORANGE, CYAN, RED, LIGHT_RED, BROWN, GREEN, WHITE
                 .send
 
@@ -1071,7 +1071,7 @@ term            stx pb
                 sbc SQUARES_HI - 128,y
                 sta sum + 1
                 rts
-                .section basic_code     ; (where there is room: waiting.asm)
+                .section tile_room1     ; (room for a police car's frame at $0800: COP_FRAMES)
 turns
                 .for k := -4, k < 20, k += 1
                 .char int(round(64 * cos(k * pi / 8)))

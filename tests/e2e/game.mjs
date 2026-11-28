@@ -46,6 +46,14 @@ export const assets = {
   map: readFileSync(join(ROOT, 'build/map.bin')),
 };
 assets.car = readFileSync(join(ROOT, 'build/car.bin'));
+assets.barAt = readFileSync(join(ROOT, 'build/bar-at.bin')); // a lit police car's light bar: the lists' starts, then bytes
+assets.barMask = readFileSync(join(ROOT, 'build/bar-mask.bin')); // and the bits each sets
+/** A lit police car's frame facing `face`: the car's with the light bar's bits set (police.lit_make). */
+export function copBitmap(face) {
+  const f = Uint8Array.from(assets.car.subarray(face * 64, face * 64 + 63)), k = face & 7;
+  for (let n = assets.barAt[k]; n < assets.barAt[k + 1]; n++) f[assets.barAt[9 + n]] |= assets.barMask[n];
+  return f;
+}
 assets.player = readFileSync(join(ROOT, 'build/player-all.bin')); // all 42 frames, as the program should show them
 assets.playerMade = readFileSync(join(ROOT, 'build/player-made.bin')); // for each, the stored frame * 4 + how it is flipped
 assets.people = readFileSync(join(ROOT, 'build/people.bin')); // the passers-by's 20 frames

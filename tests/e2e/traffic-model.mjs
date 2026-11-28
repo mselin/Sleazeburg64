@@ -2,7 +2,7 @@
 // A model of the traffic (src/traffic.asm) and of how the sprite multiplexer (src/sprites.asm) shows it,
 // worked out again here so the tests can hold the program to it frame by frame. The rules are the
 // program's: see the comments there for why they are what they are.
-import { CAR_SPRITE, MAP_PIXELS } from './game.mjs';
+import { CAR_SPRITE, MAP_PIXELS, copBitmap } from './game.mjs';
 
 export const T = {
   ACCEL: 4, BRAKE: 11, CRUISE_MIN: 120, SLOW: 8, HELD: 175, GHOST: 80, AHEAD_MIN: 4, AHEAD_MAX: 36, SIDE: 8, P_AHEAD: 26, P_SIDE: 9,
@@ -19,6 +19,9 @@ const w16 = (v) => v & 0xffff;
 export const SINK = { AWASH: 60, UNDER: 150, DONE: 200 };
 /** The colour a car is shown in: its own, or light blue (14) and then black (0) as it goes down. */
 export const shade = (c) => (!c.sink || c.sink <= SINK.AWASH ? c.col : c.sink <= SINK.UNDER ? 14 : 0);
+/** A lit police car's colours, and the sprites its three frames with the light bar are made in (police.lit_pointer). */
+export const LIGHT_RED = 10, LIGHT_BLUE = 14;
+export const LIT_SPRITES = [0x0800 / 64, 0x0f80 / 64, 0x0fc0 / 64];
 /** The lowest a car's sprite can be listed (traffic.LOWEST): all of it above the black band under the city. */
 export const LOWEST = 160;
 
@@ -80,6 +83,34 @@ export class Traffic {
     // The police (src/police.asm): frames before another can appear, whether one is near the player this frame,
     // and the heat (heat-model.mjs), set by whoever steps the models (none: no heat).
     Object.assign(this, { chaseWait: 0, around: 0, heat: null, wail: 0, tone: 0, stolen: 0, patrolNear: 0 }); // (wail, tone: the siren's sound)
+    // A lit police car's frames (police.make_lit): the way each of the three faces (-1: none made), a way wanted,
+    // which the last list showed, the frames with heat (the flashing), and whether show works the colours out.
+    this.lit = { dir: [-1, -1, -1], want: -1, used: 0, blink: 0, hooked: false };
+  }
+
+  /**
+   * police.make_lit, once a frame with heat before show: the flashing, and a frame for a way wanted if this frame
+   * has time to spare (spare), into one the last list did not show.
+   */
+  makeLit(spare) {
+    const l = this.lit;
+    l.blink = (l.blink + 1) & 255;
+    l.hooked = true;
+    if (l.want >= 0 && spare) {
+      for (let k = 2; k >= 0; k--)
+        if (!(l.used & (1 << k))) {
+          l.dir[k] = l.want;
+          break;
+        }
+      l.want = -1;
+    }
+    l.used = 0;
+  }
+
+  /** Whether a car is lit (police.lit_shade): a police car chasing with heat, or one on patrol from heat 3. */
+  isLit(c) {
+    const level = this.heat?.level ?? 0;
+    return !c.wreck && !c.sink && ((c.cop && level > 0) || (c.patrol && level >= 3));
   }
 
   /**
@@ -329,7 +360,16 @@ export class Traffic {
       if (!c.on) continue;
       const t = w16(c.py - (cam.y - 10)), u = w16(c.px - (cam.x - 11));
       if (t > LOWEST || u > 326) continue;
-      list.push({ y: t + 34, x: u + 8, pointer: CAR_SPRITE + c.face, colour: shade(c) });
+      const s = { y: t + 34, x: u + 8, pointer: CAR_SPRITE + c.face, colour: shade(c) };
+      const l = this.lit;
+      if (l.hooked && !this.heat?.level) l.hooked = false; // (lit_shade puts water.shade back)
+      else if (l.hooked && this.isLit(c)) {
+        const k = [2, 1, 0].find((k) => l.dir[k] === c.face);
+        if (k === undefined) l.want = c.face;
+        else [s.pointer, s.bitmap, l.used] = [LIT_SPRITES[k], copBitmap(c.face), l.used | (1 << k)];
+        s.colour = l.blink & 8 ? LIGHT_BLUE : LIGHT_RED;
+      }
+      list.push(s);
     }
     this.rot = (this.rot + 1) % this.n;
     return list;

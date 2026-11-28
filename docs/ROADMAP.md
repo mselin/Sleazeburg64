@@ -442,8 +442,22 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   1/1.2 of the size (`FIGURE`, `tools/assets.mjs`), with a slightly longer half stride so every pose still
   differs; how big a target they are stays the design's. The body numbers follow the car (`people.asm`
   BODY_LONG, BODY_SHORT, PUSH_LONG, PUSH_OUT). Every car keeps the one picture: the design's sizes per model
-  (van 22 by 12, limousine 28 by 11) do not fit a sprite. Still to come: the police car's own picture, a
-  light bar, flashing red and blue while it chases (#126).
+  (van 22 by 12, limousine 28 by 11) do not fit a sprite.
+- **Lit police cars** (#126, the owner's choice of 28 November 2026). The design's **Lights** (mselin/gta-c64#122):
+  a police car chasing while there is heat, and from heat 3 every police car with an officer at the wheel
+  (patrols too), is lit; never a wreck (an empty police car is one here), one in the water, or the player's.
+  A lit car's colour swaps between light red (10) and light blue (14) every 8 frames, and it shows the light
+  bar: a strip across the roof, turning with the car, which in a one-colour sprite shows only where it pokes
+  1.5 pixels out of the car's sides (`tools/assets.mjs`, `barBits`). The bar is the same for way k and k + 8, so
+  the program keeps eight short lists of bits to set (`bar-at.bin`, `bar-mask.bin`) and makes a car's frame
+  with the bar into one of three sprites in bank 0 (`$0800`, where the BASIC line was, and `$0f80`, `$0fc0`):
+  at most one a frame, only in a frame with time to spare, never one the frame on the screen shows. Till its
+  frame is made (a frame or two) a lit car shows the plain one, still flashing. Where the C64 differs: the
+  design's two-coloured halves cannot be shown in a hires sprite, so the whole car flashes; there is no
+  per-car switch, so the lights follow the rule above frame by frame (no staying on until the car cools down,
+  and none once the officer is out, the car being a wreck then), and no siren switch for the player in a
+  stolen police car (the horn button there is still the horn). `police.lit_shade` works the colours out only in frames
+  with heat (`police.make_lit` hooks it into `traffic.show`), so frames with no heat cost nothing more.
 - Sound effects and an original tune, sharing the SID's three voices.
 - Loading from disk for anything that does not fit in memory at once.
 - NTSC support, if wanted.
