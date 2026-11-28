@@ -216,6 +216,7 @@ export class People {
   /** people.crime: heat for what was done to `p`, a kill (`kill`) or half of one; more for a police officer. */
   crime(p, kill) {
     this.heat?.add(p.officer ? (kill ? 2 * 28 : 2 * 14) : kill ? 2 * 6 : 2 * 3);
+    if (p.officer && kill) this.onOfficerDown?.(p); // (police.officer_down: play.mjs)
   }
   /**
    * people.punch, from the player `player` (foot-model.mjs) pressing fire on foot: unless the last punch was

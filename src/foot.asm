@@ -83,6 +83,7 @@ try             .byte ?
 ; After video.init, which fills where the variables are with spaces. Also the two colours every multicolour
 ; sprite shares: black for outlines, hair and Big Honk's shades, yellow for the player's jacket and his beak and
 ; chain; and the water's idea of how wet the car is, which the car's first frame uses.
+                .section once_basic      ; (run once, at start, from where the BASIC line was: main.asm)
 init            lda #$ff                ; (car.survey: no tile asked about yet)
                 sta car.open_col
                 sta car.other_col
@@ -101,6 +102,7 @@ init            lda #$ff                ; (car.survey: no tile asked about yet)
                 lda #1
                 sta fire_was
                 rts
+                .send
 
 ; One pass of the main loop. In: A = joystick bits. Drives the car or walks, gets in or out if asked, and
 ; leaves where the player is in player_at.

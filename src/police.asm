@@ -94,6 +94,30 @@ STATION_Y       = (2 * 12 + 2) * 16 + 8
 
 
                 .section police_high
+; C clear if a police car with an officer at the wheel (unit) is within NOTICE either way of people.cx, cy
+; (officer_down).
+at_wheel        ldx #SLOTS - 1
+each_car        stx looked
+                jsr unit
+                bcs next_car
+                jsr off_x
+                bcs next_car
+                jsr off_y
+                bcc +
+next_car        ldx looked
+                dex
+                bpl each_car
++               rts
+; Every police car with an officer at the wheel chases the player (officer_down).
+all_units       ldx #SLOTS - 1
+-               stx looked
+                jsr unit
+                bcs +
+                jsr gate_join
++               ldx looked
+                dex
+                bpl -
+                rts
 ; traffic.try_spawn, before anything else: C set if a car may appear. With no heat, any car; with heat, only a
 ; police car, when one is due: the wait over, and fewer than the heat of them about.
 allowed         lda status.heat
@@ -587,6 +611,65 @@ gate_paint      #io_gate paint_io
 
                 .section police_extra   ; (where there is room: waiting.asm)
 gate_join       #io_gate join_io        ; (gates to under the I/O area: main.asm)
+                .send
+                .section police_extra
+; Officer down (the design's "Officer down"): police officer X killed by the player (people.crime, after its 28
+; heat). Another officer sees it if they are on foot, standing, within FOOT_NOTICE of the one killed either way,
+; or at the wheel of a police car (unit) within NOTICE: then the heat goes up to at least 3, every police car with
+; an officer at the wheel chases the player, and the radio says so (no banner: no sprites to spare for one, and
+; no districts to name). X kept.
+officer_down    txa
+                pha
+                jsr people.at_person    ; (where they fell)
+                ldx #CROWD - 1          ; an officer on foot (the one killed is down already)
+-               lda people.on,x
+                beq +
+                lda people.officer,x
+                beq +
+                lda people.down,x
+                bne +
+                lda #FOOT_NOTICE
+                ldy #0
+                jsr people.beside
+                bcc seen
++               dex
+                bpl -
+                jsr at_wheel            ; or one at the wheel
+                bcs not_seen
+seen            lda status.heat         ; at least 3, with the 28 added already (one rise more at most)
+                cmp #3
+                bcs +
+                sec                     ; (below 3, the points are less than a page)
+                lda status.level_lo + 3
+                sbc status.points
+                jsr status.add_heat
++               jsr all_units
+                ldx #status.MSG_DOWN    ; (said over what the rise said)
+                jsr status.say
+not_seen        pla
+                tax
+                rts
+; C clear if car looked is within NOTICE either way of people.cy (off_y) or cx (off_x). X = looked.
+off_y           txa
+                clc
+                adc #N1
+                tax
+                ldy #people.cy - people.cx
+                bne +
+off_x           ldy #0
++               sec
+                lda traffic.pl,x
+                sbc people.cx,y
+                pha
+                lda traffic.ph,x
+                sbc people.cx + 1,y
+                tax
+                pla
+                tay
+                txa
+                jsr within
+                ldx looked
+                rts
                 .send
                 .section police_high
 gate_pave       #io_gate pave_io
@@ -1335,6 +1418,22 @@ hit_wait        .byte 0                 ; frames before a car can hurt the playe
 hurt            .byte 0
                 .send
 
+                .section low_code       ; (where there is room: main.asm)
+; C clear if car X is a police car with an officer at the wheel: on, cop or patrol, not a wreck, not going down.
+; X kept.
+unit            lda traffic.on,x
+                beq +
+                lda traffic.wreck,x
+                ora traffic.sink,x
+                bne +
+                lda cop,x
+                ora patrol,x
+                beq +
+                clc
+                rts
++               sec
+                rts
+                .send
                 .section low_code       ; (where there is room: main.asm)
 ; Bullet gun.who, an officer's, not spent on a wall (gun.hits): it hits the player if it is within
 ; gun.HIT_PERSON of their middle either way, in a car or on foot: SHOT_HURT, and wasted by it, the police take

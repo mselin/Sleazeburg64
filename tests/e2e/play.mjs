@@ -105,6 +105,7 @@ export class World {
     this.people.items = this.pickups; // (the ammo, for the gun)
     this.people.playerAt = () => this.at; // (officers' bullets hit the player)
     this.people.onShot = () => this.harm(OFFICERS.SHOT_HURT, true);
+    this.people.onOfficerDown = (p) => this.officerDown(p);
     // Heat, which the crimes in the models add to (heat-model.mjs).
     this.heat = this.people.heat = this.player.heat = this.traffic.heat = new Heat();
     if (this.pickups) this.pickups.heat = this.heat;
@@ -119,6 +120,20 @@ export class World {
     this.paused = 0; // (police.paused: frames of the pause, busted or wasted)
     this.downKind = null;
     this.money = 0; // (only for busted's fine: the tests that use it put it in)
+  }
+  /**
+   * police.officer_down: police officer `p` killed (after its 28 heat). Seen by an officer on foot who is not down
+   * within OFFICERS.NOTICE (FOOT_NOTICE) of them either way, or by a police car with an officer at the wheel (on,
+   * cop or patrol, not a wreck, not going down) within NOTICE: the heat up to at least 3, and every such car chases.
+   */
+  officerDown(p) {
+    const near = (d, lim) => ((d + lim) & 0xffff) <= 2 * lim;
+    const unit = (c) => c.on && !c.wreck && !c.sink && (c.cop || c.patrol);
+    const seen = this.people.people.some((o) => o.on && o.officer && !o.down && near(o.px - p.px, OFFICERS.NOTICE) && near(o.py - p.py, OFFICERS.NOTICE))
+      || this.traffic.cars.some((c) => unit(c) && near(c.px - p.px, 150) && near(c.py - p.py, 150));
+    if (!seen) return;
+    if (this.heat.level < 3) this.heat.add(H.LEVELS[3] - this.heat.points);
+    for (const c of this.traffic.cars) if (unit(c)) Object.assign(c, { cop: 1, patrol: 0, cruise: 255 });
   }
   /** One pass of the main loop with the joystick held as given. */
   step(bits) {

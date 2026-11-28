@@ -170,6 +170,19 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     which is copied after them). Code there that adds heat calls `status.heat_a`, never `crime` or
     `status.add_heat`: a second gate would switch the I/O area back in under it. Left: `io_more` 19 bytes, the
     texts 55 (to `$dfff`), `EXTRA_CODE` 34 (moving `hunting` out gave it 14, and #123 10 more).
+  - Officer down (28 November 2026, #8) needed about 150 bytes where there were few, so the inits that start
+    runs once moved into three places written only later: the police cars' frames at `COP_FRAMES` (`$0f80`,
+    128 bytes, written only once a lit car's frame is made there: `status.init`, `people.init` and `gun.init`,
+    run last, after `video.init`; `.section late_once`), the panel's message `msg_buf` (64 bytes in tile room 1,
+    first written by the `say` in `status.init`: `traffic.init` and `frames.init`; `.section once_msg`, used
+    nested in `.section tile_room1`) and the BASIC page after the BASIC line, up to `CAR_FRAMES` (`$0840`,
+    written once a lit car's frame is made at `COP_FRAME_0`: `foot.init`; `.section once_basic`). Checks stop
+    each from running past its end. The arrow's frame cannot hold code: `arrow_copy` writes only 22 of its bytes
+    and relies on the rest being 0. Officer down itself is in `EXTRA_CODE` (`police.officer_down`, `off_x`,
+    `off_y`), `HIGH_CODE` (`at_wheel`, `all_units`) and the main code (`unit`); its message `m18` is in `TOP`
+    (`car_extra`). Left after it, measured: `EXTRA_CODE` 11 bytes, `TOP` 2, `HIGH_CODE` 1, the main code below
+    `$2000` 21 (5 in the autopilot build), `low_more` 21, `io_late` 35; the once places: `COP_FRAMES` 8,
+    `msg_buf` 8, the BASIC page 8.
   - The tables by tile (`$4000`-`$46ff`) have room for 96 tiles (`TILE_ROOM`; the city has 78, and
     `tools/assets.mjs` refuses more than 96): the rest of six of the seven pages is `.section tile_room1`-`6`,
     160 bytes each (128 from 26 November 2026, measured as the one room with no cost left; 160 on 28 November

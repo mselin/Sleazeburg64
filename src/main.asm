@@ -99,8 +99,13 @@ tmp             .byte ?
                 .word (+), 2026
                 .null $9e, format("%d", start)
 +               .word 0
+.if VIEWER == 0
+; After it, till a lit police car's frame is made there (COP_FRAME_0, below), code start runs once (foot.init).
+                .dsection once_basic
+.endif
 
 ; ---------- the car's sprite, where the video chip can see it ----------
+                .cerror * > CAR_FRAMES, "what start runs once runs into the car's frames"
                 * = CAR_FRAMES
                 .binary "car.bin"
 ; ---------- and the pickups', the same ----------
@@ -115,8 +120,13 @@ MARKER_FRAMES                           ; the paint shop's marker, a P (pickups.
 SIGN_FRAME = MARKER_FRAMES + 64         ; the S beside the arrow to the shop (pickups.show_arrow)
                 .binary "marker.bin"
 ARROW_FRAME     .fill 64, 0             ; and the arrow, its way copied in when it changes (pickups.arrow_copy)
-COP_FRAMES      .fill 128, 0            ; and two of the three frames of lit police cars (police.lit_shade); the
+COP_FRAMES                              ; and two of the three frames of lit police cars (police.lit_shade); the
 COP_FRAME_0     = $0800                 ; third is where the BASIC line was, once start has run
+; Until a lit car's frame is made there (police.lit_make, all of it the video chip shows), they hold code that
+; start runs once, at its end, after video.init (people.init, gun.init and status.init).
+                .dsection late_once
+                .cerror * > COP_FRAMES + 128, "what start runs last, once, runs past the police cars' frames"
+                .fill COP_FRAMES + 128 - *, 0
                 .cerror * != $1000, "the police cars' frames end where the code starts"
 .endif
 
@@ -547,6 +557,14 @@ target          .word ?
                 .bend
                 .section bss
 player_at       .word ?, ?              ; the player's middle in the city, in a car or on foot: x, then y
+                .send
+                .section tile_room1     ; (where there is room)
+; The message being shown, copied here by status.say. Till the first (status.init), code start runs once after
+; video.init (traffic.init and frames.init).
+msg_buf
+                .dsection once_msg
+                .cerror * > msg_buf + 64, "what start runs once runs past the panel's message"
+                .fill msg_buf + 64 - *, 0
                 .send
 .endif
 
