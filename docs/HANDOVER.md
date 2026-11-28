@@ -64,7 +64,7 @@ in it: it is committed and public.
 
 ## Verification
 
-- PR R: all 9 builds of `/tmp/claude-0/builds.sh` (a scratch script) assemble. Full `make test`: running.
+- PR R: all 9 builds of `/tmp/claude-0/builds.sh` (a scratch script) assemble. Full `make test`: 160 of 161 passed; the unpacking test (pack.test.mjs) stopped at car.init, which now runs last, so it now stops at car.place, and passes.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
 ## Dead ends
