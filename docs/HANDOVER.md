@@ -36,7 +36,7 @@ in it: it is committed and public.
   `main` in and wait again (`.claude/CLAUDE.md`). CI: `.github/workflows/build.yml`, checks `build` and
   `All checks passed`.
 - **Testing.** `make test` runs everything in VICE (x64sc) with JavaScript models held to the program frame by
-  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (28 November 2026, PR D): 161 pass, tools 27 pass.
+  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (28 November 2026, PR 2): 166 pass, tools 27 pass.
 - **Memory is the constraint.** The map of it, and what is left where, is in `docs/NOTES.md` ("Commodore 64
   port"). Since 27 November 2026, code that runs now and then lives under the I/O area (`$d000`-`$dfff`) and
   runs through `io_gate` (`src/main.asm`), interrupts off; the panel's messages are there too
@@ -65,8 +65,9 @@ in it: it is committed and public.
 
 ## Verification
 
-- PR 2: the two switch tests pass. Running: `police.test.mjs` + `foot.test.mjs` and the 9 builds; then full
-  `make test`, CI.
+- PR 2: 9 builds assemble (default: below `$2000` 149 free, `EXTRA_CODE` 256, `HIGH_CODE` to `$bdf0`).
+  `police.test.mjs` + `foot.test.mjs`: 51 pass. Full `make test` (28 November 2026): 166 pass, tools 27 pass.
+  CI: pending.
 - PR 1: 9 builds, full `make test` (28 November 2026): 164 pass, tools 27 pass.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
@@ -110,8 +111,7 @@ in it: it is committed and public.
 
 ## Next
 
-PR 2: read `/tmp/claude-0/run1.log` (police/foot tests, builds); if green, full `make test`, then open the PR
-(refs #8). Also: check
+PR 2: merge its PR when CI is green. Also: check
 the officers' values against gta-c64#116 once it merges; jobs wait on gta-c64#117.
 
 ## Subagent files
