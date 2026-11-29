@@ -252,11 +252,12 @@ boot            cld
                 #raise text_image, IO_LATE, TEXT_PAGES
                 lda #$35
                 sta CPU_PORT
+                #raise extra_image, EXTRA_CODE, EXTRA_PAGES ; (first, as the end of it waits past HIGH_CODE)
+                #raise late_image, extra_end, LATE_PAGES
                 #raise high_image, HIGH_CODE, HIGH_PAGES   ; the code that runs from higher up, from where it
                 #raise once_sq_image, SQUARES_START, ONCE_SQ_PAGES ; (over the rest of HIGH_CODE's last page)
                 #raise more_image, MORE_CODE, MORE_PAGES   ; waits, before anything is written over it there
                 #raise top_image, TOP_CODE, TOP_PAGES
-                #raise extra_image, EXTRA_CODE, EXTRA_PAGES
                 #raise people_image, PEOPLE_FRAMES, (size(people_image) + 255) / 256
                 #raise punch_image, PUNCH_FRAMES, 2
                 #raise panel_image, PANEL_CODE, 1     ; (before video.init clears round it)

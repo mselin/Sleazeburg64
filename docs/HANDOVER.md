@@ -13,15 +13,10 @@ in it: it is committed and public.
 
 ## Plan
 
-1. PR 5 (ramming is a crime): merged, mselin/Sleazeburg64#144.
-2. PR 6 (a shot that hits a police car is 5 heat): merged, mselin/Sleazeburg64#146.
-3. PR 7 (patrol cars 7 % of traffic, mselin/Sleazeburg64#147): `police.new_car` rolls a fourth random byte
-   below `ON_PATROL` (18). The new random sequence showed an old bug: passers-by go when far off only in
-   frames with time to spare, and at full speed there are none, so CI failed ("nobody far off stays").
-   Fix: in a frame that moves the screen (not colour memory) `people.update` looks at one of them by turns
-   (`by_turns`) and drops them if far off; `people-model.mjs` `step(..., moves)` the same. Check: 9 builds,
-   people and traffic tests, full `make test`, CI. Status: in progress.
-4. Then police ramming from heat 3: make room first (see Next).
+1. PR 7 (patrol cars 7 % of traffic, people far off by turns): merged, mselin/Sleazeburg64#148.
+2. PR 8 (police ram from heat 3, mselin/Sleazeburg64#149): `police.shove`, called in `watch` for each chasing
+   car. Check: 9 builds, police and traffic tests, screen test, full `make test`, CI. Status: in progress.
+3. Then GAGGLE cameras or the helicopter (roadmap).
 
 ## Established
 
@@ -39,7 +34,7 @@ in it: it is committed and public.
   `main` in and wait again (`.claude/CLAUDE.md`). CI: `.github/workflows/build.yml`, checks `build` and
   `All checks passed`.
 - **Testing.** `make test` runs everything in VICE (x64sc) with JavaScript models held to the program frame by
-  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (28 November 2026, PR 6): 170 pass, tools 27 pass.
+  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (29 November 2026, PR 7): 170 pass, tools 27 pass.
 - **Memory is the constraint.** The map of it, and what is left where, is in `docs/NOTES.md` ("Commodore 64
   port"). Since 27 November 2026, code that runs now and then lives under the I/O area (`$d000`-`$dfff`) and
   runs through `io_gate` (`src/main.asm`), interrupts off; the panel's messages are there too
@@ -59,17 +54,17 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 7 (mselin/Sleazeburg64#148, branch `claude/confident-euler-70sqzi`): `src/police.asm` (`ON_PATROL`,
-  `new_car`), `tests/e2e/traffic-model.mjs` (`trySpawn` rolls the fourth byte), `src/people.asm` (`update`,
-  `by_turns`), `tests/e2e/people-model.mjs`, `play.mjs`, `traffic.test.mjs`, `docs/ROADMAP.md`.
-- PR 6 (mselin/Sleazeburg64#146, merged); before: #144, #142.
+- PR 8 (branch `claude/confident-euler-70sqzi`): `src/police.asm` (`shove`, `rd_near`, `RAM_*`, `KNOCK`;
+  section `extra_late`), `src/waiting.asm` (`late_image`), `src/main.asm` (boot raises extra and late before
+  high), `tests/e2e/play.mjs` (`RAM`, `shove`), `tests/e2e/police.test.mjs` (two tests), `docs/ROADMAP.md`.
+- PR 7 (mselin/Sleazeburg64#148, merged); before: #146, #144.
 
 ## Verification
 
-- PR 7: 9 builds assemble (`extra` 176 free, was 210). First CI and full run: 169/170, the people far-off
-  test (fixed above). People and traffic tests after the fix: running. Full `make test` again: not yet.
+- PR 8: 9 builds assemble (`late_end` 2 bytes under `TOP_CODE`; 15 with `HONK=0`). The two ramming tests
+  pass. Police and traffic tests, screen test, full `make test`, CI: running.
   `-D CROWD=0` does not assemble (police frames' `.cerror`), on `main` too: not from this PR.
-- PR 6: full `make test` (28 November 2026): 170 pass, tools 27 pass; CI green.
+- PR 7: full `make test` (29 November 2026): 170 pass, tools 27 pass; CI green.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
 ## Dead ends
@@ -115,11 +110,11 @@ in it: it is committed and public.
 
 ## Next
 
-PR 7: when the traffic and police tests pass, commit, PR (closes #147), full `make test`, merge when green.
-Then police ramming from heat 3 (design "Ramming, from heat 3", mselin/gta-c64#119/#121). The traffic here is
-lane-bound and only overlaps the player's car, so it first needs traffic pushing into the player's car; and room first
-(`low_code` 10 bytes in the autopilot build, `low_more` 2, the waiting image full); look for code to move under
-the I/O area. Jobs wait on mselin/gta-c64#117.
+PR 8: when the police, traffic and screen tests pass, PR (closes #149), full `make test`, merge when green.
+Room: the waiting image (everything up to `HIGH_CODE`) is full to a few bytes; code run now and then can wait
+past it in `extra_late` (copied up to `extra_end` before `high_image`, 2 bytes left under `TOP_CODE`), and
+variables can use `.virtual` blocks in unused bytes (`stack_end`, `panel_end`, `gap_end`, see `shove`).
+Then GAGGLE cameras or the helicopter. Jobs wait on mselin/gta-c64#117.
 
 ## Subagent files
 

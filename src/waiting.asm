@@ -119,5 +119,16 @@ more_io_end
                 .endlogical
                 .cerror more_io_end > IO_LATE, "the rest of the code under the I/O area runs into io_late"
 MORE_IO_PAGES   = (more_io_end - IO_MORE + 255) / 256
+; The end of the code at EXTRA_CODE (extra_late) waits after it, for the same reason: start copies it up
+; after the rest of EXTRA_CODE's, whose last page runs over it, and before HIGH_CODE's and TOP_CODE's, which
+; its own last page runs over.
+late_image
+                .logical extra_end
+                .dsection extra_late
+late_end
+                .endlogical
+LATE_PAGES      = (late_end - extra_end + 255) / 256
+                .cerror late_end > TOP_CODE, "the end of the code at EXTRA_CODE runs into TOP_CODE"
+                .cerror extra_end + LATE_PAGES * 256 > $fffa, "copying it up reaches the interrupt vectors"
 .endif
 program_end

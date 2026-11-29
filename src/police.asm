@@ -42,6 +42,11 @@ police          .block
 CHASE_GAP       = 110                   ; frames between police cars (2.2 seconds)
 COP_CRUISE      = 255                   ; their cruising speed, in the traffic's 1/128 pixel a frame
 NOTICE          = 150                   ; the police around: this many pixels either way
+RAM_HEAT        = 3                     ; ramming (shove): from this heat, with the player at the wheel
+RAM_AHEAD       = 36                    ; the player's car this far in front of a police car: it charges
+RAM_REACH       = 18                    ; this far: it knocks it
+RAM_SIDE        = 9                     ; at most this far to its side
+KNOCK           = 176                   ; the knock, 1/256 pixel a frame: under traffic.HARD, so it wrecks nothing
 ON_PATROL       = 18                    ; a car in traffic is on patrol 18 times in 256 (the design's 7 %)
 PATROL_NOTICE   = 127                   ; a patrol car notices the player this near either way (the design's 130)
 SIREN_TIME      = 25                    ; frames each colour of the siren (half a second)
@@ -295,6 +300,7 @@ each            stx looked
                 ldx looked
                 lda traffic.wreck,x
                 bne next
+                jsr shove               ; ramming: a chasing car charges, and knocks the player's car (keeps X)
                 sec
                 lda traffic.pl,x
                 sbc traffic.pl + SLOTS
@@ -617,6 +623,106 @@ gate_paint      #io_gate paint_io
 
                 .section police_extra   ; (where there is room: waiting.asm)
 gate_join       #io_gate join_io        ; (gates to under the I/O area: main.asm)
+
+                .send
+                .section extra_late     ; (waiting past HIGH_CODE: waiting.asm)
+; Ramming (the design's "Ramming, from heat 3"; watch, for police car X, chasing): from RAM_HEAT, with the
+; player at the wheel and their car's middle up to RAM_AHEAD pixels in front of the police car and at most
+; RAM_SIDE to its side, it charges (it does not slow for them: traffic.look sets blocked, cleared here after it);
+; within RAM_REACH, it knocks the player's car, KNOCK faster its way, and stops dead, to charge again.
+; The traffic is lane-bound: the police car keeps to its lane, and drives through a car between them.
+shove_out       rts
+shove           lda patrol,x            ; (a car on patrol does not)
+                bne shove_out
+                lda status.heat
+                cmp #RAM_HEAT
+                bcc shove_out
+                lda foot.on
+                bne shove_out
+                sec                     ; from the police car to the player, across and down
+                lda traffic.pl + SLOTS
+                sbc traffic.pl,x
+                sta rd
+                lda traffic.ph + SLOTS
+                sbc traffic.ph,x
+                sta rd + 1
+                sec
+                lda traffic.pl + SLOTS + N1
+                sbc traffic.pl + N1,x
+                sta rd + 2
+                lda traffic.ph + SLOTS + N1
+                sbc traffic.ph + N1,x
+                sta rd + 3
+                lda traffic.dir,x       ; rm: $ff going back (west or north), else 0
+                and #2
+                beq +
+                lda #$ff
++               sta rm
+                lda traffic.dir,x       ; across its way, rd,y (0 across, 2 down): at most RAM_SIDE
+                and #1
+                eor #1
+                asl
+                tay
+                lda #RAM_SIDE
+                jsr rd_near
+                bcc no_shove
+                tya                     ; along it: in front, up to RAM_AHEAD
+                eor #2
+                tay
+                lda #RAM_AHEAD
+                jsr rd_near
+                bcc no_shove
+                lda rd,y
+                eor rm                  ; (in front: 0-36 forward, or -1 to -36 back, turned round 0-35)
+                bmi no_shove
+                lda #0                  ; it charges
+                sta traffic.blocked,x
+                lda rd,y
+                eor rm
+                cmp #RAM_REACH
+                bcs no_shove
+                lda #0                  ; and knocks them: it stops dead, and the player's car goes KNOCK faster
+                sta traffic.sp,x        ; its way, along it (car.vel_x, then vel_y; going back, -KNOCK - 1)
+                clc
+                lda #<KNOCK
+                eor rm
+                adc car.vel_x,y
+                sta car.vel_x,y
+                lda #>KNOCK
+                eor rm
+                adc car.vel_x + 1,y
+                sta car.vel_x + 1,y
+no_shove        rts
+; C set if rd,y (two bytes) is within A either way. Keeps X and Y.
+rd_near         sta rk
+                clc
+                adc rd,y
+                sta rk + 1
+                lda rd + 1,y
+                adc #0
+                bne +
+                lda rk
+                asl
+                cmp rk + 1
+                rts
++               clc
+                rts
+; Its variables, written before they are read, in the room left at the ends of places copied there at start
+; (waiting.asm): nothing in the program file.
+                .virtual stack_end
+rd              .fill 4                 ; shove: from the police car to the player's car, across and down
+                .endv
+                .cerror stack_end + 4 > $0200 - STACK_KEPT, "shove's rd reaches the stack"
+                .virtual panel_end
+rk              .fill 2                 ; rd_near: how near, and the sum
+                .endv
+                .cerror panel_end + 2 > PANEL_CLEAR, "rd_near's rk is where video.init clears"
+                .virtual gap_end
+rm              .fill 1                 ; shove: $ff for a police car going back, else 0
+                .endv
+                .cerror gap_end + 1 > video.COLOUR_11, "shove's rm is in the first colour routine"
+                .send
+                .section police_extra
 ; Once a frame with heat (watch): each police car's switch for its lights and siren (the design's "Lights and
 ; siren"). The police switch it on in a chasing car, and from heat 3 in one on patrol with an officer at the
 ; wheel; switching on wins over switching off. It stays as it is with the officer out (traffic.wreck 2); it goes
