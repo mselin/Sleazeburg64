@@ -55,7 +55,8 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 9 (branch `claude/confident-euler-70sqzi`): nothing yet.
+- PR 9 (branch `claude/confident-euler-70sqzi`): `src/heli.asm` in progress (not built in yet): sections to be
+  placed in the free gaps, listed under Next.
 - PR 8 (mselin/Sleazeburg64#150, merged); before: #148, #146.
 
 ## Verification
@@ -107,11 +108,16 @@ in it: it is committed and public.
 
 ## Next
 
-PR 9, the helicopter part 1. Room: `extra_late` has 2 bytes, the music title 178 bytes under $d000, the boot's
-copies up are a table (`raised`). Unused and VIC-visible: rows 21-24 of both city screens ($3348-$33f7,
-$3748-$37f7; cleared by `video.init`, so fill after it): 64-byte sprite frames fit at $3380 and $3780, leaving
-56-byte chunks at $3348, $33c0, $3748, $37c0. Idea: draw the ring frames there at start, move panel messages
-m19/m20 into the chunks to free room for the helicopter's message and code. Jobs wait on mselin/gta-c64#117.
+PR 9, the helicopter part 1, `src/heli.asm`. Room plan (bytes free per build, smallest of the 9):
+- Rows 21-24 of both city screens: 56-byte chunks C1-C4 at $3348, $33c0, $3748, $37c0, written from once_sq
+  after video.init. The ring frames go at $3380 and $3780 (drawn at start).
+- The font's blank characters 27-31 and 59 ($38d8-$38ff, $39d8-$39df): no text uses them. Fill them at start,
+  not in the file (music.test.mjs checks the charset at G.start).
+- Messages: m4 goes to $38d8, m21 to $07c0 (panel row 24). MSG_HELI = 22 goes into io_text.
+- calm: drop the second `lda #0` and end with `jmp heli.gone`.
+- clamp (23 bytes) goes in the stack page, with STACK_KEPT 64 -> 40 (16 measured; heli adds about 8).
+- Pieces: C1 spawn, C2 ax1b+ax2, C3 ax3+ax1a, C4 ax5+ax6, t1 ax4, late list, t6 update+axis_k, t0 about1,
+  t3 cool, t5 ring b+c, t2 about2+from, $07e8 ring a, high ring d.
 
 ## Subagent files
 
