@@ -16,7 +16,7 @@ in it: it is committed and public.
 1. PR 9-13 (#152, #154, #155, #156, #158): merged; the helicopter is done.
 2. PR 14 (closes #159): the car's east and south limit 11 pixels from the edge (`car.FAR`), as on foot, so
    its sprite never reaches the black band. Check: car and foot tests, 9 builds, full `make test`.
-   Status: tests running.
+   Status: car and foot tests pass; full `make test` and CI running.
 3. Then the next roadmap item. Room is nearly gone (NOTES "Left, measured"): anything big (jobs #9, sound
    effects #12) needs room made first, or loading from disk.
 
@@ -72,7 +72,7 @@ in it: it is committed and public.
 
 ## Verification
 
-- PR 14: car and foot tests running; full `make test` to run; CI not yet.
+- PR 14: car and foot tests 32 pass, 0 fail; full `make test` running; CI running.
 - PR 13: full `make test` 176 + tools 27 passed; CI green; merged.
 - Unverified anywhere: the C64 program on real hardware (owner's to try); the chop only as register values.
 
@@ -134,7 +134,7 @@ in it: it is committed and public.
 
 ## Next
 
-Finish PR 14: tests, commit, push, PR (closes #159), merge when green; then reset the branch to `main` and
+Finish PR 14: full `make test`, CI, merge when green; then reset the branch to `main` and
 pick the next roadmap item (look for something that fits the room left).
 
 ## Subagent files
