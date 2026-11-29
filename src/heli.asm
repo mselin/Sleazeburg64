@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; The police helicopter, by the browser game's design (specs/design.md there, "The police helicopter"): its
-; searchlight (part 1), and its body and rotor (part 2), facing the way it went most. At heat 5 it comes from out of sight, above or below, and follows the player wherever they
+; searchlight (part 1), its body and rotor (part 2), facing the way it went most, and its chop (part 3). At heat 5 it comes from out of sight, above or below, and follows the player wherever they
 ; go, straight over buildings and water; once in view the panel says so. It keeps up with the player and closes
 ; the gap on top of that, drifting up to 4 pixels round them. While it is over them, within 21 pixels either
 ; way, and no police car is near, the heat does not cool. Below heat 5 it flies straight on, up or down the way
@@ -64,7 +64,8 @@ arrive           lda #0
                 jmp spawn2
                 .send
                 .section tile_room6
-spawn2          lda come_from,x
+spawn2          sta SID + 13            ; (A 0 or 1: sustain 0, the quickest releases, for chop)
+                lda come_from,x
                 sta d + 3
                 lda away,x
                 sta fs
@@ -187,6 +188,19 @@ corner_y        sec
                 lda cam_hi + 1
                 sbc #0
                 sta traffic.cy + 1
+                jmp chop
+                .send
+
+; Its sound, every frame while it is about: a chop every 4 frames (0.08 seconds; the design's is 0.09), a burst
+; of low noise from the SID's second voice, the gate on for 2 frames of them. foot.init sets the voice up: noise
+; at $0700, the quickest attack, a decay longer than the burst; spawn2 sets nothing after that (sustain 0) and
+; a quick release, so that a chop left with its gate on, when it goes at once, fades out by itself.
+                .section police_high    ; (with the code copied up: HIGH_CODE)
+chop            lda pickups.clock
+                and #2
+                lsr
+                ora #$80                ; (noise, the gate in bit 0)
+chop_at         sta SID + 11
                 rts
                 .send
 

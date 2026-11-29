@@ -1007,6 +1007,18 @@ test('at heat 5 the police helicopter comes from out of sight, its searchlight f
     assert.equal(w.heli.said, 1, 'said once');
     await assertPicture(vice, Q, w, 'the searchlight followed, facing south');
     await pass(vice, Q, w, 0, 'after the picture');
+    // Its chop: the SID's second voice, noise, the gate on for 2 frames of every 4.
+    const gates = [];
+    for (let k = 1; k <= 8; k++) {
+      await pass(vice, Q, w, 0, `chopping, ${k} frames`);
+      await vice.runTo(Q['heli.chop_at']);
+      const [clock] = await vice.read(Q['pickups.clock'], 1);
+      const { A } = await vice.registers();
+      assert.equal(A, ((clock & 2) >> 1) | 0x80, `the chop's noise and gate (clock ${clock})`);
+      gates.push(A & 1);
+    }
+    assert.equal(gates.filter((g) => g).length, 4, `the gate on half the time (${gates.join('')})`);
+    await pass(vice, Q, w, 0, 'after the chop, back at the start of a frame');
     assert.equal(await missed(vice, Q) - late, 0, 'no frame was late');
   }));
 

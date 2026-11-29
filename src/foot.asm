@@ -98,6 +98,8 @@ init            lda #$ff                ; (car.survey: no tile asked about yet)
                 sta SPRITE_MULTI1
                 lda #YELLOW
                 sta SPRITE_MULTI2
+                sta SID + 8             ; (and the helicopter's chop's pitch, and its attack and decay: heli.chop)
+                sta SID + 12
                 lda #1
                 sta fire_was
                 rts

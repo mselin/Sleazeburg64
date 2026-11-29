@@ -237,7 +237,8 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     `$0300`-`$03ff` (pointers 12-15), the body north or south at `$07c0` (pointer 31, the panel screen's row 24,
     never shown), turned over row by row when it turns round. Its variables are in zero page from `$e0`, which
     the game leaves free (not the music viewer). Left, measured: `heli_b1` 0, `heli_b2` 4, `heli_a` 8, the font
-    0, rooms 1 0, 2 1, 3 5, 4 0, 5 6, 6 6; `MORE_CODE` 1.
+    0, rooms 1 0, 2 1, 3 3, 4 0, 5 6, 6 3; `MORE_CODE` 1; after the chop (part 3), `police_high` about 5 and
+    the run-once code before the car's frames (`foot.init`) 2.
     The packed copy now starts right after what is unpacked, over the title page's code, which is done with by
     then (`PACK_HOME`): from the page after the title page's code it ran 36 bytes into the interrupt vectors. It works out the window's corner itself (`heli.corner`), as
     `police.make_lit` uses `traffic.cx` and `cy` before `traffic.show` sets them.
