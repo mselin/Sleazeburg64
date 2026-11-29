@@ -9,7 +9,7 @@ import { Traffic } from './traffic-model.mjs';
 import { Player } from './foot-model.mjs';
 import { waterStep } from './water-model.mjs';
 import {
-  CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assemble, assets, camera, pictureMismatches,
+  CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAP_PIXELS, MAX_X, MAX_Y, assemble, assets, camera, pictureMismatches,
   screenMismatches, withProgram,
 } from './game.mjs';
 
@@ -199,16 +199,27 @@ test('flat out east along the street: top speed, the window keeps up, and every 
     await assertPicture(vice, m, 'at top speed');
   }));
 
-test('at the south edge of the city the window stops following, and the picture is right with the car low in it', () =>
+test('at the south edge of the city the window stops following, the car stops 11 pixels short, and the picture is right with it low in it', () =>
   run(async (vice) => {
     const m = models();
     // The south edge of the city: the window cannot follow further, so the car comes down towards its bottom.
-    // (Not all the way: within the last few pixels the car's sprite would reach the black band, which is an
-    // open thread in docs/NOTES.md.)
     const street = 97 * 16 - 9; // the bottom row of tiles
     await putCar(vice, m, 600, street - 8, 64);
     assert.equal(m.cam.y, MAX_Y);
     await assertPicture(vice, m, 'at the bottom edge');
+    // Not all the way: the car's sprite would reach the black band under the city, so its middle goes no nearer
+    // the south edge (or the east) than 11 pixels, as on foot.
+    const slide = async (x, y, v, what) => {
+      await putCar(vice, m, x, y, v === 'vx' ? 0xc000 : 0); // (sideways: facing north or east)
+      m.car[v] = 640; // sliding sideways that way, 2.5 pixels a frame
+      await vice.write(L['car.pos_x'] + (v === 'vx' ? 6 : 8), [640 & 255, 640 >> 8]);
+      for (let i = 1; i <= 4; i++) await pass(vice, m, 0, `sliding ${what}, ${i} frames`);
+    };
+    await slide(600, MAP_PIXELS - 14, 'vy', 'south');
+    assert.equal(m.car.y >> 8, MAP_PIXELS - 11, 'held 11 pixels short of the south edge');
+    await assertPicture(vice, m, 'as far south as it goes');
+    await slide(MAP_PIXELS - 14, 24, 'vx', 'east'); // (the top street, which runs to the east edge)
+    assert.equal(m.car.x >> 8, MAP_PIXELS - 11, 'and of the east edge');
   }));
 
 // ---------- the handling's newer rules (the design's "Handling") ----------

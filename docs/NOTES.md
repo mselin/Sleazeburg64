@@ -389,10 +389,6 @@ apt-get update && apt-get install -y 64tass vice xvfb
 - **Balance (browser game):** I am happy with the difficulty. Do not retune it unasked.
 - **C64 on real hardware:** the smooth scrolling and the split have only run in VICE (x64sc, cycle exact). I
   have not yet tried them on my C64 and C128D.
-- **The player's car at the south edge of the city:** within a few pixels of it, the car's sprite can reach
-  below the city, over the black band (see the note on sprites above). Found while adding traffic; not fixed
-  yet. The test that meant to check it never puts the car low enough. The player on foot does not have this:
-  they stop 11 pixels short of the south edge, which is what the car needs too.
 - **Getting in and out with one button (C64):** fire with the stick centred. Mine to try and to confirm or
   change; see "Commodore 64 port" above.
 - **The walk (C64):** the player's legs follow the browser game's nine steps a second, a new pose almost every
