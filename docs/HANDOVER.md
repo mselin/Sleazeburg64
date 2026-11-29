@@ -13,10 +13,11 @@ in it: it is committed and public.
 
 ## Plan
 
-1. PR 7 (patrol cars 7 % of traffic, people far off by turns): merged, mselin/Sleazeburg64#148.
-2. PR 8 (police ram from heat 3, mselin/Sleazeburg64#149): `police.shove`, called in `watch` for each chasing
-   car. Check: 9 builds, police and traffic tests, screen test, full `make test`, CI. Status: in progress.
-3. Then GAGGLE cameras or the helicopter (roadmap).
+1. PR 8 (police ram from heat 3): merged, mselin/Sleazeburg64#150.
+2. PR 9, the helicopter part 1 (mselin/Sleazeburg64#151): the searchlight ring as a sprite, following the
+   player, its message, no cooling while overhead, leaving below heat 5, gone when wasted or busted. Check: 9
+   builds, police and screen tests, new helicopter tests, full `make test`, CI. Status: in progress.
+3. Then part 2 (body and rotor) and part 3 (the chop sound). GAGGLE cameras: not planned (modern-only).
 
 ## Established
 
@@ -34,7 +35,7 @@ in it: it is committed and public.
   `main` in and wait again (`.claude/CLAUDE.md`). CI: `.github/workflows/build.yml`, checks `build` and
   `All checks passed`.
 - **Testing.** `make test` runs everything in VICE (x64sc) with JavaScript models held to the program frame by
-  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (29 November 2026, PR 7): 170 pass, tools 27 pass.
+  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (29 November 2026, PR 8): 172 pass, tools 27 pass.
 - **Memory is the constraint.** The map of it, and what is left where, is in `docs/NOTES.md` ("Commodore 64
   port"). Since 27 November 2026, code that runs now and then lives under the I/O area (`$d000`-`$dfff`) and
   runs through `io_gate` (`src/main.asm`), interrupts off; the panel's messages are there too
@@ -54,20 +55,12 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 8 (branch `claude/confident-euler-70sqzi`): `src/police.asm` (`shove`, `rd_near`, `RAM_*`, `KNOCK`;
-  section `extra_late`), `src/waiting.asm` (`late_image`), `src/main.asm` (boot raises extra and late before
-  high), `tests/e2e/play.mjs` (`RAM`, `shove`), `tests/e2e/police.test.mjs` (two tests), `docs/ROADMAP.md`.
-- PR 7 (mselin/Sleazeburg64#148, merged); before: #146, #144.
+- PR 9 (branch `claude/confident-euler-70sqzi`): nothing yet.
+- PR 8 (mselin/Sleazeburg64#150, merged); before: #148, #146.
 
 ## Verification
 
-- PR 8, first CI and full run: 171/172, the music title with the plain game ran past $d000 (`src/title.asm`
-  `LOAD_LIMIT`; main ended at $cf4b, the knock made it $d018). Fixed: boot's ten copies up are a table
-  (`raised`, `raise_all` in `src/main.asm`), 202 bytes fewer; now $cf4e.
-- PR 8: 9 builds assemble (`late_end` 2 bytes under `TOP_CODE`; 15 with `HONK=0`). The two ramming tests
-  pass. Police and traffic tests, screen test, full `make test`, CI: running.
-  `-D CROWD=0` does not assemble (police frames' `.cerror`), on `main` too: not from this PR.
-- PR 7: full `make test` (29 November 2026): 170 pass, tools 27 pass; CI green.
+- PR 8: full `make test` (29 November 2026): 172 pass, tools 27 pass; CI green; merged.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
 ## Dead ends
@@ -114,11 +107,11 @@ in it: it is committed and public.
 
 ## Next
 
-PR 8: when the police, traffic and screen tests pass, PR (closes #149), full `make test`, merge when green.
-Room: the waiting image (everything up to `HIGH_CODE`) is full to a few bytes; code run now and then can wait
-past it in `extra_late` (copied up to `extra_end` before `high_image`, 2 bytes left under `TOP_CODE`), and
-variables can use `.virtual` blocks in unused bytes (`stack_end`, `panel_end`, `gap_end`, see `shove`).
-Then GAGGLE cameras or the helicopter. Jobs wait on mselin/gta-c64#117.
+PR 9, the helicopter part 1. Room: `extra_late` has 2 bytes, the music title 178 bytes under $d000, the boot's
+copies up are a table (`raised`). Unused and VIC-visible: rows 21-24 of both city screens ($3348-$33f7,
+$3748-$37f7; cleared by `video.init`, so fill after it): 64-byte sprite frames fit at $3380 and $3780, leaving
+56-byte chunks at $3348, $33c0, $3748, $37c0. Idea: draw the ring frames there at start, move panel messages
+m19/m20 into the chunks to free room for the helicopter's message and code. Jobs wait on mselin/gta-c64#117.
 
 ## Subagent files
 
