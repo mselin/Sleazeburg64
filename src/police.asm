@@ -1596,6 +1596,15 @@ gate_down       #io_gate down_io
                 .send
                 .section low_code       ; (where there is room: main.asm)
 gate_back       #io_gate back_io
+; The two halves of every gate but the fast one (io_gate, main.asm): the caller has pushed the flags.
+io_open         sei
+                lda #$34
+                sta CPU_PORT
+                rts
+io_close        lda #$35
+                sta CPU_PORT
+                plp
+                rts
                 .send
                 .section low_more
 
