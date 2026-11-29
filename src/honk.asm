@@ -67,7 +67,7 @@ amount          .byte ?                 ; move
 diff            .byte ?                 ; within
 bx              .byte ?, ?              ; close: where it is from him, across and down, plus HIT
 far             .byte ?                 ; struck
-wings           .byte ?                 ; show: 1 with his wings out
+seen            .byte ?                 ; show: bit 7 set if he was on the screen (for honking)
                 .send
 
                 .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
@@ -84,6 +84,11 @@ init            ldx #5
                 sta jay
                 lda #$5a
                 sta seed
+                lda #0
+                sta SID + 14            ; his honk's voice (the third): pitches by the top byte alone ...
+                sta SID + 20            ; ... no sustain, the quickest release ...
+                lda #VOICE_AD           ; ... no attack, and a decay as long as a blast
+                sta SID + 19
                 rts
 start_pos       .byte 0, <HONK_START_X, >HONK_START_X, 0, <HONK_START_Y, >HONK_START_Y
                 .send
@@ -113,13 +118,40 @@ update          jsr screen_moves        ; the screen moving a character this fra
 +               jsr pick
 +               lda #WALK
                 jmp move
-flapping        dec flap                ; running off, as far as The Moat goes
+flapping        jsr honking             ; running off, as far as The Moat goes (honking counts flap down)
                 lda way
                 jsr ahead
                 bcs +
                 lda #RUN
                 jmp move
 +               rts
+
+; His honk: two nasal blasts as he is ruffled (the browser game's sfx.honk), from the SID's third voice, a
+; sawtooth, while he is on the screen (the design's onScreen, there once as he is ruffled). Two frames a step, from
+; flap: the first blast 361, 346 and 331 Hz (0.12 seconds), a gap of 0.04, the second 331 down to 286 (0.16),
+; each fading as it goes (VOICE_AD). A frame he stands still in, the screen moving, holds the note.
+VOICE_AD        = $04                   ; attack 0 (2 ms), decay 4 (114 ms)
+
+                .section police_extra   ; (EXTRA_CODE, where there is room: waiting.asm)
+honking         dec flap                ; a frame of flapping
+                bit seen                ; heard while he is on the screen (show, the frame before)
+                bpl hush
+                lda flap
+                lsr                     ; v = flap / 2, 29 down to 0
+                cmp #22
+                bcc hush                ; done
+                cmp #26
+                beq hush                ; between the blasts
+                bcs +
+                adc #3                  ; the second: v - 3 (the carry clear, then clear for sbc)
++               sbc #5                  ; the first: v - 5
+pitch           sta SID + 15
+                lda #$21                ; sawtooth, the gate on
+                .byte $2c               ; (bit: skips the next)
+hush            lda #$20                ; the gate off
+gate            sta SID + 18
+                rts
+                .send
 
 ; Move A/256 of a pixel the way he goes.
 move            sta amount
@@ -426,20 +458,20 @@ show            sec                     ; down: 0 to LOWEST - 1 from cy
 sway_x          inc sprites.sx          ; going north or south: a pixel right
                 bne picture
                 inc sprites.sx + 1
-picture         lda flap                ; flapping: wings out every other four frames
-                lsr
-                lsr
-                and #1
-                sta wings
+picture         sec                     ; on the screen
+                ror seen
+                lda flap                ; flapping: wings out every other four frames
+                and #4
+                cmp #4
                 lda way
-                asl
-                ora wings
-                adc #HONK_SPRITE        ; (the carry is clear)
+                rol
+                adc #HONK_SPRITE        ; (rol leaves the carry clear: way is below 4)
                 sta sprites.sp
                 lda #HONK_COLOUR
                 sta sprites.sc
                 jmp sprites.add
-hidden          rts
+hidden          lsr seen                ; not on it
+                rts
 
 axis            .byte 0, 3, 0, 3        ; each way's axis, as an index into pos
 reach_x         .byte <REACH, 0, <-REACH, 0

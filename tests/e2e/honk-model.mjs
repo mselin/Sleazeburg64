@@ -18,10 +18,22 @@ export function rowMod12(y) {
   return row >= MAP_SIZE ? null : row % 12;
 }
 
+/**
+ * His honk as he flaps (honk.honking), with flap already counted down this frame: the SID's top pitch byte, or
+ * null with the gate off. Two frames a step: the first blast, a gap, the second, then nothing.
+ */
+export function honkTone(flap) {
+  const v = flap >> 1;
+  if (v < 22 || v === 26) return null;
+  return v > 26 ? v - 5 : v - 3;
+}
+
 export class Honk {
   constructor() {
     // Positions in 1/256 pixel, 24 bits, as the program keeps them.
     Object.assign(this, { x: H.X << 8, y: H.Y << 8, way: 1, wait: 1, flap: 0, jay: 0, seed: 0x5a });
+    this.seen = false; // shown the frame before (show)
+    this.sound = undefined; // what honking played this frame: the SID's top pitch byte, null with the gate off
   }
   get px() {
     return (this.x >> 8) & 0xffff;
@@ -108,8 +120,10 @@ export class Honk {
   step(car, traffic, cam, cell) {
     if (((cam.x >> 3) ^ cell[0]) & 31 || ((cam.y >> 3) ^ cell[1]) & 31) return;
     if (!this.flap) this.hits(car, traffic);
+    this.sound = undefined;
     if (this.flap) {
       this.flap--;
+      this.sound = this.seen ? honkTone(this.flap) : null;
       if (this.ahead(this.way) !== null) this.move(H.RUN);
       return;
     }
@@ -127,7 +141,8 @@ export class Honk {
   /** What he lists for the multiplexer for the window `cam` (after the traffic): him, or nothing. */
   show(cam) {
     const t = w16(this.py - (cam.y - 10)), u = w16(this.px - (cam.x - 11));
-    if (t >= LOWEST || u > 326) return [];
+    this.seen = !(t >= LOWEST || u > 326);
+    if (!this.seen) return [];
     const across = this.way & 1 ? this.sway : 0, down = this.way & 1 ? 0 : this.sway;
     return [{ y: t + 34 + down, x: u + 8 + across, pointer: this.pointer, colour: H.COLOUR }];
   }
