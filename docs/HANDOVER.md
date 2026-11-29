@@ -26,11 +26,12 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
 
 1. PR 9-18 (#152-#168): merged; the last were settling (#167) and the flooding check in car tests (#168).
 2. PR 19 (the spin of #46; weight stays open there): spin after a crash by the design's "Spin" (Car against
-   car). Check: 9 builds fit; car model and test; full `make test`; CI. Status: tested; PR open, waiting on CI.
+   car). Check: 9 builds fit; car model and test; full `make test`; CI. Status: done (#177 merged; #46 told).
 3. Modern on the C64: already out of the code (#123; `grep -i modern` finds only ROADMAP). Tidy the ROADMAP's
-   modern notes into the C128 section. Check: grep. Status: to do (with step 4).
+   modern notes into the C128 section. Check: grep. Status: done in PR 20.
 4. PR 20 (docs): ROADMAP section and issues for the C128 version (classic and modern, a radio of tunes) and the
-   C64's two tunes (title, car radio). Check: every new item has an issue. Status: to do.
+   C64's two tunes (title, car radio); #178 for "Backup is heard coming" (#170's note had none). Check: every
+   new item has an issue (#171-#178). Status: PR open, waiting on CI.
 5. PR 21: a first Sleazeburg128 build that boots in C128 mode under x128, with a test, and its page on this
    repository's site (`site/`, linked from the Sleazeburg64 page). Check: CI, page deployed. Status: research by
    a subagent (docs/handover/c128.md).
@@ -81,7 +82,9 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
 
 ## Changes
 
-- PR 19, on claude/confident-euler-70sqzi: the spin. `car.spin_hit` (after `traffic.bump`, which now
+- PR 20, on claude/confident-euler-70sqzi: `docs/ROADMAP.md` only (Sleazeburg128 section, two tunes, police
+  picture, #178 noted).
+- PR 19 (#177, merged): the spin. `car.spin_hit` (after `traffic.bump`, which now
   leaves the point in `traffic.point`) sets `car.spin`/`spin_way`; `update` turns 4 × spin a frame through
   `car.way` and takes (grip+4)/8 off; no settling while it spins; getting in clears it. Room: `io_gate` shares
   `police.io_open`/`io_close`, gates moved to `extra_late`/`police_high`, tables moved (`docs/NOTES.md`, "The
@@ -140,8 +143,10 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
 
 ## Next
 
-Merge PR 19 when green, then comment on #46 (weight left). Then step 4: apply the ROADMAP text drafted in the
-scratchpad (`pr20.py`; issues #172-#176 are open) as PR 20.
+Merge PR 20 when green. Then step 5 in the scratch worktree `/home/user/s128` (branch `c128-wip`, never pushed):
+the `io_in`/`all_ram` macros are in `src/c64.inc` and at every site; next the `top_low` section and the hole at
+`$ff00`-`$ff04` (`docs/handover/c128.md`), then check the C64 build is byte-identical, then bring it onto the
+branch as PR 21.
 
 ## Subagent files
 

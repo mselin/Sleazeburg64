@@ -385,6 +385,8 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     see it. It stops answering when its siren goes off, or when the player takes the car. In the design's
     [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), **Backup**
     ("Heard coming") and **Lights and siren**.
+    **On the C64** (mselin/Sleazeburg64#178): to do. `police.backup` and `police.officer_down` send the cars, but
+    the siren is heard only within `NOTICE` (150 pixels).
 - Fighting on foot, by the design's
   [Fighting on foot](https://github.com/mselin/gta-c64/blob/main/specs/design.md#fighting-on-foot): fire uses
   the gun while there is ammo, then the knife if the player has one, otherwise fists. A punch knocks someone
@@ -577,7 +579,17 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   the water, and the player's is the only car that floods. Passers-by do not swim either. If traffic is ever
   pushed or wades, its driver gets out into the water and swims for land: an officer from a police car, and a
   passer-by from any other.
-- Sound effects and an original tune, sharing the SID's three voices.
+- **The police car's own picture** (#171, the owner, 29 November 2026: "police cars didn't look like police
+  cars yet, and sirens weren't blaring, nor red/blue lights blinking"). A check of a chase in VICE (on #171)
+  found the lights and the siren working as built above, but a lit car gives up the white that marks the police
+  for two of the civilian colours, with only pixel nubs for its bar, so the cars that chase look like traffic.
+  The siren sounds only with the police within 150 pixels (NOTICE). To decide and build: the police car's own
+  picture at heat 0, and a lit car that still reads as police (the bar flashing on a white body needs a second
+  sprite or a multicolour frame), with picture tests.
+- Sound effects, and two original tunes (#12, #172): the title page's, which plays on the sunset picture before
+  anything is unpacked, and the car radio's, in a car. That is all the music the C64 version has, by the owner's
+  decision (29 November 2026); the radio of several tunes is Sleazeburg128's (#176). The tunes and the effects
+  share the SID's three voices: the siren has voice 1 and the helicopter voice 2.
 - Loading from disk for anything that does not fit in memory at once.
 - NTSC support, if wanted.
 
@@ -640,10 +652,39 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     `.prg` (its open-source ROMs cannot load a second file from a disk), and offers the disk to download. The browser game's text page and its taking turns with the picture are not
     copied: the C64's title page is the picture alone.
 
+## Sleazeburg128: the Commodore 128 version
+
+The owner, 29 November 2026 (#173): a Commodore 128 version, called Sleazeburg128, with both of the browser game's
+difficulties, classic and modern, and a radio of several tunes. The C64 version stays classic only, with two
+tunes. It lives in this repository and is built from the same source with `-D C128=1`: a separate tree would
+copy the whole game, and every later fix to classic would be made twice. Its page will be
+`https://mselin.github.io/Sleazeburg64/c128/`. If the owner makes a mselin/Sleazeburg128 repository, it can move.
+
+- **A first build that boots in C128 mode** (#174). It is the classic game, started from a BASIC 7 line at
+  `$1c01`, with a test under VICE's x128, its page, and links to it from the play page, the owner's profile and
+  mselin.github.io. What the research in x128 found:
+  - **Memory.** The game keeps the C64's layout in RAM bank 0, with `$ff00 = $3e` (RAM, I/O in) where the C64
+    has `$35`, and `$3f` for `$34`. `$ff00`-`$ff04` are the MMU in every configuration, so the code at the top
+    ends by `$feff`. In C128 mode `$01` picks the colour memory bank and the character ROM, not ROMs: written
+    `$34` once at start.
+  - **What the C128 gives.** RAM bank 1, 64K more, for the new code and the tunes. 2 MHz in the border, from the
+    last drawn line to the first bad line, is about 5,800 more cycles a frame. A second bank of colour memory
+    means colour memory can be double-buffered like the screens.
+  - **Tests.** The e2e harness drives x128 with a few changes. It needs Commodore's C128 ROMs, which are never
+    committed. A joystick in control port 1 at start makes x128 boot C64 mode, so it is set after boot. The
+    display offsets differ. x128 is not x64sc's cycle-exact VIC-II, so the frame-time tests stay on the C64 build.
+- **The modern difficulty** (#175): the setting on the title page, cursed driver assistance, car alarms, the
+  GAGGLE cameras and the scooter riders, from the design. Much of it was built here once and taken out again by
+  #123 (see below), and can come back under `C128=1`.
+- **The radio** (#176): several tunes to tune between in a car, as the browser game's stations, with the panel's
+  `RADIO` line. The tunes and their player live in bank 1, called through a short bridge in shared RAM. The
+  player runs at 2 MHz in the border. The tunes are original, or ones their authors allow to be shipped.
+
 ## What will not carry over from the browser game
 
-- **The modern difficulty** (the owner's decision, 2026-11-28; the removal is #123). The
-  original C64 version is the classic game only. Everything the browser game keeps for MODERN stays out:
+- **The modern difficulty on the C64** (the owner's decision, 2026-11-28, again 29 November 2026; the removal
+  is #123). The C64 version is the classic game only; modern is Sleazeburg128's (#175, above). Everything the
+  browser game keeps for MODERN stays out of the C64 version:
   - the difficulty setting itself, and the title page's DIFFICULTY line with its D key;
   - cursed driver assistance: lane assist, emergency braking and anti-theft, and their status lines;
   - car alarms, and their status lines;
@@ -673,7 +714,8 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
 
 - **The radio.** The browser game streams tunes from the High Voltage SID Collection. On a real machine each
   tune brings its own player code at a fixed address, takes all three voices, and would have to be shipped on
-  the disk, which is redistribution. The C64 version gets its own music instead. Two such tunes can be tried
+  the disk, which is redistribution. The C64 version gets its own music instead: a title page tune and a car
+  radio tune (#172). Sleazeburg128's radio has several tunes of its own (#176). HVSC tunes can be tried
   in private test builds (`make music`, see `music/README.md`), which is also how the music code gets written
   before there is an original tune.
 - **Skid marks and other decals.** The browser game paints them onto the map. Character mode has nowhere cheap
