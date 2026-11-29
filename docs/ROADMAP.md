@@ -24,6 +24,8 @@ C64, that goes in an issue in mselin/gta-c64, and the browser game's sessions ch
 - **1c. A car you can drive** (done, not yet tried on real hardware). One sprite in 16 directions, the
   browser game's handling in fixed point (including the slide), collision with buildings and trees, and the
   view following the car. Top speed 4 pixels a frame, as fast as the view can scroll.
+  Its middle goes no nearer the city's west and north edges than 8 pixels, and the east and south than 11
+  (#159): further south its sprite would reach the black band under the city, as on foot (`car.FAR`).
   - **To check against the design's wall rules.** The browser game had a bug that let a car drive through a
     building, and now never lets one through: a car that hits a wall bounces back at 30% of its speed and,
     above 35 px/s (0.7 pixels a frame), takes damage; a car that only clips a corner slips up to 3 pixels past

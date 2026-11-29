@@ -13,10 +13,12 @@ in it: it is committed and public.
 
 ## Plan
 
-1. PR 9-12 (#152, #154, #155, #156): merged.
-2. PR 13, part 3 (closes #157): the chop sound. Check: helicopter tests (4 pass, with a chop check), 9 builds
-   clean, full `make test`. Status: PR open, tests running.
-3. Then the next roadmap item (the helicopter is then done; room is nearly gone: see NOTES "Left, measured").
+1. PR 9-13 (#152, #154, #155, #156, #158): merged; the helicopter is done.
+2. PR 14 (closes #159): the car's east and south limit 11 pixels from the edge (`car.FAR`), as on foot, so
+   its sprite never reaches the black band. Check: car and foot tests, 9 builds, full `make test`.
+   Status: tests running.
+3. Then the next roadmap item. Room is nearly gone (NOTES "Left, measured"): anything big (jobs #9, sound
+   effects #12) needs room made first, or loading from disk.
 
 ## Established
 
@@ -64,16 +66,15 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 13 (branch `claude/confident-euler-70sqzi`): part 3, the chop (`src/heli.asm` `chop`, `spawn2`;
-  `src/foot.asm` `foot.init` sets voice 2's pitch and AD).
-- Before: PR 12 (#156, merged as 321738e), PR 11 (#155), PR 10 (#154), PR 9 (#152).
+- PR 14 (branch `claude/confident-euler-70sqzi`): `src/car.asm` `FAR`, `tests/e2e/car-model.mjs`, the
+  south edge test in `tests/e2e/car.test.mjs`; NOTES' open thread removed.
+- Before: PR 13 (#158, merged as 02b1641), PR 12 (#156), PR 11 (#155).
 
 ## Verification
 
-- PR 13: 9 builds clean; helicopter tests 4/4 (with the chop check); full `make test`: running. CI: pending.
-- PR 12: full `make test` passed after `EARLY`; CI green; merged.
-- Unverified anywhere: the C64 program on real hardware (owner's to try); the chop only as register values
-  (SID registers cannot be read back: the test stops at `heli.chop_at` and reads A).
+- PR 14: car and foot tests running; full `make test` to run; CI not yet.
+- PR 13: full `make test` 176 + tools 27 passed; CI green; merged.
+- Unverified anywhere: the C64 program on real hardware (owner's to try); the chop only as register values.
 
 ## Dead ends
 
@@ -133,8 +134,8 @@ in it: it is committed and public.
 
 ## Next
 
-Finish PR 13: full `make test`, commit, push, open the PR (closes #157), merge when green; then reset the
-branch to `main` and pick the next roadmap item.
+Finish PR 14: tests, commit, push, PR (closes #159), merge when green; then reset the branch to `main` and
+pick the next roadmap item (look for something that fits the room left).
 
 ## Subagent files
 

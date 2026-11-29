@@ -5,7 +5,7 @@ import { MAP_PIXELS, MAP_SIZE, assets } from './game.mjs';
 
 export const C = {
   ACCEL: 18, BRAKE: 40, REVERSE: 11, HANDBRAKE: 22, COAST: 5, TOP: 1024, TOP_BACK: 410, BRAKING: 26,
-  GRIP: 50, GRIP_BRAKING: 30, GRIP_HAND: 14, TURN_SPEED: 280, EDGE: 8, WALL: 1, GRASS: 2,
+  GRIP: 50, GRIP_BRAKING: 30, GRIP_HAND: 14, TURN_SPEED: 280, EDGE: 8, FAR: 11, WALL: 1, GRASS: 2,
 };
 export const SIN = Array.from({ length: 256 }, (_, a) => Math.round(256 * Math.sin((a * Math.PI) / 128)));
 const COS = (a) => SIN[(a + 64) & 255];
@@ -117,7 +117,7 @@ export class Car {
       if (bounce) this[v] = -(this[v] >> 2) | 0;
       else {
         const pixel = n >> 8;
-        this[p] = pixel < C.EDGE ? C.EDGE * 256 : pixel >= MAP_PIXELS - C.EDGE ? (MAP_PIXELS - C.EDGE) * 256 : n;
+        this[p] = pixel < C.EDGE ? C.EDGE * 256 : pixel >= MAP_PIXELS - C.FAR ? (MAP_PIXELS - C.FAR) * 256 : n;
       }
     }
   }
