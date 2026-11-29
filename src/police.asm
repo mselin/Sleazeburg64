@@ -276,15 +276,15 @@ watch           lda chase_wait
                 bne +
                 lda car.ground
                 cmp #PAVEMENT
-                beq +
-                rts
+                bne hook
 +               jsr patrols
                 jsr cruiser
                 jsr pave_look
                 lda stolen              ; (and in a police car, its switch: own_alone)
-                bne +
-                rts
-+               jmp own_alone
+                beq hook
+                jsr own_alone
+hook            rts                     ; (or, while the helicopter is about, a jmp to it: heli.arrive, heli.gone)
+                .word heli.about
 with_heat       jsr lit_switch          ; (each police car's lights and siren switch)
                 jsr make_lit            ; (the lights, before traffic.show)
                 jsr patrols             ; (a patrol car near joins the chase)
@@ -329,7 +329,7 @@ next            dex
 sound           jsr boxed_in            ; (with heat: busted, after long enough boxed in)
                 jsr cruiser             ; (and in a stolen police car, the heat to 2)
                 jsr pave_look           ; (and driving on the pavement)
-                jsr paint_look          ; (and the paint shop)
+                jsr paint_heli          ; (and the paint shop, and the helicopter)
                 lda status.heat         ; the siren: with heat and the police near
                 beq quiet
                 lda around
@@ -616,6 +616,10 @@ paint_look      lda paint_wait
                 jmp gate_paint
 +               rts
 paint_wait      .byte 0                 ; frames before the paint shop can be used again
+                .send
+                .section tile_room4
+paint_heli      jsr paint_look
+                jmp heli.update
                 .send
                 .section tile_room1
 gate_paint      #io_gate paint_io
@@ -1519,8 +1523,7 @@ calm            lda #0
                 sta traffic.on,x
 +               dex
                 bpl -
-                lda #0                  ; ... and the heat
-                sta status.heat
+                sta status.heat         ; ... and the heat (A is 0)
                 sta status.points
                 sta status.points + 1
                 lda #1
@@ -1533,7 +1536,7 @@ calm            lda #0
                 sta people.on,x
 +               dex
                 bpl -
-                rts
+                jmp heli.gone           ; and the helicopter
 ; Wasted (wasted, the gate): the police take the weapons if they are about; the police and the heat go; full
 ; health; the hospital bills up to $500; and the player is at the hospital, the window there.
 ; Going down (go_down, the gate), busted or wasted: the police take the weapons (busted, always; wasted, with

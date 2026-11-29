@@ -1,309 +1,223 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; The police helicopter, by the browser game's design (specs/design.md there, "The police helicopter"), part 1:
-; its searchlight. At heat 5 it comes from 220 pixels away, out of sight, and follows the player wherever they
-; go, straight over buildings and water; once in view the panel says so. It matches the player's speed and
-; closes the gap on top of that, drifting up to 5 pixels round them. While it is over them, within 21 pixels
-; either way, the heat does not cool. Below heat 5 it flies straight on the way it is facing, lighting nobody
-; up, and is gone once it is 300 pixels away and out of view; wasted or busted, it is gone at once.
+; its searchlight. At heat 5 it comes from out of sight, above or below, and follows the player wherever they
+; go, straight over buildings and water; once in view the panel says so. It keeps up with the player and closes
+; the gap on top of that, drifting up to 4 pixels round them. While it is over them, within 21 pixels either
+; way, and no police car is near, the heat does not cool. Below heat 5 it flies straight on, up or down the way
+; it came, lighting nobody up, and is gone once it is out of view; wasted or busted, it is gone at once
+; (police.calm).
 ;
-; How the C64 does it (docs/ROADMAP.md): each axis on its own, in 8 bits, in sixteenths of a pixel a frame:
-; distances are boxes, not circles; it comes from one of four sides; the ring is two frames turned by half a
-; step, swapped every 4 frames. tests/e2e/play.mjs (Heli) does the same in JavaScript.
+; How the C64 does it (docs/ROADMAP.md): where it is is kept from the player, each axis on its own, and a
+; thirty-second of the gap to where it drifts to is closed each frame; distances are boxes, not circles; the
+; ring is one frame. tests/e2e/play.mjs (Heli) does the same in JavaScript.
 ;
-; Where it is: its code in the city screens' rows the panel hides, copied there at start (once_sq), and so are
-; its variables and the ring's two frames (HELI_*, main.asm).
+; Where it is: in pieces, where there is room (main.asm), joined by jmp: the city screens' rows 21-24, which the
+; panel hides (screen B's in the program file where they are, screen A's copied there at start), the font's
+; blank characters and the tables by tile. Its variables are in zero page the game leaves free.
 
 heli            .block
 
-TOP             = 83                    ; its top speed in sixteenths of a pixel a frame: 260 px/s
-ACC             = 2                     ; how much that changes in a frame: 312 px/s²
-GO              = $40                   ; leaving: this fast, the way it faces (200 px/s)
-FACING          = 7                     ; it turns to face where it goes from this fast (22 px/s)
-FROM            = 220                   ; it comes from this far away
+FROM            = 120                   ; it comes from this far above or below: out of sight (the window shows 84)
+GO              = 4                     ; leaving: this many pixels a frame (200 px/s)
 OVER            = 21                    ; over the player: this near either way (16 + 5)
-FAR             = 128                   ; leaving: gone this far away either way, out of view
-NEAR_GAP        = 120                   ; the gap it closes counts no further than this
-RING_A          = HELI_RING_A / 64      ; the ring's two frames
-RING_B          = HELI_RING_B / 64
-                .cerror RING_B - RING_A != 16, "the ring's frames are picked by clock & 4, times 4"
+ROWS_A          = SCREEN_A + ROWS * 40  ; the rows of the city screens the panel hides
+ROWS_B          = SCREEN_B + ROWS * 40
+RING            = (ROWS_B + 56) / 64    ; the ring's frame, there
+                .cerror (ROWS_B + 56) % 64 != 0, "the ring's frame is not where a sprite's can be"
 
-; Its variables, in zero page the game leaves free (main.asm): X = 0 for across, 2 for down, as in player_at.
+; Its variables, in zero page (main.asm): X = 0 for across, 2 for down, as in player_at.
                 .section heli_zp
-h               .word ?, ?              ; where it is
-v               .byte ?                 ; its speed, signed (and down, at v + 2)
-f               .byte ?, ?, ?           ; the sixteenths of a pixel
-fs              .byte ?                 ; the way it faces: GO, -GO or 0
-last            .byte ?, ?, ?           ; the player's position a frame ago, low byte
-said            .byte ?                 ; 1 once the panel has said it is overhead
-leaving         .byte ?                 ; 1 below heat 5
-nears           .byte ?                 ; how many ways it is within OVER this frame
-fars            .byte ?                 ; how many ways it is FAR or further
-dl              .byte ?                 ; a distance, its low byte
-sgn             .byte ?                 ; and its high byte
-lim             .byte ?                 ; clamp: the limit
-pv              .byte ?                 ; the player's speed this frame, in sixteenths
+d               .word ?, ?              ; where it is from the player: 1/256 pixel, then pixels, signed
+said            .byte ?                 ; 1 once the panel has said it is overhead (arrive clears it with d)
+h               .word ?, ?              ; where it is in the city
+fs              .byte ?                 ; leaving: pixels a frame down (up: negative)
+nears           .byte ?                 ; whether it is within OVER each way this frame (each)
+t               .byte ?                 ; where it drifts to from the player, this way
+closing         .word ?                 ; how much of the gap it closes this frame
                 .send
 
-; Once a frame from police.watch with heat, and through police.hook while it is about with none.
-                .section heli_up
-update          lda police.hook         ; (jmp, not rts: about)
-                cmp #$60
-                bne about
-                lda status.heat         ; (not about: it comes at heat 5)
+; Once a frame from police.sound with heat, and through police.hook (a jmp to about while it is about) without.
+                .section tile_room2     ; (where there is room: main.asm)
+update          lda status.heat         ; heat 5 and not about: it comes
                 cmp #5
                 bcc +
-                jmp spawn
-+               rts
-about           ldy #0
-                sty nears
-                sty fars
-                lda status.heat
-                cmp #5
-                bcs +
-                iny
-+               sty leaving
-                ldx #2
-                jsr axis
-                ldx #0
-                jsr axis
-                jmp cool
+                lda police.hook
+                cmp #$60                ; (rts)
+                beq arrive
++               jmp police.hook
+; Not about, and heat 5: it comes from FROM above or below, facing away, the way it will go once the heat drops.
+arrive           lda #0
+                ldx #said - d
+-               sta d,x
+                dex
+                bpl -
+                jsr pickups.rnd
+                and #1
+                tax
+                jmp spawn2
+                .send
+                .section tile_room6
+spawn2          lda come_from,x
+                sta d + 3
+                lda away,x
+                sta fs
+                lda #$4c                ; (jmp)
+                sta police.hook
+                rts
+                .send
+                .section heli_font2     ; (the font's blank character 59: main.asm)
+come_from       .char -FROM, FROM
+away            .char -GO, GO
+axis_k          .byte 4, 0, 0           ; the drift: across a quarter on from down
                 .send
 
-; Each axis (X): how it goes, and where.
-                .section heli_ax1
-axis            lda player_at,x         ; the player's speed: this frame's step, at most 5 either way
-                tay
-                sec
-                sbc last,x
-                sty last,x
-                ldy #5
-                jsr clamp
-                asl
-                asl
-                asl
-                asl
-                sta pv
-                lda player_at,x
-                sec                     ; how far it is from them
-                sbc h,x
-                sta dl
-                lda player_at + 1,x
-                sbc h + 1,x
-                sta sgn
-                jmp ax2
-                .send
-                .section heli_ax2
-ax2             lda dl                  ; the gap, at most NEAR_GAP either way
-                asl
-                lda sgn
-                adc #0
-                beq +                   ; (-128 to 127: as it is)
-                inc fars                ; (further: far, FAR)
-                lda sgn
-                asl
-                lda #$7f
-                adc #0
-                .byte $2c               ; (bit: past the next two bytes)
-+               lda dl
-                ldy #NEAR_GAP
-                jsr clamp
-                sta dl
-                clc                     ; within OVER?
-                adc #OVER - 1
-                cmp #2 * OVER - 1
+                .section heli_b1        ; (screen B's hidden rows: main.asm)
+about           lda status.heat
+                cmp #5
                 bcs +
-                inc nears
-+               jmp ax3
+                ldy #0
+                lda fs                  ; below heat 5: straight on
+                bpl leave
+                dey
+leave           clc
+                adc h + 2
+                sta h + 2
+                tya
+                adc h + 3
+                sta h + 3
+                bcc light               ; (always: no city is that big)
++               ldx #2
+                jsr each
+                ldx #0
+                jsr each
+                lda nears               ; over the player both ways with heat 5, and no police car near: no
+                and #$c0                ; cooling (status.update cools after this, by one frame)
+                ora police.around
+                bne light
+                inc status.cool
+                bne light
+                inc status.cool + 1
+                bne light               ; (always)
                 .send
-                .section heli_ax3
-ax3             lda pickups.clock       ; the drift round the player: a triangle of 4 every 256 frames
+
+; Each way (X): where it drifts to, a triangle of 4 either way every 256 frames, and a thirty-second of the gap
+; to there closed, the player's own step being kept by keeping where it is from them.
+                .section heli_a         ; (screen A's hidden rows, copied there at start: main.asm)
+each            lda pickups.clock
                 lsr
                 lsr
                 lsr
                 lsr
                 clc
                 adc axis_k,x
-                and #15                 ; (-4 to 4)
+                and #15
                 cmp #8
                 bcc +
                 eor #15
-+               sbc #3
-                clc
-                adc dl
-                cmp #$80                ; half of it, and the player's speed
-                ror
-                clc
-                adc pv
-                jmp ax4
-                .send
-                .section heli_ax4
-ax4             bvc +
-                lda pv                  ; (too much either way: as much as it can)
-                asl
-                lda #$7f
-                adc #0
-+               ldy leaving
-                beq +
-                lda fs,x                ; (leaving: straight on, the way it faces)
-+               ldy #TOP
-                jsr clamp
-                sec                     ; its speed towards that
-                sbc v,x
-                bvc +
-                eor #$80                ; (too much either way: the right sign, and more than ACC)
-+               ldy #ACC
-                jsr clamp
-                jmp ax5
-                .send
-                .section heli_ax5
-ax5             clc
-                adc v,x
-                sta v,x                 ; facing the way it goes, once it goes fast enough
-                bpl +
-                eor #$ff
-+               cmp #FACING
-                bcc +
-                lda v,x
-                and #$80
-                ora #GO
-                sta fs,x
-+               jmp ax6
-                .send
-                .section heli_ax6
-ax6             lda v,x                 ; and on: sixteenths kept, whole pixels added
-                clc
-                adc f,x
-                tay
-                and #15
-                sta f,x
-                tya
-                ldy #0
-                eor #$80                ; (-128 to 127 as 0 to 255, a sixteenth, back)
-                lsr
-                lsr
-                lsr
-                lsr
++               sbc #3                  ; (-4 to 4)
+                sta t
+                lda d + 1,x             ; the gap, in pixels
                 sec
-                sbc #8
+                sbc t
+                ldy #0
+                cmp #$80
+                bcc +
+                dey
++               sty closing + 1
+                asl                     ; times 8, in 1/256 pixel
+                rol closing + 1
+                asl
+                rol closing + 1
+                asl
+                rol closing + 1
+                sta closing
+                lda d,x
+                sec
+                sbc closing
+                sta d,x
+                lda d + 1,x
+                sbc closing + 1
+                sta d + 1,x
+                clc                     ; within OVER? (nears: bit 7 set if not, then bit 6 the other way)
+                adc #OVER - 1
+                cmp #2 * OVER - 1
+                ror nears
+                clc                     ; (for where)
+                jmp where
+                .send
+                .section tile_room1
+where           ldy #0                  ; where it is in the city
+                lda d + 1,x
                 bpl +
                 dey
-+               clc
-                adc h,x
++               adc player_at,x         ; (C clear)
                 sta h,x
                 tya
-                adc h + 1,x
+                adc player_at + 1,x
                 sta h + 1,x
                 rts
                 .send
 
-; Over the player with heat 5, and no police near: no cooling.
-                .section heli_cool
-cool            lda nears
-                eor #2
-                ora leaving
-                ora police.around
-                bne +
-                inc status.cool
-                bne +
-                inc status.cool + 1
-+               jmp ring
-                .send
-; The ring, when in sight.
-                .section heli_ring
-ring            ldx #3
+; The ring, and the panel's message once in view.
+                .section heli_b2
+light           ldx #3
 -               lda h,x
                 sta pickups.mid_x,x
                 dex
                 bpl -
-                lda pickups.clock
-                and #4
-                asl
-                asl
-                ora #RING_A
+                lda #RING
                 sta sprites.sp
                 lda #YELLOW
                 sta sprites.sc
                 ldx sprites.n
                 lda #0
                 jsr pickups.in_view     ; (X kept)
+                lda status.heat
+                cmp #5
+                bcc leaving
                 cpx sprites.n
-                jmp listed
+                beq +
+                jmp tell
+leaving         cpx sprites.n           ; leaving: no light, and out of view, gone
+                bne +
+                jmp gone
++               dec sprites.n
+                rts
                 .send
-                .section heli_list
-listed          beq hidden
-                lda leaving
-                bne unlist
-                lda said
+                .section tile_room5
+tell            lda said                ; in view with heat 5: the panel says so, once
                 bne +
                 inc said
                 ldx #status.MSG_HELI
                 jmp status.say
-+               rts
-unlist          dec sprites.n           ; (leaving: no light)
-                rts
-hidden          lda leaving             ; out of view, leaving and far enough: gone
-                beq +
-                lda fars
-                beq +
 gone            lda #$60                ; (rts)
                 sta police.hook
 +               rts
                 .send
 
-; Not about, and heat 5: it comes from FROM above or below, out of sight, facing away.
-                .section heli_spawn
-spawn           ldx #3
--               lda player_at,x
-                sta h,x
-                dex
-                bpl -
-                lda #0
-                ldx #last + 2 - v
--               sta v,x
-                dex
-                bpl -
-                sta said
-                jsr pickups.rnd
-                and #1
-                tay
-                clc
-                lda h + 2
-                adc from_lo,y
-                sta h + 2
-                lda h + 3
-                adc from_hi,y
-                sta h + 3
-                lda from_fs,y
-                sta fs + 2
-                lda #$4c                ; (jmp)
-                sta police.hook
-                rts
-                .send
-
-; A signed, at most Y either way.
-                .section heli_clamp
-clamp           sty lim
-                cmp #$80
-                bcs neg
-                cmp lim
-                bcc +
-                tya
-+               rts
-neg             clc
-                adc lim
-                bcs +
-                tya
-                eor #$ff
-                adc #1
-                rts
-+               sbc lim
-                rts
-                .send
-                .section heli_data
-axis_k          .byte 4, 0, 0           ; the drift: across the cosine (a quarter on), down the sine
-from_lo         .byte <-FROM, <FROM     ; above, below
-from_hi         .byte >-FROM, >FROM
-from_fs         .char -GO, GO
+                .section heli_ring
+                .byte %00000000, %00000000, %00000000
+                .byte %00000000, %00000000, %00000000
+                .byte %00000000, %00001000, %00000000
+                .byte %00000000, %01000001, %00000000
+                .byte %00000010, %00000000, %00100000
+                .byte %00000000, %00000000, %00000000
+                .byte %00000000, %00000000, %00000000
+                .byte %00000100, %00000000, %00010000
+                .byte %00000000, %00000000, %00000000
+                .byte %00000000, %00000000, %00000000
+                .byte %00001000, %00000000, %00001000
+                .byte %00000000, %00000000, %00000000
+                .byte %00000000, %00000000, %00000000
+                .byte %00000100, %00000000, %00010000
+                .byte %00000000, %00000000, %00000000
+                .byte %00000000, %00000000, %00000000
+                .byte %00000010, %00000000, %00100000
+                .byte %00000000, %01000001, %00000000
+                .byte %00000000, %00001000, %00000000
+                .byte %00000000, %00000000, %00000000
+                .byte %00000000, %00000000, %00000000
+                .byte 0
                 .send
 
                 .bend
