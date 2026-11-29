@@ -71,8 +71,9 @@ MORE_CODE       = $c8e0                 ; from after the screen copies,
 TOP_CODE        = $f300                 ; and from the top of memory: all copied there at start
 EXTRA_CODE      = $e000                 ; and from under the KERNAL ROM, which is switched out, up to TOP_CODE
 PEOPLE_FRAMES   = $2000                 ; the passers-by's sprite, copied there at start: 21 frames
-PUNCH_FRAMES    = $0200                 ; the player punching, 8 frames, copied there at start (the KERNAL's
-                                        ; pages, which it does not use once it is switched out)
+PAIRS_BACK      = $0200                 ; a table of bytes with their four pixel pairs turned round (frames.asm),
+                                        ; copied there at start (the KERNAL's pages, which it does not use once it
+                                        ; is switched out); the page after it is free
 PLAYER_BUFFERS  = $2540                 ; the player on foot's flipped frames, made when needed: two (frames.asm)
 BULLET_FRAME    = PLAYER_BUFFERS + 2 * 64 ; a bullet's sprite (gun.asm), made at start after the passers-by's
                                         ; frames are copied up (the page they come in reaches it)
@@ -422,7 +423,7 @@ high            #raise extra_image, EXTRA_CODE, EXTRA_PAGES ; (first, as the end
                 #raise more_image, MORE_CODE, MORE_PAGES   ; waits, before anything is written over it there
                 #raise top_image, TOP_CODE, TOP_PAGES
                 #raise people_image, PEOPLE_FRAMES, (size(people_image) + 255) / 256
-                #raise punch_image, PUNCH_FRAMES, 2
+                #raise pairs_image, PAIRS_BACK, 1
                 #raise panel_image, PANEL_CODE, 1     ; (before video.init clears round it)
 end
                 .bend

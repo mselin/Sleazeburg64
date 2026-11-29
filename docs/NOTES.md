@@ -114,9 +114,10 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     `video.init` draws the screens over them; `start` keeps only what comes after `video.init`). Before that,
     about 130 were left (the car's wall test moved to `MORE_CODE` for the pickups, and the car's sine table keeps only
     its low bytes: `car.sine` makes the high one). From `$2540` to the screens
-    are the player on foot's sprite (`src/frames.asm`): two buffers, then from `$2600` the twelve frames the
-    program file holds, the tables and code that make the other 30 (mirror images) into a buffer when the
-    picture turns to one, and then code (the section `low_more`: what people drop and the gun) with about 170
+    are the player on foot's sprite (`src/frames.asm`): two buffers, then from `$2600` the sixteen frames the
+    program file holds, the tables and code that make the other 34 (mirror images; the table of pairs turned
+    round is at `$0200` since 29 November 2026, when the punching frames joined these) into a buffer when the
+    picture turns to one, and then code (the section `low_more`: what people drop and the gun) with about 10
     bytes free. Making one costs about
     30 raster lines, so it is done only in a frame with no colour memory and no screen copy; in another the
     picture stays as it was a frame longer. To leave time for that in the busiest pass, getting out of the car
@@ -144,7 +145,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     `src/frames.asm` does).
     All four are assembled with `.logical` and wait after the map in the program file; start copies them up
     before `video.init` writes the colour routines over where they waited.
-    `src/frames.asm` and the twelve frames it reads wait there too and run once from there.
+    `src/frames.asm` and the sixteen frames it reads wait there too and run once from there.
   - Under the I/O area (27 November 2026, later): `io_code` at `$d000` waits where the passers-by's frames go
     (`$2000`, at most `$600`), and is copied up first, before them; `io_more` (the banner) at `$d600` waits after
     the map; the texts at `$dc00` wait with what start runs once. The pause after going down (`police.downed`)

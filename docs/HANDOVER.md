@@ -13,11 +13,12 @@ in it: it is committed and public.
 
 ## Plan
 
-1. PR 8 (police ram from heat 3): merged, mselin/Sleazeburg64#150.
-2. PR 9, the helicopter part 1 (closes mselin/Sleazeburg64#151): the searchlight ring, following the player,
-   its message, no cooling while overhead, leaving below heat 5, gone when wasted or busted. Check: 9 builds
-   (done), police tests 40 pass (done), full `make test` (running), CI, merge. Status: verifying.
-3. Then part 2 (body and rotor) and part 3 (the chop sound). GAGGLE cameras: not planned (modern-only).
+1. PR 9, the helicopter part 1 (mselin/Sleazeburg64#152): merged.
+2. PR 10, room for part 2 (prep): the punch's eight frames join the player's stored ones (sixteen at `$2600`,
+   punches 4-7 their mirror images), `pairs_back` moves to `$0200` (made at start), `$0300`-`$03ff` freed for
+   the helicopter. Check: 9 builds (done), foot and people tests, full `make test`, CI, merge. Status: verifying.
+3. PR 11, part 2: the body (multicolour, dark blue, 8 facings from 3 stored by flips) and the rotor (hires,
+   2 frames) at `$0300`, listed above the ring. Check: heli-model and police tests. Then part 3, the chop sound.
 
 ## Established
 
@@ -55,18 +56,17 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 9 (branch `claude/confident-euler-70sqzi`): `src/heli.asm` built in (the searchlight); `src/main.asm`
-  places its pieces; `tests/e2e/heli-model.mjs` (new) and its use in `tests/e2e/play.mjs`; three helicopter
-  tests in `tests/e2e/police.test.mjs`; ROADMAP (how the C64 does it) and NOTES (where it is in memory).
-- PR 8 (mselin/Sleazeburg64#150, merged); before: #148, #146.
+- PR 10 (branch `claude/confident-euler-70sqzi`): `tools/assets.mjs` (punch frames in player.bin, 16 kept,
+  no punch.bin), `src/frames.asm`, `src/main.asm` (`PAIRS_BACK`), `src/waiting.asm` (`pairs_image`),
+  `src/foot.asm` (punch through `frames.point`); for room: `police.gate_back` to `low_code`, the autopilot's
+  joystick 6 bytes shorter (`src/input.asm`); the tests and README/NOTES/ROADMAP.
+- PR 9 (mselin/Sleazeburg64#152, merged); before: #150, #148.
 
 ## Verification
 
-- PR 9: all 9 build variants (the game, viewer, title, 16 cars, autopilot, crowd, test builds, music) pass;
-  `node --test tests/e2e/police.test.mjs`: 40 pass. First full `make test`: 174 pass, 1 fail (music: the title
-  with the game 115 bytes past $d000); fixed (below), `node --test tests/e2e/music.test.mjs`: 8 pass. Full run
-  again and CI: pending.
-- PR 8: full `make test` (29 November 2026): 172 pass, tools 27 pass; CI green; merged.
+- PR 10: all 9 build variants pass (free: `low_code` 11, autopilot 1; `low_more` 9); tools tests pass.
+  `foot` and `people` emulator tests: running. Full `make test` and CI: pending.
+- PR 9: full `make test` 175 pass; CI green; merged.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
 ## Dead ends
@@ -98,7 +98,7 @@ in it: it is committed and public.
 - People at 1/1.2 with the old shapes: the face vanished (front and back alike) and the half strides
   merged on diagonals (24 of 42 frames distinct). Fixed by the face from x > 1 and strides ±0.75.
 - Two colour routines (3c1fa91): 20 raster lines too slow, 3 late frames. Do not retry for room.
-- `low_code` holds only about 6 bytes in the default build and fewer in the autopilot one (`tools/emulator-test.sh`, last step of `make test`): do not put code there.
+- `low_code` holds 11 bytes in the default build and 1 in the autopilot one (`tools/emulator-test.sh`, last step of `make test`): do not put code there.
 - Lane assist as a detour in every frame (`wheel` round steer, `lane` round anti): 27 cycles, a late frame.
 - `TOP` really has 4 bytes (a 400-byte fill test overflowed it); zero page is full to `$df`. Branches cannot
   cross between sections in different rooms: glue pieces with `jmp`.
@@ -125,9 +125,9 @@ in it: it is committed and public.
 
 ## Next
 
-Once the full `make test` passes: commit, push, open PR 9 ("closes #151"), wait for CI, merge. Then part 2,
-the helicopter's body and rotor (the design's "The police helicopter"): where the sprite and its frames can go
-(rooms are nearly full: NOTES.md, "The helicopter").
+Once the foot/people tests and the full `make test` pass: commit, push, open PR 10, wait for CI, merge. Then
+PR 11 (part 2, body and rotor at `$0300`; code room is tight: about 210 bytes wanted, EXTRA_CODE 174 but its
+end `late` is full, so find room first).
 
 ## Subagent files
 

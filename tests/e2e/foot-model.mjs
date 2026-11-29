@@ -2,7 +2,7 @@
 // A model of the player on foot and of getting in and out of cars (src/foot.asm), worked out again here so
 // the tests can hold the program to it frame by frame. The rules are the program's: see the comments there
 // for why they are what they are.
-import { MAP_PIXELS, MAP_SIZE, PUNCH_SPRITE, assets, spriteData } from './game.mjs';
+import { MAP_PIXELS, MAP_SIZE, PLAYER_PUNCH, assets } from './game.mjs';
 import { direction16 } from './car-model.mjs';
 import { TrafficCar } from './traffic-model.mjs';
 import { H } from './heat-model.mjs';
@@ -157,27 +157,27 @@ export class Player {
     traffic.mine = slot;
     car.vx = car.vy = 0;
   }
-  /** Which of the 42 frames (tools/assets.mjs) the player on foot is drawn with, or -1 punching: `tick` is the traffic's, after its step. */
+  /** Which of the 50 frames (tools/assets.mjs) the player on foot is drawn with: `tick` is the traffic's, after its step. */
   frame(tick) {
     if (this.swim) return 40 + ((tick >> 4) & 1);
-    if (this.arm) return -1;
+    if (this.arm) return PLAYER_PUNCH + this.face;
     return this.face * 5 + CYCLE[(this.phase >> 8) & 7];
   }
   /** The picture they should be drawn with: its 63 bytes. */
   bitmap(tick) {
     const f = this.frame(tick);
-    return f < 0 ? spriteData(PUNCH_SPRITE + this.face) : assets.player.subarray(f * 64, f * 64 + 63);
+    return assets.player.subarray(f * 64, f * 64 + 63);
   }
   /**
    * foot.show, as frames.point picks the picture (`quiet`: a pass with no colour memory to work out and the
-   * screen not moving a character). A frame flipped from one of the twelve is made into a buffer, which takes
+   * screen not moving a character). A frame flipped from one of the sixteen is made into a buffer, which takes
    * time, so only in a quiet pass; in another the picture stays as it was, or after the car is the frame it is
    * made from, as it is.
    */
   draw(tick, quiet) {
     const f = this.frame(tick), before = this.drawn;
     this.drawn = this.bitmap(tick);
-    if (f < 0 || !(assets.playerMade[f] & 3)) return;
+    if (!(assets.playerMade[f] & 3)) return;
     let b = this.held.indexOf(f);
     if (b < 0) {
       if (!quiet) {
@@ -190,7 +190,7 @@ export class Player {
     }
     this.shown = b;
   }
-  /** One of the twelve frames the program file holds. */
+  /** One of the sixteen frames the program file holds. */
   static stored(n) {
     const f = [...assets.playerMade].indexOf(n * 4);
     return assets.player.subarray(f * 64, f * 64 + 63);

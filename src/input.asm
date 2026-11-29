@@ -19,16 +19,13 @@ steps_left      .byte 160
 .elsif AUTOPILOT != 0
                 ; Emulator test: drive east along the street for two seconds, then brake to a stop, so a
                 ; screenshot can be compared.
-                lda steps_left
+                lda steps_left          ; (none left: 0)
                 beq +
                 dec steps_left
-                lda steps_left
-                cmp #60
+                cmp #61                 ; (60 or more left after this one)
                 lda #JOY_UP
-                bcs ++
+                bcs +
                 lda #JOY_DOWN
-                rts
-+               lda #0
 +               rts
 steps_left      .byte 160
 .else
