@@ -754,6 +754,7 @@ rows_end
                 .endlogical
                 .cerror * > heli.ROWS_B, "the helicopter's code for screen A's hidden rows is too long"
                 .fill heli.ROWS_B - *, 0
+heli_rows                               ; (src/title.asm carries these apart, and sees only labels outside blocks)
                 .dsection heli_b1
                 .cerror * > heli.RING * 64, format("%d over: ", * - heli.RING * 64) .. "the helicopter's code runs into the ring's frame"
                 .fill heli.RING * 64 - *, 0
@@ -766,6 +767,7 @@ boot_end
                 .cerror * > SCREEN_A, "code has run into the screens"
 low_end         = PLAYER_FRAMES         ; (no part from PLAYER_FRAMES: for the title screen, src/title.asm)
 boot_end        = PLAYER_FRAMES
+heli_rows       = boot_end              ; (nothing there for src/title.asm to carry apart)
 .endif
 
 ; ---------- variables with no starting value: in the panel's screen, whose rows 0-20 are never shown ----------

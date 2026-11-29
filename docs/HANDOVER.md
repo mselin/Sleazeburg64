@@ -63,7 +63,9 @@ in it: it is committed and public.
 ## Verification
 
 - PR 9: all 9 build variants (the game, viewer, title, 16 cars, autopilot, crowd, test builds, music) pass;
-  `node --test tests/e2e/police.test.mjs`: 40 pass. Full `make test`: running. CI: not yet.
+  `node --test tests/e2e/police.test.mjs`: 40 pass. First full `make test`: 174 pass, 1 fail (music: the title
+  with the game 115 bytes past $d000); fixed (below), `node --test tests/e2e/music.test.mjs`: 8 pass. Full run
+  again and CI: pending.
 - PR 8: full `make test` (29 November 2026): 172 pass, tools 27 pass; CI green; merged.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
@@ -77,7 +79,11 @@ in it: it is committed and public.
   following code going up. Check the carry on both ways.
 - The panel's messages longer than 40 characters scroll: test them with `includes()`, not `startsWith()`.
 - The first frame after `putOnFoot` redraws the window and is late: count late frames from after it.
-- The title with the game (`make music`) must end by $d000 (LOAD stops there): watch it when the program file grows; check with `src/title.asm`'s `.cerror` turned to a `.warn` of `*`.
+- The title with the game (`make music`) must end by $d000 (LOAD stops there): watch it when the program file grows; check with `src/title.asm`'s `.cerror` turned to a `.warn` of `*`. The helicopter's rows
+  ($3748-$37f1) now wait in the title screen's room below its tune (about 1.4 KB left). Skipping zero runs
+  instead fails: the music test compares the moved game whole, and `ARROW_FRAME` relies on its zeros.
+- 64tass `--labels` writes only labels outside blocks: `src/title.asm` cannot see `heli.*`, so main.asm has
+  `heli_rows` (and the viewer build its own).
 - Room in `low_more`: data costs the same anywhere, so a table moved to `low_code` frees its bytes (PR 6).
 - Ramming's code in `TOP_CODE` or `car_extra`: both are in the waiting image, which is full (and `TOP` had
   8 bytes). It went to `low_code` / `low_more`. `ram` as a label clashes with `RAM`.
