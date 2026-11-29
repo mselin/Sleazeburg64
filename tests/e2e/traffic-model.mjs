@@ -386,7 +386,7 @@ export class Traffic {
     const r3 = this.rnd.next();
     let cruise = T.CRUISE_MIN + (r3 & 63), col = COLOURS[(r1 >> 4) & 7], cop = 0, patrol = 0;
     if (this.heat?.level) [cruise, col, cop, this.chaseWait] = [255, 1, 1, 110]; // a police car (police.new_car)
-    else if (r3 >= 0xc0 && r1 & 0x80) [col, patrol] = [1, 1]; // on patrol: one time in eight
+    else if (this.rnd.next() < 18) [col, patrol] = [1, 1]; // on patrol: 18 times in 256 (police.ON_PATROL)
     this.cars[slot] = new TrafficCar({ x: nx << 8, y: ny << 8, dir, sp: cruise, cruise, face: dir * 4, col, cop, patrol });
     this.spawnWait = T.SPAWN_GAP;
   }

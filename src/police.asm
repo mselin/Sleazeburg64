@@ -42,6 +42,7 @@ police          .block
 CHASE_GAP       = 110                   ; frames between police cars (2.2 seconds)
 COP_CRUISE      = 255                   ; their cruising speed, in the traffic's 1/128 pixel a frame
 NOTICE          = 150                   ; the police around: this many pixels either way
+ON_PATROL       = 18                    ; a car in traffic is on patrol 18 times in 256 (the design's 7 %)
 PATROL_NOTICE   = 127                   ; a patrol car notices the player this near either way (the design's 130)
 SIREN_TIME      = 25                    ; frames each colour of the siren (half a second)
 WAIL_TIME       = 35                    ; the siren's sound: a wail every 0.7 seconds ...
@@ -146,8 +147,8 @@ no              clc
 
 ; traffic.try_spawn, a new car in place X, A a random byte (its third): with heat, a police car (white,
 ; COP_CRUISE), the next one due CHASE_GAP frames from now; else a car as traffic, cruising at CRUISE_MIN plus
-; the byte's low six bits, and on patrol (white) if its top two and the top bit of its first byte are all set,
-; one time in eight. A = the cruising speed. X kept.
+; the byte's low six bits, and on patrol (white) if a fourth random byte is below ON_PATROL. A = the cruising
+; speed. X kept.
 new_car         sta roll
                 lda #0
                 sta cop,x
@@ -163,11 +164,9 @@ new_car         sta roll
                 sta chase_wait
                 lda #COP_CRUISE
                 rts
-+               lda roll
-                cmp #$c0
-                bcc +
-                bit traffic.r1
-                bpl +
++               jsr traffic.rnd         ; a fourth random byte: on patrol below ON_PATROL
+                cmp #ON_PATROL
+                bcs +
                 inc patrol,x            ; (a police car on patrol)
                 lda #WHITE
                 sta traffic.col,x

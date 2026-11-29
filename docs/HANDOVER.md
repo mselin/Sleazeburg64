@@ -14,8 +14,10 @@ in it: it is committed and public.
 ## Plan
 
 1. PR 5 (ramming is a crime): merged, mselin/Sleazeburg64#144.
-2. PR 6 (a shot that hits a police car is 5 heat, mselin/Sleazeburg64#145): `gun.car_hit`. Check: 9 builds,
-   gun, police, heat tests, full `make test`, CI. Status: in progress.
+2. PR 6 (a shot that hits a police car is 5 heat): merged, mselin/Sleazeburg64#146.
+3. PR 7 (patrol cars 7 % of traffic, mselin/Sleazeburg64#147): `police.new_car` rolls a fourth random byte
+   below `ON_PATROL` (18). Check: 9 builds, traffic and police tests, full `make test`, CI. Status: in progress.
+4. Then police ramming from heat 3: make room first (see Next).
 
 ## Established
 
@@ -23,8 +25,8 @@ in it: it is committed and public.
   `git show origin/main:specs/design.md` (never changed from here: `.claude/CLAUDE.md`, "Stay in this
   repository"). Unclear or missing there: say so in an issue there. The two opened from here, mselin/gta-c64#108
   (officers' pace and arrest on foot) and #111 (the share of patrol cars), are answered by mselin/gta-c64#116
-  (open on 27 November 2026): officers walk at 47 × PERSON and arrest within 7 × PERSON; patrols are 7 % of
-  traffic. Check the C64 values against it once it merges.
+  (merged): officers walk at 47 × PERSON and arrest within 7 × PERSON; patrols are 7 % of traffic. At the C64's
+  scale 1, `people.COP_PACE` (47 px/s) and `police.ARREST` (7) match; the patrol share is PR 7.
 - **"The design doc" in the protocol.** Its finishing step moves lasting decisions into the design doc, but
   sessions here may not change mselin/gta-c64's `specs/design.md` (`.claude/CLAUDE.md`). Here they go into
   `docs/ROADMAP.md` (how the C64 does it, where it differs) and `docs/NOTES.md` (memory, tools, threads); a
@@ -33,7 +35,7 @@ in it: it is committed and public.
   `main` in and wait again (`.claude/CLAUDE.md`). CI: `.github/workflows/build.yml`, checks `build` and
   `All checks passed`.
 - **Testing.** `make test` runs everything in VICE (x64sc) with JavaScript models held to the program frame by
-  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (28 November 2026, PR 5): 169 pass, tools 27 pass.
+  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (28 November 2026, PR 6): 170 pass, tools 27 pass.
 - **Memory is the constraint.** The map of it, and what is left where, is in `docs/NOTES.md` ("Commodore 64
   port"). Since 27 November 2026, code that runs now and then lives under the I/O area (`$d000`-`$dfff`) and
   runs through `io_gate` (`src/main.asm`), interrupts off; the panel's messages are there too
@@ -53,16 +55,14 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 6 (branch `claude/confident-euler-70sqzi`): `src/gun.asm` (`car_hit` picks 5 for `police.cop`; `who`,
-  `high` and `xf` moved to `low_code` to make room in `low_more`), `tests/e2e/people-model.mjs`,
-  `tests/e2e/gun.test.mjs` (a new test), `docs/ROADMAP.md`.
-- PR 5 (mselin/Sleazeburg64#144, merged); before: #142, #140.
+- PR 7 (branch `claude/confident-euler-70sqzi`): `src/police.asm` (`ON_PATROL`, `new_car`),
+  `tests/e2e/traffic-model.mjs` (`trySpawn` rolls the fourth byte), `docs/ROADMAP.md`.
+- PR 6 (mselin/Sleazeburg64#146, merged); before: #144, #142.
 
 ## Verification
 
-- PR 6: 9 builds assemble (default `low_code` 26 free, autopilot 10; `low_more` ends 2ffe). Gun tests 4 pass.
-  Gun, police, heat together: running. Full `make test`: not yet.
-- PR 5: full `make test` (28 November 2026): 169 pass, tools 27 pass; CI green.
+- PR 7: 9 builds assemble (sizes as PR 6). Traffic and police tests: running. Full `make test`: not yet.
+- PR 6: full `make test` (28 November 2026): 170 pass, tools 27 pass; CI green.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
 ## Dead ends
@@ -108,10 +108,10 @@ in it: it is committed and public.
 
 ## Next
 
-PR 6: when the tests pass, commit, PR (closes #145), full `make test`, merge when green. Then police ramming
-from heat 3 (design "Ramming, from heat 3", mselin/gta-c64#119/#121): needs room first (`low_code` 10 bytes in
-the autopilot build, `low_more` 2, the waiting image full); look for code to move under the I/O area. Also:
-check the officers' values against gta-c64#116 once it merges; jobs wait on gta-c64#117.
+PR 7: when the traffic and police tests pass, commit, PR (closes #147), full `make test`, merge when green.
+Then police ramming from heat 3 (design "Ramming, from heat 3", mselin/gta-c64#119/#121): needs room first
+(`low_code` 10 bytes in the autopilot build, `low_more` 2, the waiting image full); look for code to move under
+the I/O area. Jobs wait on mselin/gta-c64#117.
 
 ## Subagent files
 
