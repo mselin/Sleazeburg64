@@ -106,3 +106,17 @@ test('a bullet stops on a car, for 1 heat; and with the ammo gone, fire is a pun
     await hold(vice, w, 0, 2, 'the panel');
     assert.match((await readPanel(vice))[0], /FIST$/);
   }));
+
+test('a bullet that hits a police car, even an empty one, is 5 heat', () =>
+  run(async (vice, w) => {
+    await armed(vice, w, 1);
+    await putTrafficCar(vice, L, w, 1, { x: 40, y: 100, dir: 3, cruise: 0, wreck: 1 });
+    await vice.write(L['police.cop'] + 1, [1]);
+    w.traffic.cars[1].cop = 1;
+    await pass(vice, L, w, 0, 'a police car standing to the north');
+    await pass(vice, L, w, JOY.FIRE, 'the shot');
+    let frames = 1;
+    while (w.people.bullets.some((x) => x.ticks)) await pass(vice, L, w, 0, `flying, ${++frames} frames`);
+    assert.ok(frames < 12, `stopped by the car (${frames} frames)`);
+    assert.equal(await heat(vice), 1.5 + 5, '5 heat for hitting a police car');
+  }));
