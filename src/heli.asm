@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; The police helicopter, by the browser game's design (specs/design.md there, "The police helicopter"), part 1:
-; its searchlight. At heat 5 it comes from out of sight, above or below, and follows the player wherever they
+; The police helicopter, by the browser game's design (specs/design.md there, "The police helicopter"): its
+; searchlight (part 1), and its body and rotor (part 2), facing the way it went most. At heat 5 it comes from out of sight, above or below, and follows the player wherever they
 ; go, straight over buildings and water; once in view the panel says so. It keeps up with the player and closes
 ; the gap on top of that, drifting up to 4 pixels round them. While it is over them, within 21 pixels either
 ; way, and no police car is near, the heat does not cool. Below heat 5 it flies straight on, up or down the way
@@ -22,13 +22,20 @@ GO              = 4                     ; leaving: this many pixels a frame (200
 OVER            = 21                    ; over the player: this near either way (16 + 5)
 ROWS_A          = SCREEN_A + ROWS * 40  ; the rows of the city screens the panel hides
 ROWS_B          = SCREEN_B + ROWS * 40
+HELI_AT         = $0300                 ; its rotor's two frames and its body's east and west (waiting.asm) ...
+NS              = $07c0                 ; ... and its body's north or south, turned over between them
+ROTOR           = HELI_AT / 64
 RING            = (ROWS_B + 56) / 64    ; the ring's frame, there
                 .cerror (ROWS_B + 56) % 64 != 0, "the ring's frame is not where a sprite's can be"
 
 ; Its variables, in zero page (main.asm): X = 0 for across, 2 for down, as in player_at.
                 .section heli_zp
 d               .word ?, ?              ; where it is from the player: 1/256 pixel, then pixels, signed
-said            .byte ?                 ; 1 once the panel has said it is overhead (arrive clears it with d)
+said            .byte ?                 ; 1 once the panel has said it is overhead (arrive clears it with d) ...
+faces           .byte ?                 ; ... and which way it faces: 0 east, 1 west, 17 north or south (eor 14:
+                                        ; the body's frame)
+last            .byte ?, ?, ?, ?        ; ... and where it was 8 frames before (low bytes), then how far it went
+                                        ; since: across, then down (arrive clears these too)
 h               .word ?, ?              ; where it is in the city
 fs              .byte ?                 ; leaving: pixels a frame down (up: negative)
 nears           .byte ?                 ; whether it is within OVER each way this frame (each)
@@ -47,7 +54,7 @@ update          lda status.heat         ; heat 5 and not about: it comes
 +               jmp police.hook
 ; Not about, and heat 5: it comes from FROM above or below, facing away, the way it will go once the heat drops.
 arrive           lda #0
-                ldx #said - d
+                ldx #last + 3 - d
 -               sta d,x
                 dex
                 bpl -
@@ -101,7 +108,8 @@ leave           clc
 
 ; Each way (X): where it drifts to, a triangle of 4 either way every 256 frames, and a thirty-second of the gap
 ; to there closed, the player's own step being kept by keeping where it is from them.
-                .section heli_a         ; (screen A's hidden rows, copied there at start: main.asm)
+                .section heli_b2        ; (screen B's hidden rows: main.asm)
+light           jmp lit                 ; (in reach of about's branches)
 each            lda pickups.clock
                 lsr
                 lsr
@@ -115,12 +123,11 @@ each            lda pickups.clock
                 eor #15
 +               sbc #3                  ; (-4 to 4)
                 sta t
+                ldy #0
                 lda d + 1,x             ; the gap, in pixels
                 sec
                 sbc t
-                ldy #0
-                cmp #$80
-                bcc +
+                bpl +
                 dey
 +               sty closing + 1
                 asl                     ; times 8, in 1/256 pixel
@@ -131,7 +138,10 @@ each            lda pickups.clock
                 rol closing + 1
                 sta closing
                 lda d,x
-                sec
+                jmp close
+                .send
+                .section heli_more      ; (MORE_CODE: main.asm)
+close           sec
                 sbc closing
                 sta d,x
                 lda d + 1,x
@@ -180,31 +190,101 @@ corner_y        sec
                 rts
                 .send
 
-; The ring, and the panel's message once in view.
-                .section heli_b2
-light           ldx #3
+; The rotor, the body under it and, with heat 5, the ring, 14 pixels lower; once in view the panel's message.
+; All three are in view at the same times (pickups.in_view measures from mid_x, mid_y alone).
+                .section heli_a         ; (screen A's hidden rows, copied there at start: waiting.asm)
+lit             jsr face
+                ldx #3
 -               lda h,x
                 sta pickups.mid_x,x
                 dex
                 bpl -
-                lda #RING
-                sta sprites.sp
-                lda #YELLOW
-                sta sprites.sc
-                ldx sprites.n
-                lda #0
-                jsr pickups.in_view     ; (X kept)
                 lda status.heat
                 cmp #5
-                bcc leaving
-                cpx sprites.n           ; (out of view: nothing listed, nothing to take off)
-                beq done
+                php                     ; (C: heat 5)
+                ldx sprites.n
+                lda pickups.clock       ; the rotor, turning every other frame, on top: listed first
+                lsr
+                and #1
+                ora #ROTOR
+                ldy #LIGHT_GREY
+                jsr show
+                lda faces
+                eor #14
+                ldy #BLUE | $80
+                jsr show
+                cpx sprites.n           ; (out of view: nothing listed)
+                beq out
+                plp
+                bcc done
+                lda #RING
+                ldy #YELLOW
+                sta sprites.sp
+                sty sprites.sc
+                lda #0
+                jsr pickups.in_view
                 jmp tell
-leaving         cpx sprites.n           ; leaving: no light, and out of view, gone
-                bne +
+out             plp                     ; leaving and out of view: gone
+                bcs done
                 jmp gone
-+               dec sprites.n
 done            rts
+show            sta sprites.sp
+                sty sprites.sc
+                lda #-14
+                jmp pickups.in_view     ; (X kept)
+
+; Which way it faces, every 8 frames: the way it went most since, across or down. Not moving, as it was.
+face            lda pickups.clock
+                and #7
+                bne flipped
+                ldx #2
+-               lda h,x
+                tay
+                sec
+                sbc last,x
+                sta last + 1,x
+                sty last,x
+                dex
+                dex
+                bpl -
+                clc                     ; (A: across) u = across + down, v = across - down
+                adc last + 3
+                sta t
+                lda last + 1
+                sec
+                sbc last + 3
+                tay
+                ora t
+                beq flipped             ; (not moving)
+                tya
+                eor t
+                bmi upright             ; (more down than across)
+                lda t                   ; across: east or west by u
+                rol
+                rol
+                and #1
+                sta faces
+                rts
+upright         lda #17
+                sta faces
+                lda t                   ; north (u negative) or south: the frame's top byte has bit 7 set facing
+                eor NS + 7              ; south; the other way, it is turned over, row by row
+                bmi flipped
+                ldx #45
+-               lda NS + 7,x
+                pha
+                dex
+                dex
+                dex
+                bpl -
+                ldx #45
+-               pla
+                sta NS + 7,x
+                dex
+                dex
+                dex
+                bpl -
+flipped         rts
                 .send
                 .section tile_room5
 tell            lda said                ; in view with heat 5: the panel says so, once

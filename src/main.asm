@@ -67,7 +67,7 @@ IO_MORE         = $d600                 ; more of it (the banner), waiting after
 IO_LATE         = $dac0                 ; and the rest (io_late, then the panel's messages, which status.say copies
                                         ; out), waiting with what start runs once (copied up in whole pages, the
                                         ; last of them over the start of EXTRA_CODE, which is copied after it)
-MORE_CODE       = $c8e0                 ; from after the screen copies,
+MORE_CODE       = $c8d1                 ; from after the screen copies,
 TOP_CODE        = $f300                 ; and from the top of memory: all copied there at start
 EXTRA_CODE      = $e000                 ; and from under the KERNAL ROM, which is switched out, up to TOP_CODE
 PEOPLE_FRAMES   = $2000                 ; the passers-by's sprite, copied there at start: 21 frames
@@ -263,7 +263,6 @@ boot            cld
                 jsr raise_all           ; (X is where the last ended)
                 #lay_down stack_image, $0100, stack_end - $0100      ; (last: what waits after the map is all up now)
                 #lay_down gap_image, map_end, gap_end - map_end
-                #lay_down rows_image, heli.ROWS_A, rows_end - heli.ROWS_A   ; (where the texts were: raised now)
                 jsr police.init         ; (its variables are with its code, up there now)
 .endif
                 lda #<ignore            ; RESTORE does nothing (after the copy, which can run over the vectors)
@@ -418,6 +417,9 @@ io              #raise more_io_image, IO_MORE, MORE_IO_PAGES    ; (with all RAM,
                 #raise text_image, IO_LATE, TEXT_PAGES
 high            #raise extra_image, EXTRA_CODE, EXTRA_PAGES ; (first, as the end of it waits past HIGH_CODE)
                 #raise late_image, extra_end, LATE_PAGES
+                #raise heli_frames, heli.HELI_AT, 1  ; (the helicopter's, from past HIGH_CODE)
+                #raise heli_frames + 64, heli.HELI_AT + $400, 1
+                #raise rows_image, heli.ROWS_A, 1    ; (and its code for screen A's hidden rows, where the texts were)
                 #raise high_image, HIGH_CODE, HIGH_PAGES   ; the code that runs from higher up, from where it
                 #raise once_sq_image, SQUARES_START, ONCE_SQ_PAGES ; (over the rest of HIGH_CODE's last page)
                 #raise more_image, MORE_CODE, MORE_PAGES   ; waits, before anything is written over it there
@@ -746,15 +748,10 @@ text_end
                 .endlogical
                 .cerror text_end > $e000, format("%d over: ", text_end - $e000) .. "the texts under the I/O area run into EXTRA_CODE"
 TEXT_PAGES      = (text_end - IO_LATE + 255) / 256
-; Some of the helicopter, for screen A's rows 21-24, which video.init leaves alone (the panel hides them): start
-; copies it there. Then screen B's rows 21-24 hold the rest, here in the program file where they are.
-rows_image
-                .logical heli.ROWS_A
-                .dsection heli_a
-rows_end
-                .endlogical
-                .cerror * > heli.ROWS_B, "the helicopter's code for screen A's hidden rows is too long"
+                .cerror * > heli.ROWS_B, "what start runs once runs into screen B's hidden rows"
                 .fill heli.ROWS_B - *, 0
+; Screen B's rows 21-24, which video.init leaves alone (the panel hides them), hold some of the helicopter, here
+; in the program file where they are; screen A's hold more, copied there at start (waiting.asm).
 heli_rows                               ; (src/title.asm carries these apart, and sees only labels outside blocks)
                 .dsection heli_b1
                 .cerror * > heli.RING * 64, format("%d over: ", * - heli.RING * 64) .. "the helicopter's code runs into the ring's frame"
@@ -830,11 +827,11 @@ packed_start    = *
                 .endv
 packed_bytes    .binary PACK_FILE
 packed_end
-PACK_HOME       = (PACK_ABOVE + 255) & $ff00 ; where start moves it to unpack it: clear of where it unpacks to (and
-                                        ; of the title page's code), in RAM that is free until the code is copied
-                                        ; up after it
+PACK_HOME       = (program_end + 255) & $ff00 ; where start moves it to unpack it: clear of where it unpacks to, in
+                                        ; RAM that is free until the code is copied up after it (over the title
+                                        ; page's code and picture, which are done with by then)
                 .cerror program_end > PACK_HOME, "what is unpacked runs into the packed copy"
-                .cerror PACK_HOME + (packed_end - packed_start) > $fffa, "the packed copy runs into the interrupt vectors"
+                .cerror PACK_HOME + (packed_end - packed_start) > $fffa, format("%d over: ", PACK_HOME + (packed_end - packed_start) - $fffa) .. "the packed copy runs into the interrupt vectors"
                                         ; (past $d000 it is in the RAM under the I/O area and the KERNAL, which the
                                         ; code copied up there only takes once it has been unpacked)
                 .cerror packed_end > PACK_HOME, "the packed data would be overwritten as it is moved"
@@ -846,9 +843,6 @@ packed_title_end
                 .fill TITLE_HOME - *    ; (nothing, up to it)
                 .dsection title_code
 title_end
-PACK_ABOVE      = title_end
-.else
-PACK_ABOVE      = program_end
 .endif
 .endif
 .if TITLE != 0

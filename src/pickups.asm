@@ -592,8 +592,8 @@ in_view         sta mid_hi
 +               sta sprites.sx + 1
                 tya
                 clc
-                adc mid_hi
-                adc #55 - 10 - 1 - 10   ; (the carry is clear)
+                adc #55 - 10 - 1 - 10
+                adc mid_hi              ; (the carry is clear: A is below 194)
                 sta sprites.sy
                 clc
                 lda sprites.sx

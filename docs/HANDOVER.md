@@ -13,13 +13,10 @@ in it: it is committed and public.
 
 ## Plan
 
-1. PR 9, the helicopter part 1 (mselin/Sleazeburg64#152): merged. PR 10, room for part 2 (#154): merged.
-2. PR 11, a fix to part 1: at heat 5 with the helicopter out of view, `heli.light` took one off `sprites.n`
-   (0 became 255: nothing listed, the sort ran on 255 and every frame was late). Check: the new police test
-   ("coming at heat 5 while out of view") fails without the fix and passes with it (done); 9 builds (done);
-   full `make test`, CI, merge. Status: verifying.
-3. PR 12, part 2 (closes #153): the body and the rotor, laid out below (Established). Check: heli-model and
-   police tests, 9 builds, full `make test`. Then part 3, the chop sound.
+1. PR 9-11 (#152, #154, #155): merged.
+2. PR 12, part 2 (closes #153): the body and the rotor. Check: helicopter tests (4 pass), 9 builds clean, full
+   `make test`. Status: tests pass; PR open, waiting on CI.
+3. Then part 3, the chop sound (room is nearly gone: see NOTES "Left, measured").
 
 ## Established
 
@@ -37,7 +34,7 @@ in it: it is committed and public.
   `main` in and wait again (`.claude/CLAUDE.md`). CI: `.github/workflows/build.yml`, checks `build` and
   `All checks passed`.
 - **Testing.** `make test` runs everything in VICE (x64sc) with JavaScript models held to the program frame by
-  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (29 November 2026, PR 10): 175 pass, tools 27 pass.
+  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (29 November 2026, PR 11): 176 pass, tools 27 pass.
 - **Memory is the constraint.** The map of it, and what is left where, is in `docs/NOTES.md` ("Commodore 64
   port"). Since 27 November 2026, code that runs now and then lives under the I/O area (`$d000`-`$dfff`) and
   runs through `io_gate` (`src/main.asm`), interrupts off; the panel's messages are there too
@@ -53,32 +50,24 @@ in it: it is committed and public.
 - **Space for the siren switch.** The C64 reads only joystick port 2, and fire is getting in and out and the
   handbrake, so the browser's horn button is Space here: read once a frame only while in a police car, with
   CIA1's port A set to output for the scan and back to input after (`src/title.asm` leaves it input).
-- **Part 2's plan (not built yet).** Frames: rotor "+" `$0300` (pointer 12), rotor "×" `$0340` (13), body E
-  `$0380` (14), body W `$03c0` (15), body N/S `$07c0` (31: screen `$0400`'s row 24, hidden, and its unused
-  sprite pointers; frame bytes 54-63 zero), turned over in place when the facing changes between N and S. The
-  data (320 bytes) waits after `late_image` (`src/waiting.asm`) and two `raised` entries copy it, before
-  `high_image`: one page to `$0300`, one page from 64 bytes on to `$0700` (its first `$c0` bytes are written
-  over by the panel's page and video.init). `PANEL_CLEARED` becomes `$80` (`src/video.asm:27`). Each entry costs
-  5 bytes of `boot`, which only `heli_a`'s 17 bytes of room after it absorb. The rotor (hires, LIGHT_GREY) and
-  the body (multicolour, BLUE) are listed in `heli.light` at in_view offset -14, the rotor first (drawn on top).
-  Facing every 8 frames from the change in `h` (zero page `$ee`-`$f7` is free); leaving, by the sign of `fs`.
-  Runtime code wanted: about 90-100 bytes, in pieces: rooms in the default build are `low_code` 11 (autopilot 1:
-  don't), `low_more` 9, `more` 8, `io_more` 19, `high` 17, `heli_a` 17, `heli_b2` 7, tile rooms 3/5/6 6 each,
-  room 4 3, `gap` 3, the stack 2 (+32 with `STACK_KEPT` 32; police.test.mjs checks `stack_end <= 0x1c0`), `io_code`
-  and `late` 0, `once_basic` 8, `late_once` 4. Boot itself is full.
+- **Part 2 as built.** Frames in `heli_frames` (`src/waiting.asm`): rotor at `$0300`/`$0340` (12, 13, hires
+  LIGHT_GREY), body E/W `$0380`/`$03c0` (14, 15, multicolour BLUE), body N/S at `NS` = `$07c0` (31), turned
+  over row by row (`heli.face`) when it turns round; `NS+7` bit 7 set = faces south. Rotor and body listed at
+  in_view offset -14, rotor first; ring only at heat 5. To fit: `MORE_CODE` `$c8d1`, `each`'s tail in
+  `heli_more`, `heli_a` raised from the program's end, packed copy at `PACK_HOME` (after what is unpacked).
+  `pickups.in_view` had a carry slip with negative `mid_hi` (1 px low): fixed. Room left: see `docs/NOTES.md`.
 - **Not tried on real hardware:** everything C64 has run only in VICE. The owner tests on a C64 and a C128D.
 
 ## Changes
 
-- PR 11 (branch `claude/confident-euler-70sqzi`): `src/heli.asm` (`light`: out of view at heat 5, `beq done`),
-  `tests/e2e/police.test.mjs` (the new test).
-- Before: PR 10 (#154), PR 9 (#152), #150, #148.
+- PR 12 (branch `claude/confident-euler-70sqzi`): part 2, and the music title's `EARLY`.
+- Before: PR 11 (#155, merged as 258f40f), PR 10 (#154), PR 9 (#152).
 
 ## Verification
 
-- PR 11: the four helicopter tests pass; the new one fails on the old code; 9 builds pass. Full `make test`:
-  running (`/tmp/claude-0/full.log`). CI: pending.
-- PR 10: full `make test` passed (emulator tests 175, tools 27); CI green; merged as 40dddaa.
+- PR 12: 9 builds clean; full `make test` 175/176 + tools 27: the music title without a tune was 286 bytes
+  over `$d000` (`EARLY` in `src/title.asm` fixes it); music tests then 8/8. CI: pending.
+- PR 11: full `make test` passed (emulator tests 176, tools 27); CI green; merged.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
 ## Dead ends
@@ -139,8 +128,7 @@ in it: it is committed and public.
 
 ## Next
 
-Once the full `make test` passes: commit, push, open PR 11 (the fix), wait for CI, merge. Then PR 12, part 2,
-as planned under Established.
+Merge PR 12 when CI is green, then reset the branch to `main` and start part 3, the chop sound.
 
 ## Subagent files
 

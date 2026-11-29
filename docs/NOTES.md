@@ -134,7 +134,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     drive, so the table was extended below zero instead, for 2 lines), before that about 330
     since the colour routines were packed end to end (25 November 2026: each had had room for the longest,
     and the one after the map 600 bytes more);
-    `MORE_CODE` (`$c8e0`-`$cfff`, after the screen copies: the water, and the screen copy's helpers and
+    `MORE_CODE` (`$c8d1`-`$cfff`, right after the screen copies since 29 November 2026, 15 bytes more: the water, and the screen copy's helpers and
     variables, and more of the passers-by's car test, and since then the pickups and the passers-by's code) 8 (measured 26 November 2026; it had about 1180 when the screen copies were halved
     (25 November 2026: nine, one for each way, from screen A to B, each turned round in place, 42 high
     bytes 4 pages either way, when it is next used the other way round, about 950 cycles; measured, the
@@ -230,9 +230,16 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     the city screens' rows 21-24, which the panel hides (`heli_a` in screen A's, copied there at start;
     `heli_b1`, the ring's frame and `heli_b2` in screen B's, where they are in the program file), the font's
     blank characters 27-31 and 59 (no text uses them), and the tile rooms (`TILE_ROOM` 80 since then: the city
-    has 78). Its variables are in zero page `$e0`-`$ed`, which the game leaves free (not the music viewer).
-    Left, measured: `heli_b1` 0, `heli_b2` 7, `heli_a` 17, the font 0, rooms 1 0, 2 1, 3 6, 4 3, 5 6, 6 6;
-    what waits after the map, 3 bytes. It works out the window's corner itself (`heli.corner`), as
+    has 78), and since its body and rotor came (part 2) the end of `heli.each` at `MORE_CODE` (`heli_more`).
+    `heli_a` waits at the very end of the program file and is raised to screen A's rows like the rest (a page,
+    after the text image that waits there is up: `raised` in `src/main.asm`); the boot area before screen B's
+    rows had no room left for it. Its five frames wait there too: the rotor's two and the body east and west at
+    `$0300`-`$03ff` (pointers 12-15), the body north or south at `$07c0` (pointer 31, the panel screen's row 24,
+    never shown), turned over row by row when it turns round. Its variables are in zero page from `$e0`, which
+    the game leaves free (not the music viewer). Left, measured: `heli_b1` 0, `heli_b2` 4, `heli_a` 8, the font
+    0, rooms 1 0, 2 1, 3 5, 4 0, 5 6, 6 6; `MORE_CODE` 1.
+    The packed copy now starts right after what is unpacked, over the title page's code, which is done with by
+    then (`PACK_HOME`): from the page after the title page's code it ran 36 bytes into the interrupt vectors. It works out the window's corner itself (`heli.corner`), as
     `police.make_lit` uses `traffic.cx` and `cy` before `traffic.show` sets them.
   - A timing edge (26 November 2026): `tests/e2e/screen.test.mjs`, "whatever is on the screen not shown ...",
     fails by one pixel (column 39, line 114) with about 15 more cycles in every frame with no heat (writing
@@ -241,11 +248,11 @@ A briefing for whoever picks this project up next, person or assistant. Written 
   - Zero page is full: it is used up to `$d7`, and up to `$df` in the city viewer's music build, whose tune
     has `$e0` on.
     New variables go in the panel screen's rows 0-20, which the video chip never shows (`.section bss`, from
-    `$0400`, up to `$0640`): about 7 bytes are left there. From `$0640` to `$073f` is code
+    `$0400`, up to `$0640`): 1 byte is left there (measured 29 November 2026). From `$0640` to `$073f` is code
     (`.section panel_code`, `PANEL_CODE`: busted, its counter and its message, 26 November 2026, the owner's
     choice), copied there at start with the rest; `video.init` clears the panel screen but for that page. A
     test build with sixteen cars has its variables over it (it never has heat, which is what runs it). About
-    28 bytes are left there (officers on foot took the rest). The gun's bullets are listed by the pickups' code (`pickups.in_view`), which saved
+    2 bytes are left there (officers on foot took the rest; measured 29 November 2026). The gun's bullets are listed by the pickups' code (`pickups.in_view`), which saved
     about 45 bytes below the screens. (The status panel's money, heat, health and ammo are kept with its
     code, at `EXTRA_CODE`.)
   - The program file is packed (the owner's choice, with `$e000`): `tools/build-game.sh` assembles the game,
@@ -263,6 +270,9 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     loader's `$be00`; measured after #123 took out the difficulty).
     The game file went from 33K to 25K (28K with the passers-by),
     and the music title build, which carries it, from 45K to 39K, well below the `$d000` it must LOAD under.
+    Since the helicopter's body (29 November 2026) the test build without a tune ran 286 bytes past `$d000`:
+    where the game's data starts right after the helicopter's rows, `src/title.asm` now carries as much of it
+    as fits with them, below the tune (`EARLY`), and copies it first; it ends at `$cc01` with this.
     The tests build the game packed too (`tests/e2e/game.mjs`), and `tests/e2e/pack.test.mjs` checks the
     unpacking byte for byte.
 - Sprite data must be where the video chip can see it, in the first 16K and not `$1000`-`$1fff`. Big Honk's

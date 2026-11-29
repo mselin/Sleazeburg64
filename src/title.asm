@@ -36,8 +36,13 @@ GAME_CODE       = $080d                                 ; after the game's BASIC
 GAME_FILE       = "sleazeburg64-ingame.prg"
 CODE_SIZE       = game.code_end - GAME_CODE             ; the game is code, a gap, the player's frames and
 LOW_SIZE        = game.heli_rows - game.PLAYER_FRAMES   ; more code, another gap, then data: the gaps are not
-ROWS_SIZE       = game.boot_end - game.heli_rows        ; carried (the game unpacks the rest); the end of the
-DATA_SIZE       = game.file_end - game.charset          ; code after the frames (the helicopter's) waits apart
+ROWS_SIZE       = ROWS_END - game.heli_rows             ; carried (the game unpacks the rest); the end of the
+DATA_SIZE       = game.file_end - DATA_FROM             ; code after the frames (the helicopter's) waits apart,
+JOINED          = game.charset - game.boot_end < 16     ; and, where the data starts right after it, as much of
+ROOM            = title_load - image_rows - (game.charset - game.heli_rows) ; the data as fits there too (the
+EARLY           = JOINED && ROOM > 0 ? ROOM : 0         ; bytes between them are in the file anyway)
+DATA_FROM       = game.charset + EARLY
+ROWS_END        = JOINED ? DATA_FROM : game.boot_end
 LOAD_LIMIT      = $d000                                 ; LOAD stops at the I/O area
 PAL_FLAG        = $02a6         ; set by the KERNAL at power-on: 1 on a PAL machine. The tune reads it too.
 AUTO_FRAMES     = 600
@@ -184,10 +189,11 @@ text_end
 ntsc_note       .text "ntsc machine: written for pal"
                 .enc "none"
 
-; The end of the code after the player's frames (screen B's hidden rows, the helicopter's), in the room the title
-; screen leaves before its tune: the rest of the game reaches up to the I/O area. move_game copies it first.
+; The end of the code after the player's frames (screen B's hidden rows, the helicopter's) and the start of the
+; data after it, in the room the title screen leaves before its tune: the rest of the game reaches up to the I/O
+; area. move_game copies it first.
 image_rows      .binary GAME_FILE, 2 + game.heli_rows - LOAD, ROWS_SIZE
-                .cerror game.boot_end > image_code, "the helicopter's rows would land on the game waiting to be moved"
+                .cerror ROWS_END > image_code, "the helicopter's rows and the data's start would land on the game waiting to be moved"
                 .cerror * > title_load, "the title screen has run into its tune"
 
 ; ---------- the title tune, where it was written to be ----------
@@ -197,10 +203,10 @@ image_rows      .binary GAME_FILE, 2 + game.heli_rows - LOAD, ROWS_SIZE
 ; ---------- the game, waiting to be moved down ----------
 image_code      .binary GAME_FILE, 2 + GAME_CODE - LOAD, CODE_SIZE
 image_low       .binary GAME_FILE, 2 + game.PLAYER_FRAMES - LOAD, LOW_SIZE
-image_data      .binary GAME_FILE, 2 + game.charset - LOAD, DATA_SIZE
+image_data      .binary GAME_FILE, 2 + DATA_FROM - LOAD, DATA_SIZE
                 ; The copies run upwards, which is safe only when each part moves down in memory.
                 .cerror image_low < game.PLAYER_FRAMES, "the player's frames would be overwritten while they are moved"
-                .cerror image_data < game.charset, "the game's data would be overwritten while it is moved"
+                .cerror image_data < DATA_FROM, "the game's data would be overwritten while it is moved"
 
 ; Runs with the ROMs out (the title screen switches them before it jumps here), so it can be under BASIC's.
 move_game       .cerror * < game.file_end, "this routine would overwrite itself"
@@ -241,8 +247,8 @@ move_game       .cerror * < game.file_end, "this routine would overwrite itself"
                 ldy #>image_data
                 stx from
                 sty from + 1
-                ldx #<game.charset
-                ldy #>game.charset
+                ldx #<DATA_FROM
+                ldy #>DATA_FROM
                 stx to
                 sty to + 1
                 ldx #<DATA_SIZE
