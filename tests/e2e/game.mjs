@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // What the end-to-end tests share: assembling a build to test, and a model of what the screen ought to show,
 // worked out from the asset files independently of the 6502 code that draws it.
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -178,6 +179,21 @@ export function expectedScreen(x, y) {
  */
 export async function frontScreen(vice, labels) {
   return ((await vice.read(labels['frame.cur_d018'], 1))[0] >> 4) * 0x400;
+}
+
+/**
+ * From a stop at frame.publish, run on until the copy to the other screen is done (video.ahead, or the top of
+ * the loop in the viewer). A frame may be published before its copy, which may then go on past the bottom
+ * interrupt: but it must be done before the city's first row is fetched (line 48 at the earliest) in the
+ * frame that shows it. Passes how many lines the copy took after the publish to note(lines).
+ */
+export async function copyInTime(vice, labels, note = () => {}) {
+  const count = async () => (await vice.read(labels['frame.count'], 2)).readUInt16LE(0);
+  const [from, start] = [(await vice.registers()).LIN, await count()];
+  await vice.runTo(labels['video.ahead'] ?? labels.main_loop);
+  const [to, taken] = [(await vice.registers()).LIN, (await count() - start) & 0xffff];
+  note((to - from + 312) % 312);
+  if (taken) assert.ok(taken === 1 && to < 48, `the copy was done at line ${to}, ${taken} bottom interrupts after its frame was published at line ${from}`);
 }
 
 /** Compare a screen's city rows and colour memory with what they should be for a window position. */

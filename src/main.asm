@@ -222,8 +222,8 @@ ready           jsr input.read          ; A = which directions are held
 .else
                 jsr move_camera
 .endif
-                jsr video.follow        ; fine scroll, and the other screen if the view crossed a character
-                jsr frame.publish
+                jsr video.follow        ; fine scroll, and the other screen if the view crossed a character;
+                                        ; and published
 .if VIEWER == 0
                 jsr video.ahead         ; and with the time left, some of what the next pass may need
 .endif

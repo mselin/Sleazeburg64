@@ -9,8 +9,8 @@ import { Traffic } from './traffic-model.mjs';
 import { Player } from './foot-model.mjs';
 import { waterStep } from './water-model.mjs';
 import {
-  CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAP_PIXELS, MAX_X, MAX_Y, assemble, assets, camera, pictureMismatches,
-  screenMismatches, withProgram,
+  CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAP_PIXELS, MAX_X, MAX_Y, assemble, assets, camera, copyInTime,
+  pictureMismatches, screenMismatches, withProgram,
 } from './game.mjs';
 
 // No traffic, no Big Honk and no pickups: these tests are about the car (traffic.test.mjs has the traffic and him, the car
@@ -182,17 +182,19 @@ test('flat out east along the street: top speed, the window keeps up, and every 
     const missed = async () => (await vice.read(L['frame.missed'], 2)).readUInt16LE(0);
     await pass(vice, m, 0, 'first'); // the first frame after start can be missed: count from the second
     const before = await missed();
-    let latest = 0;
+    let latest = 0, longest = 0;
     for (let frame = 1; frame <= 240; frame++) {
       m.car.step(JOY.UP, null, m.cam.busy);
       m.cam.follow(m.car.px, m.car.py);
       await vice.joystick(JOY.UP);
       await vice.runTo(L['frame.publish']);
       latest = Math.max(latest, ((await vice.registers()).LIN - 250 + 312) % 312);
+      await copyInTime(vice, L, (lines) => (longest = Math.max(longest, lines)));
       await vice.runTo(L.ready);
       assert.deepEqual(await readCar(vice), state(m.car), `after ${frame} frames`);
     }
     t.diagnostic(`the busiest pass was ready ${latest} raster lines after the bottom interrupt, of 312`);
+    t.diagnostic(`the longest copy to the other screen after its frame was published took ${longest} lines`);
     assert.equal(m.car.vx, C.TOP, 'at top speed');
     assert.equal(m.cam.x, m.car.px - CENTRE_X, 'the car is still in the middle of the window');
     assert.equal(await missed() - before, 0, 'no frame was late');

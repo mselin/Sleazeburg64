@@ -43,7 +43,7 @@ C64, that goes in an issue in mselin/gta-c64, and the browser game's sessions ch
     browser game also draws cars in 64 directions now. See "Settling on a straight line" under the design's
     [Handling](https://github.com/mselin/gta-c64/blob/main/specs/design.md#handling).
     Done here (29 November 2026, #165): the player's car, wheel straight, not on the handbrake and faster than
-    5 px/s, within `car.SNAP` ($0800, 11.25°: half a picture step, against the design's 0.2 rad, so the sprite
+    5 px/s, within `car.SETTLE_NEAR` ($0800, 11.25°: half a picture step, against the design's 0.2 rad, so the sprite
     never changes while it settles) eases on by a sixteenth of how far off a frame, at least 17 and at most
     the steering rate or 104 (a sixth of the most), and then keeps to the way (`car.settle`). The traffic and
     the police drive the lanes, so they do not. The C64 keeps 16 directions.

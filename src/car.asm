@@ -38,7 +38,7 @@ GRIP            = 50
 GRIP_BRAKING    = 30
 GRIP_HAND       = 14
 TURN_SPEED      = 280                   ; steering is fastest from this forward speed up
-SNAP            = $0800                 ; settling (steer): within this of one of the eight ways (0.196 rad), ...
+SETTLE_NEAR            = $0800                 ; settling (steer): within this of one of the eight ways (0.196 rad), ...
 SETTLE_SLOW     = 58                    ; ... at a steering rate (2m + m / 4) of this or more: faster than 5 px/s,
 SETTLE_LEAST    = 17                    ; ... it turns |off| / 16 a frame (3 times |off| a second), no less than
 SETTLE_MOST     = 104                   ; 0.08 rad/s and no more than 0.5 or the steering's rate
@@ -492,15 +492,21 @@ steer           lda turn
                 sta fwd
                 lda #>TURN_SPEED
                 sta fwd + 1
-+               #mov16 fwd, mr          ; rate = 2m + m / 4
-                lsr mr + 1
-                ror mr
-                lsr mr + 1
-                ror mr
++               lda fwd + 1             ; rate = 2m + m / 4 (m / 4 is at most 70: one byte)
+                lsr
+                lda fwd
+                ror
+                lsr
+                sta mr
                 asl fwd
                 rol fwd + 1
-                #add16 fwd, mr, fwd
-                pla
+                lda fwd
+                clc
+                adc mr
+                sta fwd
+                bcc +
+                inc fwd + 1
++               pla
                 ldx turn
                 bne +
                 jmp settle
@@ -551,10 +557,10 @@ no_turn         rts
 take            #mov16 nf, angle
                 rts
 
-; The wheel straight (fwd = the steering's rate for the speed, 2m + m / 4, from steer): within SNAP of one of
+; The wheel straight (fwd = the steering's rate for the speed, 2m + m / 4, from steer): within SETTLE_NEAR of one of
 ; the eight ways (the axes and the diagonals), not on the handbrake and faster than 5 px/s, the car eases onto
 ; the way and then keeps to it, so that one let go a little off a street's line does not drift across it (the
-; design's "Settling on a straight line"). The sprite's direction stays the same all the while (the way's: SNAP
+; design's "Settling on a straight line"). The sprite's direction stays the same all the while (the way's: SETTLE_NEAR
 ; is half a step), so the turn is always clear. Only the player's car: the police drive the lanes here.
 settle          plp                     ; (which way it is going: not wanted)
                 ldx hand
@@ -585,7 +591,7 @@ settle          plp                     ; (which way it is going: not wanted)
                 sbc nl + 1
                 sta nl + 1
 +               lda nl + 1
-                cmp #>SNAP
+                cmp #>SETTLE_NEAR
                 bcs settled
                 asl                     ; the rate: nl / 16, from SETTLE_LEAST to the most
                 asl

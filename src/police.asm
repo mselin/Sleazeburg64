@@ -1850,8 +1850,7 @@ downed          dec paused
                 cpx banner_n
                 bne -
                 jsr sprites.plan
-                jsr video.follow
-                jsr frame.publish
+                jsr video.follow        ; (and published)
                 jmp main_loop
 paused          .byte 0                 ; frames of the pause left; 0: playing
                 .send

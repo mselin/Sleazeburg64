@@ -28,6 +28,8 @@ PANEL_CLEARED   = $80                   ; ... this much: to the helicopter's fra
 D018_A          = (SCREEN_A & $3fff) / $400 * 16 | (charset & $3fff) / $800 * 2
 D018_B          = (SCREEN_B & $3fff) / $400 * 16 | (charset & $3fff) / $800 * 2
 D018_PANEL      = (PANEL_SCREEN & $3fff) / $400 * 16 | (charset & $3fff) / $800 * 2
+EARLY           = 160                   ; follow: published before the copy from lines before this (and 256 on):
+                                        ; the longest copy, about 191 lines, is then done before line 48
 
 video           .block
 
@@ -36,7 +38,6 @@ front           .byte ?         ; the screen shown: 0 for SCREEN_A, 1 for SCREEN
 swapped         .byte ?         ; 1 when the frame published last brings in the other screen
 edges           .byte ?         ; 1 when that screen still needs the column and row that came into view
 target          .byte ?         ; high byte of the screen being drawn
-new_cell        .byte ?, ?
 dcol            .byte ?         ; how far the window moved, in characters: -1, 0 or 1 (more: redraw)
 drow            .byte ?
 ptr             .word ?
@@ -164,24 +165,18 @@ fine            lda cam_lo
 follow          jsr fine
                 lda #0
                 sta swapped
-                ldx #0
-                jsr char_of
-                sta new_cell
+                ldx #1                  ; down, then across
+-               jsr char_of
+                tay
                 sec
-                sbc cell
-                sta dcol
-                ldx #1
-                jsr char_of
-                sta new_cell + 1
-                sec
-                sbc cell + 1
-                sta drow
-                ora dcol
+                sbc cell,x
+                sta dcol,x
+                sty cell,x              ; (the same, if it has not moved)
+                dex
+                bpl -
+                lda dcol
+                ora drow
                 beq show
-                lda new_cell
-                sta cell
-                lda new_cell + 1
-                sta cell + 1
                 lda front
                 eor #1
                 tax
@@ -197,20 +192,29 @@ follow          jsr fine
                 adc #1
                 cmp #3
                 bcs far
+                lda d018_of,x
+                sta frame.next_d018
+                lda VIC_RASTER          ; early enough, published before the copy, which may then go on past
+                cmp #EARLY              ; the bottom interrupt: the screen it fills is not shown until the
+                bcs late                ; city's first row, and it fills it a column at a time, every row
+                jsr frame.publish       ; (lines 256 and on read as 0 and on: the frame after next, then)
                 jsr shift
-                jmp +
-far             lda #0                  ; further: draw it all, edges included
-                sta edges
-                jsr draw_all
-+               lda front
+flip            lda front
                 eor #1
                 sta front
                 lda #1
                 sta swapped
-show            ldx front
+                rts
+late            jsr shift               ; later, published after it, as a frame late if need be
+                jmp turned
+far             lda #0                  ; further: draw it all, edges included
+                sta edges
+                jsr draw_all
+turned          jsr flip
+show            ldx front               ; and published
                 lda d018_of,x
                 sta frame.next_d018
-                rts
+                jmp frame.publish
 
 screen_hi       .byte >SCREEN_A, >SCREEN_B, >SCREEN_A  ; the third: "the other one" from B
 d018_of         .byte D018_A, D018_B
