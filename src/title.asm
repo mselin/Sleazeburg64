@@ -35,8 +35,9 @@ LOAD            = $0801
 GAME_CODE       = $080d                                 ; after the game's BASIC line, which is not needed
 GAME_FILE       = "sleazeburg64-ingame.prg"
 CODE_SIZE       = game.code_end - GAME_CODE             ; the game is code, a gap, the player's frames and
-LOW_SIZE        = game.boot_end - game.PLAYER_FRAMES     ; more code, another gap, then data: the gaps are not
-DATA_SIZE       = game.file_end - game.charset          ; carried (the game unpacks the rest)
+LOW_SIZE        = game.heli_rows - game.PLAYER_FRAMES   ; more code, another gap, then data: the gaps are not
+ROWS_SIZE       = game.boot_end - game.heli_rows        ; carried (the game unpacks the rest); the end of the
+DATA_SIZE       = game.file_end - game.charset          ; code after the frames (the helicopter's) waits apart
 LOAD_LIMIT      = $d000                                 ; LOAD stops at the I/O area
 PAL_FLAG        = $02a6         ; set by the KERNAL at power-on: 1 on a PAL machine. The tune reads it too.
 AUTO_FRAMES     = 600
@@ -182,6 +183,11 @@ centred         .macro text
 text_end
 ntsc_note       .text "ntsc machine: written for pal"
                 .enc "none"
+
+; The end of the code after the player's frames (screen B's hidden rows, the helicopter's), in the room the title
+; screen leaves before its tune: the rest of the game reaches up to the I/O area. move_game copies it first.
+image_rows      .binary GAME_FILE, 2 + game.heli_rows - LOAD, ROWS_SIZE
+                .cerror game.boot_end > image_code, "the helicopter's rows would land on the game waiting to be moved"
                 .cerror * > title_load, "the title screen has run into its tune"
 
 ; ---------- the title tune, where it was written to be ----------
@@ -198,6 +204,17 @@ image_data      .binary GAME_FILE, 2 + game.charset - LOAD, DATA_SIZE
 
 ; Runs with the ROMs out (the title screen switches them before it jumps here), so it can be under BASIC's.
 move_game       .cerror * < game.file_end, "this routine would overwrite itself"
+                ldx #<image_rows
+                ldy #>image_rows
+                stx from
+                sty from + 1
+                ldx #<game.heli_rows
+                ldy #>game.heli_rows
+                stx to
+                sty to + 1
+                ldx #<ROWS_SIZE
+                ldy #>ROWS_SIZE
+                jsr copy
                 ldx #<image_code
                 ldy #>image_code
                 stx from

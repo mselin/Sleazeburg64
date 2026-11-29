@@ -89,11 +89,11 @@ init            lda #$ff                ; no copy made ahead yet
 -               sta SCREEN_A,x
                 sta SCREEN_A + $100,x
                 sta SCREEN_A + $200,x
-                sta SCREEN_A + $300,x
+                sta SCREEN_A + ROWS * 40 - $100,x     ; (rows 0-20: the rest holds the helicopter: heli.asm)
                 sta SCREEN_B,x
                 sta SCREEN_B + $100,x
                 sta SCREEN_B + $200,x
-                sta SCREEN_B + $300,x
+                sta SCREEN_B + ROWS * 40 - $100,x     ; (rows 0-20: the rest holds the helicopter: heli.asm)
                 sta PANEL_SCREEN,x      ; (the panel's screen but for PANEL_CODE)
                 sta PANEL_SCREEN + $100,x
                 inx

@@ -83,6 +83,12 @@ PLAYER_FRAMES   = $2600                 ; the twelve the others are made from, i
                 * = $02
                 .dsection zp
                 .cerror * > $e0, "zero page overflow: from $e0 on is the music test builds' tune's"
+.if VIEWER == 0                         ; (the game has no tune: the helicopter's, from there)
+                .virtual $e0
+                .dsection heli_zp
+                .cerror * > $f8, "the helicopter's variables run into unpack's ($f8-$fd)"
+                .endv
+.endif
 
                 .section zp
 cam_lo          .byte ?, ?      ; the window's top left corner in city pixels: [0] across, [1] down
@@ -256,6 +262,7 @@ boot            cld
                 jsr raise_all           ; (X is where the last ended)
                 #lay_down stack_image, $0100, stack_end - $0100      ; (last: what waits after the map is all up now)
                 #lay_down gap_image, map_end, gap_end - map_end
+                #lay_down rows_image, heli.ROWS_A, rows_end - heli.ROWS_A   ; (where the texts were: raised now)
                 jsr police.init         ; (its variables are with its code, up there now)
 .endif
                 lda #<ignore            ; RESTORE does nothing (after the copy, which can run over the vectors)
@@ -685,6 +692,7 @@ char_of         lda cam_hi,x
                 .include "car.asm"
                 .include "pickups.asm"
                 .include "police.asm"   ; (its code is with the code copied up: HIGH_CODE)
+                .include "heli.asm"     ; (in pieces, where there is room)
 .if CROWD != 0
                 .include "gun.asm"
 .endif
@@ -735,14 +743,31 @@ text_image
                 .dsection io_text
 text_end
                 .endlogical
-                .cerror text_end > $e000, "the texts under the I/O area run into EXTRA_CODE"
+                .cerror text_end > $e000, format("%d over: ", text_end - $e000) .. "the texts under the I/O area run into EXTRA_CODE"
 TEXT_PAGES      = (text_end - IO_LATE + 255) / 256
+; Some of the helicopter, for screen A's rows 21-24, which video.init leaves alone (the panel hides them): start
+; copies it there. Then screen B's rows 21-24 hold the rest, here in the program file where they are.
+rows_image
+                .logical heli.ROWS_A
+                .dsection heli_a
+rows_end
+                .endlogical
+                .cerror * > heli.ROWS_B, "the helicopter's code for screen A's hidden rows is too long"
+                .fill heli.ROWS_B - *, 0
+heli_rows                               ; (src/title.asm carries these apart, and sees only labels outside blocks)
+                .dsection heli_b1
+                .cerror * > heli.RING * 64, format("%d over: ", * - heli.RING * 64) .. "the helicopter's code runs into the ring's frame"
+                .fill heli.RING * 64 - *, 0
+                .dsection heli_ring
+                .dsection heli_b2
+                .cerror * > SCREEN_B + $3f8, "the helicopter's code runs into screen B's sprite pointers"
 boot_end
                 .cerror * > charset, "what start runs once has run into the character set"
 .else
                 .cerror * > SCREEN_A, "code has run into the screens"
 low_end         = PLAYER_FRAMES         ; (no part from PLAYER_FRAMES: for the title screen, src/title.asm)
 boot_end        = PLAYER_FRAMES
+heli_rows       = boot_end              ; (nothing there for src/title.asm to carry apart)
 .endif
 
 ; ---------- variables with no starting value: in the panel's screen, whose rows 0-20 are never shown ----------
@@ -759,11 +784,23 @@ bss_end
 
 ; ---------- data ----------
                 * = $3800
+.if VIEWER == 0                         ; (in the game, the font's blank characters 27-31 and 59, which no text
+charset         .binary "chars.bin", 0, 27 * 8 ; uses, hold some of the helicopter)
+                .dsection heli_font
+                .cerror * > charset + 32 * 8, "too much in the font's characters 27-31"
+                .fill charset + 32 * 8 - *, 0
+                .binary "chars.bin", 32 * 8, 27 * 8
+                .dsection heli_font2
+                .cerror * > charset + 60 * 8, "too much in the font's character 59"
+                .fill charset + 60 * 8 - *, 0
+                .binary "chars.bin", 60 * 8
+.else
 charset         .binary "chars.bin"     ; font in 0-63, tile characters after
+.endif
 
 ; The tables by tile have room for TILE_ROOM tiles (tools/assets.mjs holds the city to it); the rest of each
 ; table's page holds other things (.section tile_room1-6): the panel's messages, and code.
-TILE_ROOM       = 96                    ; (the city has 78: 18 to spare; 96 since 28 November 2026, for room and time)
+TILE_ROOM       = 80                    ; (the city has 78: 2 to spare; 80 since 29 November 2026, for the helicopter)
 room            .macro table, number
                 .binary "tiles.bin", \table * 256, TILE_ROOM
 .if VIEWER == 0                         ; (the viewer keeps them with its code: it has room, and its test sees

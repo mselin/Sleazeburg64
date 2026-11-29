@@ -110,7 +110,7 @@ once_sq_end
 ONCE_SQ_PAGES   = (once_sq_end - SQUARES_START + 255) / 256
                 .cerror once_sq_end > SQUARES_HI + 512, "what start runs once runs past the multiplications' table"
                 .cerror SQUARES_START + ONCE_SQ_PAGES * 256 > MORE_CODE, "copying up what start runs once reaches MORE_CODE"
-                .cerror * > HIGH_CODE, "what waits after the map reaches where it is copied to"
+                .cerror * > HIGH_CODE, format("%d over: ", * - HIGH_CODE) .. "what waits after the map reaches where it is copied to"
 ; The rest of the code under the I/O area waits last, as it may run on past HIGH_CODE: start copies it up first.
 more_io_image                           ; (the rest of the code under the I/O area: IO_MORE, main.asm)
                 .logical IO_MORE
@@ -128,7 +128,7 @@ late_image
 late_end
                 .endlogical
 LATE_PAGES      = (late_end - extra_end + 255) / 256
-                .cerror late_end > TOP_CODE, "the end of the code at EXTRA_CODE runs into TOP_CODE"
+                .cerror late_end > TOP_CODE, format("%d over: ", late_end - TOP_CODE) .. "the end of the code at EXTRA_CODE runs into TOP_CODE"
                 .cerror extra_end + LATE_PAGES * 256 > $fffa, "copying it up reaches the interrupt vectors"
 .endif
 program_end

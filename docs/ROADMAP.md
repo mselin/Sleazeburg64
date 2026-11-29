@@ -255,6 +255,17 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     dots, and while it is overhead the heat does not cool. It leaves when the heat drops below 5 (the paint shop),
     and goes with the rest of the police when the player comes back from being wasted or busted. See "The police
     helicopter" under the design's [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police).
+    **The searchlight (part 1, done, mselin/Sleazeburg64#151):** `src/heli.asm`. At heat 5 it comes from 120
+    pixels straight above or below (the window shows 84), picked at random, and follows the player anywhere. How
+    the C64 does it: where it is is kept from the player, each axis on its own, so it keeps up with any speed,
+    and a thirty-second of the gap to where it drifts to is closed each frame; the drift is a triangle of up to
+    4 pixels either way every 256 frames, across a quarter on from down. "Over the player" is within 21 pixels
+    either way (a box, not the design's circle). The ring is one yellow sprite frame of 16 dots, listed first,
+    before the cars. The panel says HELICOPTER OVERHEAD. SMILE the first time it is in view. While it is over
+    them with no police car near, the heat does not cool. Below heat 5 it flies on the way it came, up or down,
+    4 pixels a frame, lighting nobody, and is gone once out of view; wasted or busted, it is gone at once.
+    Tests: `tests/e2e/heli-model.mjs`, held to the program every frame. Still to come: its body and rotor
+    (part 2) and the chop sound (part 3).
   - **Changed in the browser game: the police and the pavement** (mselin/gta-c64#107). Driving faster than 15
     px/s on a pavement or plaza where a chasing car, a patrol car or an officer on foot notices the player is a
     crime of 4 points, at most every 3 seconds, with a line from the police ("OFFICER: THAT IS A SIDEWALK, NOT A

@@ -225,6 +225,14 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     port back (a few raster lines a frame); and two colour routines in place of four (about 6.6K freed, tried
     28 November 2026, commit 3c1fa91): measured, it costs about 20 raster lines in the worst colour memory frame
     (the long drive with traffic went from about 235 to 255, with 3 frames late), so it was shelved.
+  - The helicopter (`src/heli.asm`, 29 November 2026) is in pieces where there was room, joined by `jmp`:
+    the city screens' rows 21-24, which the panel hides (`heli_a` in screen A's, copied there at start;
+    `heli_b1`, the ring's frame and `heli_b2` in screen B's, where they are in the program file), the font's
+    blank characters 27-31 and 59 (no text uses them), and the tile rooms (`TILE_ROOM` 80 since then: the city
+    has 78). Its variables are in zero page `$e0`-`$ed`, which the game leaves free (not the music viewer).
+    Left, measured: `heli_b1` 0, `heli_b2` 7, `heli_a` 17, the font 0, rooms 1 0, 2 1, 3 6, 4 3, 5 6, 6 6;
+    what waits after the map, 3 bytes. It works out the window's corner itself (`heli.corner`), as
+    `police.make_lit` uses `traffic.cx` and `cy` before `traffic.show` sets them.
   - A timing edge (26 November 2026): `tests/e2e/screen.test.mjs`, "whatever is on the screen not shown ...",
     fails by one pixel (column 39, line 114) with about 15 more cycles in every frame with no heat (writing
     the border black in `police.watch` did it; 8 more did not). Keep the frames with no heat as they are, and
