@@ -38,6 +38,10 @@ GRIP            = 50
 GRIP_BRAKING    = 30
 GRIP_HAND       = 14
 TURN_SPEED      = 280                   ; steering is fastest from this forward speed up
+SETTLE_NEAR            = $0800                 ; settling (steer): within this of one of the eight ways (0.196 rad), ...
+SETTLE_SLOW     = 58                    ; ... at a steering rate (2m + m / 4) of this or more: faster than 5 px/s,
+SETTLE_LEAST    = 17                    ; ... it turns |off| / 16 a frame (3 times |off| a second), no less than
+SETTLE_MOST     = 104                   ; 0.08 rad/s and no more than 0.5 or the steering's rate
 EDGE            = 8                     ; how near the edge of the city the centre can go, in pixels, west and north
 FAR_EDGE        = 11                    ; and east and south: the sprite's 21 lines must not reach the black band
                                         ; under the city (the player on foot: foot.SOUTH), so the same both ways
@@ -165,7 +169,9 @@ mul             .macro v, s, to         ; to = v * s / 256, rounded towards 0, f
 .else
                 jsr mul_s
 .endif
+.if \to != mr
                 #mov16 mr, \to
+.endif
                 .endm
 
                 .section late_once      ; (run once, last at start, from where the police cars' frames go: main.asm)
@@ -238,7 +244,8 @@ init            lda #0
                 .send
 
 ; Put the car at pixel (A low, X high) across and (Y low, sum high) down, facing east, standing still.
-; The tests do the same through memory, then set `inside` to 1.
+; The tests do the same through memory, then set `inside` to 1. (Only start does: it runs once, from boot.)
+                .section boot
 place           sta pos_x + 1
                 stx pos_x + 2
                 sty pos_y + 1
@@ -258,6 +265,7 @@ place           sta pos_x + 1
                 lda #RED
                 sta colour
                 rts
+                .send
 
 ; One frame of driving. In: A = joystick bits.
 update          tay
@@ -322,17 +330,17 @@ update          tay
                 lda nf                  ; ... back into the velocity (what is multiplied by 0 adds nothing):
                 ora nf + 1              ; vx += dF cos - dL sin, vy += dF sin + dL cos
                 beq +
-                #mul nf, cs, fwd
-                #add16 vel_x, fwd, vel_x
-                #mul nf, sn, fwd
-                #add16 vel_y, fwd, vel_y
+                #mul nf, cs, mr
+                #add16 vel_x, mr, vel_x
+                #mul nf, sn, mr
+                #add16 vel_y, mr, vel_y
 +               lda nl
                 ora nl + 1
                 beq +
-                #mul nl, sn, lat
-                #sub16 vel_x, lat, vel_x
-                #mul nl, cs, lat
-                #add16 vel_y, lat, vel_y
+                #mul nl, sn, mr
+                #sub16 vel_x, mr, vel_x
+                #mul nl, cs, mr
+                #add16 vel_y, mr, vel_y
 +
                 jsr traffic.nearby      ; the traffic it could run into
                 jsr move_x
@@ -435,6 +443,10 @@ trig            ldx angle + 1
 ; of colour memory if it would turn the car's picture a step, which is when that has to be looked at.
 steer           lda turn
                 bne +
+                lda angle + 1           ; the wheel straight: off the eight ways it may settle (settle)
+                and #$1f
+                ora angle
+                bne +
                 rts
 +               jsr trig
                 #mul vel_x, cs, fwd     ; the forward speed before turning
@@ -480,16 +492,25 @@ steer           lda turn
                 sta fwd
                 lda #>TURN_SPEED
                 sta fwd + 1
-+               #mov16 fwd, mr          ; rate = 2m + m / 4
-                lsr mr + 1
-                ror mr
-                lsr mr + 1
-                ror mr
++               lda fwd + 1             ; rate = 2m + m / 4 (m / 4 is at most 70: one byte)
+                lsr
+                lda fwd
+                ror
+                lsr
+                sta mr
                 asl fwd
                 rol fwd + 1
-                #add16 fwd, mr, fwd
-                pla
-                ldx hand                ; handbrake: a quarter more, and no limit
+                lda fwd
+                clc
+                adc mr
+                sta fwd
+                bcc +
+                inc fwd + 1
++               pla
+                ldx turn
+                bne +
+                jmp settle
++               ldx hand                ; handbrake: a quarter more, and no limit
                 bne +
                 ldx held_grip           ; else never sharper than the tyres hold: at full grip that can only
                 cpx #GRIP               ; be from 52 sixteenths up (and this is the busiest part of the
@@ -506,9 +527,9 @@ hold            jsr hold_turn
                 #add16 fwd, mr, fwd
 +               lda turn                ; which way: the stick's, the other way when going backwards
                 plp
-                bpl +
+                bpl way
                 eor #$fe                ; 1 and $ff swap
-+               ora #0
+way             ora #0
                 bpl +
                 #neg16 fwd
 +               #add16 angle, fwd, nf   ; the new direction, tried
@@ -535,6 +556,74 @@ hold            jsr hold_turn
 no_turn         rts
 take            #mov16 nf, angle
                 rts
+
+; The wheel straight (fwd = the steering's rate for the speed, 2m + m / 4, from steer): within SETTLE_NEAR of one of
+; the eight ways (the axes and the diagonals), not on the handbrake and faster than 5 px/s, the car eases onto
+; the way and then keeps to it, so that one let go a little off a street's line does not drift across it (the
+; design's "Settling on a straight line"). The sprite's direction stays the same all the while (the way's: SETTLE_NEAR
+; is half a step), so the turn is always clear. Only the player's car: the police drive the lanes here.
+settle          plp                     ; (which way it is going: not wanted)
+                ldx hand
+                bne settled
+                lda fwd + 1             ; the most: the steering's rate, at most SETTLE_MOST
+                bne +
+                lda fwd
+                cmp #SETTLE_SLOW
+                bcc settled
+                cmp #SETTLE_MOST
+                bcc ++
++               lda #SETTLE_MOST
++               sta tb
+                lda angle + 1           ; nl = how far off: r, the angle past the way below, if under half way,
+                and #$1f
+                cmp #$10
+                bcs +
+                sta nl + 1
+                lda angle
+                sta nl
+                bcc ++
++               sta nl + 1              ; else $2000 - r, to the way above
+                sec
+                lda #0
+                sbc angle
+                sta nl
+                lda #$20
+                sbc nl + 1
+                sta nl + 1
++               lda nl + 1
+                cmp #>SETTLE_NEAR
+                bcs settled
+                asl                     ; the rate: nl / 16, from SETTLE_LEAST to the most
+                asl
+                asl
+                asl
+                sta lat
+                lda nl
+                lsr
+                lsr
+                lsr
+                lsr
+                ora lat
+                cmp #SETTLE_LEAST
+                bcs +
+                lda #SETTLE_LEAST
++               cmp tb
+                bcc +
+                lda tb
++               ldx nl + 1              ; or the rest of the way, if no more
+                bne +
+                cmp nl
+                bcc +
+                lda nl
++               sta fwd
+                lda #0
+                sta fwd + 1
+                lda angle + 1           ; below the way: back (A negative), with the turns (way)
+                and #$10
+                sec
+                sbc #1
+                jmp way
+settled         rts
 
 ; nf = the forward speed after the engine, brakes and drag.
 engine          #mov16 fwd, nf
@@ -655,12 +744,14 @@ grip_set        jmp water.grip          ; and less in the water
 
                 .send
 
-; nf -= nf >> 7, or >> 6, the shift keeping the sign.
+; nf -= nf >> 7, or >> 6, the shift keeping the sign (asr_to, the >> 6 a shift further).
+nf_less_6       #asr_to nf, 7
+                asl
+                rol mr
+                rol mr + 1
+                jmp less
 nf_less_7       #asr_to nf, 7
-                #sub16 nf, mr, nf
-                rts
-nf_less_6       #asr_to nf, 6
-                #sub16 nf, mr, nf
+less            #sub16 nf, mr, nf
                 rts
 
                 .section car_extra

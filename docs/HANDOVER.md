@@ -13,12 +13,11 @@ in it: it is committed and public.
 
 ## Plan
 
-1. PR 9-15 (#152-#161): merged; the helicopter is done, `car.FAR` renamed.
-2. PR 16 (closes #163): Big Honk's honk on SID voice 3. Room: `status.row2_text` and `video.first_row` into
-   `once_sq`; `honk.show`'s picture shorter. Check: 9 builds fit with no wrap warnings, honk tests pass, full
-   `make test`, CI. Status: tests running, then the PR.
-3. Then the next roadmap item. Room is nearly gone (NOTES "Big Honk's honk"): anything big (jobs #9, sound
-   effects #12) needs room made first, or loading from disk.
+1. PR 9-16 (#152-#164): merged; the last was Big Honk's honk (#163).
+2. PR 17 (closes #165): the car settles onto a street's line. Room made in the main code (NOTES "Settling").
+   Check: 9 builds fit; car tests pass (15); full `make test`; CI. Status: late frame fixed (below);
+   `make test` passes; PR open, waiting for CI.
+3. Then the next roadmap item that fits, or #166 (car tests and the water, south-east of the top street).
 
 ## Established
 
@@ -62,24 +61,32 @@ in it: it is committed and public.
   in_view offset -14, rotor first; ring only at heat 5. To fit: `MORE_CODE` `$c8d1`, `each`'s tail in
   `heli_more`, `heli_a` raised from the program's end, packed copy at `PACK_HOME` (after what is unpacked).
   `pickups.in_view` had a carry slip with negative `mid_hi` (1 px low): fixed. Room left: see `docs/NOTES.md`.
+- **The late frame in foot's long session** (frame 118): the look-ahead (`video.ahead`) made the diagonal
+  copy, the car was stopped by a wall in y, so `follow` made the whole right-hand copy and turned it round
+  (`swap_pair`): about 175 lines, 315 in all. Fix: `follow` publishes before the copy if it starts before line
+  160 (`EARLY`), else after it; always early, a copy from line 200 tore the viewer's picture. `copyInTime`
+  (tests/e2e/game.mjs) checks a copy the bottom interrupt overtook ends before line 48. NOTES has it.
 - **Not tried on real hardware:** everything C64 has run only in VICE. The owner tests on a C64 and a C128D.
 
 ## Changes
 
-- PR 16 (branch `claude/confident-euler-70sqzi`): `src/honk.asm` (`honking`, `seen`, voice 3 set up in
-  `init`), `src/status.asm`, `src/video.asm` (tables into `once_sq`), `tests/e2e/honk-model.mjs`
-  (`honkTone`, `seen`, `sound`), `tests/e2e/honk.test.mjs` (two tests), ROADMAP, NOTES.
-- Before: PR 15 (#161), PR 14 (#160).
+- PR 17 (branch `claude/confident-euler-70sqzi`): `src/car.asm` (`settle`, `steer`'s straight-wheel check,
+  `place` into `boot`, `mul` into `mr`, shared `less`), `src/main.asm` (`inits` in `once_sq`),
+  `tests/e2e/car-model.mjs` (the settle), `tests/e2e/car.test.mjs` (one test), ROADMAP, NOTES;
+  `src/video.asm` (`follow` publishes, early if it can; one loop for both ways), `src/main.asm`,
+  `src/police.asm` (no `frame.publish` after it), `tests/e2e/game.mjs` (`copyInTime`), car and viewer tests.
+- Before: PR 16 (#164), PR 15 (#161).
 
 ## Verification
 
-- PR 16: 9 builds fit (EXTRA to TOP 11 free, HIGH 4), no wrap warnings; the two new honk tests pass;
-  full `make test` running.
-- Unverified anywhere: the C64 program on real hardware (owner's to try); the chop and the honk only as
-  register values, never listened to.
+- PR 17: 9 builds fit (main code 23 free, 13 in autopilot; EXTRA+late 1); longest copy after an early publish
+  157 lines (car), 143 (viewer). Full `make test`: 27 + 179 pass, emulator checks ok.
+- Unverified anywhere: the C64 program on real hardware (owner's to try); sounds only as register values.
 
 ## Dead ends
 
+- Putting a new label (`way`) on a line that was an anonymous `+` moved the target of an earlier `bpl +`:
+  every forward turn went wrong. Name the branch's target instead (`bpl way`).
 - The helicopter's ring lagged a pixel behind while the window moved: `pickups.in_view` measures from
   `traffic.cx`/`cy`, set only in `traffic.show` (after the ring is listed) and used as scratch by
   `police.make_lit`. `heli.corner` works the corner out itself. Making `traffic.show` call a shared corner
@@ -101,19 +108,18 @@ in it: it is committed and public.
 - The busted and wasted tests hung after `status.init` moved out: they wrote `bcd(7)` (3 bytes) to the one-byte
   `status.ammo`, and the third byte, past `status.knife`, is now `status.say` (it was the spent `init`). They
   write one byte now (`tests/e2e/police.test.mjs`). Write a variable's own size only.
-
 - A `.dsection` declared inside a `.section` is that section's child: `.section once_msg` alone is "not
   defined"; nest it in `.section tile_room1`. A dotted section name is a syntax error.
 - `ARROW_FRAME` cannot hold run-once code: `arrow_copy` writes only 22 bytes and relies on zeros.
-
 - People at 1/1.2 with the old shapes: the face vanished (front and back alike) and the half strides
   merged on diagonals (24 of 42 frames distinct). Fixed by the face from x > 1 and strides ±0.75.
 - Two colour routines (3c1fa91): 20 raster lines too slow, 3 late frames. Do not retry for room.
-- `low_code` holds 11 bytes in the default build and 1 in the autopilot one (`tools/emulator-test.sh`, last step of `make test`): do not put code there.
+- Room: `low_code` 23 bytes, 13 in the autopilot build (`make test`'s last step); EXTRA+late 1.
+- Turning copies the right way round in spare time (`ahead`'s `none`) would save the miss 16 lines: 45 bytes,
+  and EXTRA+late had 11.
 - Lane assist as a detour in every frame (`wheel` round steer, `lane` round anti): 27 cycles, a late frame.
 - `TOP` really has 4 bytes (a 400-byte fill test overflowed it); zero page is full to `$df`. Branches cannot
   cross between sections in different rooms: glue pieces with `jmp`.
-
 - A store to `$00ff,x` is a zero-page store that wraps round in page 0: it overwrote the CPU port at start.
   Copying into the stack page needs `sta @w` (`src/main.asm`, `lay_down`).
 - Code waiting after the map must end before `HIGH_CODE` (what start runs once included): once it did not, and
@@ -136,8 +142,8 @@ in it: it is committed and public.
 
 ## Next
 
-Open PR 16 once `make test` passes; merge when green; then reset the branch to `main` and pick the next
-roadmap item that fits the room left. Constants outside a `.block` are global: watch for `-Wshadow`.
+Merge PR 17 when green; then reset the branch to `main` and pick the next
+roadmap item, or #166. Constants outside a `.block` are global: watch for `-Wshadow`.
 
 ## Subagent files
 

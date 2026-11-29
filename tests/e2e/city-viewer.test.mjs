@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
 import {
-  Camera, FAST, MAX_X, MAX_Y, ROWS, SCREEN_A, SCREEN_B, SPEED, assemble, assets, camera, expectedReadout,
-  frontScreen, pictureMismatches, readPanel, screenMismatches, withProgram,
+  Camera, FAST, MAX_X, MAX_Y, ROWS, SCREEN_A, SCREEN_B, SPEED, assemble, assets, camera, copyInTime,
+  expectedReadout, frontScreen, pictureMismatches, readPanel, screenMismatches, withProgram,
 } from './game.mjs';
 
 const game = assemble('city-viewer', { defs: { VIEWER: 1 } });
@@ -186,13 +186,15 @@ test('at full speed diagonally for ten seconds, every frame is ready in time', (
     await vice.joystick(JOY.DOWN | JOY.RIGHT | JOY.FIRE);
     // 1200 pixels: almost the whole city. Note how far past the bottom interrupt each pass gets before it
     // has the next frame ready: the bottom interrupt comes again 312 lines on.
-    let latest = 0;
+    let latest = 0, longest = 0;
     for (let pass = 0; pass < 300; pass++) {
       await vice.runTo(L['frame.publish']);
       latest = Math.max(latest, ((await vice.registers()).LIN - 250 + 312) % 312);
+      await copyInTime(vice, L, (lines) => (longest = Math.max(longest, lines)));
       await vice.runTo(L.ready);
     }
     t.diagnostic(`the busiest pass was ready ${latest} raster lines after the bottom interrupt, of 312`);
+    t.diagnostic(`the longest copy to the other screen after its frame was published took ${longest} lines`);
     const after = await vice.read(L['frame.count'], 4);
     const frames = after.readUInt16LE(0) - before.readUInt16LE(0);
     const missed = after.readUInt16LE(2) - before.readUInt16LE(2);

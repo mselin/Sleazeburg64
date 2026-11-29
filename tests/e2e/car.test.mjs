@@ -9,8 +9,8 @@ import { Traffic } from './traffic-model.mjs';
 import { Player } from './foot-model.mjs';
 import { waterStep } from './water-model.mjs';
 import {
-  CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAP_PIXELS, MAX_X, MAX_Y, assemble, assets, camera, pictureMismatches,
-  screenMismatches, withProgram,
+  CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAP_PIXELS, MAX_X, MAX_Y, assemble, assets, camera, copyInTime,
+  pictureMismatches, screenMismatches, withProgram,
 } from './game.mjs';
 
 // No traffic, no Big Honk and no pickups: these tests are about the car (traffic.test.mjs has the traffic and him, the car
@@ -182,17 +182,19 @@ test('flat out east along the street: top speed, the window keeps up, and every 
     const missed = async () => (await vice.read(L['frame.missed'], 2)).readUInt16LE(0);
     await pass(vice, m, 0, 'first'); // the first frame after start can be missed: count from the second
     const before = await missed();
-    let latest = 0;
+    let latest = 0, longest = 0;
     for (let frame = 1; frame <= 240; frame++) {
       m.car.step(JOY.UP, null, m.cam.busy);
       m.cam.follow(m.car.px, m.car.py);
       await vice.joystick(JOY.UP);
       await vice.runTo(L['frame.publish']);
       latest = Math.max(latest, ((await vice.registers()).LIN - 250 + 312) % 312);
+      await copyInTime(vice, L, (lines) => (longest = Math.max(longest, lines)));
       await vice.runTo(L.ready);
       assert.deepEqual(await readCar(vice), state(m.car), `after ${frame} frames`);
     }
     t.diagnostic(`the busiest pass was ready ${latest} raster lines after the bottom interrupt, of 312`);
+    t.diagnostic(`the longest copy to the other screen after its frame was published took ${longest} lines`);
     assert.equal(m.car.vx, C.TOP, 'at top speed');
     assert.equal(m.cam.x, m.car.px - CENTRE_X, 'the car is still in the middle of the window');
     assert.equal(await missed() - before, 0, 'no frame was late');
@@ -254,6 +256,32 @@ test('flat out, steering is held to what the tyres hold: a wider line; the handb
     frame = 0;
     while (m.car.vx < 400 && frame < 100) await pass(vice, m, JOY.UP, `slowly, ${++frame} frames`);
     assert.equal(turnFrom(JOY.UP | JOY.RIGHT), 630, 'below the limit');
+  }));
+
+test('let go a little off a street\'s line, the car settles onto it and keeps to it; not on the handbrake, slowly or further off', () =>
+  run(async (vice) => {
+    const m = models();
+    await pass(vice, m, 0, 'first');
+    // Along the top street, east, a little either side of it, and a little off a diagonal (not as far as the
+    // water south-east: these tests leave the water to water.test.mjs).
+    for (const angle of [0x0500, 0x10000 - 0x0500, 0x2000 + 0x0400, 0x2000 - 0x0300]) {
+      const way = (angle + 0x1000) & 0xe000;
+      await putCar(vice, m, 40, 24, angle);
+      const name = `from $${angle.toString(16)}`;
+      for (let frame = 1; frame <= 2; frame++) await pass(vice, m, JOY.UP, `${name}, ${frame} frames`);
+      assert.equal(m.car.angle, angle, `${name}: not under 5 px/s`);
+      let frame = 2;
+      while (m.car.angle !== way && frame < 60) await pass(vice, m, JOY.UP, `${name}, ${++frame} frames`);
+      assert.equal(m.car.angle, way, `${name}: settled onto the way`);
+      for (let i = 0; i < 10; i++) await pass(vice, m, JOY.UP, `${name}, ${++frame} frames`);
+      assert.equal(m.car.angle, way, `${name}: and keeps to it`);
+      await assertPicture(vice, m, name);
+    }
+    for (const [angle, bits, why] of [[0x0800, JOY.UP, 'past the snap'], [0x0400, JOY.UP | JOY.FIRE, 'on the handbrake']]) {
+      await putCar(vice, m, 40, 24, angle);
+      for (let frame = 1; frame <= 20; frame++) await pass(vice, m, bits, `${why}, ${frame} frames`);
+      assert.equal(m.car.angle, angle, `${why}: no settling`);
+    }
   }));
 
 test('grass is hard going: on it the car gets up speed more slowly, and it loses speed faster coasting', () =>

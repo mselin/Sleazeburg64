@@ -143,18 +143,30 @@ start           sei
                 txs
                 jsr boot                ; what runs once, before video.init (from where the screens will be, in
                                         ; the game: video.init then draws them over it)
-                jsr video.init          ; draws the first picture and sets up the raster interrupts
+.if VIEWER != 0
+                jsr video.init
+                jsr panel.init
+                jsr panel.update
+.else
+                jsr inits               ; the others, from where the multiplications' table goes (once_sq)
+                jsr car.init            ; last: its table goes over what start runs once (once_sq)
+.endif
+.if MUSIC != 0
+                jsr tune.init
+.endif
+                cli
+
 .if VIEWER == 0
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes)
+inits           jsr video.init          ; draws the first picture and sets up the raster interrupts
                 jsr traffic.init        ; after video.init clears the panel's screen, where its tables are
                 jsr frames.init         ; and where the player's flipped frames are kept track of
-.endif
 .if WITH_HONK
                 jsr honk.init           ; the same
 .endif
-.if VIEWER == 0 && CROWD != 0
+.if CROWD != 0
                 jsr people.init
 .endif
-.if VIEWER == 0
                 jsr foot.init
 .if ITEMS != 0
                 jsr pickups.init        ; after video.init: the window is where it starts
@@ -162,18 +174,9 @@ start           sei
                 jsr gun.init            ; (after the passers-by's frames are copied up)
 .endif
 .endif
+                jmp status.init         ; after foot.init: the car's part of it depends on where the player is
+                .send
 .endif
-.if VIEWER != 0
-                jsr panel.init
-                jsr panel.update
-.else
-                jsr status.init         ; after foot.init: the car's part of it depends on where the player is
-                jsr car.init            ; last: its table goes over what start runs once (once_sq)
-.endif
-.if MUSIC != 0
-                jsr tune.init
-.endif
-                cli
 
 ; One pass per frame. The interrupt at the bottom of the screen puts in place what the pass before left
 ; ready; this pass then works out the next frame.
@@ -219,8 +222,8 @@ ready           jsr input.read          ; A = which directions are held
 .else
                 jsr move_camera
 .endif
-                jsr video.follow        ; fine scroll, and the other screen if the view crossed a character
-                jsr frame.publish
+                jsr video.follow        ; fine scroll, and the other screen if the view crossed a character;
+                                        ; and published
 .if VIEWER == 0
                 jsr video.ahead         ; and with the time left, some of what the next pass may need
 .endif
