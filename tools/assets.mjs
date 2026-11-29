@@ -318,9 +318,10 @@ writeFileSync(join(dir, 'bar-mask.bin'), Uint8Array.from(barMask));
 //
 // Mirror images. Turning a figure over swaps its left and right, so a pose turns into the one with the other
 // foot forward: frame (d, p) flipped left to right is frame (4 - d, 4 - p), and flipped top to bottom (within
-// lines 0-19) it is frame (-d, 4 - p). So the program file holds only eleven frames, and the program makes
-// the other twenty-nine by flipping them when it starts (PLAYER_MADE says how): east and south in poses 0-2,
-// and south-east in all five.
+// lines 0-19) it is frame (-d, 4 - p). So the program file holds only eleven walking frames, and the program
+// makes the other twenty-nine by flipping them as they are shown (src/frames.asm; player-made.bin says how):
+// east and south in poses 0-2, and south-east in all five. Punching, a way turned over both ways is the way
+// opposite, so of its eight frames it holds four.
 export const PLAYER_DIRS = 8, PLAYER_POSES = 5;
 // Everyone on foot or riding is drawn 1 / FIGURE of the browser game's size at its zoom 1, so that beside a car
 // they look nearer their size (the owner's choice, Sleazeburg64#126): the shapes are sampled FIGURE times as far
@@ -476,7 +477,7 @@ export function pickupFrames() {
   return PICKUP_KINDS.map((_, k) => spriteBytes(pickupPixels(k)));
 }
 
-/** The player punching, facing each of the eight ways: standing, the right arm out. Copied to $0200 at start. */
+/** The player punching, facing each of the eight ways: standing, the right arm out (frames PLAYER_PUNCH on). */
 export function punchFrames() {
   const frames = [];
   for (let d = 0; d < PLAYER_DIRS; d++) frames.push(spriteBytes(playerPixels(d, 2, true)));
@@ -515,18 +516,23 @@ export function flipSprite(bytes, h, v) {
   }
   return out;
 }
-/** Frame numbers: direction * 5 + pose for the forty walking frames, then the two swimming ones. */
-export const PLAYER_SWIM = PLAYER_DIRS * PLAYER_POSES, PLAYER_FRAME_COUNT = PLAYER_SWIM + 2;
+/** Frame numbers: direction * 5 + pose for the forty walking frames, then the two swimming ones, then punching,
+ * facing each of the eight ways. */
+export const PLAYER_SWIM = PLAYER_DIRS * PLAYER_POSES, PLAYER_PUNCH = PLAYER_SWIM + 2;
+export const PLAYER_FRAME_COUNT = PLAYER_PUNCH + PLAYER_DIRS;
 /**
- * Everything about the player's frames: all 42 as the program has them once it has started, the 12 the
- * program file holds, and for each of the 42 which of those it is made from and how: stored * 4, plus 1 if
- * flipped left to right and 2 if top to bottom.
+ * Everything about the player's frames: all 50 as the program has them once it has started, the 16 the
+ * program file holds, and for each of the 50 which of those it is made from and how: stored * 4, plus 1 if
+ * flipped left to right and 2 if top to bottom. Punching, a way and the way opposite are the same frame turned
+ * over both ways, so four are held: east, south-east, south and south-west.
  */
 export function playerFrames() {
   const all = [];
   for (let d = 0; d < PLAYER_DIRS; d++) for (let p = 0; p < PLAYER_POSES; p++) all.push(spriteBytes(playerPixels(d, p)));
   for (const f of [0, 1]) all.push(spriteBytes(swimmerPixels(f)));
-  const kept = [0, 1, 2, 10, 11, 12, 5, 6, 7, 8, 9, PLAYER_SWIM]; // east, south, south-east, and swimming
+  all.push(...punchFrames());
+  const kept = [0, 1, 2, 10, 11, 12, 5, 6, 7, 8, 9, PLAYER_SWIM, ...[0, 1, 2, 3].map((d) => PLAYER_PUNCH + d)]; // east, south,
+  // south-east, swimming, and punching
   const stored = kept.map((n) => all[n]);
   const same = (a, b) => a.every((v, i) => v === b[i]);
   const made = all.map((frame, n) => {
@@ -634,7 +640,6 @@ const people = [];
 for (let d = 0; d < PEOPLE_DIRS; d++) for (let p = 0; p < PLAYER_POSES; p++) people.push(spriteBytes(personPixels(d, p)));
 people.push(spriteBytes(downPixels()));
 writeFileSync(join(dir, 'people.bin'), Buffer.concat(people));
-writeFileSync(join(dir, 'punch.bin'), Buffer.concat(punchFrames()));
 writeFileSync(join(dir, 'pickups.bin'), Buffer.concat(pickupFrames()));
 writeFileSync(join(dir, 'skaters.bin'), Buffer.concat(skaterFrames())); // the riders
 writeFileSync(join(dir, 'marker.bin'), Buffer.concat([spriteBytes(markerPixels()), spriteBytes(signPixels())])); // the P, then the S

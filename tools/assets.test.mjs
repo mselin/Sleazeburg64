@@ -191,16 +191,16 @@ test('the status panel\'s bars: character 247 + n fills the left n pixel columns
   assert.equal(chars[2047], 0, 'the last byte, row 7 of the full bar, is still empty');
 });
 
-test('the player on foot: 42 multicolour frames, each one of the twelve the program file holds or its mirror image', () => {
-  assert.equal(player.length, 12 * 64, 'twelve frames in the program file');
-  assert.equal(playerMade.length, 42, 'and how each of the 42 is made');
-  assert.equal(playerAll.length, 42 * 64);
+test('the player on foot: 50 multicolour frames, each one of the sixteen the program file holds or its mirror image', () => {
+  assert.equal(player.length, 16 * 64, 'sixteen frames in the program file');
+  assert.equal(playerMade.length, 50, 'and how each of the 50 is made');
+  assert.equal(playerAll.length, 50 * 64);
   const pair = (data, f, m, j) => (data[f * 64 + j * 3 + (m >> 2)] >> (6 - 2 * (m & 3))) & 3;
   // Made the way the program makes them: the frame named, flipped left to right (1) and top to bottom
   // within lines 0-19 (2).
-  for (let n = 0; n < 42; n++) {
+  for (let n = 0; n < 50; n++) {
     const from = playerMade[n] >> 2, h = playerMade[n] & 1, v = playerMade[n] & 2;
-    assert.ok(from < 12, `frame ${n} is made from one of the twelve`);
+    assert.ok(from < 16, `frame ${n} is made from one of the sixteen`);
     for (let j = 0; j < 21; j++)
       for (let m = 0; m < 12; m++)
         assert.equal(pair(playerAll, n, m, j), pair(player, from, h ? 11 - m : m, v && j < 20 ? 19 - j : j), `frame ${n}, pixel ${m},${j}`);

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
-import { PEOPLE_SPRITE, assemble, assets, withProgram } from './game.mjs';
+import { PEOPLE_SPRITE, PLAYER_PUNCH, assemble, assets, withProgram } from './game.mjs';
 import { Car } from './car-model.mjs';
 import { World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { P, PAVEMENT, People, WALL, putPerson } from './people-model.mjs';
@@ -251,8 +251,9 @@ test('fire on foot is a punch: it knocks down the passer-by in front, who gets u
     await pass(vice, L, w, JOY.FIRE, 'the punch');
     assert.equal(w.player.on, 1, 'still on foot: no car to get into');
     assert.equal(w.player.arm, P.ARM_OUT, 'the arm out');
-    assert.deepEqual([w.player.frame(0), w.player.face], [-1, 6], 'in the picture punching north');
-    assert.ok((await vice.read(L.PUNCH_FRAMES, 8 * 64)).equals(assets.punch), 'its eight frames copied into place at start');
+    assert.deepEqual([w.player.frame(0), w.player.face], [PLAYER_PUNCH + 6, 6], 'in the picture punching north');
+    const back = await vice.read(L.PAIRS_BACK, 256), turn = (i) => ((i & 3) << 6) | ((i & 12) << 2) | ((i & 48) >> 2) | (i >> 6);
+    assert.ok(back.every((b, i) => b === turn(i)), 'the table of byte pairs turned round copied into place at start');
     assert.equal(p.down, P.DOWN_TIME - 1, 'knocked down');
     assert.equal(p.ko, 1, 'by a punch: they will get up');
     assert.equal(q.flee, P.FLEE_TURNS, 'and the one near them runs');

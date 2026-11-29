@@ -77,8 +77,10 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   for anyone on the road ahead of it, and cars are solid for them (below). Punches are in: with no gun yet the game starts
   with no ammo, fire on foot knocks down the passer-by in front (7 pixels ahead, within 7), who lies four seconds,
   then gets up and runs from the player for two seconds at twice their pace, as does anyone within 60. The player's
-  arm goes out for 0.2 seconds with each punch, in eight frames drawn from the same figure, at `$0200` (the
-  KERNAL's pages, unused once it is switched out). Punches, running people over and taking a car
+  arm goes out for 0.2 seconds with each punch, in eight frames drawn from the same figure: since 29 November
+  2026 four of them are kept with the player's other frames at `$2600` and the rest are their mirror images, made
+  as they are shown, which leaves `$0300`-`$03ff` (the KERNAL's pages, unused once it is switched out) for the
+  helicopter's frames. Punches, running people over and taking a car
   from its driver add heat (below). The knife and the gun are in (Pickups, below). Riders are in. They were scooter riders at first,
   and since #123 they are always skaters (Pedestrians, below). About one in seven of those who arrive is one (a
   random byte below 36), in light grey, which no passer-by wears, at 46 pixels a second. They ride the way they

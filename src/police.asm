@@ -1593,7 +1593,11 @@ billed          ldy #9
 ; The gates to what runs from under the I/O area (seat_officer, busted_io).
 gate_officer    #io_gate seat_officer
 gate_down       #io_gate down_io
+                .send
+                .section low_code       ; (where there is room: main.asm)
 gate_back       #io_gate back_io
+                .send
+                .section low_more
 
 ; On foot, once a frame (foot.update): a car on the move hits the player, for its speed * 0.28 (in pixels a
 ; second: the traffic's speed * 7/64), unless one has in the last HURT_WAIT frames; at no health left, wasted.

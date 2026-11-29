@@ -57,8 +57,10 @@ extra_image
 extra_end
                 .endlogical
 people_image    .binary "people.bin"    ; the passers-by's frames, copied to PEOPLE_FRAMES at start
-punch_image     .binary "punch.bin"     ; the player punching, copied to PUNCH_FRAMES at start
-                .cerror size(punch_image) != 2 * 256, "the punching frames are two pages"
+pairs_image                             ; bytes with their four pixel pairs turned round, copied to PAIRS_BACK
+.for i = 0, i < 256, i += 1             ; at start (frames.pairs_back)
+                .byte (i & 3) << 6 | (i & 12) << 2 | (i & 48) >> 2 | i >> 6
+.next
                 .cerror PEOPLE_FRAMES + size(people_image) > PLAYER_BUFFERS, "the passers-by's frames reach the player's"
                 .cerror PEOPLE_FRAMES + (size(people_image) + 255) / 256 * 256 > PLAYER_FRAMES, "copying them up reaches the player's"
 ; Code for the panel's screen (PANEL_CODE): in its rows 0-20, never shown, after the variables. A page, copied

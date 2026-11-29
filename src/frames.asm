@@ -1,33 +1,32 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; The player on foot's sprite frames.
 ;
-; tools/assets.mjs draws 42 frames: eight directions in five walking poses, and two swimming. Turning a figure
-; over gives another of them, so the program file holds only twelve (player_data, at PLAYER_FRAMES, where the
-; video chip sees them), and the rest are made from them when they are needed: each is one of the twelve as it
-; is, or flipped left to right, or top to bottom (within lines 0-19: line 20 is empty), or both. player_made
-; has, for each frame, the frame it is made from * 4, + 1 if flipped left to right, + 2 if top to bottom.
+; tools/assets.mjs draws 50 frames: eight directions in five walking poses, two swimming, and eight punching.
+; Turning a figure over gives another of them, so the program file holds only sixteen (player_data, at
+; PLAYER_FRAMES, where the video chip sees them), and the rest are made from them when they are needed: each is
+; one of the sixteen as it is, or flipped left to right, or top to bottom (within lines 0-19: line 20 is empty),
+; or both. player_made has, for each frame, the frame it is made from * 4, + 1 if flipped left to right, + 2 if
+; top to bottom.
 ;
-; A frame that is one of the twelve as it is is shown from where it is. One that is flipped is made into one
+; A frame that is one of the sixteen as it is is shown from where it is. One that is flipped is made into one
 ; of two buffers (PLAYER_BUFFERS), the one the sprite was not last shown from, so the picture being shown is
 ; never written over; and a frame made already is shown again from its buffer. Making one takes about 30
 ; raster lines, so it is done only in a frame with time to spare (as pickups.update is): in another, the
 ; picture stays as it was for a frame longer.
 ;
-; It all lives here, from PLAYER_FRAMES up: the twelve frames, then the table of byte pairs turned round, the
-; order to read a frame's bytes in for each way of flipping it, and the code. What is left, up to the screens,
+; It all lives here, from PLAYER_FRAMES up: the sixteen frames, then the order to read a frame's bytes in for
+; each way of flipping it, and the code; the table of byte pairs turned round is at PAIRS_BACK (main.asm). What is left, up to the screens,
 ; is for code that runs from low down (the section low_more).
 
-PLAYER_FRAME_COUNT = 42
+PLAYER_FRAME_COUNT = 50
+PLAYER_PUNCH    = 42                    ; the frames punching, by direction (after walking and swimming)
 BUFFER_SPRITE   = PLAYER_BUFFERS / 64
 
 frames          .block
-; The twelve frames the program file holds.
+; The sixteen frames the program file holds.
 player_data     .binary "player.bin"
-; A byte of four pixel pairs with them in the opposite order.
-pairs_back
-.for i = 0, i < 256, i += 1
-                .byte (i & 3) << 6 | (i & 12) << 2 | (i & 48) >> 2 | i >> 6
-.next
+                .cerror size(player_data) != 16 * 64, "sixteen frames"
+pairs_back      = PAIRS_BACK            ; a byte of four pixel pairs with them in the opposite order (main.asm)
 ; For each way of flipping a frame (1: left to right, 2: top to bottom, 3: both), where in the frame it is
 ; made from each byte of it is read from: lines 0-19 turned over, three bytes a line, and line 20 as it is.
 order
@@ -57,7 +56,7 @@ init            lda #$ff
                 .send
                 .send
 
-; In: A = a frame, 0-41. Out: A = the sprite pointer to show it from. Uses X and Y.
+; In: A = a frame, 0-49. Out: A = the sprite pointer to show it from. Uses X and Y.
 point           tax
                 lda player_made,x
                 and #3
@@ -113,7 +112,7 @@ make            lda player_made,x
                 sta get2 + 1
                 pla
                 lsr
-                lsr                     ; the frame it is made from: 0-11, 64 bytes each
+                lsr                     ; the frame it is made from: 0-15, 64 bytes each
                 pha
                 lsr
                 lsr
@@ -156,6 +155,6 @@ buffer_lo       .byte <PLAYER_BUFFERS, <(PLAYER_BUFFERS + 64)
                 .cerror (PLAYER_BUFFERS & $ff) > $80, "the buffers cross a page"
                 .cerror (PLAYER_FRAMES & 255) != 0, "the player's frames start on a page"
 
-; How each frame is made from the twelve.
+; How each frame is made from the sixteen.
 player_made     .binary "player-made.bin"
                 .bend

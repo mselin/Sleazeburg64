@@ -26,10 +26,11 @@ export const CENTRE_Y = VIEW_H >> 1;
 export const CAR_SPRITE = 0x0840 / 64;
 export const CHARSET = 0x3800;
 export const HONK_SPRITE = (CHARSET + 184 * 8) / 64; // Big Honk's frames, in the character set's last characters
-export const PLAYER_FRAMES = 0x2600; // the twelve frames of the player on foot the program file holds (the rest are made)
+export const PLAYER_FRAMES = 0x2600; // the sixteen frames of the player on foot the program file holds (the rest are made)
 export const PLAYER_SPRITE = PLAYER_FRAMES / 64;
 export const PLAYER_BUFFERS = 0x2540; // and the two it makes the others in
-export const PLAYER_FRAME_COUNT = 42;
+export const PLAYER_FRAME_COUNT = 50;
+export const PLAYER_PUNCH = 42; // the frames punching, by direction (src/frames.asm)
 export const OUT = 'build/e2e';
 
 // Colours
@@ -54,10 +55,9 @@ export function copBitmap(face) {
   for (let n = assets.barAt[k]; n < assets.barAt[k + 1]; n++) f[assets.barAt[9 + n]] |= assets.barMask[n];
   return f;
 }
-assets.player = readFileSync(join(ROOT, 'build/player-all.bin')); // all 42 frames, as the program should show them
+assets.player = readFileSync(join(ROOT, 'build/player-all.bin')); // all 50 frames, as the program should show them
 assets.playerMade = readFileSync(join(ROOT, 'build/player-made.bin')); // for each, the stored frame * 4 + how it is flipped
 assets.people = readFileSync(join(ROOT, 'build/people.bin')); // the passers-by's 20 frames
-assets.punch = readFileSync(join(ROOT, 'build/punch.bin')); // the player punching, 8 frames
 assets.pickups = readFileSync(join(ROOT, 'build/pickups.bin')); // the five pickups
 assets.skaters = readFileSync(join(ROOT, 'build/skaters.bin')); // the riders, skaters: four ways, then lying
 const marker = readFileSync(join(ROOT, 'build/marker.bin'));
@@ -80,10 +80,9 @@ export const ARROW_SPRITE = 0x0f40 / 64; // the arrow, its way copied in (after 
 export const BULLET_SPRITE = (0x2540 + 2 * 64) / 64; // a bullet (src/gun.asm): a 2 x 2 square at pixels 12-13 of lines 10-11
 assets.bullet = new Uint8Array(63);
 assets.bullet[10 * 3 + 1] = assets.bullet[11 * 3 + 1] = 0x0c;
-export const PUNCH_SPRITE = 0x0200 / 64;
 export const PEOPLE_SPRITE = 0x2000 / 64;
 
-/** The 63 bytes of the sprite a pointer names: one of the car's frames, the pickups', the passers-by's, the punching or Big Honk's. */
+/** The 63 bytes of the sprite a pointer names: one of the car's frames, the pickups', the passers-by's or Big Honk's. */
 export function spriteData(pointer) {
   if (pointer === MARKER_SPRITE) return assets.marker.subarray(0, 63);
   if (pointer === SIGN_SPRITE) return assets.sign.subarray(0, 63);
@@ -93,7 +92,7 @@ export function spriteData(pointer) {
   if (pointer >= PEOPLE_SPRITE) return assets.people.subarray((pointer - PEOPLE_SPRITE) * 64, (pointer - PEOPLE_SPRITE) * 64 + 63);
   if (pointer >= PICKUP_SPRITE) return assets.pickups.subarray((pointer - PICKUP_SPRITE) * 64, (pointer - PICKUP_SPRITE) * 64 + 63);
   if (pointer >= CAR_SPRITE) return assets.car.subarray((pointer - CAR_SPRITE) * 64, (pointer - CAR_SPRITE) * 64 + 63);
-  return assets.punch.subarray((pointer - PUNCH_SPRITE) * 64, (pointer - PUNCH_SPRITE) * 64 + 63);
+  throw new Error(`no sprite data known at pointer ${pointer}`);
 }
 
 /**

@@ -49,10 +49,10 @@ async function shownBitmap(vice, labels = L) {
   return [...(await vice.read(sp * 64, 63))];
 }
 
-test('the twelve frames the program file holds, and every other of the 42 made from them when shown, as tools/assets.mjs draws them', () =>
+test('the sixteen frames the program file holds, and every other of the 50 made from them when shown, as tools/assets.mjs draws them', () =>
   run(async (vice, w) => {
-    const stored = await vice.read(PLAYER_FRAMES, 12 * 64);
-    assert.equal(L['frames.pairs_back'] - L['frames.player_data'], 12 * 64, 'twelve frames in the file');
+    const stored = await vice.read(PLAYER_FRAMES, 16 * 64);
+    assert.equal(L['frames.order'] - L['frames.player_data'], 16 * 64, 'sixteen frames in the file');
     const made = assets.playerMade;
     for (let f = 0; f < PLAYER_FRAME_COUNT; f++) {
       if (made[f] & 3) continue;
@@ -62,7 +62,7 @@ test('the twelve frames the program file holds, and every other of the 42 made f
     assert.ok(L.code_end <= L.PEOPLE_FRAMES, 'the code ends before the frames');
     // Every frame in turn, as the program shows it: put on foot, then every way walking, the picture checked
     // each pass, and two each way standing still, which go back to frames made already. One flipped from the
-    // twelve is made only in a pass with time to spare: in another, the picture stays as it was.
+    // sixteen is made only in a pass with time to spare: in another, the picture stays as it was.
     await press(vice, w, 'getting out');
     const before = await missed(vice, L), seen = new Set();
     let stayed = 0;

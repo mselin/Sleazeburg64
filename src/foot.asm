@@ -38,8 +38,7 @@
 ;
 ; tests/e2e/foot-model.mjs does the same in JavaScript, and the tests hold the two to each other exactly.
 
-PLAYER_SPRITE   = PLAYER_FRAMES / 64    ; the twelve frames the rest are made from (frames.asm)
-PUNCH_SPRITE    = PUNCH_FRAMES / 64     ; punching, by direction
+PLAYER_SPRITE   = PLAYER_FRAMES / 64    ; the sixteen frames the rest are made from (frames.asm)
 ARM_OUT         = 10                    ; the arm stays out 0.2 seconds
 PLAYER_COLOUR   = WHITE | $80           ; $80: a multicolour sprite
 
@@ -609,8 +608,8 @@ show            lda on
                 beq +
                 lda face
                 clc
-                adc #PUNCH_SPRITE
-                bne +++
+                adc #PLAYER_PUNCH
+                bne ++
 +               lda phase + 1           ; walking: the pose its cycle has reached, for the way they face
                 and #7
                 tax
@@ -619,7 +618,7 @@ show            lda on
                 asl
                 adc face                ; (the carry is clear)
                 adc cycle,x
-+               jsr frames.point        ; the frame: one of the twelve, or one made from them
++               jsr frames.point        ; the frame: one of the sixteen, or one made from them
 +               sta frame.next_sp
                 lda #PLAYER_COLOUR
                 sta frame.next_sc

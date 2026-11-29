@@ -137,7 +137,7 @@ game started directly, and that both tunes produce sound. It cannot judge how th
 | `src/honk.asm` | Big Honk: where he goes, what happens when a car runs into him, and his sprite. |
 | `src/foot.asm` | The player on foot: walking, swimming, and getting in and out of cars. |
 | `src/water.asm` | Water: what it does to the player's car, flooding, and a flooded car sinking. |
-| `src/frames.asm` | The player on foot's sprite frames: the twelve in the program file, and the rest made from them as they are shown. |
+| `src/frames.asm` | The player on foot's sprite frames: the sixteen in the program file, and the rest made from them as they are shown. |
 | `src/waiting.asm` | What waits after the tiles, packed: the map, the code copied up at start, the player's frames. |
 | `src/digits.asm` | Tables for the city viewer's readout. |
 | `src/irq.asm` | The raster interrupts: the split under the city, and putting each frame in place. |
@@ -257,8 +257,8 @@ builds the program without him.
   white face and hands, in a black outline and then a white one. A multicolour sprite has only white and the
   black and yellow all of them share, so the jacket's back is not shaded and the skin is white. Eight directions
   in five walking poses follow the browser game's walk at its nine steps a second, and there are two pictures
-  for swimming. Mirror images of a figure are other frames of it, so the program file holds twelve frames and
-  the program makes all 42 from them when it starts.
+  for swimming, and eight punching. Mirror images of a figure are other frames of it, so the program file holds
+  sixteen frames and the program makes the other 34 from them when they are shown.
 - **The south edge:** your middle goes no nearer than 11 pixels to it. Further south your sprite would reach
   the black band under the city, which a sprite cannot be cut off at (see the multiplexer above).
 
@@ -287,7 +287,7 @@ screen of its own, which the split switches to for its three rows.
 
 | Address | Contents |
 |---|---|
-| `$0200` | Copied at start: the player punching, 8 frames (the KERNAL's pages, which it does not use switched out) |
+| `$0200` | Copied at start: a table of bytes with their pixel pairs turned round, for flipping the player's frames (the KERNAL's pages, which it does not use switched out); `$0300`-`$03ff` is free |
 | `$0400` | The panel's screen: rows 21–23. Rows 0–20, never shown, hold the sprite lists and traffic tables |
 | `$0801` | BASIC line that starts the program |
 | `$0840` | The car's sprite in 16 directions |
@@ -295,8 +295,8 @@ screen of its own, which the split switches to for its three rows.
 | `$0d80` | Riders' sprite (skaters): four ways, then lying |
 | `$0ec0` | Code |
 | `$2000` | Copied at start: the passers-by's sprite, 20 frames |
-| `$2540` | The player on foot's sprite: two frames, made from the twelve below when the picture turns to one of them; then a bullet's, made at start |
-| `$2600` | The player on foot's sprite: the twelve frames the other 30 are mirror images of, then the code that makes those, then more code (what people drop, the gun), with about 170 bytes free |
+| `$2540` | The player on foot's sprite: two frames, made from the sixteen below when the picture turns to one of them; then a bullet's, made at start |
+| `$2600` | The player on foot's sprite: the sixteen frames the other 34 are mirror images of, then the code that makes those, then more code (what people drop, the gun), with about 10 bytes free |
 | `$3000` | Screen A: the city in rows 0–20. Until `video.init` draws it, what start runs once: the title page, unpacking, copying code up (loaded there with the program file) |
 | `$3400` | Screen B, the same |
 | `$3800` | Character set: font in 0–63, tile characters after, then Big Honk's sprite from `$3dc0`, then the panel's bars |
@@ -312,7 +312,7 @@ screen of its own, which the split switches to for its three rows.
 
 The video chip sees only the first 16K, and not `$1000`–`$1fff`, so sprites have to be there, and code that
 was there has moved up to make room. What runs from `$aef2`, `$c8e0`, `$e000` and `$f300`, the code that makes the player's
-frames and the twelve frames it makes them from all wait after the map in the program file, packed with the
+frames and the sixteen frames it makes them from all wait after the map in the program file, packed with the
 map (`src/waiting.asm`). At start the game moves the packed bytes up, just past where they unpack to (into the RAM under the I/O area if need be), and unpacks them in place,
 then the code is copied up and the frames are made, before the colour memory routines are written over where
 they waited.
