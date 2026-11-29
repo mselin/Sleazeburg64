@@ -124,6 +124,9 @@ init            lda #0
                 jsr say
                 jsr draw_row3
                 jmp write_ink
+                .enc "screen"
+row2_text       .text format("%-40s", 'no job. follow the arrow to a "j".')
+                .enc "none"
                 .send
 
 ; Show message X in row 3, from the next frame that has the time.
@@ -583,7 +586,6 @@ ROW1_INKS       = [LIGHT_GREEN] x 7 .. [LIGHT_GREY] x 5 .. [DARK_GREY] x 6 .. [L
 row1_colours    .byte ROW1_INKS
 weapon_text     .text "  fist", " knife"
 weapon_ink      .byte [LIGHT_RED] x 6, [LIGHT_GREY] x 6
-row2_text       .text format("%-40s", 'no job. follow the arrow to a "j".')
 fund_text       .text "election fund: $"
 goal_text       .text " / $25000"
 

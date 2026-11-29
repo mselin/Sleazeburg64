@@ -161,8 +161,12 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     [Water](https://github.com/mselin/gta-c64/blob/main/specs/design.md#water).
 - Big Honk, the crime boss (done, not yet tried on real hardware): a goose who wanders The Moat, crossing a
   bridge now and then, and whom nothing hurts. A car that runs into him only makes him flap and run off. One
-  multicolour sprite, shared through the multiplexer. Still to come: a honk when there is sound, and traffic
-  stopping for him once it looks out for people.
+  multicolour sprite, shared through the multiplexer. Ruffled, he honks (#163): two blasts of a sawtooth on
+  the SID's third voice, 361 to 331 Hz for 0.12 s, a 0.04 s gap, then 331 to 286 Hz for 0.16 s (the design's
+  370 to 330 and 340 to 280), in steps of two frames, each fading as it goes. The design checks once, as he
+  is ruffled, that he is on the screen; here he is heard in each frame he was shown in the frame before, so
+  he goes quiet if he runs out of view mid-honk. Still to come: traffic stopping for him once it looks out
+  for people.
 
 ## Milestone 3: the game
 

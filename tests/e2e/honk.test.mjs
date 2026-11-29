@@ -253,3 +253,56 @@ test('driven into flat out while the screen scrolls, he still flaps, and no fram
     for (let k = 1; k <= 20; k++) await pass(vice, m, JOY.UP, `${k} frames after`);
     assert.equal(await late(), 0, 'no frame was late');
   }));
+
+/**
+ * One pass, as pass() does, stopping on the way where honking sets the third voice: the top pitch byte it
+ * writes (with the gate on) and the control byte, $21 sawtooth with the gate on, $20 with it off.
+ */
+async function honkPass(vice, m, what) {
+  step(m, 0);
+  await vice.joystick(0);
+  let heard;
+  if (m.honk.sound !== undefined) {
+    let pitch = null;
+    if (m.honk.sound !== null) {
+      await vice.runTo(L['honk.pitch']);
+      pitch = (await vice.registers()).A;
+    }
+    await vice.runTo(L['honk.gate']);
+    const gate = (await vice.registers()).A;
+    assert.equal(gate, pitch === null ? 0x20 : 0x21, `the gate ${what}`);
+    heard = pitch;
+  }
+  await vice.runTo(L.ready);
+  assert.deepEqual(await readHonk(vice, L), m.honk.state, `Big Honk ${what}`);
+  return heard;
+}
+
+test('ruffled on the screen he honks: two blasts on the third voice, the second lower, then quiet', () =>
+  run(async (vice, m) => {
+    const late = await settleAt(vice, m, 776, 860);
+    await putHonk(vice, L, m.honk, { x: 812 << 8, y: 860 << 8, way: 0, wait: 250, flap: 0, jay: 200 });
+    await honkPass(vice, m, 'shown'); // (show marks him on the screen)
+    assert.ok(m.honk.seen, 'on the screen');
+    await putHonk(vice, L, m.honk, { flap: H.FLAP });
+    const heard = [];
+    while (m.honk.flap) {
+      const pitch = await honkPass(vice, m, `flapping, ${H.FLAP - m.honk.flap} frames on`);
+      assert.notEqual(pitch, undefined, 'honking every frame he flaps (the screen does not move)');
+      heard.push(pitch);
+    }
+    // Two frames a step: 24, 23, 22 (0.12 s), off (0.04 s), 22, 21, 20, 19 (0.16 s), then off till he stops.
+    const steps = heard.filter((p, i) => i % 2 === 1);
+    assert.deepEqual(steps.slice(0, 9), [24, 23, 22, null, 22, 21, 20, 19, null], 'the two blasts');
+    assert.ok(heard.slice(16).every((p) => p === null), 'then quiet');
+    assert.equal(await late(), 0, 'no frame was late');
+  }));
+
+test('ruffled off the screen he is not heard', () =>
+  run(async (vice, m) => {
+    // The window at the start, far west of The Moat; Big Honk on its bank, flapping.
+    await honkPass(vice, m, 'at the start');
+    assert.ok(!m.honk.seen, 'off the screen');
+    await putHonk(vice, L, m.honk, { flap: H.FLAP });
+    while (m.honk.flap) assert.equal(await honkPass(vice, m, `flapping, ${H.FLAP - m.honk.flap} frames on`), null, 'the gate off');
+  }));

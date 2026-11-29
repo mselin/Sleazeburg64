@@ -628,7 +628,6 @@ stop_col        .byte 0
 DELTAS          = (-41, -40, -39, -1, 0, 1, 39, 40, 41)
 first_col       .byte 39, 39, 38, 39, 39, 38, 39, 39, 38        ; the window moved right: column 39 is new
 last_col        .byte 0, $ff, $ff, 0, $ff, $ff, 0, $ff, $ff     ; moved left: column 0 is new (stop at 0, not -1)
-first_row       .byte 1, 1, 1, 0, 0, 0, 0, 0, 0                 ; moved up: row 0 is new
 row_count       .byte ROWS - 1, ROWS - 1, ROWS - 1, ROWS, ROWS, ROWS, ROWS - 1, ROWS - 1, ROWS - 1
 
 ; The copies. Each moves ROWS rows of 40 characters from one screen to the other, from a fixed offset: an
@@ -751,6 +750,7 @@ next_way        lda j                   ; each in its own place
                 dex
                 bpl -
                 rts
+first_row       .byte 1, 1, 1, 0, 0, 0, 0, 0, 0                 ; moved up: row 0 is new
                 .send
 
 ; Draw every row of the screen at target from the map.

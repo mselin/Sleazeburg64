@@ -13,11 +13,11 @@ in it: it is committed and public.
 
 ## Plan
 
-1. PR 9-13 (#152, #154, #155, #156, #158): merged; the helicopter is done.
-2. PR 14 (#160, closes #159): merged; the car stops 11 px short of the east and south edges.
-   PR 15: rename `car.FAR` to `FAR_EDGE` (it was global and shadowed `people.FAR` and `video.far`: build
-   warnings). Check: no shadow warnings in the 9 builds, program file byte-identical, CI. Status: CI running.
-3. Then the next roadmap item. Room is nearly gone (NOTES "Left, measured"): anything big (jobs #9, sound
+1. PR 9-15 (#152-#161): merged; the helicopter is done, `car.FAR` renamed.
+2. PR 16 (closes #163): Big Honk's honk on SID voice 3. Room: `status.row2_text` and `video.first_row` into
+   `once_sq`; `honk.show`'s picture shorter. Check: 9 builds fit with no wrap warnings, honk tests pass, full
+   `make test`, CI. Status: tests running, then the PR.
+3. Then the next roadmap item. Room is nearly gone (NOTES "Big Honk's honk"): anything big (jobs #9, sound
    effects #12) needs room made first, or loading from disk.
 
 ## Established
@@ -66,14 +66,17 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 15 (branch `claude/confident-euler-70sqzi`): `src/car.asm` `FAR` renamed `FAR_EDGE`; ROADMAP 1c.
-- Before: PR 14 (#160, merged as fb70d0b), PR 13 (#158), PR 12 (#156).
+- PR 16 (branch `claude/confident-euler-70sqzi`): `src/honk.asm` (`honking`, `seen`, voice 3 set up in
+  `init`), `src/status.asm`, `src/video.asm` (tables into `once_sq`), `tests/e2e/honk-model.mjs`
+  (`honkTone`, `seen`, `sound`), `tests/e2e/honk.test.mjs` (two tests), ROADMAP, NOTES.
+- Before: PR 15 (#161), PR 14 (#160).
 
 ## Verification
 
-- PR 15: 9 builds, no shadow warnings; `build/sleazeburg64.prg` md5 the same as main's; CI running.
-- PR 14: full `make test` 176 + tools 27 passed; CI green; merged.
-- Unverified anywhere: the C64 program on real hardware (owner's to try); the chop only as register values.
+- PR 16: 9 builds fit (EXTRA to TOP 11 free, HIGH 4), no wrap warnings; the two new honk tests pass;
+  full `make test` running.
+- Unverified anywhere: the C64 program on real hardware (owner's to try); the chop and the honk only as
+  register values, never listened to.
 
 ## Dead ends
 
@@ -133,8 +136,8 @@ in it: it is committed and public.
 
 ## Next
 
-Merge PR 15 when green; then reset the branch to `main` and pick the next roadmap item (look for something
-that fits the room left). Constants outside a `.block` are global: watch the build for `-Wshadow`.
+Open PR 16 once `make test` passes; merge when green; then reset the branch to `main` and pick the next
+roadmap item that fits the room left. Constants outside a `.block` are global: watch for `-Wshadow`.
 
 ## Subagent files
 

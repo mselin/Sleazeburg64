@@ -242,6 +242,12 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     The packed copy now starts right after what is unpacked, over the title page's code, which is done with by
     then (`PACK_HOME`): from the page after the title page's code it ran 36 bytes into the interrupt vectors. It works out the window's corner itself (`heli.corner`), as
     `police.make_lit` uses `traffic.cx` and `cy` before `traffic.show` sets them.
+  - Big Honk's honk (29 November 2026, #163) is in `EXTRA_CODE` (`honk.honking`, 32 bytes) and `honk.show`
+    (`seen`, 4 more, paid for by a shorter `picture`). To make room, two tables read only by start's run-once
+    code moved into `once_sq`: `status.row2_text` (40 bytes) and `video.first_row` (9). Left, measured:
+    `EXTRA_CODE` up to `TOP_CODE` 11 bytes (13 with sixteen cars), `HIGH_CODE` 4. Look for more data read
+    only from `once_sq` before the next squeeze. 64tass only warns (`-Wwrap-pc`) when code runs past `$ffff`,
+    so a full `TOP` can look as if it fits: watch the warnings, not only the exit code.
   - A timing edge (26 November 2026): `tests/e2e/screen.test.mjs`, "whatever is on the screen not shown ...",
     fails by one pixel (column 39, line 114) with about 15 more cycles in every frame with no heat (writing
     the border black in `police.watch` did it; 8 more did not). Keep the frames with no heat as they are, and
