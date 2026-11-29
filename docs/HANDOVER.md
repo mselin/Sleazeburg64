@@ -15,8 +15,8 @@ in it: it is committed and public.
 
 1. PR 9-16 (#152-#164): merged; the last was Big Honk's honk (#163).
 2. PR 17 (closes #165): the car settles onto a street's line. Room made in the main code (NOTES "Settling").
-   Check: 9 builds fit; car tests pass (15); full `make test`; CI. Status: late frame fixed (below); car,
-   viewer and foot tests, then `make test`, then the PR.
+   Check: 9 builds fit; car tests pass (15); full `make test`; CI. Status: late frame fixed (below);
+   `make test` passes; PR open, waiting for CI.
 3. Then the next roadmap item that fits, or #166 (car tests and the water, south-east of the top street).
 
 ## Established
@@ -80,7 +80,7 @@ in it: it is committed and public.
 ## Verification
 
 - PR 17: 9 builds fit (main code 23 free, 13 in autopilot; EXTRA+late 1); longest copy after an early publish
-  157 lines (car), 143 (viewer). Full `make test` (before the fix): 1 fail, foot's long session, frame 118.
+  157 lines (car), 143 (viewer). Full `make test`: 27 + 179 pass, emulator checks ok.
 - Unverified anywhere: the C64 program on real hardware (owner's to try); sounds only as register values.
 
 ## Dead ends
@@ -142,7 +142,7 @@ in it: it is committed and public.
 
 ## Next
 
-Open PR 17 once `make test` passes; merge when green; then reset the branch to `main` and pick the next
+Merge PR 17 when green; then reset the branch to `main` and pick the next
 roadmap item, or #166. Constants outside a `.block` are global: watch for `-Wshadow`.
 
 ## Subagent files
