@@ -13,10 +13,10 @@ in it: it is committed and public.
 
 ## Plan
 
-1. PR 9-11 (#152, #154, #155): merged.
-2. PR 12, part 2 (closes #153): the body and the rotor. Check: helicopter tests (4 pass), 9 builds clean, full
-   `make test`. Status: tests pass; PR open, waiting on CI.
-3. Then part 3, the chop sound (room is nearly gone: see NOTES "Left, measured").
+1. PR 9-12 (#152, #154, #155, #156): merged.
+2. PR 13, part 3 (closes #157): the chop sound. Check: helicopter tests (4 pass, with a chop check), 9 builds
+   clean, full `make test`. Status: PR open, tests running.
+3. Then the next roadmap item (the helicopter is then done; room is nearly gone: see NOTES "Left, measured").
 
 ## Established
 
@@ -50,6 +50,10 @@ in it: it is committed and public.
 - **Space for the siren switch.** The C64 reads only joystick port 2, and fire is getting in and out and the
   handbrake, so the browser's horn button is Space here: read once a frame only while in a police car, with
   CIA1's port A set to output for the scan and back to input after (`src/title.asm` leaves it input).
+- **Part 3 as built.** Voice 2 ($d407-): `foot.init` sets freq hi and AD to 7 (YELLOW), `spawn2` SR to 0/1;
+  `heli.chop` (in `police_high`, from `corner_y`) writes control $80 | ((clock & 2) >> 1) each frame it is about.
+  A test that stops at a label mid-frame must `pass()` once with the same joystick before changing it, and
+  extra frames early in the overhead test shift the drift: the chop check is at its end.
 - **Part 2 as built.** Frames in `heli_frames` (`src/waiting.asm`): rotor at `$0300`/`$0340` (12, 13, hires
   LIGHT_GREY), body E/W `$0380`/`$03c0` (14, 15, multicolour BLUE), body N/S at `NS` = `$07c0` (31), turned
   over row by row (`heli.face`) when it turns round; `NS+7` bit 7 set = faces south. Rotor and body listed at
@@ -60,15 +64,16 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 12 (branch `claude/confident-euler-70sqzi`): part 2, and the music title's `EARLY`.
-- Before: PR 11 (#155, merged as 258f40f), PR 10 (#154), PR 9 (#152).
+- PR 13 (branch `claude/confident-euler-70sqzi`): part 3, the chop (`src/heli.asm` `chop`, `spawn2`;
+  `src/foot.asm` `foot.init` sets voice 2's pitch and AD).
+- Before: PR 12 (#156, merged as 321738e), PR 11 (#155), PR 10 (#154), PR 9 (#152).
 
 ## Verification
 
-- PR 12: 9 builds clean; full `make test` 175/176 + tools 27: the music title without a tune was 286 bytes
-  over `$d000` (`EARLY` in `src/title.asm` fixes it); music tests then 8/8. CI: pending.
-- PR 11: full `make test` passed (emulator tests 176, tools 27); CI green; merged.
-- Unverified anywhere: the C64 program on real hardware (owner's to try).
+- PR 13: 9 builds clean; helicopter tests 4/4 (with the chop check); full `make test`: running. CI: pending.
+- PR 12: full `make test` passed after `EARLY`; CI green; merged.
+- Unverified anywhere: the C64 program on real hardware (owner's to try); the chop only as register values
+  (SID registers cannot be read back: the test stops at `heli.chop_at` and reads A).
 
 ## Dead ends
 
@@ -128,7 +133,8 @@ in it: it is committed and public.
 
 ## Next
 
-Merge PR 12 when CI is green, then reset the branch to `main` and start part 3, the chop sound.
+Finish PR 13: full `make test`, commit, push, open the PR (closes #157), merge when green; then reset the
+branch to `main` and pick the next roadmap item.
 
 ## Subagent files
 

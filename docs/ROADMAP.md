@@ -272,7 +272,10 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     14 pixels up from where the ring is lit. The body faces east, west, north or south, the way it went most in
     the last 8 frames (by the sum and difference of across and down, so a diagonal picks one); north and south
     share one frame, turned over in place when it turns round. The rotor is listed first, so it is drawn on top.
-    Below heat 5 the body and rotor still show while it flies off. Still to come: the chop sound (part 3).
+    Below heat 5 the body and rotor still show while it flies off.
+    **Its chop (part 3, done, mselin/Sleazeburg64#157):** while it is about, the SID's second voice (the siren has the first) gives a short
+    burst of low noise every 4 frames, the gate on for 2 of them: every 0.08 seconds, where the design's is 0.09
+    (4.5 frames, which a chop on whole frames cannot keep). Gone with it, the last burst fades by itself.
   - **Changed in the browser game: the police and the pavement** (mselin/gta-c64#107). Driving faster than 15
     px/s on a pavement or plaza where a chasing car, a patrol car or an officer on foot notices the player is a
     crime of 4 points, at most every 3 seconds, with a line from the police ("OFFICER: THAT IS A SIDEWALK, NOT A
