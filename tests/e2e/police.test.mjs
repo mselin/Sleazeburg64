@@ -979,8 +979,8 @@ async function overhead(vice, w) {
 test('at heat 5 the police helicopter comes from out of sight, its searchlight follows the player, the panel says so once, and the heat does not cool while it is overhead', () =>
   quietRun(async (vice, w) => {
     const late = await overhead(vice, w);
-    assert.ok(w.heli.shown, 'the searchlight is in view');
-    assert.equal(w.list[0], w.heli.shown, 'listed first');
+    assert.equal(w.heli.shown?.length, 3, 'the rotor, the body and the searchlight are in view');
+    assert.deepEqual(w.list.slice(0, 3), w.heli.shown, 'listed first, the rotor first of all (on top)');
     const rows = await readPanel(vice);
     assert.ok(rows.some((r) => r.includes(HELI_SAYS)), `the panel says so (${rows.join(' | ')})`);
     await assertPicture(vice, Q, w, 'the searchlight on the player');
@@ -992,13 +992,20 @@ test('at heat 5 the police helicopter comes from out of sight, its searchlight f
       assert.ok(w.heli.over, 'over the player still, drifting round them');
       assert.equal(w.heat.level, 5, 'the heat does not cool');
     }
-    // It follows: walking right, then down, it keeps up, and is over them again once they stop.
+    // It follows: walking right, then down, it keeps up, facing the way it goes, and is over them again once
+    // they stop.
     for (let k = 1; k <= 80; k++) await pass(vice, Q, w, JOY.RIGHT, `walking right, ${k} frames`);
+    assert.equal(w.heli.faces, 0, 'facing east');
+    await assertPicture(vice, Q, w, 'the helicopter facing east');
+    await pass(vice, Q, w, 0, 'after the picture');
+    for (let k = 1; k <= 80; k++) await pass(vice, Q, w, JOY.DOWN, `walking down, ${k} frames`);
+    assert.equal(w.heli.faces, 17, 'facing north or south');
+    assert.ok(w.heli.ns[7] & 0x80, 'south');
     let i = 0;
     while (!w.heli.over && i < 200) await pass(vice, Q, w, 0, `stopped, ${++i} frames`);
     assert.ok(w.heli.over, 'over them again');
     assert.equal(w.heli.said, 1, 'said once');
-    await assertPicture(vice, Q, w, 'the searchlight followed');
+    await assertPicture(vice, Q, w, 'the searchlight followed, facing south');
     await pass(vice, Q, w, 0, 'after the picture');
     assert.equal(await missed(vice, Q) - late, 0, 'no frame was late');
   }));
@@ -1025,15 +1032,23 @@ test('coming at heat 5 while out of view, the helicopter lists nothing and takes
     await assertPicture(vice, Q, w, 'the helicopter coming, out of view');
   }));
 
-test('below heat 5 the helicopter flies straight on the way it came, lighting nobody up, and is gone out of view; at heat 5 again it comes again', () =>
+test('below heat 5 the helicopter flies straight on the way it came, facing that way and lighting nobody up, and is gone out of view; at heat 5 again it comes again', () =>
   quietRun(async (vice, w) => {
     await overhead(vice, w);
     await putHeat(vice, Q, w.heat, { level: 4, points: H.LEVELS[4], cool: 60000 });
-    let i = 0;
+    let i = 0, seen = 0;
     while (w.heli.about && i < 200) {
       await pass(vice, Q, w, 0, `leaving, ${++i} frames`);
-      assert.equal(w.heli.shown, null, 'no searchlight');
+      if (w.heli.shown) {
+        assert.equal(w.heli.shown.length, 2, 'the rotor and the body: no searchlight');
+        if (++seen === 16) {
+          assert.equal(w.heli.faces, 17, 'facing the way it goes');
+          assert.equal(!!(w.heli.ns[7] & 0x80), w.heli.fs > 0, 'south if down, north if up');
+          await assertPicture(vice, Q, w, 'the helicopter leaving');
+        }
+      }
     }
+    assert.ok(seen >= 16, `seen leaving (${seen} frames)`);
     assert.ok(!w.heli.about, `gone (${i} frames)`);
     await putHeat(vice, Q, w.heat, { level: 5, points: H.LEVELS[5], cool: 60000 });
     await pass(vice, Q, w, 0, 'heat 5 again');

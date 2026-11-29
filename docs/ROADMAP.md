@@ -266,8 +266,13 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     before the cars. The panel says HELICOPTER OVERHEAD. SMILE the first time it is in view. While it is over
     them with no police car near, the heat does not cool. Below heat 5 it flies on the way it came, up or down,
     4 pixels a frame, lighting nobody, and is gone once out of view; wasted or busted, it is gone at once.
-    Tests: `tests/e2e/heli-model.mjs`, held to the program every frame. Still to come: its body and rotor
-    (part 2) and the chop sound (part 3).
+    Tests: `tests/e2e/heli-model.mjs`, held to the program every frame.
+    **Its body and rotor (part 2, done, mselin/Sleazeburg64#153):** a blue multicolour body with a black
+    windscreen and yellow skids, and over it a light grey two-bladed rotor that turns every other frame, both
+    14 pixels up from where the ring is lit. The body faces east, west, north or south, the way it went most in
+    the last 8 frames (by the sum and difference of across and down, so a diagonal picks one); north and south
+    share one frame, turned over in place when it turns round. The rotor is listed first, so it is drawn on top.
+    Below heat 5 the body and rotor still show while it flies off. Still to come: the chop sound (part 3).
   - **Changed in the browser game: the police and the pavement** (mselin/gta-c64#107). Driving faster than 15
     px/s on a pavement or plaza where a chasing car, a patrol car or an officer on foot notices the player is a
     crime of 4 points, at most every 3 seconds, with a line from the police ("OFFICER: THAT IS A SIDEWALK, NOT A
