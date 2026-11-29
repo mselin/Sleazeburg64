@@ -256,6 +256,32 @@ test('flat out, steering is held to what the tyres hold: a wider line; the handb
     assert.equal(turnFrom(JOY.UP | JOY.RIGHT), 630, 'below the limit');
   }));
 
+test('let go a little off a street\'s line, the car settles onto it and keeps to it; not on the handbrake, slowly or further off', () =>
+  run(async (vice) => {
+    const m = models();
+    await pass(vice, m, 0, 'first');
+    // Along the top street, east, a little either side of it, and a little off a diagonal (not as far as the
+    // water south-east: these tests leave the water to water.test.mjs).
+    for (const angle of [0x0500, 0x10000 - 0x0500, 0x2000 + 0x0400, 0x2000 - 0x0300]) {
+      const way = (angle + 0x1000) & 0xe000;
+      await putCar(vice, m, 40, 24, angle);
+      const name = `from $${angle.toString(16)}`;
+      for (let frame = 1; frame <= 2; frame++) await pass(vice, m, JOY.UP, `${name}, ${frame} frames`);
+      assert.equal(m.car.angle, angle, `${name}: not under 5 px/s`);
+      let frame = 2;
+      while (m.car.angle !== way && frame < 60) await pass(vice, m, JOY.UP, `${name}, ${++frame} frames`);
+      assert.equal(m.car.angle, way, `${name}: settled onto the way`);
+      for (let i = 0; i < 10; i++) await pass(vice, m, JOY.UP, `${name}, ${++frame} frames`);
+      assert.equal(m.car.angle, way, `${name}: and keeps to it`);
+      await assertPicture(vice, m, name);
+    }
+    for (const [angle, bits, why] of [[0x0800, JOY.UP, 'past the snap'], [0x0400, JOY.UP | JOY.FIRE, 'on the handbrake']]) {
+      await putCar(vice, m, 40, 24, angle);
+      for (let frame = 1; frame <= 20; frame++) await pass(vice, m, bits, `${why}, ${frame} frames`);
+      assert.equal(m.car.angle, angle, `${why}: no settling`);
+    }
+  }));
+
 test('grass is hard going: on it the car gets up speed more slowly, and it loses speed faster coasting', () =>
   run(async (vice) => {
     const m = models();

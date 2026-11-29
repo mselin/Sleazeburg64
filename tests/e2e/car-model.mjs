@@ -5,7 +5,7 @@ import { MAP_PIXELS, MAP_SIZE, assets } from './game.mjs';
 
 export const C = {
   ACCEL: 18, BRAKE: 40, REVERSE: 11, HANDBRAKE: 22, COAST: 5, TOP: 1024, TOP_BACK: 410, BRAKING: 26,
-  GRIP: 50, GRIP_BRAKING: 30, GRIP_HAND: 14, TURN_SPEED: 280, EDGE: 8, FAR: 11, WALL: 1, GRASS: 2,
+  GRIP: 50, GRIP_BRAKING: 30, GRIP_HAND: 14, TURN_SPEED: 280, SNAP: 0x800, SETTLE_SLOW: 58, SETTLE_LEAST: 17, SETTLE_MOST: 104, EDGE: 8, FAR: 11, WALL: 1, GRASS: 2,
 };
 export const SIN = Array.from({ length: 256 }, (_, a) => Math.round(256 * Math.sin((a * Math.PI) / 128)));
 const COS = (a) => SIN[(a + 64) & 255];
@@ -81,6 +81,22 @@ export class Car {
       }
       c = COS(this.angle >> 8);
       s = SIN[this.angle >> 8];
+    } else if (this.angle & 0x1fff) {
+      // The wheel straight, off the eight ways: settle (car.settle).
+      const f0 = mul(this.vx, c) + mul(this.vy, s);
+      if (f0 !== 0) {
+        grip = this.grip(f0, thr, hand);
+        const m = Math.min(Math.abs(f0), C.TURN_SPEED);
+        const rate = 2 * m + (m >> 2);
+        const r = this.angle & 0x1fff, off = r < 0x1000 ? r : 0x2000 - r;
+        if (!hand && rate >= C.SETTLE_SLOW && off < C.SNAP) {
+          let d = Math.min(Math.max(off >> 4, C.SETTLE_LEAST), Math.min(rate, C.SETTLE_MOST));
+          if (off <= d) d = off;
+          this.angle = (this.angle + (r < 0x1000 ? -d : d)) & 0xffff;
+          c = COS(this.angle >> 8);
+          s = SIN[this.angle >> 8];
+        }
+      }
     }
     const fwd = mul(this.vx, c) + mul(this.vy, s);
     const lat = mul(this.vy, c) - mul(this.vx, s);

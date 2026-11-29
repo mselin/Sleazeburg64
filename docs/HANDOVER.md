@@ -13,12 +13,10 @@ in it: it is committed and public.
 
 ## Plan
 
-1. PR 9-15 (#152-#161): merged; the helicopter is done, `car.FAR` renamed.
-2. PR 16 (closes #163): Big Honk's honk on SID voice 3. Room: `status.row2_text` and `video.first_row` into
-   `once_sq`; `honk.show`'s picture shorter. Check: 9 builds fit with no wrap warnings, honk tests pass, full
-   `make test`, CI. Status: tests running, then the PR.
-3. Then the next roadmap item. Room is nearly gone (NOTES "Big Honk's honk"): anything big (jobs #9, sound
-   effects #12) needs room made first, or loading from disk.
+1. PR 9-16 (#152-#164): merged; the last was Big Honk's honk (#163).
+2. PR 17 (closes #165): the car settles onto a street's line. Room made in the main code (NOTES "Settling").
+   Check: 9 builds fit; car tests pass (15); full `make test`; CI. Status: `make test` running, then the PR.
+3. Then the next roadmap item that fits, or #166 (car tests and the water, south-east of the top street).
 
 ## Established
 
@@ -66,20 +64,20 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 16 (branch `claude/confident-euler-70sqzi`): `src/honk.asm` (`honking`, `seen`, voice 3 set up in
-  `init`), `src/status.asm`, `src/video.asm` (tables into `once_sq`), `tests/e2e/honk-model.mjs`
-  (`honkTone`, `seen`, `sound`), `tests/e2e/honk.test.mjs` (two tests), ROADMAP, NOTES.
-- Before: PR 15 (#161), PR 14 (#160).
+- PR 17 (branch `claude/confident-euler-70sqzi`): `src/car.asm` (`settle`, `steer`'s straight-wheel check,
+  `place` into `boot`, `mul` into `mr`, shared `less`), `src/main.asm` (`inits` in `once_sq`),
+  `tests/e2e/car-model.mjs` (the settle), `tests/e2e/car.test.mjs` (one test), ROADMAP, NOTES.
+- Before: PR 16 (#164), PR 15 (#161).
 
 ## Verification
 
-- PR 16: 9 builds fit (EXTRA to TOP 11 free, HIGH 4), no wrap warnings; the two new honk tests pass;
-  full `make test` running.
-- Unverified anywhere: the C64 program on real hardware (owner's to try); the chop and the honk only as
-  register values, never listened to.
+- PR 17: 9 builds fit (main code 11 free, 1 in autopilot); `car.test.mjs` 15 pass; full `make test` running.
+- Unverified anywhere: the C64 program on real hardware (owner's to try); sounds only as register values.
 
 ## Dead ends
 
+- Putting a new label (`way`) on a line that was an anonymous `+` moved the target of an earlier `bpl +`:
+  every forward turn went wrong. Name the branch's target instead (`bpl way`).
 - The helicopter's ring lagged a pixel behind while the window moved: `pickups.in_view` measures from
   `traffic.cx`/`cy`, set only in `traffic.show` (after the ring is listed) and used as scratch by
   `police.make_lit`. `heli.corner` works the corner out itself. Making `traffic.show` call a shared corner
@@ -136,8 +134,8 @@ in it: it is committed and public.
 
 ## Next
 
-Open PR 16 once `make test` passes; merge when green; then reset the branch to `main` and pick the next
-roadmap item that fits the room left. Constants outside a `.block` are global: watch for `-Wshadow`.
+Open PR 17 once `make test` passes; merge when green; then reset the branch to `main` and pick the next
+roadmap item, or #166. Constants outside a `.block` are global: watch for `-Wshadow`.
 
 ## Subagent files
 

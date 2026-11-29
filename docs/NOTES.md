@@ -248,6 +248,11 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     `EXTRA_CODE` up to `TOP_CODE` 11 bytes (13 with sixteen cars), `HIGH_CODE` 4. Look for more data read
     only from `once_sq` before the next squeeze. 64tass only warns (`-Wwrap-pc`) when code runs past `$ffff`,
     so a full `TOP` can look as if it fits: watch the warnings, not only the exit code.
+  - Settling onto a street's line (29 November 2026, #165): `car.settle`, about 125 bytes in the main code
+    below `$2000`. To make room: `inits` (the init calls) and `car.place` moved into run-once sections
+    (`once_sq`, `boot`), `car.mul` no longer copies a product it leaves in `mr`, and two of `update`'s tails
+    are shared. Left, measured: the main code 11 bytes (1 in the autopilot build, which `tools/emulator-test.sh`
+    builds). The check for "on a way" in every frame with the wheel straight costs about 10 cycles.
   - A timing edge (26 November 2026): `tests/e2e/screen.test.mjs`, "whatever is on the screen not shown ...",
     fails by one pixel (column 39, line 114) with about 15 more cycles in every frame with no heat (writing
     the border black in `police.watch` did it; 8 more did not). Keep the frames with no heat as they are, and
