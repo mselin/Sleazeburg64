@@ -14,9 +14,9 @@ in it: it is committed and public.
 ## Plan
 
 1. PR 9-13 (#152, #154, #155, #156, #158): merged; the helicopter is done.
-2. PR 14 (closes #159): the car's east and south limit 11 pixels from the edge (`car.FAR`), as on foot, so
-   its sprite never reaches the black band. Check: car and foot tests, 9 builds, full `make test`.
-   Status: car and foot tests pass; full `make test` and CI running.
+2. PR 14 (#160, closes #159): merged; the car stops 11 px short of the east and south edges.
+   PR 15: rename `car.FAR` to `FAR_EDGE` (it was global and shadowed `people.FAR` and `video.far`: build
+   warnings). Check: no shadow warnings in the 9 builds, program file byte-identical, CI. Status: CI running.
 3. Then the next roadmap item. Room is nearly gone (NOTES "Left, measured"): anything big (jobs #9, sound
    effects #12) needs room made first, or loading from disk.
 
@@ -36,7 +36,7 @@ in it: it is committed and public.
   `main` in and wait again (`.claude/CLAUDE.md`). CI: `.github/workflows/build.yml`, checks `build` and
   `All checks passed`.
 - **Testing.** `make test` runs everything in VICE (x64sc) with JavaScript models held to the program frame by
-  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (29 November 2026, PR 11): 176 pass, tools 27 pass.
+  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (29 November 2026, PR 14): 176 pass, tools 27 pass.
 - **Memory is the constraint.** The map of it, and what is left where, is in `docs/NOTES.md` ("Commodore 64
   port"). Since 27 November 2026, code that runs now and then lives under the I/O area (`$d000`-`$dfff`) and
   runs through `io_gate` (`src/main.asm`), interrupts off; the panel's messages are there too
@@ -66,14 +66,13 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 14 (branch `claude/confident-euler-70sqzi`): `src/car.asm` `FAR`, `tests/e2e/car-model.mjs`, the
-  south edge test in `tests/e2e/car.test.mjs`; NOTES' open thread removed.
-- Before: PR 13 (#158, merged as 02b1641), PR 12 (#156), PR 11 (#155).
+- PR 15 (branch `claude/confident-euler-70sqzi`): `src/car.asm` `FAR` renamed `FAR_EDGE`; ROADMAP 1c.
+- Before: PR 14 (#160, merged as fb70d0b), PR 13 (#158), PR 12 (#156).
 
 ## Verification
 
-- PR 14: car and foot tests 32 pass, 0 fail; full `make test` running; CI running.
-- PR 13: full `make test` 176 + tools 27 passed; CI green; merged.
+- PR 15: 9 builds, no shadow warnings; `build/sleazeburg64.prg` md5 the same as main's; CI running.
+- PR 14: full `make test` 176 + tools 27 passed; CI green; merged.
 - Unverified anywhere: the C64 program on real hardware (owner's to try); the chop only as register values.
 
 ## Dead ends
@@ -134,8 +133,8 @@ in it: it is committed and public.
 
 ## Next
 
-Finish PR 14: full `make test`, CI, merge when green; then reset the branch to `main` and
-pick the next roadmap item (look for something that fits the room left).
+Merge PR 15 when green; then reset the branch to `main` and pick the next roadmap item (look for something
+that fits the room left). Constants outside a `.block` are global: watch the build for `-Wshadow`.
 
 ## Subagent files
 

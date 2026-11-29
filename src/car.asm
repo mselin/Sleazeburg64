@@ -39,7 +39,7 @@ GRIP_BRAKING    = 30
 GRIP_HAND       = 14
 TURN_SPEED      = 280                   ; steering is fastest from this forward speed up
 EDGE            = 8                     ; how near the edge of the city the centre can go, in pixels, west and north
-FAR             = 11                    ; and east and south: the sprite's 21 lines must not reach the black band
+FAR_EDGE        = 11                    ; and east and south: the sprite's 21 lines must not reach the black band
                                         ; under the city (the player on foot: foot.SOUTH), so the same both ways
 
 car             .block
@@ -837,15 +837,15 @@ bounce          ldx vel_off             ; bounce: v = -(v >> 2)
                 sbc vel_x + 1,x
                 sta vel_x + 1,x
                 rts
-go              ldx pos_off             ; and no nearer the edge than EDGE, or FAR
+go              ldx pos_off             ; and no nearer the edge than EDGE, or FAR_EDGE
                 lda nx
                 sta pos_x,x
                 lda nx + 2
                 bmi low
                 lda nx + 1
-                cmp #<(MAP_PIXELS - FAR)
+                cmp #<(MAP_PIXELS - FAR_EDGE)
                 lda nx + 2
-                sbc #>(MAP_PIXELS - FAR)
+                sbc #>(MAP_PIXELS - FAR_EDGE)
                 bcs high
                 lda nx + 1
                 cmp #<EDGE
@@ -866,9 +866,9 @@ low             lda #0
                 rts
 high            lda #0
                 sta pos_x,x
-                lda #<(MAP_PIXELS - FAR)
+                lda #<(MAP_PIXELS - FAR_EDGE)
                 sta pos_x + 1,x
-                lda #>(MAP_PIXELS - FAR)
+                lda #>(MAP_PIXELS - FAR_EDGE)
                 sta pos_x + 2,x
                 rts
 
