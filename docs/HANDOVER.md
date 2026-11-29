@@ -17,8 +17,8 @@ in it: it is committed and public.
 2. PR 17 (closes #165): the car settles onto a street's line. Room made in the main code (NOTES "Settling").
    Status: merged (#167).
 3. PR 18 (closes #166): car.test.mjs's `pass()` fails plainly when the car floods. Check: car tests pass
-   (15); CI. Status: PR open, waiting for CI.
-4. Then the next roadmap item that fits.
+   (15); CI. Status: merged (#168).
+4. Next roadmap item. Status: waiting on the owner. Open items are blocked or deferred (see Next).
 
 ## Established
 
@@ -68,7 +68,7 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 18 (branch `claude/confident-euler-70sqzi`): `tests/e2e/car.test.mjs` (`pass()` asserts no flood).
+- PR 18 (#168, merged): `tests/e2e/car.test.mjs` (`pass()` asserts no flood).
 - PR 17 (#167, merged): the car settles (`car.settle`); `video.follow` publishes, early if it can.
 - Before: PR 16 (#164), PR 15 (#161).
 
@@ -139,8 +139,9 @@ in it: it is committed and public.
 
 ## Next
 
-Merge PR 18 when green; then reset the branch to `main` and pick the next
-roadmap item (docs/ROADMAP.md). Constants outside a `.block` are global: watch for `-Wshadow`.
+Ask the owner which to take. What is left of the roadmap: jobs (#9), blocked on mselin/gta-c64#117 (the design
+has no jobs section); spin after a crash (#46), which the design's C64 note defers and which needs memory freed
+first (main code 23 bytes, late 1, text 12); NTSC (#15, "if wanted"); VICE in the browser (#13).
 
 ## Subagent files
 
