@@ -197,14 +197,14 @@ light           ldx #3
                 lda status.heat
                 cmp #5
                 bcc leaving
-                cpx sprites.n
-                beq +
+                cpx sprites.n           ; (out of view: nothing listed, nothing to take off)
+                beq done
                 jmp tell
 leaving         cpx sprites.n           ; leaving: no light, and out of view, gone
                 bne +
                 jmp gone
 +               dec sprites.n
-                rts
+done            rts
                 .send
                 .section tile_room5
 tell            lda said                ; in view with heat 5: the panel says so, once
