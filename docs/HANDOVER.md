@@ -15,7 +15,7 @@ in it: it is committed and public.
 
 1. PR 9-11 (#152, #154, #155): merged.
 2. PR 12, part 2 (closes #153): the body and the rotor. Check: helicopter tests (4 pass), 9 builds clean, full
-   `make test`. Status: helicopter tests pass; full run next.
+   `make test`. Status: tests pass; PR open, waiting on CI.
 3. Then part 3, the chop sound (room is nearly gone: see NOTES "Left, measured").
 
 ## Established
@@ -60,12 +60,13 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 12 (branch `claude/confident-euler-70sqzi`): part 2, uncommitted until the full run passes.
+- PR 12 (branch `claude/confident-euler-70sqzi`): part 2, and the music title's `EARLY`.
 - Before: PR 11 (#155, merged as 258f40f), PR 10 (#154), PR 9 (#152).
 
 ## Verification
 
-- PR 12: 9 builds clean (`make` and the variants); helicopter tests 4/4 pass. Full `make test`: pending.
+- PR 12: 9 builds clean; full `make test` 175/176 + tools 27: the music title without a tune was 286 bytes
+  over `$d000` (`EARLY` in `src/title.asm` fixes it); music tests then 8/8. CI: pending.
 - PR 11: full `make test` passed (emulator tests 176, tools 27); CI green; merged.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
@@ -127,7 +128,7 @@ in it: it is committed and public.
 
 ## Next
 
-Run the full `make test`; if green, commit, push, open PR 12 closing #153, merge when CI is green. Then part 3.
+Merge PR 12 when CI is green, then reset the branch to `main` and start part 3, the chop sound.
 
 ## Subagent files
 

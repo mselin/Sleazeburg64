@@ -270,6 +270,9 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     loader's `$be00`; measured after #123 took out the difficulty).
     The game file went from 33K to 25K (28K with the passers-by),
     and the music title build, which carries it, from 45K to 39K, well below the `$d000` it must LOAD under.
+    Since the helicopter's body (29 November 2026) the test build without a tune ran 286 bytes past `$d000`:
+    where the game's data starts right after the helicopter's rows, `src/title.asm` now carries as much of it
+    as fits with them, below the tune (`EARLY`), and copies it first; it ends at `$cc01` with this.
     The tests build the game packed too (`tests/e2e/game.mjs`), and `tests/e2e/pack.test.mjs` checks the
     unpacking byte for byte.
 - Sprite data must be where the video chip can see it, in the first 16K and not `$1000`-`$1fff`. Big Honk's
