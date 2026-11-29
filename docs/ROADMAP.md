@@ -199,10 +199,9 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     officer within 120) puts the heat straight up to 2, its start, with THE COPS KNOW THAT CRUISER. THEY DO NOT
     KNOW YOU., again whenever that holds; getting out ends it, and leaves it an empty police car. With no
     patrol cars yet, there are no police about at heat 0, so the rule only ever acts at heat 1 (patrol cars came
-    after: see below). **Patrol cars** (done): with no heat, a new traffic car is a police car on patrol one
-    time in eight (three random bits the new car's rolls leave spare, so the traffic's random numbers are as
-    they were; the browser game has 7 %, which the design does not give, mselin/gta-c64#111; its C64 note asks for more
-    rather than fewer). White, driving as traffic does. One within 127 pixels either way (the design's 130: the
+    after: see below). **Patrol cars** (done): with no heat, a new traffic car is a police car on patrol 18
+    times in 256, the design's 7 % (#147: a fourth random byte below `police.ON_PATROL`; until then one time in
+    eight, from bits the new car's rolls left spare, while the design gave no share, mselin/gta-c64#111). White, driving as traffic does. One within 127 pixels either way (the design's 130: the
     most the program's nearness test takes) sees a stolen police car, even with no heat, and counts as the
     police about when the player is wasted; with heat, it joins the chase. It does not keep the heat from
     cooling or set the siren off, as the design has it. **The police and the pavement** (done): in a car going
@@ -500,7 +499,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   `RADIO: FOOT PURSUIT. REQUESTING BACKUP.`, and sets the wait to `RADIO_WAIT` (750 frames, 15 seconds at 50).
   With no car to send it says nothing and does not wait. Where the C64 differs: no district in the message; the
   cars sent are the first two idle patrols in slot order (highest slot first), not the two nearest the officer:
-  there are at most five traffic cars, a patrol is one in eight, and there was no room for the distances; and
+  there are at most five traffic cars, a patrol is 7 % of them, and there was no room for the distances; and
   the wait counts down only in frames with heat (`police.backup_tick`, from `lit_switch`), the call needing heat
   anyway. The flooding half has nothing to do here: only the player's car floods (below).
 - **Ramming** (#143, the design's crime table). The player's car hitting a traffic car at `RAM` (205/256 pixels a
@@ -510,6 +509,11 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   police cars do not ram yet, so the design's exception for one that rammed the player does not come up.
 - **A shot that hits a police car is 5 heat** (#145, the design's crime table): any car in `police.cop`, empty or
   a wreck too, as the browser game has it; any other car 1 (`gun.car_hit`).
+- **Patrol cars are 7 % of traffic** (#147, the design's
+  [Cars](https://github.com/mselin/gta-c64/blob/main/specs/design.md#cars), by mselin/gta-c64#116): with no heat
+  a new traffic car is on patrol when a fourth random byte is below 18 (`police.ON_PATROL`), 7.03 %; it was one
+  in eight. The design's other answers from mselin/gta-c64#116 hold here already: officers walk at 47 px/s
+  (`people.COP_PACE`) and arrest a player on foot within 7 pixels (`police.ARREST`), at scale 1.
 - **Drivers leave a flooding car** (#8, the browser game's mselin/gta-c64#128): nothing to do yet. Here only the
   player's car wades and floods (`water.asm`). Traffic keeps to its lanes, does not collide with other traffic,
   and is never pushed: the player's car bounces off it (`traffic.bump`). So a car with a driver never reaches

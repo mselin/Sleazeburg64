@@ -77,7 +77,7 @@ export class People {
     this.arrive = arrive;
     this.people = Array.from({ length: crowd }, () => new Person());
     // knife: 1 when the player has one (pickups-model.mjs's, set by whoever steps the models).
-    Object.assign(this, { seed: 0x5d, lull: 1, crossing: 0, half: 0, punchLeft: 0, knife: 0 });
+    Object.assign(this, { seed: 0x5d, lull: 1, crossing: 0, half: 0, byTurns: 0, punchLeft: 0, knife: 0 });
     // The gun's bullets (ticks: frames left, 0 none; positions and speeds in 1/256 pixel), and the pickups model,
     // which keeps the ammo (set by whoever steps the models; none: no ammo).
     this.bullets = Array.from({ length: G.BULLETS }, () => ({ ticks: 0, x: 0, y: 0, vx: 0, vy: 0, own: 0 }));
@@ -340,8 +340,16 @@ export class People {
    * nor works out colour memory; `at` is where the player is, in pixels; `traffic` and the player's car `car`
    * (null when they are on foot, and it is in the traffic's tables) are what can be in their way.
    */
-  step(quiet, at, cam, traffic = null, car = null) {
-    if (!quiet) return;
+  step(quiet, at, cam, traffic = null, car = null, moves = false) {
+    if (!quiet) {
+      // A frame that moves the screen but not colour memory: one of them, by turns, goes if far off, as in walk.
+      if (!moves) return;
+      this.byTurns = (this.byTurns - 1) & 255;
+      if (this.byTurns & 0x80) this.byTurns = this.people.length - 1;
+      const p = this.people[this.byTurns];
+      if (p?.on && !p.down && (tooFar(w16(p.px - at[0])) || tooFar(w16(p.py - at[1])))) p.on = 0;
+      return;
+    }
     if (this.arrive && --this.lull === 0) {
       this.lull = P.ARRIVE_GAP;
       this.arriveOne(at, cam);

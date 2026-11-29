@@ -106,9 +106,22 @@ rnd             lda seed
 
 ; Once a pass, after the window has moved: in a frame with time to spare, a new face, and everyone walks.
 update          lda busy                ; (the cheaper test first: a frame of colour memory is the busiest)
-                bne +
+                bne ++
                 jsr screen_moves
                 bcc quiet
+                dec by_turns            ; a frame that moves the screen: one of them, by turns, goes if far off,
+                ldx by_turns            ; as in walk (at speed there may be no frames with time to spare)
+                bpl +
+                ldx #CROWD - 1
+                stx by_turns
++               lda on,x
+                beq +
+                lda down,x
+                bne +
+                jsr far_off
+                bcc +
+                lda #0
+                sta on,x
 +               rts
 quiet
 .if SPAWN != 0
@@ -1532,6 +1545,7 @@ aside           .fill CROWD, 0          ; the way they step round it, + 1, or 0
 jay             .fill CROWD, 0          ; 1: ready to cross a road
 road            .fill CROWD, 0          ; 1: on a road, as of their last step
 half            .byte 0                 ; which half of them walks this frame: those with this as bit 0
+by_turns        .byte 0                 ; who is looked at next, far off or not, in a frame that moves the screen
 crossing        .byte 0                 ; how many are on a road (update)
 spd             .fill CROWD, 0            ; 1/256 pixel a frame
 col             .fill CROWD, 0            ; shirt
