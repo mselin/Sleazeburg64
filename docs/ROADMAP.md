@@ -372,6 +372,12 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     seconds; with no car to send nobody calls. The same PR stops a flooding car running over its own driver. In
     the design's
     [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), **Backup**.
+  - **Backup is heard coming** (mselin/gta-c64#140, by mselin/gta-c64#141). A police car sent by a radio call,
+    backup or officer down, switches its lights and siren on at once and its siren is heard from twice as far as
+    other police cars' (2 × the distance a chasing car notices the player at), so the player hears it before they
+    see it. It stops answering when its siren goes off, or when the player takes the car. In the design's
+    [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), **Backup**
+    ("Heard coming") and **Lights and siren**.
 - Fighting on foot, by the design's
   [Fighting on foot](https://github.com/mselin/gta-c64/blob/main/specs/design.md#fighting-on-foot): fire uses
   the gun while there is ammo, then the knife if the player has one, otherwise fists. A punch knocks someone
