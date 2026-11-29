@@ -1003,6 +1003,28 @@ test('at heat 5 the police helicopter comes from out of sight, its searchlight f
     assert.equal(await missed(vice, Q) - late, 0, 'no frame was late');
   }));
 
+test('coming at heat 5 while out of view, the helicopter lists nothing and takes nothing off the list: the picture is right and no frame is late', () =>
+  quietRun(async (vice, w) => {
+    await putOnFoot(vice, Q, w, 200, 400, 0); // (in the middle of the city: from 120 pixels off, out of view)
+    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+    const late = await missed(vice, Q);
+    await putHeat(vice, Q, w.heat, { level: 5, points: H.LEVELS[5], cool: 60000 });
+    let i = 0;
+    do await pass(vice, Q, w, 0, `heat 5, the helicopter coming, ${++i} frames`);
+    while (!w.heli.shown && i < 300);
+    assert.ok(i > 10, `out of view for a while first (${i} frames)`);
+    assert.ok(w.heli.shown, 'then in view');
+    assert.equal(await missed(vice, Q) - late, 0, 'no frame was late');
+    await putHeat(vice, Q, w.heat, { level: 5, points: H.LEVELS[5], cool: 60000 });
+    w.heli.gone(); // (gone, as when wasted: police.calm)
+    await vice.write(Q['police.hook'], [0x60]);
+    for (let k = 1; k <= 3; k++) {
+      await pass(vice, Q, w, 0, `coming again, ${k} frames`);
+      assert.equal(w.heli.shown, null, 'out of view');
+    }
+    await assertPicture(vice, Q, w, 'the helicopter coming, out of view');
+  }));
+
 test('below heat 5 the helicopter flies straight on the way it came, lighting nobody up, and is gone out of view; at heat 5 again it comes again', () =>
   quietRun(async (vice, w) => {
     await overhead(vice, w);
