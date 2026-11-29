@@ -269,31 +269,22 @@ place           sta pos_x + 1
 
 ; One frame of driving. In: A = joystick bits.
 update          tay
-                lda #0
+                and #JOY_UP | JOY_DOWN  ; thr: 1 up, $ff down, 0 neither or both (stick)
+                tax
+                lda stick,x
                 sta thr
-                sta turn
-                sta hand
                 tya
-                and #JOY_UP | JOY_DOWN
-                cmp #JOY_UP
-                bne +
-                inc thr
-+               cmp #JOY_DOWN
-                bne +
-                dec thr
-+               tya
-                and #JOY_LEFT | JOY_RIGHT
-                cmp #JOY_RIGHT
-                bne +
-                inc turn
-+               cmp #JOY_LEFT
-                bne +
-                dec turn
-+               tya
+                lsr
+                lsr
+                and #(JOY_LEFT | JOY_RIGHT) >> 2
+                eor #3                  ; turn: $ff left, 1 right (stick's ways the other way round)
+                tax
+                lda stick,x
+                sta turn
+                tya
                 and #JOY_FIRE
-                beq +
-                inc hand
-+               lda inside              ; put inside a wall: free to move until it is out
+                sta hand
+                lda inside              ; put inside a wall: free to move until it is out
                 beq +
                 jsr here
                 lda angle + 1
@@ -342,7 +333,29 @@ update          tay
                 #mul nl, cs, mr
                 #add16 vel_y, mr, vel_y
 +
-                jsr traffic.nearby      ; the traffic it could run into
+                lda spin                ; spinning after a crash (spin_hit): the tyres slow it by the grip,
+                beq still               ; d = (grip + 4) / 8 a frame (the design's grip / 80 rad/s^2), and it
+                lda held_grip           ; turns the car by 4 * spin, unless that would swing it into a wall
+                lsr
+                lsr
+                lsr
+                adc #0
+                eor #$ff
+                sec
+                adc spin
+                bcs +
+                lda #0
++               sta spin
+                ldx #0
+                stx fwd + 1
+                asl
+                rol fwd + 1
+                asl
+                rol fwd + 1
+                sta fwd
+                lda spin_way
+                jsr way
+still           jsr traffic.nearby      ; the traffic it could run into
                 jsr move_x
                 jmp move_y
 
@@ -538,13 +551,12 @@ way             ora #0
                 lda nf + 1              ; same sprite direction: the same shape in the same place, still clear
                 clc
                 adc #8
-                and #$f0
                 sta tb
                 lda angle + 1
                 clc
                 adc #8
+                eor tb
                 and #$f0
-                cmp tb
                 beq take
                 lda busy                ; a frame of colour memory has no time to look: the picture turns a
                 bne no_turn             ; step in the next frame instead (at most a fiftieth of a second)
@@ -553,6 +565,8 @@ way             ora #0
                 sta dir
                 jsr hits
                 bcc take
+                lda #0                  ; a spin that would swing the car into a wall stops (and so does one
+                sta spin                ; when the steering would: the car is against the wall)
 no_turn         rts
 take            #mov16 nf, angle
                 rts
@@ -563,7 +577,8 @@ take            #mov16 nf, angle
 ; design's "Settling on a straight line"). The sprite's direction stays the same all the while (the way's: SETTLE_NEAR
 ; is half a step), so the turn is always clear. Only the player's car: the police drive the lanes here.
 settle          plp                     ; (which way it is going: not wanted)
-                ldx hand
+                lda hand                ; (and not while it spins)
+                ora spin
                 bne settled
                 lda fwd + 1             ; the most: the steering's rate, at most SETTLE_MOST
                 bne +
@@ -909,8 +924,7 @@ look            jsr lead
                 bcs bounce
                 jsr traffic.bump        ; no wall: a traffic car?
                 bcc go
-                ldy vel_off
-                jsr traffic.hit         ; a wreck, if that was hard
+                jsr spin_hit            ; a wreck, if that was hard, and a spin
 bounce          ldx vel_off             ; bounce: v = -(v >> 2)
                 lda vel_x + 1,x
                 cmp #$80
@@ -962,6 +976,51 @@ high            lda #0
                 lda #>(MAP_PIXELS - FAR_EDGE)
                 sta pos_x + 2,x
                 rts
+
+                .section low_more       ; (where there is room)
+; The car has run into traffic car X at point Y (0 the middle, 1 the back, 2 the front of it) moving along
+; pos_off: a wreck if that was hard (traffic.hit), and a spin, by the design's "Spin" (Car against car). The
+; turn the push gives it is r x dv over 3.5 (L^2 + W^2) / 12, the sedan's 20 by 11 pixels: with r 6 pixels along
+; it (axis_x) and dv the bounce's 5/4 of v, that is twice v sin (moving across) or v cos (down) angle units a
+; frame (mr = v * s / 256), so spin = |mr| / 2, no more than 255. Hit in the middle, it hardly turns: none.
+spin_hit        tya
+                pha
+                jsr traffic.hit         ; (and mv = v)
+                pla
+                beq spun
+                eor pos_off             ; which way: clockwise (bit 7 clear) for v s > 0 at the front moving
+                pha                     ; across, or at the back moving down; else the other way
+                lda vel_off
+                bne +
+                jsr mul_s
+                jmp ++
++               jsr mul_c
++               pla
+                lsr
+                ror
+                eor mr + 1
+                sta spin_way
+                lda mr + 1              ; |mr| / 2: mr >> 1 (the sign kept), and not that if negative
+                cmp #$80
+                ror
+                tax
+                lda mr
+                ror
+                inx
+                beq spin_less
+                dex
+                beq +
+                lda #$ff                ; (512 and more)
+                .byte $2c
+spin_less       eor #$ff
++               sta spin
+spun            rts
+                .send
+                .section tile_room3     ; (where there is room: main.asm)
+spin            .byte 0                 ; spinning: 4 * spin angle units a frame ...
+spin_way        .byte 0                 ; ... anticlockwise if bit 7 is set
+stick           .char 0, 1, -1, 0       ; update: thr from up and down, turn from left and right
+                .send
 
                 .section car_more       ; (from here to kind_at: where there is room, MORE_CODE)
 ; C set if moving along one axis, from where the car is to nx, runs it into a wall. Where it is now is
@@ -1556,13 +1615,14 @@ sin_lo
                 .cerror (i > 128 ? 1 : 0) != (int(round(256 * sin(i * pi / 128))) < 0 ? 1 : 0), "sine: negative past 128 only"
                 .next
 ; 6 pixels along the car in each of the 16 sprite directions: where the front and back points are.
+axis_y                                  ; (sin = cos a quarter turn back: axis_x 4 back)
+                .for k := 12, k < 16, k += 1
+                .char int(round(6 * cos(k * pi / 8)))
+                .next
 axis_x
                 .for k := 0, k < 16, k += 1
                 .char int(round(6 * cos(k * pi / 8)))
-                .next
-axis_y
-                .for k := 0, k < 16, k += 1
-                .char int(round(6 * sin(k * pi / 8)))
+                .cerror int(round(6 * sin(k * pi / 8))) != int(round(6 * cos(((k + 12) % 16) * pi / 8))), "axis_y is not axis_x 4 back"
                 .next
 
                 .bend

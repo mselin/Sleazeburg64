@@ -193,6 +193,16 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     whose last page spills over it). About 930 bytes, about 600 left. That gave `EXTRA_CODE` 640 bytes, the main
     code below `$2000` 149 (133 in the autopilot build) and `HIGH_CODE` 40. Nothing before `car.init` may
     multiply (`car.place` does not); the city viewer keeps all of it with its code.
+  - The spin (29 November 2026, #46) took about 80 bytes of every-frame code. To make room: the gates to
+    `police.seat_officer` and `police.down_io` moved from `low_more` to `extra_late` and `police_high`;
+    `traffic.hit` reads the velocity itself (from `car.vel_off`) and leaves it in `car.mv` for `car.spin_hit`;
+    the stick's decode is a 4-byte table (`car.stick`) in tile room 3, with `car.spin` and `car.spin_way`;
+    the drops' `dy_hi` is in tile room 6 and `dlife_lo`/`_hi` in room 5; and the cash pickups' `cash_lo`/`_hi`
+    moved from `io_code` to `io_more` (getting in clears the spin there). The spin turns through the steering's
+    own `car.way`, so a turn into a wall, the steering's or the spin's, stops the spin as well (the car is
+    against the wall). Left, measured in the game build: the main code below `$2000` 15 (the autopilot build 5),
+    `low_more` 7, `late` 6, `HIGH_CODE` 4 (the sixteen-car build 18), `io_text` 12, `TOP` 2, `more` 1,
+    `io_code` 9, `io_more` 7, `gap_code` 3, `stack_code` 4, and the tile rooms 1 5, 2 1, 3-6 none.
   - The tables by tile (`$4000`-`$46ff`) have room for 96 tiles (`TILE_ROOM`; the city has 78, and
     `tools/assets.mjs` refuses more than 96): the rest of six of the seven pages is `.section tile_room1`-`6`,
     160 bytes each (128 from 26 November 2026, measured as the one room with no cost left; 160 on 28 November

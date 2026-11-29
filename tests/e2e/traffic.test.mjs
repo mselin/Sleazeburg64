@@ -63,10 +63,13 @@ function step(m, bits) {
 
 const signed = (lo, hi) => ((hi << 8) | lo) << 16 >> 16;
 async function readCar(vice, L) {
-  const b = await vice.read(L['car.pos_x'], 12);
-  return { x: b[0] | (b[1] << 8) | (b[2] << 16), y: b[3] | (b[4] << 8) | (b[5] << 16), vx: signed(b[6], b[7]), vy: signed(b[8], b[9]), angle: b[10] | (b[11] << 8) };
+  const b = await vice.read(L['car.pos_x'], 12), spin = await vice.read(L['car.spin'], 2);
+  return {
+    x: b[0] | (b[1] << 8) | (b[2] << 16), y: b[3] | (b[4] << 8) | (b[5] << 16), vx: signed(b[6], b[7]), vy: signed(b[8], b[9]),
+    angle: b[10] | (b[11] << 8), spin: spin[0], spinWay: spin[1] & 0x80, // (only spin_way's top bit is the way)
+  };
 }
-const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle });
+const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, spin: c.spin, spinWay: c.spinWay });
 
 /** A pass in the models and in the program, and check they agree. */
 async function pass(vice, L, m, bits, what) {
@@ -285,9 +288,36 @@ test('running into a car hard: the player\'s car bounces off, and the car is a w
     while (!c.wreck && frame < 200) await pass(vice, P, m, JOY.UP, `after ${++frame} frames`);
     assert.equal(c.wreck, 1, 'hit hard, it is a wreck');
     assert.ok(m.car.vx < 0, 'and the player\'s car bounced back');
+    assert.equal(m.car.spin, 0, 'square on: it does not spin');
     for (let k = 1; k <= 20; k++) await pass(vice, P, m, 0, `${k} frames after the crash`);
     assert.equal(c.sp, 0, 'the wreck has rolled to a stop');
     await assertPicture(vice, P, m, 'after the crash');
+  }));
+
+test('running into a car off square: the player\'s car spins the way the push turns it, and the tyres stop it', () =>
+  withProgram(placed.prg, async (vice) => {
+    await vice.runTo(P.ready);
+    const m = models(new Traffic({ spawn: false }));
+    // Facing a sixteenth of a turn clockwise from east (down and right), at a car standing in the lane ahead.
+    m.car.angle = 0x1000;
+    await vice.write(P['car.angle'], [0x00, 0x10]);
+    await pass(vice, P, m, 0, 'first');
+    await putTraffic(vice, m, [{ x: m.car.px + 40, y: 192 + LANE[0], dir: 0, cruise: 0 }]);
+    let frame = 0;
+    while (!m.car.spin && frame < 60) await pass(vice, P, m, JOY.UP, `after ${++frame} frames`);
+    assert.ok(m.car.spin > 20, `it spins after the crash (${m.car.spin})`);
+    const before = m.car.angle, way = m.car.spinWay ? -1 : 1;
+    let turned = 0;
+    for (frame = 1; m.car.spin && frame <= 50; frame++) {
+      const angle = m.car.angle;
+      await pass(vice, P, m, 0, `${frame} frames into the spin`);
+      turned += (((m.car.angle - angle) * way) & 0xffff) < 0x8000 ? 1 : 0;
+    }
+    assert.equal(m.car.spin, 0, 'the tyres stop the spin');
+    assert.ok(frame <= 36, `within about 0.7 s (${frame} frames)`);
+    assert.ok(turned >= frame - 1, 'always the one way');
+    assert.notEqual(m.car.angle, before, 'and it turned with the stick let go');
+    await assertPicture(vice, P, m, 'after the spin');
   }));
 
 test('nudging a car slowly: the player\'s car bounces off, and the car is no wreck', () =>

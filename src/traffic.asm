@@ -1132,10 +1132,14 @@ abs8            bpl +
 reach_a         .byte 4 + BOX_LONG, 4 + BOX_SHORT       ; lying along the axis moving, or across it
 reach_c         .byte 4 + BOX_SHORT, 4 + BOX_LONG
 
-; The player's car has run into car X at velocity (vel_off) Y: a wreck if that was hard, and a crime harder still.
-hit             lda car.vel_x,y         ; |v|
+; The player's car has run into car X, moving along vel_off: a wreck if that was hard, and a crime harder still.
+; Out: car.mv = v, for car.spin_hit.
+hit             ldy car.vel_off         ; |v|
+                lda car.vel_x,y
+                sta car.mv
                 sta t0
                 lda car.vel_x + 1,y
+                sta car.mv + 1
                 bpl +
                 lda #0
                 sec

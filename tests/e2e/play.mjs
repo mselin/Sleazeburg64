@@ -80,17 +80,19 @@ export function modelTraffic(t) {
 }
 
 const signed = (lo, hi) => ((hi << 8) | lo) << 16 >> 16;
-/** The player's car in the program: where it is, how it moves, the way it faces, and its colour. */
+/** The player's car in the program: where it is, how it moves, the way it faces, its colour, and its spin. */
 export async function readCar(vice, L) {
   if (L['car.colour'] - L['car.pos_x'] !== 13) throw new Error('readCar expects pos, vel, angle, inside and colour in a row');
-  const b = await vice.read(L['car.pos_x'], 14);
+  if (L['car.spin_way'] - L['car.spin'] !== 1) throw new Error('readCar expects spin and spin_way in a row');
+  const b = await vice.read(L['car.pos_x'], 14), spin = await vice.read(L['car.spin'], 2);
   return {
     x: b[0] | (b[1] << 8) | (b[2] << 16), y: b[3] | (b[4] << 8) | (b[5] << 16),
     vx: signed(b[6], b[7]), vy: signed(b[8], b[9]), angle: b[10] | (b[11] << 8), colour: b[13],
     wet: (await vice.read(L['water.wet'], 1))[0],
+    spin: spin[0], spinWay: spin[1] & 0x80, // (only its top bit is the way)
   };
 }
-export const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, colour: c.colour, wet: c.wet });
+export const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, colour: c.colour, wet: c.wet, spin: c.spin, spinWay: c.spinWay });
 
 /**
  * The models of everything that moves, starting as the program does. `honk` false leaves Big Honk out (a

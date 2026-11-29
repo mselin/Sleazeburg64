@@ -25,8 +25,8 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
 ## Plan
 
 1. PR 9-18 (#152-#168): merged; the last were settling (#167) and the flooding check in car tests (#168).
-2. PR 19 (closes #46's spin): free memory, then spin after a crash by the design's "Spin" (Car against car).
-   Check: 9 builds fit; car model and test; full `make test`; CI. Status: started.
+2. PR 19 (the spin of #46; weight stays open there): spin after a crash by the design's "Spin" (Car against
+   car). Check: 9 builds fit; car model and test; full `make test`; CI. Status: tested; PR open, waiting on CI.
 3. Modern on the C64: already out of the code (#123; `grep -i modern` finds only ROADMAP). Tidy the ROADMAP's
    modern notes into the C128 section. Check: grep. Status: to do (with step 4).
 4. PR 20 (docs): ROADMAP section and issues for the C128 version (classic and modern, a radio of tunes) and the
@@ -41,7 +41,7 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
 7. The owner's police question. Sizes: changed by #126 (d63c8b0, 28 Nov: car 19×10 → 20×11, people 1/1.2).
    The police car's own picture (#126 asked for a bar cut into the roof and a body pattern) was never made: a new
    issue. Siren and lights in a real chase: checked in VICE by a subagent (docs/handover/police-check.md).
-   Check: issue opened; findings answered. Status: answered in part; check running.
+   Check: issue opened (#171); findings on #171. Status: done (commented on #171).
 
 ## Established
 
@@ -59,7 +59,7 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
   `main` in and wait again (`.claude/CLAUDE.md`). CI: `.github/workflows/build.yml`, checks `build` and
   `All checks passed`.
 - **Testing.** `make test` runs everything in VICE (x64sc) with JavaScript models held to the program frame by
-  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (29 November 2026, PR 14): 176 pass, tools 27 pass.
+  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (PR 19): 180 pass, tools 27.
 - **Memory is the constraint.** The map of it, and what is left where, is in `docs/NOTES.md` ("Commodore 64
   port"). Since 27 November 2026, code that runs now and then lives under the I/O area (`$d000`-`$dfff`) and
   runs through `io_gate` (`src/main.asm`), interrupts off; the panel's messages are there too
@@ -75,30 +75,25 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
 - **Space for the siren switch.** The C64 reads only joystick port 2, and fire is getting in and out and the
   handbrake, so the browser's horn button is Space here: read once a frame only while in a police car, with
   CIA1's port A set to output for the scan and back to input after (`src/title.asm` leaves it input).
-- **Part 3 as built.** Voice 2 ($d407-): `foot.init` sets freq hi and AD to 7 (YELLOW), `spawn2` SR to 0/1;
-  `heli.chop` (in `police_high`, from `corner_y`) writes control $80 | ((clock & 2) >> 1) each frame it is about.
-  A test that stops at a label mid-frame must `pass()` once with the same joystick before changing it, and
-  extra frames early in the overhead test shift the drift: the chop check is at its end.
-- **Part 2 as built.** Frames in `heli_frames` (`src/waiting.asm`): rotor at `$0300`/`$0340` (12, 13, hires
-  LIGHT_GREY), body E/W `$0380`/`$03c0` (14, 15, multicolour BLUE), body N/S at `NS` = `$07c0` (31), turned
-  over row by row (`heli.face`) when it turns round; `NS+7` bit 7 set = faces south. Rotor and body listed at
-  in_view offset -14, rotor first; ring only at heat 5. To fit: `MORE_CODE` `$c8d1`, `each`'s tail in
-  `heli_more`, `heli_a` raised from the program's end, packed copy at `PACK_HOME` (after what is unpacked).
-  `pickups.in_view` had a carry slip with negative `mid_hi` (1 px low): fixed. Room left: see `docs/NOTES.md`.
-- **The late frame** (foot, frame 118, a 315-line copy): `follow` publishes before the copy if it starts
-  before line 160 (`EARLY`), else after it; `copyInTime` (tests/e2e/game.mjs) checks it. NOTES has it.
+- **Tests that stop mid-frame** (the helicopter's, PR 16): a test that stops at a label mid-frame must `pass()`
+  once with the same joystick before changing it. The helicopter as built, and the late frame: `docs/NOTES.md`.
 - **Not tried on real hardware:** everything C64 has run only in VICE. The owner tests on a C64 and a C128D.
 
 ## Changes
 
-- Uncommitted until now, on claude/confident-euler-70sqzi: `io_gate` shares `police.io_open`/`io_close`
-  (low_code) and `people.car_io` uses `io_gate_fast` (`src/main.asm`), for room. Not yet run through `make test`.
-- PR 18 (#168) and PR 17 (#167): merged (the flood check in car tests; the car settles).
+- PR 19, on claude/confident-euler-70sqzi: the spin. `car.spin_hit` (after `traffic.bump`, which now
+  leaves the point in `traffic.point`) sets `car.spin`/`spin_way`; `update` turns 4 × spin a frame through
+  `car.way` and takes (grip+4)/8 off; no settling while it spins; getting in clears it. Room: `io_gate` shares
+  `police.io_open`/`io_close`, gates moved to `extra_late`/`police_high`, tables moved (`docs/NOTES.md`, "The
+  spin"). Models: `car-model.mjs` (`swing`, `spinHit`), `traffic-model.mjs`, `foot-model.mjs`; test in
+  `traffic.test.mjs`. ROADMAP and NOTES say what is done and what is left (weight).
+- PR 18 (#168) and PR 17 (#167): merged.
 
 ## Verification
 
-- Gate change: 9 builds fit (`bash /tmp/claude-0/builds.sh`); full `make test` still to run (+15 cycles a call).
-- PR 17: full `make test` 27 + 179 pass. Unverified anywhere: real hardware (owner's); sounds only as registers.
+- Spin: 9 builds fit; traffic tests 3/3 and screen tests 2/2 pass; with the spin step taken out, the new test
+  fails. Full `make test` (29 November 2026): tools 27 pass, e2e 180 pass.
+- Unverified anywhere: real hardware (the owner's); sounds only as registers.
 
 ## Dead ends
 
@@ -145,10 +140,10 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
 
 ## Next
 
-Read `src/car.asm` steer/settle and `tests/e2e/car-model.mjs`'s bounce; find where `spin` is set at a traffic
-hit (`look` → `traffic.hit`) and where it decays and turns `angle` each frame; find room (above).
+Merge PR 19 when green, then comment on #46 (weight left). Then step 4: apply the ROADMAP text drafted in the
+scratchpad (`pr20.py`; issues #172-#176 are open) as PR 20.
 
 ## Subagent files
 
-- `docs/handover/c128.md`: C128 research (boot, x128 in tests, memory, modes); running.
-- `docs/handover/police-check.md`: a chase in VICE, siren recorded to WAV, lights in pictures; running.
+- `docs/handover/c128.md`: C128 research (boot, x128 in tests, memory, modes); done, to fold into step 5.
+- `docs/handover/police-check.md`: a chase in VICE; done, folded into the comment on #171 and deleted.

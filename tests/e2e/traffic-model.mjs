@@ -241,7 +241,8 @@ export class Traffic {
 
   /**
    * traffic.bump: moving the player's car on one axis from mo to mn (pixels; oth across), with its three
-   * points at these offsets along and across, does it run into a car? Its index, or -1.
+   * points at these offsets along and across, does it run into a car? Its index, or -1; and `point`, which of
+   * the three ran into it (0 the middle, 1 the back, 2 the front).
    */
   bump(isX, mo, mn, oth, along, across) {
     for (const k of this.near) {
@@ -251,7 +252,12 @@ export class Traffic {
       const ka = isX ? c.px : c.py, kc = isX ? c.py : c.px;
       const dn = ka - mn, dc = kc - oth;
       if (!(Math.abs(ka - mo) > Math.abs(dn))) continue; // only a move that takes it nearer
-      for (const y of [2, 1, 0]) if (Math.abs(dn - along[y]) <= reachA && Math.abs(dc - across[y]) <= reachC) return k;
+      for (const y of [2, 1, 0]) {
+        if (Math.abs(dn - along[y]) <= reachA && Math.abs(dc - across[y]) <= reachC) {
+          this.point = y; // (Y: which of its points, for car.spin_hit)
+          return k;
+        }
+      }
     }
     return -1;
   }
