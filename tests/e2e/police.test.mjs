@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CAR_SPRITE, assemble, readPanel, screenText, withProgram } from './game.mjs';
 import { LIGHT_BLUE, LIGHT_RED } from './traffic-model.mjs';
-import { BUSTED, HURT, OFFICERS, PAINT, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
+import { BUSTED, HURT, OFFICERS, PAINT, RAM, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { P, putPerson } from './people-model.mjs';
 import { DONUT } from './pickups-model.mjs';
 import { JOY } from './vice.mjs';
@@ -151,6 +151,60 @@ test('boxed in by a police car for two seconds, the player is busted: on foot at
     await assertPicture(vice, Q, w, 'at the police station');
     assert.ok((await readPanel(vice)).includes('BUSTED. YOUR WEAPONS ARE NOW EVIDENCE'), 'and the panel says so');
     assert.equal(await missed(vice, Q) - after, 0, 'no frame was late after it');
+  }));
+
+/**
+ * Ramming (police.shove): the player's car standing at the top of the city, facing east, a chasing police car
+ * coming east from 30 pixels behind it, at heat `level`; four officers down out of sight, so none gets out.
+ */
+const rammed = (level, body) =>
+  withProgram(quiet.prg, async (vice) => {
+    await vice.runTo(Q.ready);
+    const w = new World({ honk: false, traffic: { spawn: false } });
+    await pass(vice, Q, w, 0, 'first');
+    await putCar(vice, Q, w, 200, 24, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+    const cop = await putTrafficCar(vice, Q, w, 0, { x: 170, y: 24, dir: 0, cruise: 255, col: WHITE });
+    cop.cop = 1;
+    await vice.write(Q['police.cop'], [1]);
+    for (let i = 0; i < 4; i++) {
+      const o = await putPerson(vice, Q, w.people, i, { x: 40 + 10 * i, y: 300, spd: P.COP_PACE, col: P.OFFICER, officer: 1 });
+      Object.assign(o, { down: 255, ko: 1 });
+      await vice.write(Q['people.down'] + i, [255]);
+      await vice.write(Q['people.ko'] + i, [1]);
+    }
+    await putHeat(vice, Q, w.heat, { level, points: level * 8, cool: 60000 });
+    await body(vice, w, cop);
+  });
+
+test('from heat 3 a chasing police car rams the player\'s car: it charges, knocks it on its way, stops dead and charges again; no crime', () =>
+  rammed(3, async (vice, w, cop) => {
+    const points = w.heat.state.points;
+    let knocks = 0, before = 0;
+    for (let i = 1; i <= 120; i++) {
+      const sp = cop.sp, vx = w.car.vx;
+      await pass(vice, Q, w, 0, `rammed, ${i} frames`);
+      if (cop.sp === 0 && sp > 0) {
+        knocks++;
+        if (knocks === 1) {
+          assert.equal(w.car.vx, RAM.KNOCK, 'the car standing still knocked east, at RAM.KNOCK');
+          before = sp;
+        } else assert.ok(w.car.vx > vx, `knocked on east again (${vx} to ${w.car.vx})`);
+      }
+    }
+    assert.ok(knocks >= 2, `knocked again and again (${knocks} times)`);
+    assert.ok(before > 200, `it did not slow for the player's car (${before})`);
+    assert.equal(w.heat.state.points, points, 'no crime');
+    assert.equal(cop.wreck, 0, 'and no wreck');
+    assert.equal(w.player.on, 0, 'the player still at the wheel');
+  }));
+
+test('below heat 3 a chasing police car stops behind the player\'s car', () =>
+  rammed(2, async (vice, w, cop) => {
+    for (let i = 1; i <= 120; i++) await pass(vice, Q, w, 0, `heat 2, ${i} frames`);
+    assert.equal(cop.sp, 0, 'it stopped');
+    assert.deepEqual([w.car.x >> 8, w.car.vx], [200, 0], 'and the player\'s car was not knocked');
+    assert.ok(cop.x < w.car.x, `behind it (${cop.x >> 8})`);
   }));
 
 test('not busted: a police car too far, or driving off before two seconds', () =>

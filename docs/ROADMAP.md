@@ -283,6 +283,13 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     3, and against a player on foot, nothing changes. In the design's
     [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police),
     under "The response" and the crime table.
+    **On the C64** (mselin/Sleazeburg64#149): the traffic here keeps to its lane, so a chasing car from heat 3
+    charges along its lane at the player's car when it is ahead within 36 pixels and no more than 9 to the side
+    (rather than waiting behind it), and once within 18 it stops and knocks the player's car on along its way by
+    176/256 of a pixel a frame: under the speed of a wreck, so a knock into a third car wrecks nothing and is no
+    crime. It drops back as it stops and charges again. Not against a player on foot or a patrol. The code waits
+    past `HIGH_CODE` (`extra_late`, `src/waiting.asm`) and is copied up before the high code; its variables are
+    in unused bytes of the stack page, the panel and the gap below the colour.
   - **Police cars flash a light bar** (mselin/gta-c64#122, by mselin/gta-c64#123). Across the roof, turning with
     the car: light red (10) on one side and light blue (14) on the other, the two halves swapping 6 times a
     second. It shows on a chasing car while there is heat, and from heat 3 on every police car with an officer

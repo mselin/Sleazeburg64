@@ -15,6 +15,8 @@ import { H, Heat, readHeat } from './heat-model.mjs';
 import { JOY } from './vice.mjs';
 
 export const START = [9 * 16, 8 * 16]; // the window's top left corner at start; the car is in its middle
+/** Ramming (police.shove): from this heat; how far in front it charges, and knocks; to the side; the knock. */
+export const RAM = { HEAT: 3, AHEAD: 36, REACH: 18, SIDE: 9, KNOCK: 176 };
 /** Busted (police.boxed_in, police.busted): slower than SLOW, a police car within BOXED, for AFTER frames. */
 export const BUSTED = { DOWN: 160, SLOW: 61, BOXED: 24, AFTER: 100, STATION: [(6 * 12 + 7) * 16, (2 * 12 + 2) * 16 + 8] };
 /** The siren's sound (police.wailing): a wail every WAIL frames, two notes of NOTE frames; `tone` 1 low, 2 high. */
@@ -199,7 +201,9 @@ export class World {
     t.patrols();
     for (let k = t.n - 1; k >= 0; k--) {
       const c = t.cars[k];
-      if (c.on && c.cop && !c.wreck) this.getOut(c);
+      if (!c.on || !c.cop || c.wreck) continue;
+      this.getOut(c);
+      if (!c.wreck) this.shove(c);
     }
     t.watch();
     if (!this.onFoot() && this.heat.level) { // (unless busted)
@@ -274,6 +278,27 @@ export class World {
     return [this.player.px, this.player.py];
   }
   /** police.get_out: police car `c` slow, and near the player, also slow: an officer gets out beside it. */
+  /**
+   * police.shove, ramming (the design's "Ramming, from heat 3"): from RAM.HEAT, with the player at the wheel, a
+   * chasing police car c with their car up to RAM.AHEAD pixels in front and at most RAM.SIDE to its side charges
+   * (blocked cleared, after traffic.look); within RAM.REACH it stops dead and knocks their car RAM.KNOCK faster
+   * its way (going back, -RAM.KNOCK - 1).
+   */
+  shove(c) {
+    if (c.patrol || this.heat.level < RAM.HEAT || this.onFoot()) return;
+    const { car } = this, p = this.traffic.player, s16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
+    const dx = s16(p.px - c.px), dy = s16(p.py - c.py), back = c.dir & 2 ? 0xff : 0;
+    const along = c.dir & 1 ? dy : dx, across = c.dir & 1 ? dx : dy;
+    if (Math.abs(across) > RAM.SIDE || Math.abs(along) > RAM.AHEAD) return;
+    const f = (along & 255) ^ back;
+    if (f & 0x80) return;
+    c.blocked = 0;
+    if (f >= RAM.REACH) return;
+    c.sp = 0;
+    const v = c.dir & 1 ? 'vy' : 'vx';
+    car[v] = s16(car[v] + (back ? -RAM.KNOCK - 1 : RAM.KNOCK));
+  }
+
   getOut(c) {
     const { car, player, people } = this, O = OFFICERS, near = World.near;
     if (c.sp >= O.CAR_STILL) return;
