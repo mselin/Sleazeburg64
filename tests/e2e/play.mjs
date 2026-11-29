@@ -12,6 +12,7 @@ import { waterStep } from './water-model.mjs';
 import { G, P, People, inSight, readPeople, WALL } from './people-model.mjs';
 import { Pickups, readPickups } from './pickups-model.mjs';
 import { H, Heat, readHeat } from './heat-model.mjs';
+import { Heli, readHeli } from './heli-model.mjs';
 import { JOY } from './vice.mjs';
 
 export const START = [9 * 16, 8 * 16]; // the window's top left corner at start; the car is in its middle
@@ -114,6 +115,7 @@ export class World {
     // Heat, which the crimes in the models add to (heat-model.mjs).
     this.heat = this.people.heat = this.player.heat = this.traffic.heat = new Heat();
     if (this.pickups) this.pickups.heat = this.heat;
+    this.heli = new Heli(); // (the helicopter: heli.asm)
     this.list = [];
     this.boxed = 0; // frames boxed in by the police
     this.window = 0; // frames with an officer at the window
@@ -169,7 +171,7 @@ export class World {
     if (this.player.on) this.player.draw(this.traffic.tick, !moves && !busy);
     else this.player.drawn = null;
     this.people.tick(this.cam, this.car, this.traffic);
-    this.list = [...this.traffic.show(this.cam), ...(this.honk ? this.honk.show(this.cam) : []), ...this.people.show(this.cam),
+    this.list = [...(this.heli.shown ? [this.heli.shown] : []), ...this.traffic.show(this.cam), ...(this.honk ? this.honk.show(this.cam) : []), ...this.people.show(this.cam),
       ...(this.pickups ? this.pickups.show(this.cam, [this.player.px, this.player.py], busy) : []), ...this.people.shown(this.cam)].slice(0, 16); // the multiplexer lists sixteen
     if (level && !this.heat.level) this.quiet(); // (a donut: police.quiet)
   }
@@ -179,6 +181,7 @@ export class World {
    */
   policeWatch(spare, space) {
     const t = this.traffic;
+    this.heli.shown = null; // (listed here, before the rest: the multiplexer's list starts afresh each frame)
     if (!this.heat.level) {
       t.watch();
       // (But for a patrol car that sees a stolen police car, or driving on the pavement: car.ground is the last
@@ -193,6 +196,7 @@ export class World {
         if (t.mineOn) this.wailing();
         else this.quiet();
       }
+      this.heli.hook(this); // (police.hook)
       return;
     }
     if (this.backupWait) this.backupWait--; // (police.backup_tick, first in lit_switch)
@@ -211,6 +215,7 @@ export class World {
       this.cruiser();
       this.paveLook();
       this.paintLook();
+      this.heli.update(this); // (police.paint_heli)
     }
     // The siren's sound (police.wailing): the low note, the high, a frame of nothing; with the siren off, quiet.
     // It wails for the police around, or a car with its switch on near (with none around, the counts to an
@@ -442,6 +447,7 @@ export class World {
     for (const c of this.traffic.cars) if (c.on && c.cop) Object.assign(c, { on: 0, cop: 0 });
     for (const p of this.people.people) if (p.officer) p.on = 0; // the officers on foot go too
     Object.assign(this.heat, { level: 0, points: 0 });
+    this.heli.gone();
   }
   /** police.put_at: the player on foot at pixel (x, y), the window there, the program drawing the screen afresh. */
   putAt([x, y], early = false) {
@@ -502,6 +508,7 @@ export async function pass(vice, L, w, bits, what) {
   if (w.pickups) assert.deepEqual(await readPickups(vice, L), w.pickups.state, `the pickups ${what}`);
   assert.deepEqual(await readHeat(vice, L), w.heat.state, `the heat ${what}`);
   assert.deepEqual(await readLit(vice, L, w.traffic), litState(w.traffic), `the police cars' lights ${what}`);
+  if (L['heli.d'] !== undefined) assert.deepEqual(await readHeli(vice, L, w.heli), w.heli.state, `the helicopter ${what}`);
 }
 
 /**

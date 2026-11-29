@@ -14,9 +14,9 @@ in it: it is committed and public.
 ## Plan
 
 1. PR 8 (police ram from heat 3): merged, mselin/Sleazeburg64#150.
-2. PR 9, the helicopter part 1 (mselin/Sleazeburg64#151): the searchlight ring as a sprite, following the
-   player, its message, no cooling while overhead, leaving below heat 5, gone when wasted or busted. Check: 9
-   builds, police and screen tests, new helicopter tests, full `make test`, CI. Status: in progress.
+2. PR 9, the helicopter part 1 (closes mselin/Sleazeburg64#151): the searchlight ring, following the player,
+   its message, no cooling while overhead, leaving below heat 5, gone when wasted or busted. Check: 9 builds
+   (done), police tests 40 pass (done), full `make test` (running), CI, merge. Status: verifying.
 3. Then part 2 (body and rotor) and part 3 (the chop sound). GAGGLE cameras: not planned (modern-only).
 
 ## Established
@@ -55,17 +55,28 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 9 (branch `claude/confident-euler-70sqzi`): `src/heli.asm` in progress (not built in yet): sections to be
-  placed in the free gaps, listed under Next.
+- PR 9 (branch `claude/confident-euler-70sqzi`): `src/heli.asm` built in (the searchlight); `src/main.asm`
+  places its pieces; `tests/e2e/heli-model.mjs` (new) and its use in `tests/e2e/play.mjs`; three helicopter
+  tests in `tests/e2e/police.test.mjs`; ROADMAP (how the C64 does it) and NOTES (where it is in memory).
 - PR 8 (mselin/Sleazeburg64#150, merged); before: #148, #146.
 
 ## Verification
 
+- PR 9: all 9 build variants (the game, viewer, title, 16 cars, autopilot, crowd, test builds, music) pass;
+  `node --test tests/e2e/police.test.mjs`: 40 pass. Full `make test`: running. CI: not yet.
 - PR 8: full `make test` (29 November 2026): 172 pass, tools 27 pass; CI green; merged.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
 ## Dead ends
 
+- The helicopter's ring lagged a pixel behind while the window moved: `pickups.in_view` measures from
+  `traffic.cx`/`cy`, set only in `traffic.show` (after the ring is listed) and used as scratch by
+  `police.make_lit`. `heli.corner` works the corner out itself. Making `traffic.show` call a shared corner
+  routine put what waits after the map 1 byte over, and costs every frame 12 cycles: don't.
+- A branch "always" after `adc` (`bcc` then fall through) was not always: the leaving code fell into the
+  following code going up. Check the carry on both ways.
+- The panel's messages longer than 40 characters scroll: test them with `includes()`, not `startsWith()`.
+- The first frame after `putOnFoot` redraws the window and is late: count late frames from after it.
 - The title with the game (`make music`) must end by $d000 (LOAD stops there): watch it when the program file grows; check with `src/title.asm`'s `.cerror` turned to a `.warn` of `*`.
 - Room in `low_more`: data costs the same anywhere, so a table moved to `low_code` frees its bytes (PR 6).
 - Ramming's code in `TOP_CODE` or `car_extra`: both are in the waiting image, which is full (and `TOP` had
@@ -108,16 +119,9 @@ in it: it is committed and public.
 
 ## Next
 
-PR 9, the helicopter part 1, `src/heli.asm`. Room plan (bytes free per build, smallest of the 9):
-- Rows 21-24 of both city screens: 56-byte chunks C1-C4 at $3348, $33c0, $3748, $37c0, written from once_sq
-  after video.init. The ring frames go at $3380 and $3780 (drawn at start).
-- The font's blank characters 27-31 and 59 ($38d8-$38ff, $39d8-$39df): no text uses them. Fill them at start,
-  not in the file (music.test.mjs checks the charset at G.start).
-- Messages: m4 goes to $38d8, m21 to $07c0 (panel row 24). MSG_HELI = 22 goes into io_text.
-- calm: drop the second `lda #0` and end with `jmp heli.gone`.
-- clamp (23 bytes) goes in the stack page, with STACK_KEPT 64 -> 40 (16 measured; heli adds about 8).
-- Pieces: C1 spawn, C2 ax1b+ax2, C3 ax3+ax1a, C4 ax5+ax6, t1 ax4, late list, t6 update+axis_k, t0 about1,
-  t3 cool, t5 ring b+c, t2 about2+from, $07e8 ring a, high ring d.
+Once the full `make test` passes: commit, push, open PR 9 ("closes #151"), wait for CI, merge. Then part 2,
+the helicopter's body and rotor (the design's "The police helicopter"): where the sprite and its frames can go
+(rooms are nearly full: NOTES.md, "The helicopter").
 
 ## Subagent files
 

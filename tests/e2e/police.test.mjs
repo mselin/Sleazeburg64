@@ -11,7 +11,7 @@ import { BUSTED, HURT, OFFICERS, PAINT, RAM, World, assertPicture, missed, pass,
 import { P, putPerson } from './people-model.mjs';
 import { DONUT } from './pickups-model.mjs';
 import { JOY } from './vice.mjs';
-import { putHeat } from './heat-model.mjs';
+import { H, putHeat } from './heat-model.mjs';
 
 const game = assemble('police', { defs: { HONK: 0 } });
 const L = game.labels;
@@ -952,4 +952,84 @@ test('the paint shop: with heat, $200 for no heat and a new colour, at most ever
     for (let k = 1; k <= 3; k++) await pass(vice, Q, w, 0, `the line, ${k} frames`);
     assert.ok((await readPanel(vice)).some((r) => r.startsWith('PAINT & PRAY: NEW COLOUR, SAME SINS.')));
     await assertPicture(vice, Q, w, 'in a new colour');
+  }));
+
+// The police helicopter (src/heli.asm, heli-model.mjs, held to the program in pass()).
+const HELI_SAYS = 'HELICOPTER OVERHEAD. SMILE'; // (a long line: it scrolls)
+const s16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
+
+/** On foot in the street at the top of the city, heat 5 that will not cool in the test: until it is over them.
+ * Gives the count of late frames once they are there (the frame after putting them redraws the window). */
+async function overhead(vice, w) {
+  await putOnFoot(vice, Q, w, 200, 24, 0);
+  for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+  const late = await missed(vice, Q);
+  await putHeat(vice, Q, w.heat, { level: 5, points: H.LEVELS[5], cool: 60000 });
+  await pass(vice, Q, w, 0, 'heat 5');
+  assert.ok(w.heli.about, 'it comes');
+  assert.equal(Math.abs(s16(w.heli.d[1]) >> 8), 120, 'from 120 pixels above or below');
+  assert.equal(w.heli.d[0], 0, 'straight above or below');
+  assert.equal(w.heli.shown, null, 'out of sight');
+  let i = 0;
+  while (!w.heli.over && i < 300) await pass(vice, Q, w, 0, `the helicopter coming, ${++i} frames`);
+  assert.ok(w.heli.over, `over the player (${i} frames)`);
+  return late;
+}
+
+test('at heat 5 the police helicopter comes from out of sight, its searchlight follows the player, the panel says so once, and the heat does not cool while it is overhead', () =>
+  quietRun(async (vice, w) => {
+    const late = await overhead(vice, w);
+    assert.ok(w.heli.shown, 'the searchlight is in view');
+    assert.equal(w.list[0], w.heli.shown, 'listed first');
+    const rows = await readPanel(vice);
+    assert.ok(rows.some((r) => r.includes(HELI_SAYS)), `the panel says so (${rows.join(' | ')})`);
+    await assertPicture(vice, Q, w, 'the searchlight on the player');
+    await pass(vice, Q, w, 0, 'after the picture');
+    // Overhead with no police car near: however little time is left, no cooling.
+    await putHeat(vice, Q, w.heat, { level: 5, points: H.LEVELS[5], cool: 3 });
+    for (let k = 1; k <= 60; k++) {
+      await pass(vice, Q, w, 0, `overhead, ${k} frames`);
+      assert.ok(w.heli.over, 'over the player still, drifting round them');
+      assert.equal(w.heat.level, 5, 'the heat does not cool');
+    }
+    // It follows: walking right, then down, it keeps up, and is over them again once they stop.
+    for (let k = 1; k <= 80; k++) await pass(vice, Q, w, JOY.RIGHT, `walking right, ${k} frames`);
+    let i = 0;
+    while (!w.heli.over && i < 200) await pass(vice, Q, w, 0, `stopped, ${++i} frames`);
+    assert.ok(w.heli.over, 'over them again');
+    assert.equal(w.heli.said, 1, 'said once');
+    await assertPicture(vice, Q, w, 'the searchlight followed');
+    await pass(vice, Q, w, 0, 'after the picture');
+    assert.equal(await missed(vice, Q) - late, 0, 'no frame was late');
+  }));
+
+test('below heat 5 the helicopter flies straight on the way it came, lighting nobody up, and is gone out of view; at heat 5 again it comes again', () =>
+  quietRun(async (vice, w) => {
+    await overhead(vice, w);
+    await putHeat(vice, Q, w.heat, { level: 4, points: H.LEVELS[4], cool: 60000 });
+    let i = 0;
+    while (w.heli.about && i < 200) {
+      await pass(vice, Q, w, 0, `leaving, ${++i} frames`);
+      assert.equal(w.heli.shown, null, 'no searchlight');
+    }
+    assert.ok(!w.heli.about, `gone (${i} frames)`);
+    await putHeat(vice, Q, w.heat, { level: 5, points: H.LEVELS[5], cool: 60000 });
+    await pass(vice, Q, w, 0, 'heat 5 again');
+    assert.ok(w.heli.about, 'it comes again');
+    assert.equal(w.heli.said, 0, 'to be said again');
+  }));
+
+test('wasted with the helicopter overhead, it is gone at once', () =>
+  quietRun(async (vice, w) => {
+    await overhead(vice, w);
+    w.hp = 10;
+    await vice.write(Q['status.hp'], [10]);
+    w.money = 1234;
+    await vice.write(Q['status.money'], bcd(1234));
+    await carOnThem(vice, w);
+    await pass(vice, Q, w, 0, 'wasted');
+    assert.ok(!w.heli.about, 'gone');
+    await bannerAndPause(vice, w, 'FLATLINED', 'A PEDESTRIAN. IN THIS ECONOMY?');
+    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `at the hospital, ${i} frames`);
+    assert.ok(!w.heli.about, 'and stays gone');
   }));

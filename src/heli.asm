@@ -9,7 +9,7 @@
 ;
 ; How the C64 does it (docs/ROADMAP.md): where it is is kept from the player, each axis on its own, and a
 ; thirty-second of the gap to where it drifts to is closed each frame; distances are boxes, not circles; the
-; ring is one frame. tests/e2e/play.mjs (Heli) does the same in JavaScript.
+; ring is one frame. tests/e2e/heli-model.mjs does the same in JavaScript.
 ;
 ; Where it is: in pieces, where there is room (main.asm), joined by jmp: the city screens' rows 21-24, which the
 ; panel hides (screen B's in the program file where they are, screen A's copied there at start), the font's
@@ -72,20 +72,19 @@ axis_k          .byte 4, 0, 0           ; the drift: across a quarter on from do
                 .send
 
                 .section heli_b1        ; (screen B's hidden rows: main.asm)
-about           lda status.heat
+about           jsr corner              ; (for pickups.in_view, in light)
+                lda status.heat
                 cmp #5
                 bcs +
-                ldy #0
                 lda fs                  ; below heat 5: straight on
                 bpl leave
-                dey
+                dec h + 3
 leave           clc
                 adc h + 2
                 sta h + 2
-                tya
-                adc h + 3
-                sta h + 3
-                bcc light               ; (always: no city is that big)
+                bcc light
+                inc h + 3
+                bcs light               ; (always)
 +               ldx #2
                 jsr each
                 ldx #0
@@ -155,6 +154,29 @@ where           ldy #0                  ; where it is in the city
                 tya
                 adc player_at + 1,x
                 sta h + 1,x
+                rts
+                .send
+
+; The window's corner, as traffic.show works it out, for pickups.in_view: the ring is listed before the cars
+; (main.asm), and police.make_lit uses traffic.cx and cy until then.
+                .section tile_room4
+corner          sec
+                lda cam_lo
+                sbc #11
+                sta traffic.cx
+                lda cam_hi
+                sbc #0
+                sta traffic.cx + 1
+                jmp corner_y
+                .send
+                .section tile_room3
+corner_y        sec
+                lda cam_lo + 1
+                sbc #10
+                sta traffic.cy
+                lda cam_hi + 1
+                sbc #0
+                sta traffic.cy + 1
                 rts
                 .send
 
