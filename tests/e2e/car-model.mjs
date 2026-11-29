@@ -45,7 +45,8 @@ export class Car {
   /** A car at pixel (x, y), facing east, standing still. */
   constructor(x, y) {
     // wet: thirds of it in the water, as water-model.mjs last found (water.wet).
-    Object.assign(this, { x: x * 256, y: y * 256, vx: 0, vy: 0, angle: 0, colour: 2, wet: 0 }); // red
+    // spin: spinning after a crash (car.spin), spinWay: anticlockwise if bit 7 is set (car.spin_way).
+    Object.assign(this, { x: x * 256, y: y * 256, vx: 0, vy: 0, angle: 0, colour: 2, wet: 0, spin: 0, spinWay: 0 }); // red
   }
   get px() {
     return this.x >> 8;
@@ -76,8 +77,7 @@ export class Car {
         // Never sharper than the tyres hold (not on the handbrake): rate <= grip * 10430 / speed, by the table.
         else rate = Math.min(rate, (grip * MOST_TURN[Math.min(Math.abs(f0) >> 4, 64)]) >> 2);
         const next = (this.angle + turn * sign(f0) * rate) & 0xffff;
-        const same = direction16(next) === direction16(this.angle); // the same picture: still clear
-        if (inside || same || (!busy && !hits(this.px, this.py, next >> 8))) this.angle = next;
+        this.swing(next, inside, busy);
       }
       c = COS(this.angle >> 8);
       s = SIN[this.angle >> 8];
@@ -89,7 +89,7 @@ export class Car {
         const m = Math.min(Math.abs(f0), C.TURN_SPEED);
         const rate = 2 * m + (m >> 2);
         const r = this.angle & 0x1fff, off = r < 0x1000 ? r : 0x2000 - r;
-        if (!hand && rate >= C.SETTLE_SLOW && off < C.SETTLE_NEAR) {
+        if (!hand && !this.spin && rate >= C.SETTLE_SLOW && off < C.SETTLE_NEAR) {
           let d = Math.min(Math.max(off >> 4, C.SETTLE_LEAST), Math.min(rate, C.SETTLE_MOST));
           if (off <= d) d = off;
           this.angle = (this.angle + (r < 0x1000 ? -d : d)) & 0xffff;
@@ -110,11 +110,17 @@ export class Car {
     nf -= wet * (nf >> 5);
     if (kindAt(this.px, this.py) === C.GRASS) nf -= nf >> 6; // grass is hard going
     nf = Math.max(-WADE.BACK[wet], Math.min(WADE.TOP[wet], nf));
-    let nl = shrink(lat, grip ?? this.grip(fwd, thr, hand));
+    const held = grip ?? this.grip(fwd, thr, hand); // (car.held_grip)
+    let nl = shrink(lat, held);
     nl -= nl >> 6;
     const dF = nf - fwd, dL = nl - lat;
     this.vx += mul(dF, c) - mul(dL, s);
     this.vy += mul(dF, s) + mul(dL, c);
+    if (this.spin) {
+      // Spinning: the tyres slow it by (grip + 4) / 8 a frame, and it turns the car by 4 * spin.
+      this.spin = Math.max(0, this.spin - ((held >> 3) + ((held >> 2) & 1)));
+      this.swing((this.angle + (this.spinWay & 0x80 ? -4 : 4) * this.spin) & 0xffff, inside, busy);
+    }
     traffic?.nearby(this.px, this.py);
     const [ox, oy] = AXIS[(((this.angle >> 8) + 8) & 255) >> 4];
     for (const [p, v, isX] of [['x', 'vx', true], ['y', 'vy', false]]) {
@@ -127,6 +133,7 @@ export class Car {
         const hit = traffic.bump(isX, isX ? this.px : this.py, isX ? nx : ny, isX ? this.py : this.px, along, across);
         if (hit >= 0) {
           traffic.hit(hit, this[v]);
+          this.spinHit(traffic.point, isX, this[v], c, s);
           bounce = true;
         }
       }
@@ -136,5 +143,28 @@ export class Car {
         this[p] = pixel < C.EDGE ? C.EDGE * 256 : pixel >= MAP_PIXELS - C.FAR ? (MAP_PIXELS - C.FAR) * 256 : n;
       }
     }
+  }
+  /**
+   * car.way: turn to `next` if the picture stays the same, or the car is in a wall already, or it would not be in
+   * one; not in a busy frame (the picture turns in the next). A turn into a wall stops a spin.
+   */
+  swing(next, inside, busy) {
+    if (inside || direction16(next) === direction16(this.angle)) this.angle = next;
+    else if (busy) return;
+    else if (hits(this.px, this.py, next >> 8)) this.spin = 0;
+    else this.angle = next;
+  }
+  /**
+   * car.spin_hit: the car ran into another at velocity v along the axis moving, at `point` (0 the middle, 1 the
+   * back, 2 the front). Not at the middle, it spins by the design's "Spin": by |v x across| / 2, the way the
+   * push swings it (c, s: the direction this frame worked out).
+   */
+  spinHit(point, isX, v, c, s) {
+    if (!point) return;
+    const mr = isX ? mul(v, s) : mul(v, c);
+    const flip = (point ^ (isX ? 0 : 3)) & 1;
+    this.spinWay = flip ^ (mr < 0 ? 1 : 0) ? 0x80 : 0;
+    const h = mr >> 1;
+    this.spin = h >= 0 && h < 256 ? h : h < 0 && h >= -256 ? ~h & 255 : 255;
   }
 }

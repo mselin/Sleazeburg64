@@ -112,7 +112,7 @@ export class Player {
     const h = this.heat;
     if (c.cruise && h) h.add(traffic.stolen ? (h.level < 2 ? Math.max(2 * 16, H.LEVELS[2] - h.points) : 2 * 16) : 2 * 4);
     const v = (c.dir & 2 ? -c.sp * 2 : c.sp * 2) || 0; // (never -0)
-    Object.assign(car, { x: c.x, y: c.y, angle: c.face << 12, vx: c.dir & 1 ? 0 : v, vy: c.dir & 1 ? v : 0, colour: c.col });
+    Object.assign(car, { x: c.x, y: c.y, angle: c.face << 12, vx: c.dir & 1 ? 0 : v, vy: c.dir & 1 ? v : 0, colour: c.col, spin: 0 });
     traffic.cars[i] = new TrafficCar({ on: 0 });
     if (traffic.mine === i) traffic.mine = 0xff;
     this.on = 0;

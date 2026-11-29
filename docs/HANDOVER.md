@@ -9,16 +9,39 @@ in it: it is committed and public.
 
 ## Task
 
-"continue with implementation": the next roadmap items, each on a branch, merged when green.
+The owner, 29 November 2026: "do the spin
+
+Also remove modern version, only classic version should stay with c64.
+
+However begin work for c128 version, which should have modern and classic modes. Also c128 version should have
+a radio with different tunes, where c64 version will have only title page tune, and car radio tune."
+
+And then: "Also add links etc. to c128 version to mselin github profile and mselin.github.io page, as well as to
+the Sleazeburg64 page. c128 version should be called Sleazeburg128"
+
+Then: "Have the car sprites and people sprites changed in size? Also police cars didn't look like police cars
+yet, and sirens weren't blaring, nor red/blue lights blinking."
 
 ## Plan
 
-1. PR 9-16 (#152-#164): merged; the last was Big Honk's honk (#163).
-2. PR 17 (closes #165): the car settles onto a street's line. Room made in the main code (NOTES "Settling").
-   Status: merged (#167).
-3. PR 18 (closes #166): car.test.mjs's `pass()` fails plainly when the car floods. Check: car tests pass
-   (15); CI. Status: merged (#168).
-4. Next roadmap item. Status: waiting on the owner. Open items are blocked or deferred (see Next).
+1. PR 9-18 (#152-#168): merged; the last were settling (#167) and the flooding check in car tests (#168).
+2. PR 19 (the spin of #46; weight stays open there): spin after a crash by the design's "Spin" (Car against
+   car). Check: 9 builds fit; car model and test; full `make test`; CI. Status: tested; PR open, waiting on CI.
+3. Modern on the C64: already out of the code (#123; `grep -i modern` finds only ROADMAP). Tidy the ROADMAP's
+   modern notes into the C128 section. Check: grep. Status: to do (with step 4).
+4. PR 20 (docs): ROADMAP section and issues for the C128 version (classic and modern, a radio of tunes) and the
+   C64's two tunes (title, car radio). Check: every new item has an issue. Status: to do.
+5. PR 21: a first Sleazeburg128 build that boots in C128 mode under x128, with a test, and its page on this
+   repository's site (`site/`, linked from the Sleazeburg64 page). Check: CI, page deployed. Status: research by
+   a subagent (docs/handover/c128.md).
+6. Links to Sleazeburg128: mselin/mselin's README (profile) and mselin/mselin.github.io (`index.html` card,
+   `README.md` table), each a PR there on branch claude/confident-euler-70sqzi (both reset to origin/main).
+   Check: PRs merged. Status: to do, after PR 21's page exists. Decision: Sleazeburg128 lives in this
+   repository (no new repository can be made from here); its page is `https://mselin.github.io/Sleazeburg64/c128/`.
+7. The owner's police question. Sizes: changed by #126 (d63c8b0, 28 Nov: car 19×10 → 20×11, people 1/1.2).
+   The police car's own picture (#126 asked for a bar cut into the roof and a body pattern) was never made: a new
+   issue. Siren and lights in a real chase: checked in VICE by a subagent (docs/handover/police-check.md).
+   Check: issue opened (#171); findings on #171. Status: done (commented on #171).
 
 ## Established
 
@@ -36,7 +59,7 @@ in it: it is committed and public.
   `main` in and wait again (`.claude/CLAUDE.md`). CI: `.github/workflows/build.yml`, checks `build` and
   `All checks passed`.
 - **Testing.** `make test` runs everything in VICE (x64sc) with JavaScript models held to the program frame by
-  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (29 November 2026, PR 14): 176 pass, tools 27 pass.
+  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (PR 19): 180 pass, tools 27.
 - **Memory is the constraint.** The map of it, and what is left where, is in `docs/NOTES.md` ("Commodore 64
   port"). Since 27 November 2026, code that runs now and then lives under the I/O area (`$d000`-`$dfff`) and
   runs through `io_gate` (`src/main.asm`), interrupts off; the panel's messages are there too
@@ -52,33 +75,25 @@ in it: it is committed and public.
 - **Space for the siren switch.** The C64 reads only joystick port 2, and fire is getting in and out and the
   handbrake, so the browser's horn button is Space here: read once a frame only while in a police car, with
   CIA1's port A set to output for the scan and back to input after (`src/title.asm` leaves it input).
-- **Part 3 as built.** Voice 2 ($d407-): `foot.init` sets freq hi and AD to 7 (YELLOW), `spawn2` SR to 0/1;
-  `heli.chop` (in `police_high`, from `corner_y`) writes control $80 | ((clock & 2) >> 1) each frame it is about.
-  A test that stops at a label mid-frame must `pass()` once with the same joystick before changing it, and
-  extra frames early in the overhead test shift the drift: the chop check is at its end.
-- **Part 2 as built.** Frames in `heli_frames` (`src/waiting.asm`): rotor at `$0300`/`$0340` (12, 13, hires
-  LIGHT_GREY), body E/W `$0380`/`$03c0` (14, 15, multicolour BLUE), body N/S at `NS` = `$07c0` (31), turned
-  over row by row (`heli.face`) when it turns round; `NS+7` bit 7 set = faces south. Rotor and body listed at
-  in_view offset -14, rotor first; ring only at heat 5. To fit: `MORE_CODE` `$c8d1`, `each`'s tail in
-  `heli_more`, `heli_a` raised from the program's end, packed copy at `PACK_HOME` (after what is unpacked).
-  `pickups.in_view` had a carry slip with negative `mid_hi` (1 px low): fixed. Room left: see `docs/NOTES.md`.
-- **The late frame** (foot, frame 118, a 315-line copy): `follow` publishes before the copy if it starts
-  before line 160 (`EARLY`), else after it; `copyInTime` (tests/e2e/game.mjs) checks it. NOTES has it.
+- **Tests that stop mid-frame** (the helicopter's, PR 16): a test that stops at a label mid-frame must `pass()`
+  once with the same joystick before changing it. The helicopter as built, and the late frame: `docs/NOTES.md`.
 - **Not tried on real hardware:** everything C64 has run only in VICE. The owner tests on a C64 and a C128D.
 
 ## Changes
 
-- PR 18 (#168, merged): `tests/e2e/car.test.mjs` (`pass()` asserts no flood).
-- PR 17 (#167, merged): the car settles (`car.settle`); `video.follow` publishes, early if it can.
-- Before: PR 16 (#164), PR 15 (#161).
+- PR 19, on claude/confident-euler-70sqzi: the spin. `car.spin_hit` (after `traffic.bump`, which now
+  leaves the point in `traffic.point`) sets `car.spin`/`spin_way`; `update` turns 4 × spin a frame through
+  `car.way` and takes (grip+4)/8 off; no settling while it spins; getting in clears it. Room: `io_gate` shares
+  `police.io_open`/`io_close`, gates moved to `extra_late`/`police_high`, tables moved (`docs/NOTES.md`, "The
+  spin"). Models: `car-model.mjs` (`swing`, `spinHit`), `traffic-model.mjs`, `foot-model.mjs`; test in
+  `traffic.test.mjs`. ROADMAP and NOTES say what is done and what is left (weight).
+- PR 18 (#168) and PR 17 (#167): merged.
 
 ## Verification
 
-- PR 18: car tests pass (15). #166 was the helper: at pass 63 both program and model flood the car, then
-  the program moves the swimmer while `pass()` kept stepping `m.car`. water.test.mjs covers the canal.
-- PR 17: 9 builds fit (main code 23 free, 13 in autopilot; EXTRA+late 1); longest copy after an early publish
-  157 lines (car), 143 (viewer). Full `make test`: 27 + 179 pass, emulator checks ok.
-- Unverified anywhere: the C64 program on real hardware (owner's to try); sounds only as register values.
+- Spin: 9 builds fit; traffic tests 3/3 and screen tests 2/2 pass; with the spin step taken out, the new test
+  fails. Full `make test` (29 November 2026): tools 27 pass, e2e 180 pass.
+- Unverified anywhere: real hardware (the owner's); sounds only as registers.
 
 ## Dead ends
 
@@ -92,8 +107,6 @@ in it: it is committed and public.
   late frame. In the middle of the city the helicopter starts out of view; at the top (200, 24) it does not.
 - A branch "always" after `adc` (`bcc` then fall through) was not always: the leaving code fell into the
   following code going up. Check the carry on both ways.
-- The panel's messages longer than 40 characters scroll: test them with `includes()`, not `startsWith()`.
-- The first frame after `putOnFoot` redraws the window and is late: count late frames from after it.
 - The title with the game (`make music`) must end by $d000 (LOAD stops there): watch it when the program file grows; check with `src/title.asm`'s `.cerror` turned to a `.warn` of `*`. The helicopter's rows
   ($3748-$37f1) now wait in the title screen's room below its tune (about 1.4 KB left). Skipping zero runs
   instead fails: the music test compares the moved game whole, and `ARROW_FRAME` relies on its zeros.
@@ -107,14 +120,9 @@ in it: it is committed and public.
   write one byte now (`tests/e2e/police.test.mjs`). Write a variable's own size only.
 - A `.dsection` declared inside a `.section` is that section's child: `.section once_msg` alone is "not
   defined"; nest it in `.section tile_room1`. A dotted section name is a syntax error.
-- `ARROW_FRAME` cannot hold run-once code: `arrow_copy` writes only 22 bytes and relies on zeros.
-- People at 1/1.2 with the old shapes: the face vanished (front and back alike) and the half strides
-  merged on diagonals (24 of 42 frames distinct). Fixed by the face from x > 1 and strides ±0.75.
 - Two colour routines (3c1fa91): 20 raster lines too slow, 3 late frames. Do not retry for room.
-- Room: `low_code` 23 bytes, 13 in the autopilot build (`make test`'s last step); EXTRA+late 1.
 - Turning copies the right way round in spare time (`ahead`'s `none`) would save the miss 16 lines: 45 bytes,
   and EXTRA+late had 11.
-- Lane assist as a detour in every frame (`wheel` round steer, `lane` round anti): 27 cycles, a late frame.
 - `TOP` really has 4 bytes (a 400-byte fill test overflowed it); zero page is full to `$df`. Branches cannot
   cross between sections in different rooms: glue pieces with `jmp`.
 - A store to `$00ff,x` is a zero-page store that wraps round in page 0: it overwrote the CPU port at start.
@@ -124,25 +132,18 @@ in it: it is committed and public.
 - Writing the border black in every frame with no heat broke the timing-tight screen test (above).
 - 64tass labels are case-insensitive: a constant and a label of the same letters clash (`GET_OUT`/`get_out`,
   `WINDOW`/`window`, `pace`, `down`, `px`). Macros' names clash with labels too (`put`, `gate`).
-- The size check for the tile rooms names the table (0-6), not the room (1-6).
-- `ARROW_FRAME` at `$2500` (after the passers-by's frames): that is their 21st, lying-down frame, and clearing
-  it broke the picture tests. It is at `$0f40` now.
-- `paint_near` ends in `arrow_round`, which uses X: the caller in `look_each` set X before the call and
-  stored it after, so `turn` became $ff. It now loads X after the call.
 - `status.digit` in `HIGH_CODE`: the build with sixteen cars (traffic tests) overflowed it by 18 bytes.
 - Code under the I/O area must not call `crime` / `status.add_heat`: that is a second `io_gate`, whose
   return switches the I/O area back in under the caller, and the program hung. Use `status.heat_a`.
 - No walls touch the roads (pavement between), and the car cannot be put within 8 px of the map's edge: the
   wall case of the push test is on the pavement by a building (330, 41), wall from y 48.
-- The pickups tests ran someone over 10 px ahead of the car's middle, within the reach of their drop (11), so
-  the car took it at once; they now hit them at 12 (`tests/e2e/pickups.test.mjs`, `runOver`).
 
 ## Next
 
-Ask the owner which to take. What is left of the roadmap: jobs (#9), blocked on mselin/gta-c64#117 (the design
-has no jobs section); spin after a crash (#46), which the design's C64 note defers and which needs memory freed
-first (main code 23 bytes, late 1, text 12); NTSC (#15, "if wanted"); VICE in the browser (#13).
+Merge PR 19 when green, then comment on #46 (weight left). Then step 4: apply the ROADMAP text drafted in the
+scratchpad (`pr20.py`; issues #172-#176 are open) as PR 20.
 
 ## Subagent files
 
-None.
+- `docs/handover/c128.md`: C128 research (boot, x128 in tests, memory, modes); done, to fold into step 5.
+- `docs/handover/police-check.md`: a chase in VICE; done, folded into the comment on #171 and deleted.

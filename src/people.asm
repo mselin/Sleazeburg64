@@ -785,7 +785,7 @@ hidden          dex
 cycle           .byte 2, 3, 4, 3, 2, 1, 0, 1
 
 ; The gate to hunting and push_io, under the I/O area (C clear: hunting).
-car_io          #io_gate car_under
+car_io          #io_gate_fast car_under ; (every frame: the fast gate)
 
 ; The way the car's picture points, 0-15 (as car.show has it), worked out once a frame, the first time it is
 ; needed. chasing goes from 1 to 2.

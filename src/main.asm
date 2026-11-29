@@ -306,8 +306,15 @@ raise           .macro image, home, pages ; an entry of raised: where it waits, 
                 .byte \pages
                 .endm
 ; A gate to `target`, under the I/O area: interrupts off and the I/O area out while it runs (it must touch
-; nothing there), and as they were after. X and Y go through; A does not.
+; nothing there), and as they were after. X and Y go through; A does not. 10 bytes, sharing io_open and
+; io_close (police.asm), for 15 cycles more than io_gate_fast, which is for the one gate used every frame.
 io_gate         .macro target
+                php
+                jsr police.io_open
+                jsr \target
+                jmp police.io_close
+                .endm
+io_gate_fast    .macro target
                 php
                 sei
                 lda #$34

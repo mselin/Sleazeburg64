@@ -687,6 +687,7 @@ taken           lda traffic.pf,x
                 sta car.angle + 1
                 lda #0
                 sta car.angle
+                sta car.spin            ; (a car spun and left is traffic now)
                 sta car.vel_x
                 sta car.vel_x + 1
                 sta car.vel_y

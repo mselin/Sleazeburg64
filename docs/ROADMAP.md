@@ -71,8 +71,15 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   hardware: five cars, which is what the frame time allows beside the passers-by (six before them, the owner's
   choice); the multiplexer shares sprites 1-7 and the tests try it with sixteen). The player's car bounces off traffic, and wrecks a car it hits hard. By the design's
   [Car against car](https://github.com/mselin/gta-c64/blob/main/specs/design.md#car-against-car), crashes now go
-  by each kind's weight (a table of shares for each pair of kinds), and a knock off a car's middle spins it,
-  which can wait until there are crashes to spin (#46).
+  by each kind's weight (a table of shares for each pair of kinds: still to do here, #46), and a knock off a car's
+  middle spins it. The spin is in since 29 November 2026: the player's car running into a car with its front or
+  its back (two of the three points it is tested at) spins by the design's "Spin", the push times its lever, which
+  here is |v × the sideways part of the car's direction| / 2 with the velocity before the bounce: one
+  multiplication a crash (`car.spin_hit`), up to 255. It turns the car 4 × spin angle units a frame, the way the
+  push swings it, and the tyres take (grip + 4) / 8 off it a frame (6 at full grip: a hard knock stops in about a
+  quarter of a second). Hit with its middle, it does not spin. A spin that would swing it into a wall stops, it
+  does not settle onto a street's line while it spins, and getting into a car starts it still. Traffic cars
+  keep to their lanes and do not spin.
 - Pedestrians (walking passers-by done, not yet tried on real hardware): up to four at once, multicolour sprites
   shared through the multiplexer rather than characters (the owner's choice: characters could only be grey and
   black), the player's figure in four directions and five poses in one of the design's eight shirt colours, with

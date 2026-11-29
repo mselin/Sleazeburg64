@@ -413,8 +413,10 @@ cash            jsr rnd                 ; $50 to $300, in steps of $50
                 lda cash_lo,x
                 ldy cash_hi,x
                 jmp pay
+                .section io_more        ; (where there is room under the I/O area: waiting.asm)
 cash_lo         .byte $50, $00, $50, $00, $50, $00
 cash_hi         .byte $00, $01, $01, $02, $02, $03
+                .send
 donut           ldx status.heat         ; a level of heat less, its points to that level's start
                 beq +
                 dex
@@ -1152,7 +1154,11 @@ dkind           .fill DROPS, AWAY
 dx_lo           .fill DROPS, 0          ; where, in pixels: where the one who dropped it was
 dx_hi           .fill DROPS, 0
 dy_lo           .fill DROPS, 0
+                .send
+                .section tile_room6     ; (where there is room: main.asm)
 dy_hi           .fill DROPS, 0
+                .send
+                .section tile_room5     ; (the same)
 dlife_lo        .fill DROPS, 0          ; frames left
 dlife_hi        .fill DROPS, 0
                 .send

@@ -1589,13 +1589,24 @@ billed          ldy #9
 
                 .send
 
-                .section low_more       ; (where there is room: main.asm)
+                .section extra_late     ; (where there is room: waiting.asm)
 ; The gates to what runs from under the I/O area (seat_officer, busted_io).
 gate_officer    #io_gate seat_officer
+                .send
+                .section police_high    ; (the same)
 gate_down       #io_gate down_io
                 .send
                 .section low_code       ; (where there is room: main.asm)
 gate_back       #io_gate back_io
+; The two halves of every gate but the fast one (io_gate, main.asm): the caller has pushed the flags.
+io_open         sei
+                lda #$34
+                sta CPU_PORT
+                rts
+io_close        lda #$35
+                sta CPU_PORT
+                plp
+                rts
                 .send
                 .section low_more
 
