@@ -53,7 +53,7 @@ function step(m, bits) {
   m.honk.step(m.car, m.traffic, m.cam, cell);
   m.heat.tick(m.traffic.around);
   const moves = ((m.cam.x >> 3) ^ cell[0]) & 31 || ((m.cam.y >> 3) ^ cell[1]) & 31;
-  m.people.step(!moves && !busy, [m.car.px, m.car.py], m.cam, m.traffic, m.car);
+  m.people.step(!moves && !busy, [m.car.px, m.car.py], m.cam, m.traffic, m.car, moves && !busy);
   m.people.shoot(m.traffic);
   m.pickups.step(m.cam, !moves && !busy, [m.car.px, m.car.py]);
   m.people.tick(m.cam, m.car, m.traffic);

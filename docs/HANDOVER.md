@@ -16,7 +16,11 @@ in it: it is committed and public.
 1. PR 5 (ramming is a crime): merged, mselin/Sleazeburg64#144.
 2. PR 6 (a shot that hits a police car is 5 heat): merged, mselin/Sleazeburg64#146.
 3. PR 7 (patrol cars 7 % of traffic, mselin/Sleazeburg64#147): `police.new_car` rolls a fourth random byte
-   below `ON_PATROL` (18). Check: 9 builds, traffic and police tests, full `make test`, CI. Status: in progress.
+   below `ON_PATROL` (18). The new random sequence showed an old bug: passers-by go when far off only in
+   frames with time to spare, and at full speed there are none, so CI failed ("nobody far off stays").
+   Fix: in a frame that moves the screen (not colour memory) `people.update` looks at one of them by turns
+   (`by_turns`) and drops them if far off; `people-model.mjs` `step(..., moves)` the same. Check: 9 builds,
+   people and traffic tests, full `make test`, CI. Status: in progress.
 4. Then police ramming from heat 3: make room first (see Next).
 
 ## Established
@@ -55,13 +59,16 @@ in it: it is committed and public.
 
 ## Changes
 
-- PR 7 (branch `claude/confident-euler-70sqzi`): `src/police.asm` (`ON_PATROL`, `new_car`),
-  `tests/e2e/traffic-model.mjs` (`trySpawn` rolls the fourth byte), `docs/ROADMAP.md`.
+- PR 7 (mselin/Sleazeburg64#148, branch `claude/confident-euler-70sqzi`): `src/police.asm` (`ON_PATROL`,
+  `new_car`), `tests/e2e/traffic-model.mjs` (`trySpawn` rolls the fourth byte), `src/people.asm` (`update`,
+  `by_turns`), `tests/e2e/people-model.mjs`, `play.mjs`, `traffic.test.mjs`, `docs/ROADMAP.md`.
 - PR 6 (mselin/Sleazeburg64#146, merged); before: #144, #142.
 
 ## Verification
 
-- PR 7: 9 builds assemble (sizes as PR 6). Traffic and police tests: running. Full `make test`: not yet.
+- PR 7: 9 builds assemble (`extra` 176 free, was 210). First CI and full run: 169/170, the people far-off
+  test (fixed above). People and traffic tests after the fix: running. Full `make test` again: not yet.
+  `-D CROWD=0` does not assemble (police frames' `.cerror`), on `main` too: not from this PR.
 - PR 6: full `make test` (28 November 2026): 170 pass, tools 27 pass; CI green.
 - Unverified anywhere: the C64 program on real hardware (owner's to try).
 
@@ -109,7 +116,8 @@ in it: it is committed and public.
 ## Next
 
 PR 7: when the traffic and police tests pass, commit, PR (closes #147), full `make test`, merge when green.
-Then police ramming from heat 3 (design "Ramming, from heat 3", mselin/gta-c64#119/#121): needs room first
+Then police ramming from heat 3 (design "Ramming, from heat 3", mselin/gta-c64#119/#121). The traffic here is
+lane-bound and only overlaps the player's car, so it first needs traffic pushing into the player's car; and room first
 (`low_code` 10 bytes in the autopilot build, `low_more` 2, the waiting image full); look for code to move under
 the I/O area. Jobs wait on mselin/gta-c64#117.
 

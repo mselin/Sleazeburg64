@@ -120,7 +120,7 @@ test('in the game, people arrive by themselves out of sight on pavements, walk, 
     for (let i = 1; i <= 3; i++) await pass(vice, F, w, 0, `after the car was put there, ${i} frames`);
     const again = await missed(vice, F); // (a new screen to draw makes a frame late: count from here)
     for (let i = 1; i <= 300; i++) await pass(vice, F, w, JOY.UP, `driving away, ${i} frames`);
-    for (const p of w.people.people) if (p.on) assert.ok(Math.abs(p.px - w.car.px) < 0x180 + 8 && Math.abs(p.py - w.car.py) < 0x180 + 8, 'nobody far off stays');
+    for (const p of w.people.people) if (p.on) assert.ok(Math.abs(p.px - w.car.px) < 0x180 + 8 && Math.abs(p.py - w.car.py) < 0x180 + 8, `nobody far off stays (someone at ${p.px},${p.py}, the car at ${w.car.px},${w.car.py}, ${JSON.stringify(p)})`);
     assert.equal(await missed(vice, F) - again, 0, 'no frame was late');
     assert.ok(most <= P.CROWD);
   }, full, {}));
