@@ -247,20 +247,13 @@ boot            cld
 .if VIEWER == 0
                 lda #$34                ; (all RAM, to write under the I/O area; first, as some of the code there
                 sta CPU_PORT            ; waits where the passers-by's frames go, and some past HIGH_CODE)
-                #raise more_io_image, IO_MORE, MORE_IO_PAGES
-                #raise io_image, IO_CODE, IO_PAGES
-                #raise text_image, IO_LATE, TEXT_PAGES
+                ldx #raised.io - raised
+                lda #raised.high - raised
+                jsr raise_all
                 lda #$35
                 sta CPU_PORT
-                #raise extra_image, EXTRA_CODE, EXTRA_PAGES ; (first, as the end of it waits past HIGH_CODE)
-                #raise late_image, extra_end, LATE_PAGES
-                #raise high_image, HIGH_CODE, HIGH_PAGES   ; the code that runs from higher up, from where it
-                #raise once_sq_image, SQUARES_START, ONCE_SQ_PAGES ; (over the rest of HIGH_CODE's last page)
-                #raise more_image, MORE_CODE, MORE_PAGES   ; waits, before anything is written over it there
-                #raise top_image, TOP_CODE, TOP_PAGES
-                #raise people_image, PEOPLE_FRAMES, (size(people_image) + 255) / 256
-                #raise punch_image, PUNCH_FRAMES, 2
-                #raise panel_image, PANEL_CODE, 1     ; (before video.init clears round it)
+                lda #raised.end - raised
+                jsr raise_all           ; (X is where the last ended)
                 #lay_down stack_image, $0100, stack_end - $0100      ; (last: what waits after the map is all up now)
                 #lay_down gap_image, map_end, gap_end - map_end
                 jsr police.init         ; (its variables are with its code, up there now)
@@ -298,19 +291,9 @@ boot            cld
 .if VIEWER == 0
                 .section boot
 ; Copy whole pages of code from where they wait in the program file to where they run.
-raise           .macro image, home, pages
-                lda #<(\image)
-                sta copy_up.from + 1
-                lda #>(\image)
-                sta copy_up.from + 2
-                lda #<(\home)
-                sta copy_up.to + 1
-                lda #>(\home)
-                sta copy_up.to + 2
-                ldx #\pages
-                beq +                   ; (nothing to copy in a build that leaves it all out)
-                jsr copy_up
-+
+raise           .macro image, home, pages ; an entry of raised: where it waits, where it runs, its pages
+                .word \image, \home
+                .byte \pages
                 .endm
 ; A gate to `target`, under the I/O area: interrupts off and the I/O area out while it runs (it must touch
 ; nothing there), and as they were after. X and Y go through; A does not.
@@ -420,6 +403,46 @@ put             sta (dst),y
 +               rts
                 .bend
 
+; What raise_all copies up, in order: where each waits, where it runs, and its pages.
+raised          .block
+io              #raise more_io_image, IO_MORE, MORE_IO_PAGES    ; (with all RAM, to write under the I/O area)
+                #raise io_image, IO_CODE, IO_PAGES
+                #raise text_image, IO_LATE, TEXT_PAGES
+high            #raise extra_image, EXTRA_CODE, EXTRA_PAGES ; (first, as the end of it waits past HIGH_CODE)
+                #raise late_image, extra_end, LATE_PAGES
+                #raise high_image, HIGH_CODE, HIGH_PAGES   ; the code that runs from higher up, from where it
+                #raise once_sq_image, SQUARES_START, ONCE_SQ_PAGES ; (over the rest of HIGH_CODE's last page)
+                #raise more_image, MORE_CODE, MORE_PAGES   ; waits, before anything is written over it there
+                #raise top_image, TOP_CODE, TOP_PAGES
+                #raise people_image, PEOPLE_FRAMES, (size(people_image) + 255) / 256
+                #raise punch_image, PUNCH_FRAMES, 2
+                #raise panel_image, PANEL_CODE, 1     ; (before video.init clears round it)
+end
+                .bend
+; Copy up the entries of raised from offset X to offset A (not included); X ends at A.
+raise_all       .block
+                sta stop + 1
+each            lda raised,x
+                sta copy_up.from + 1
+                lda raised + 1,x
+                sta copy_up.from + 2
+                lda raised + 2,x
+                sta copy_up.to + 1
+                lda raised + 3,x
+                sta copy_up.to + 2
+                stx at + 1
+                lda raised + 4,x
+                tax
+                beq at                  ; (nothing to copy in a build that leaves it all out)
+                jsr copy_up
+at              lda #0                  ; (the entry's offset, written above)
+                clc
+                adc #5
+                tax
+stop            cmp #0                  ; (the end, written above)
+                bne each
+                rts
+                .bend
 copy_up         .block
                 ldy #0
 from            lda $ffff,y             ; (both addresses are written by raise)

@@ -61,6 +61,9 @@ in it: it is committed and public.
 
 ## Verification
 
+- PR 8, first CI and full run: 171/172, the music title with the plain game ran past $d000 (`src/title.asm`
+  `LOAD_LIMIT`; main ended at $cf4b, the knock made it $d018). Fixed: boot's ten copies up are a table
+  (`raised`, `raise_all` in `src/main.asm`), 202 bytes fewer; now $cf4e.
 - PR 8: 9 builds assemble (`late_end` 2 bytes under `TOP_CODE`; 15 with `HONK=0`). The two ramming tests
   pass. Police and traffic tests, screen test, full `make test`, CI: running.
   `-D CROWD=0` does not assemble (police frames' `.cerror`), on `main` too: not from this PR.
@@ -69,6 +72,7 @@ in it: it is committed and public.
 
 ## Dead ends
 
+- The title with the game (`make music`) must end by $d000 (LOAD stops there): watch it when the program file grows; check with `src/title.asm`'s `.cerror` turned to a `.warn` of `*`.
 - Room in `low_more`: data costs the same anywhere, so a table moved to `low_code` frees its bytes (PR 6).
 - Ramming's code in `TOP_CODE` or `car_extra`: both are in the waiting image, which is full (and `TOP` had
   8 bytes). It went to `low_code` / `low_more`. `ram` as a label clashes with `RAM`.
