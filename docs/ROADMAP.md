@@ -339,6 +339,11 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     the driver gets out into the water where it went down and swims for the nearest land: a police officer from a
     police car, a civilian from any other. An empty car leaves nobody. In the design's
     [Water](https://github.com/mselin/gta-c64/blob/main/specs/design.md#water), under "Flooding".
+  - **Fixed in the browser game: a flooding car ran over its own driver** (mselin/gta-c64#137, by
+    mselin/gta-c64#139). A car that went into the water at speed still drifted on after it flooded, fast enough
+    to run people over, and ran over the driver it had just left in the water, so mostly nobody was seen to get
+    out. A flooded car now runs nobody over and pushes nobody aside, however fast it drifts. In the design's
+    [Water](https://github.com/mselin/gta-c64/blob/main/specs/design.md#water), under "Flooding".
   - **A switch for a police car's lights and siren** (mselin/gta-c64#130, by mselin/gta-c64#131). Each police car
     has one switch for its light bar and siren together. The police switch it on as before (a chasing car with
     any heat; from heat 3 every police car with an officer at the wheel), and it stays on with the officer out of
