@@ -15,9 +15,10 @@ in it: it is committed and public.
 
 1. PR 9-16 (#152-#164): merged; the last was Big Honk's honk (#163).
 2. PR 17 (closes #165): the car settles onto a street's line. Room made in the main code (NOTES "Settling").
-   Check: 9 builds fit; car tests pass (15); full `make test`; CI. Status: late frame fixed (below);
-   `make test` passes; PR open, waiting for CI.
-3. Then the next roadmap item that fits, or #166 (car tests and the water, south-east of the top street).
+   Status: merged (#167).
+3. PR 18 (closes #166): car.test.mjs's `pass()` fails plainly when the car floods. Check: car tests pass
+   (15); CI. Status: PR open, waiting for CI.
+4. Then the next roadmap item that fits.
 
 ## Established
 
@@ -61,24 +62,20 @@ in it: it is committed and public.
   in_view offset -14, rotor first; ring only at heat 5. To fit: `MORE_CODE` `$c8d1`, `each`'s tail in
   `heli_more`, `heli_a` raised from the program's end, packed copy at `PACK_HOME` (after what is unpacked).
   `pickups.in_view` had a carry slip with negative `mid_hi` (1 px low): fixed. Room left: see `docs/NOTES.md`.
-- **The late frame in foot's long session** (frame 118): the look-ahead (`video.ahead`) made the diagonal
-  copy, the car was stopped by a wall in y, so `follow` made the whole right-hand copy and turned it round
-  (`swap_pair`): about 175 lines, 315 in all. Fix: `follow` publishes before the copy if it starts before line
-  160 (`EARLY`), else after it; always early, a copy from line 200 tore the viewer's picture. `copyInTime`
-  (tests/e2e/game.mjs) checks a copy the bottom interrupt overtook ends before line 48. NOTES has it.
+- **The late frame** (foot, frame 118, a 315-line copy): `follow` publishes before the copy if it starts
+  before line 160 (`EARLY`), else after it; `copyInTime` (tests/e2e/game.mjs) checks it. NOTES has it.
 - **Not tried on real hardware:** everything C64 has run only in VICE. The owner tests on a C64 and a C128D.
 
 ## Changes
 
-- PR 17 (branch `claude/confident-euler-70sqzi`): `src/car.asm` (`settle`, `steer`'s straight-wheel check,
-  `place` into `boot`, `mul` into `mr`, shared `less`), `src/main.asm` (`inits` in `once_sq`),
-  `tests/e2e/car-model.mjs` (the settle), `tests/e2e/car.test.mjs` (one test), ROADMAP, NOTES;
-  `src/video.asm` (`follow` publishes, early if it can; one loop for both ways), `src/main.asm`,
-  `src/police.asm` (no `frame.publish` after it), `tests/e2e/game.mjs` (`copyInTime`), car and viewer tests.
+- PR 18 (branch `claude/confident-euler-70sqzi`): `tests/e2e/car.test.mjs` (`pass()` asserts no flood).
+- PR 17 (#167, merged): the car settles (`car.settle`); `video.follow` publishes, early if it can.
 - Before: PR 16 (#164), PR 15 (#161).
 
 ## Verification
 
+- PR 18: car tests pass (15). #166 was the helper: at pass 63 both program and model flood the car, then
+  the program moves the swimmer while `pass()` kept stepping `m.car`. water.test.mjs covers the canal.
 - PR 17: 9 builds fit (main code 23 free, 13 in autopilot; EXTRA+late 1); longest copy after an early publish
   157 lines (car), 143 (viewer). Full `make test`: 27 + 179 pass, emulator checks ok.
 - Unverified anywhere: the C64 program on real hardware (owner's to try); sounds only as register values.
@@ -142,8 +139,8 @@ in it: it is committed and public.
 
 ## Next
 
-Merge PR 17 when green; then reset the branch to `main` and pick the next
-roadmap item, or #166. Constants outside a `.block` are global: watch for `-Wshadow`.
+Merge PR 18 when green; then reset the branch to `main` and pick the next
+roadmap item (docs/ROADMAP.md). Constants outside a `.block` are global: watch for `-Wshadow`.
 
 ## Subagent files
 

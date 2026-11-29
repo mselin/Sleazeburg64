@@ -57,6 +57,9 @@ async function pass(vice, m, bits, what) {
   m.car.step(bits, null, m.cam.busy);
   m.cam.follow(m.car.px, m.car.py);
   waterStep(m, cell);
+  // A flooded car leaves the player swimming, and these drives only know how to step the car: the canal
+  // itself is water.test.mjs's.
+  assert.ok(!m.player.on, `the car flooded ${what}, at (${m.car.px}, ${m.car.py}): drive somewhere dry`);
   await vice.joystick(bits);
   await vice.runTo(L.ready);
   assert.deepEqual(await readCar(vice), state(m.car), `the car ${what}`);
