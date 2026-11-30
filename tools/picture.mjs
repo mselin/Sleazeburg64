@@ -3,8 +3,9 @@
 //
 //   node tools/picture.mjs assets/title-sunset.png build/title.bin [preview.png] [TEXT] [c128]
 //
-// TEXT in place of PRESS FIRE TO COMMIT CRIMES: the loader's picture says LOADING (src/loader.asm). c128: laid
-// out for Sleazeburg128 (layout, below). An empty preview or TEXT is none, or the usual.
+// TEXT in place of PRESS FIRE TO COMMIT CRIMES: the loader's picture says LOADING (src/loader.asm). c128:
+// Sleazeburg128's, with 128 on the plaque for 64 (tools/logo128.mjs) and laid out for it (layout, below). An
+// empty preview or TEXT is none, or the usual.
 //
 // The browser game's picture (mselin/gta-c64, assets/title-sunset.png) is 320 x 180 in the 16 C64 colours,
 // its pixels two wide: a multicolour bitmap's pixels, but with no care for what a character cell may hold.
@@ -20,6 +21,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { inflateSync, deflateSync } from 'node:zlib';
 import { FONT } from './font.mjs';
+import { logo128 } from './logo128.mjs';
 import { pack } from './pack.mjs';
 
 /** The C64's colours (as the browser game has them: specs/design.md there). */
@@ -181,8 +183,9 @@ export function bitmap(pixels) {
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/.*\//, ''))) {
   const [source, out, preview, words, machine] = process.argv.slice(2);
-  const { koala, shown, changed } = bitmap(text(colours(readPng(readFileSync(source))), words || TEXT));
-  const packed = Buffer.from(pack(layout(koala, machine === 'c128')));
+  const c128 = machine === 'c128', picture = colours(readPng(readFileSync(source)));
+  const { koala, shown, changed } = bitmap(text(c128 ? logo128(picture, WIDTH, TOP) : picture, words || TEXT));
+  const packed = Buffer.from(pack(layout(koala, c128)));
   writeFileSync(out, packed);
   if (preview) {
     const rgb = Buffer.alloc(WIDTH * 2 * HEIGHT * 3);

@@ -11,10 +11,11 @@ import { JOY, ROOT } from './vice.mjs';
 import { assemble, readPanel, withProgram } from './game.mjs';
 import { World, pass } from './play.mjs';
 import { HEIGHT, PALETTE, WIDTH, bitmap, colours, layout, readPng, text, writePng } from '../../tools/picture.mjs';
+import { logo128 } from '../../tools/logo128.mjs';
 import { pack } from '../../tools/pack.mjs';
 
-// The picture as the build makes it (Makefile), laid out for Sleazeburg128, made afresh here.
-const picture = bitmap(text(colours(readPng(readFileSync(join(ROOT, 'assets/title-sunset.png'))))));
+// The picture as the build makes it (Makefile): 128 on the plaque, laid out for Sleazeburg128, made afresh here.
+const picture = bitmap(text(logo128(colours(readPng(readFileSync(join(ROOT, 'assets/title-sunset.png')))))));
 writeFileSync(join(ROOT, 'build/title128.bin'), Buffer.from(pack(layout(picture.koala, true))));
 const game = assemble('c128/game', { defs: { TITLE: 1, C128: 1 } });
 const L = game.labels;

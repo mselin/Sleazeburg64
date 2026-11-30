@@ -22,17 +22,17 @@ the Sleazeburg64 page. c128 version should be called Sleazeburg128"
 Then: "Have the car sprites and people sprites changed in size? Also police cars didn't look like police cars
 yet, and sirens weren't blaring, nor red/blue lights blinking."
 
+Then, 30 November: "make a Sleazeburg128 logo for the title picture"
+
 ## Plan
 
-1. PR 9-19 (#152-#177): merged; the last was the spin (#177; #46 keeps weight open).
-2. Modern on the C64: out of the code since #123; the ROADMAP's notes on it moved to the C128 section (PR 20).
-3. PR 20 (#179, merged at edca0df): ROADMAP section and issues for Sleazeburg128 (classic and modern, a radio of
-   tunes), the C64's two tunes (title, car radio), #171-#178.
-4. PR 21 (closes #174): the first Sleazeburg128, the classic game in C128 mode, `make c128`, its x128 test
+1. PR 9-20 (#152-#179): merged. The spin (#177; #46 keeps weight open); modern out of the C64 (#123), its notes
+   in the ROADMAP's Sleazeburg128 section with issues #171-#178 (PR 20).
+2. PR 21 (closes #174): the first Sleazeburg128, the classic game in C128 mode, `make c128`, its x128 test
    (`tests/e2e/c128.test.mjs`) and its page (`site/c128/`, linked from `site/index.html`, deployed at
-   `https://mselin.github.io/Sleazeburg64/c128/`). Check: full `make test`, CI, page deployed. Status: open as
-   #180, full `make test` passed locally; waiting on CI.
-5. Links to Sleazeburg128. Both sites take their game lists from mselin.github.io's `games.json`
+   `https://mselin.github.io/Sleazeburg64/c128/`). Check: full `make test`, CI, page deployed. Status: merged
+   as #180 at 604341e; the page waits on `main`'s deploy.
+3. Links to Sleazeburg128. Both sites take their game lists from mselin.github.io's `games.json`
    (`.github/scripts/games.py` writes the homepage cards; mselin/mselin's `games_table.py --check` compares its
    README rows with the published file). Sleazeburg128 has nothing to play in a browser, so `games.json` gets an
    optional `download` link (card "Download", row "Download it"). Committed locally on
@@ -40,9 +40,10 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
    README's table), mselin 0eb493e. Order: PR 21's page live, then the homepage PR merged and deployed, then the
    profile PR (its check reads the published file). Check: both merged. Decision: Sleazeburg128 lives in this
    repository; it can move if the owner makes mselin/Sleazeburg128.
-6. The owner's police question: done. Sizes changed by #126 (car 19×10 → 20×11, people 1/1.2); the police
+4. The owner's police question: done. Sizes changed by #126 (car 19×10 → 20×11, people 1/1.2); the police
    car's own picture was never made (#171); siren and lights in a VICE chase: findings on #171.
-
+5. PR 22 (closes #181): Sleazeburg128's logo, 128 on the title picture's plaque for 64 (`tools/logo128.mjs`).
+   Check: `tools/logo128.test.mjs`, the x128 test, CI. Status: tests pass locally; to be opened.
 ## Established
 
 - **Where the rules come from.** The game's rules and look: `specs/design.md` in mselin/gta-c64, read as
@@ -67,11 +68,7 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
   stack page, `low_code`).
 - **Frame time.** One screen test (`tests/e2e/screen.test.mjs`, "whatever is on the screen not shown") fails
   with about 15 more cycles in every frame with no heat: keep such frames as they are.
-- **Done on the roadmap** (see `docs/ROADMAP.md` for each): the city, scrolling, the car, the panel, traffic and
-  the multiplexer, the player on foot, passers-by and scooter riders, water, Big Honk, pickups and drops, the
-  knife and the gun, heat, the police (chase, siren and its sound, busted, officers on foot who shoot and radio for backup, the
-  stolen police car, patrol cars, the pavement, the paint shop), hurt and wasted, the BUSTED and FLATLINED
-  banners, the title page and the disk loader, the play page.
+- **Done on the roadmap**: everything up to the play page and the police; `docs/ROADMAP.md` has each.
 - **Space for the siren switch.** The C64 reads only joystick port 2, and fire is getting in and out and the
   handbrake, so the browser's horn button is Space here: read once a frame only while in a police car, with
   CIA1's port A set to output for the scan and back to input after (`src/title.asm` leaves it input).
@@ -81,14 +78,16 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
 
 ## Changes
 
-- PR 21, on claude/confident-euler-70sqzi: `src/c128.asm` (BASIC 7 line, mover, MMU set-up), the game built
+- PR 22, on claude/confident-euler-70sqzi: `tools/logo128.mjs` (the digits, drawn over 64 with the stripes'
+  middles cut), `tools/picture.mjs` (`c128` draws it), `Makefile` (the dependency), `tests/e2e/c128.test.mjs`
+  (the picture as the build makes it), `tools/logo128.test.mjs`, ROADMAP, NOTES, `assets/README.md`.
+- PR 21 (#180, merged at 604341e): `src/c128.asm` (BASIC 7 line, mover, MMU set-up), the game built
   with `-D C128=1` (`io_in`/`all_ram` macros in `src/c64.inc`; `top_low` and the hole at `$ff00`-`$ff04`;
   `grip_of`, `m18`, lanes and colours moved), `tools/picture.mjs` (the c128 layout of the title picture),
   `Makefile` (`c128`, `test-c128`), `tests/e2e/vice.mjs` (`machine: 'c128'`, C128 ROMs fetched pinned into
   `.cache/`), `tests/e2e/c128.test.mjs`, CI (`make c128`, both pages validated, `public/c128/`), the pages,
   `docs/NOTES.md` ("3. Sleazeburg128"), `docs/ROADMAP.md` (#174 done in its first form). The C64 build is not
   byte-identical to before by design (`grip_of` and `m18` moved); the full test suite holds it.
-- PR 20 (#179) and PR 19 (#177): merged.
 
 ## Verification
 
@@ -100,8 +99,11 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
 - A load from `build/sleazeburg128.d64` in x128 with an emulated 1571 and true drive emulation (scratch script,
   not a test): it reached `start` with `$ff00` = `$3e`, `$d505` = `$b7` (C128 mode, 40 columns) and showed the
   title picture. Not checked there after fire (the tests hold the game).
+- The logo (PR 22): `node --test tools/*.test.mjs` 32 pass (5 new); `tests/e2e/c128.test.mjs` 2 pass with the
+  picture pixel-exact in x128. In the C64's cells 94 of the plaque's pixels take another colour, against 64's
+  105. The no-op logo fails the new tests; the digits' shapes are judged by eye only (the test reads `DIGITS`).
 - Unverified anywhere: real hardware (the owner's C64 and C128D); a 1571 load outside VICE; sounds only as
-  registers. The title picture still says "64": a logo of its own for Sleazeburg128 is for later.
+  registers.
 
 ## Dead ends
 
@@ -150,9 +152,9 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
 
 ## Next
 
-#180 (PR 21) is open: merge it when CI is green and its page is live at
-`https://mselin.github.io/Sleazeburg64/c128/`; then step 5 (push the two link commits, homepage first, each
-merged when green).
+Open PR 22 (the logo, closes #181) and merge it when green. Once
+`https://mselin.github.io/Sleazeburg64/c128/` is live, step 3: push the two link commits, homepage first, each
+merged when green.
 
 ## Subagent files
 

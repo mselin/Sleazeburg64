@@ -48,7 +48,7 @@ $(ASSETS) &: tools/assets.mjs tools/city.mjs tools/font.mjs
 $(TITLE_PIC): assets/title-sunset.png tools/picture.mjs tools/pack.mjs tools/font.mjs
 	$(NODE) tools/picture.mjs $< $@
 
-$(C128_PIC): assets/title-sunset.png tools/picture.mjs tools/pack.mjs tools/font.mjs
+$(C128_PIC): assets/title-sunset.png tools/picture.mjs tools/logo128.mjs tools/pack.mjs tools/font.mjs
 	$(NODE) tools/picture.mjs $< $@ '' '' c128
 
 build/loading.bin: assets/title-sunset.png tools/picture.mjs tools/pack.mjs tools/font.mjs
