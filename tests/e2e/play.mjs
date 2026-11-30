@@ -514,7 +514,7 @@ export async function pass(vice, L, w, bits, what) {
 }
 
 /**
- * The lights' state (police.lit_dir to lit_blink, and whether traffic.show calls lit_shade), as the model keeps it,
+ * The lights' state (police.lit_dir, and lit_want to lit_blink, and whether traffic.show calls lit_shade), as the model keeps it,
  * and each car's switch (police.lit_on; for the places with a car in them).
  */
 const litState = (t) => {
@@ -522,9 +522,9 @@ const litState = (t) => {
   return { dir: l.dir.map((d) => d & 255), want: l.want & 255, used: l.used, blink: l.blink, hooked: l.hooked, on: t.cars.map((c) => (c.on ? c.lit : 0)) };
 };
 async function readLit(vice, L, t) {
-  const b = await vice.read(L['police.lit_dir'], 6), at = await vice.read(L['traffic.shade_at'] + 1, 2);
+  const d = await vice.read(L['police.lit_dir'], 3), b = await vice.read(L['police.lit_want'], 3), at = await vice.read(L['traffic.shade_at'] + 1, 2);
   const on = await vice.read(L['police.lit_on'], t.n);
-  return { dir: [...b.subarray(0, 3)], want: b[3], used: b[4], blink: b[5], hooked: at.readUInt16LE(0) === L['police.lit_shade'], on: t.cars.map((c, i) => (c.on ? on[i] : 0)) };
+  return { dir: [...d], want: b[0], used: b[1], blink: b[2], hooked: at.readUInt16LE(0) === L['police.lit_shade'], on: t.cars.map((c, i) => (c.on ? on[i] : 0)) };
 }
 
 /**

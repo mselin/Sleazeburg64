@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CAR_SPRITE, assemble, readPanel, screenText, withProgram } from './game.mjs';
-import { LIGHT_BLUE, LIGHT_RED } from './traffic-model.mjs';
+import { LIGHT_BLUE, LIGHT_RED, LIT_SPRITES, OVER, plan } from './traffic-model.mjs';
 import { BUSTED, HURT, OFFICERS, PAINT, RAM, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { P, putPerson } from './people-model.mjs';
 import { DONUT } from './pickups-model.mjs';
@@ -292,37 +292,47 @@ test('an officer gets out of a slow police car near the player, in light blue, a
     await assertPicture(vice, Q, w, 'an officer on foot');
   }));
 
-test('a chasing police car is lit: light red and light blue by turns every 8 frames, with the light bar; a wrecked one and one with no heat are not', () =>
+test('a chasing police car is lit: white, with its light bar over it, light red and light blue by turns every 8 frames; a wrecked one and one with no heat are not', () =>
   quietRun(async (vice, w) => {
     const cop = await copNear(vice, w, 152); // (not near: no siren, so the border stays black for the picture)
     const empty = await putTrafficCar(vice, Q, w, 1, { x: 120, y: 24, dir: 0, cruise: 0, col: WHITE, wreck: 1 }); // (a wreck)
     empty.cop = 1;
     await vice.write(Q['police.cop'] + 1, [1]);
-    const shown = (c) => w.list.find((s) => s.x === c.px - w.cam.x + 8 + 11 && s.y === c.py - w.cam.y + 34 + 10);
+    // What is listed at a car's place, in the order listed: the car, then its bar if it has one.
+    const at = (c) => w.list.filter((s) => s.x === c.px - w.cam.x + 8 + 11 && s.y === c.py - w.cam.y + 34 + 10);
     const colours = [];
     let barred = 0;
     for (let i = 1; i <= 40; i++) {
       await pass(vice, Q, w, 0, `lit, ${i} frames`);
-      const s = shown(cop), e = shown(empty);
+      const [s, b, ...more] = at(cop), [e, ...bar] = at(empty);
       assert.ok(s && e, 'both shown');
-      colours.push(s.colour);
-      if (s.pointer !== CAR_SPRITE + cop.face) barred++;
-      assert.deepEqual([e.pointer, e.colour], [CAR_SPRITE + empty.face, WHITE], 'a wrecked police car: plain and white');
+      assert.deepEqual([s.pointer, s.colour, more.length], [CAR_SPRITE + cop.face, WHITE, 0], 'the police car itself: plain and white');
+      assert.deepEqual([e.pointer, e.colour, bar.length], [CAR_SPRITE + empty.face, WHITE, 0], 'a wrecked police car: plain and white, no bar');
+      colours.push(b ? b.colour & 15 : null);
+      if (!b) continue;
+      barred++;
+      assert.ok(LIT_SPRITES.includes(b.pointer) && b.colour & OVER, 'the bar: a frame of its own, listed to be over the car');
+      const [front] = plan(w.list).filter((p) => p.x === s.x && p.y === s.y).sort((p, q) => p.hw - q.hw);
+      assert.ok(LIT_SPRITES.includes(front.pointer), 'the bar in front of the car');
     }
-    assert.ok(colours.every((c) => c === LIGHT_RED || c === LIGHT_BLUE), `light red and light blue (${colours})`);
+    assert.ok(colours.every((c) => c === null || c === LIGHT_RED || c === LIGHT_BLUE), `light red and light blue (${colours})`);
     const runs = [];
     for (const c of colours) if (runs.length && runs[runs.length - 1].c === c) runs[runs.length - 1].n++; else runs.push({ c, n: 1 });
-    for (const r of runs.slice(1, -1)) assert.equal(r.n, 8, '8 frames each');
+    runs.forEach((r, k) => {
+      if (k > 0 && k < runs.length - 1 && r.c !== null && runs[k - 1].c !== null && runs[k + 1].c !== null) assert.equal(r.n, 8, '8 frames each');
+    });
     assert.ok(barred >= 35, `with the light bar once its frame is made (${barred} of 40 frames)`);
-    await assertPicture(vice, Q, w, 'a lit police car');
-    // The heat gone (a donut): plain and white again, and traffic.show back to water.shade.
+    await assertPicture(vice, Q, w, `a lit police car, its bar ${colours[39] === LIGHT_RED ? 'light red' : 'light blue'}`);
+    for (let i = 1; i <= 8; i++) await pass(vice, Q, w, 0, `lit, ${40 + i} frames`);
+    await assertPicture(vice, Q, w, `a lit police car, its bar ${colours[39] === LIGHT_RED ? 'light blue' : 'light red'}`);
+    // The heat gone (a donut): no bar, and traffic.show back to water.shade.
     Object.assign(w.pickups.items[0], { col: 200 >> 4, row: 24 >> 4, kind: DONUT }); // (a donut under the car)
     for (const [name, value] of [['col', 200 >> 4], ['row', 24 >> 4], ['kind', DONUT]]) await vice.write(Q[`pickups.${name}`], [value]);
     let k = 0;
     while (w.heat.level && k < 20) await pass(vice, Q, w, 0, `a donut, ${++k} frames`);
     assert.equal(w.heat.level, 0, 'the heat gone');
     await pass(vice, Q, w, 0, 'no heat');
-    assert.deepEqual([shown(cop).pointer, shown(cop).colour], [CAR_SPRITE + cop.face, WHITE], 'not lit with no heat');
+    assert.deepEqual(at(cop).map((s) => [s.pointer, s.colour]), [[CAR_SPRITE + cop.face, WHITE]], 'not lit with no heat: plain and white, no bar');
     assert.equal(w.traffic.lit.hooked, false, 'unhooked');
     await assertPicture(vice, Q, w, 'a police car with no heat');
   }));
@@ -980,7 +990,9 @@ test('at heat 5 the police helicopter comes from out of sight, its searchlight f
   quietRun(async (vice, w) => {
     const late = await overhead(vice, w);
     assert.equal(w.heli.shown?.length, 3, 'the rotor, the body and the searchlight are in view');
-    assert.deepEqual(w.list.slice(0, 3), w.heli.shown, 'listed first, the rotor first of all (on top)');
+    assert.deepEqual(w.list.slice(0, 3), w.heli.shown, 'listed first: the body, then the rotor, to be on top of it');
+    const [front, back] = plan(w.list).filter((p) => p.x === w.heli.shown[0].x && p.y === w.heli.shown[0].y).sort((p, q) => p.hw - q.hw);
+    assert.ok(front.colour & OVER && back.colour & 0x80, 'the rotor in front of the body');
     const rows = await readPanel(vice);
     assert.ok(rows.some((r) => r.includes(HELI_SAYS)), `the panel says so (${rows.join(' | ')})`);
     await assertPicture(vice, Q, w, 'the searchlight on the player');

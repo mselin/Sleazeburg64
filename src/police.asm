@@ -2120,7 +2120,7 @@ lit_hit         lda lit_bit,x
                 ldx traffic.t0
                 jmp water.shade
                 .cerror LIGHT_BLUE != (LIGHT_RED | 4), "the lights' colours"
-                .cerror SLOTS <= 6 && 2 * SLOTS + 1 > MAX_SPRITES, "no room in the list for every car and its bar"
+                .cerror SLOTS <= 6 && 3 + 2 * SLOTS > MAX_SPRITES, "no room in the list for the helicopter (listed first), every car and its bar"
                 .send
                 .section zp             ; (set by init)
 lit_want        .byte ?                 ; a way wanted ($ff: none)

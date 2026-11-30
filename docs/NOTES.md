@@ -210,8 +210,13 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     officers on foot have room 5, room 6 and what was left of 2 and 4. Since the lit police cars (#126) the
     rooms are nearly full: left, measured, room 1 3 bytes, 2 14, 3 3, 4 6, 5 7 and 6 6; `HIGH_CODE` 15 (29 in
     the sixteen-car build), `EXTRA_CODE` 9, the stack page 2, the main code below `$2000` 27 (11 in the
-    autopilot build). The lights' code is in rooms 1-5; their bits (`police.bar_mask`) in `HIGH_CODE`, but not
-    in the sixteen-car test build, which has no room and never has heat. The main code below `$2000` gained 6 bytes (39 are left in the game build), and `io_text`
+    autopilot build). The lights' code is in rooms 1-4; the light bar's table (`police.bar`, 37 bytes) is in `HIGH_CODE`,
+    but not in the sixteen-car test build, which has no room and never has heat. Since the bar became a sprite
+    of its own over the car (#171, 30 November 2026): `lit_want`, `lit_used` and `lit_blink` are in zero page
+    (none left below `$e0`), `lit_shade` in room 2, `lit_hit` in 4, `make_lit` and `lit_dir` in 1, `lit_make`
+    with `lit_pointer` and `lit_bit` in 3, `sprites.wrap` and `heli.corner_y` in 5 (the city viewer has a
+    `tile_room5` for them). Left, measured: rooms 1 7 bytes, 2 1, 3 1, 4 3, 5 5, 6 0; `HIGH_CODE` 3 (18 in
+    the sixteen-car build). The main code below `$2000` gained 6 bytes (39 are left in the game build), and `io_text`
     has 55 left. Zero page is full (to `$df`). The sixteen-car build had no room for the table in bss. Room 3 also holds the passers-by's shirts (moved from `people_high`, which the sixteen-car test build ran a byte
     past on 28 November 2026; `gap_code` and `basic_code` had no room left for them then). Any code or data can go there:
     it is in the program file where it runs, and nothing is copied. Three more places for code since 27 November 2026, each copied in by the byte at the end of start's

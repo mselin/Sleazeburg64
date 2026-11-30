@@ -511,14 +511,21 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
 - **Lit police cars** (#126, the owner's choice of 28 November 2026). The design's **Lights** (mselin/gta-c64#122):
   a police car chasing while there is heat, and from heat 3 every police car with an officer at the wheel
   (patrols too), is lit; never a wreck, one in the water, or the player's.
-  A lit car's colour swaps between light red (10) and light blue (14) every 8 frames, and it shows the light
-  bar: a strip across the roof, turning with the car, which in a one-colour sprite shows only where it pokes
-  1.5 pixels out of the car's sides (`tools/assets.mjs`, `barBits`). The bar is the same for way k and k + 8, so
-  the program keeps eight short lists of bits to set (`bar-at.bin`, `bar-mask.bin`) and makes a car's frame
-  with the bar into one of three sprites in bank 0 (`$0800`, where the BASIC line was, and `$0f80`, `$0fc0`):
-  at most one a frame, only in a frame with time to spare, never one the frame on the screen shows. Till its
-  frame is made (a frame or two) a lit car shows the plain one, still flashing. Where the C64 differs: the
-  design's two-coloured halves cannot be shown in a hires sprite, so the whole car flashes. Each car has the
+  A lit car stays white and shows the light bar over it (#171, 30 November 2026): a strip across the roof,
+  turning with the car, light red (10) or light blue (14), swapping every 8 frames. A hires sprite has one
+  colour, so the bar is a second sprite at the car's place, listed right after it (`police.lit_hit`), with a
+  frame of the bar alone. The bar is the same for way k and k + 8 and mirrored top to bottom, so the program
+  keeps one 37-byte table (`bar.bin`, `tools/assets.mjs`) and makes a way's bar frame from it
+  (`police.lit_make`) into one of three sprites in bank 0 (`$0800`, where the BASIC line was, and `$0f80`,
+  `$0fc0`): at most one a frame, only in a frame with time to spare, never one the frame on the screen shows.
+  Till its frame is made (a frame or two) a lit car shows without its bar. Which sprite is in front: a lower
+  hardware sprite is, so `sprites.plan` hands out sprites 7 down to 1 (it handed out 1 up to 7), and of two
+  things at the same y the one listed later is in front. Where the count goes round (the earlier one on
+  sprite 1, the later on 7), a thing whose colour has bit 6 set (`$40`, which the video chip does not read)
+  swaps frame and colour with the one before it (`sprites.wrap`). The helicopter uses it too: its body is
+  listed first and its rotor after, with `$40`. Where the C64 differs: the design's bar is red on one side
+  and blue on the other, swapping; here the whole bar is one colour at a time. It is 3 pixels thick, not 2
+  (the car's middle is a pixel, not between two). Each car has the
   design's switch (mselin/gta-c64#130), `police.lit_on`, worked out by `police.lit_switch` in every frame with
   heat: on for a chasing car, and from heat 3 for a patrol with its officer; it stays on once the officer is
   out (the car is then `traffic.wreck` 2, an empty police car, not a wreck: 1); off for a wreck or a flooded

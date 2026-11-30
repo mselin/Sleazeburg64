@@ -20,16 +20,17 @@ front of it, flashing red and blue), which answers the police part of that quest
 
 1. Find the room. Check: every section's spare bytes >= 0 in every build. Status: done (all builds assemble:
    `make`, `make c128`, `make music`; scratch room.sh over game, CARS=16, C128, viewer, music viewer, HONK=0).
-2. `tools/assets.mjs`: `bar.bin`, 37 bytes (below). Check: `node --test tools/*.test.mjs`. Status: written,
-   its test not yet updated.
-3. `src/sprites.asm` plan: the countdown hw and the wrap swap (colour bit 6); `src/heli.asm`: body listed
-   first, rotor `LIGHT_GREY | $40`. Check: helicopter tests, screen test timing. Status: written, untested.
+2. `tools/assets.mjs`: `bar.bin`, 37 bytes (below). Check: `node --test tools/*.test.mjs`. Status: done (32 pass).
+3. `src/sprites.asm` plan: the countdown hw, the wrap swap (colour bit 6), and `used` (sprites 7 down to
+   8 - n on); `src/heli.asm`: body listed first, rotor `LIGHT_GREY | $40`. Check: the new plan test in
+   `tests/e2e/traffic.test.mjs` (passes), helicopter tests, screen test timing. Status: written, rerunning.
 4. `src/police.asm`: `lit_shade` (`and #7`), `lit_hit` (an overlay entry after the body), `lit_make` (bar-only
-   frame). Check: police tests; a new picture test of a lit car and of a white one at heat 0. Status: written,
-   untested.
-5. JS models (`tests/e2e/traffic-model.mjs`, `game.mjs`, `play.mjs`, `police.test.mjs`). Check: full
-   `make test`, no late frames.
-6. ROADMAP ("Lit police cars") and NOTES (rooms), with the C64's differences. PR "Closes #171", merge when green.
+   frame). Check: police tests, the lit car's pictures (both colours) and a white one at heat 0. Status:
+   written, rerunning.
+5. JS models (`tests/e2e/traffic-model.mjs`, `game.mjs`, `play.mjs`, `heli-model.mjs`, `police.test.mjs`).
+   Check: full `make test`, no late frames. Status: written.
+6. ROADMAP ("Lit police cars") and NOTES (rooms), with the C64's differences: written. PR "Closes #171",
+   merge when green.
 
 ## Established
 
@@ -71,15 +72,20 @@ front of it, flashing red and blue), which answers the police part of that quest
 
 ## Changes
 
-- Uncommitted on `claude/confident-euler-70sqzi` (from `main` at 9af7ff0): Makefile (`bar.bin`),
-  tools/assets.mjs, src/sprites.asm, src/heli.asm, src/police.asm, src/main.asm (viewer's `tile_room5`).
+- Uncommitted on `claude/confident-euler-70sqzi` (b2321f4 holds steps 1-4 as first written): `sprites.used`, the
+  list-size check (`3 + 2 * SLOTS`, the helicopter's 3 first), the tests and models of step 5, ROADMAP, NOTES.
 
 ## Verification
 
-- `make`, `make c128`, `make music`: assemble. No tests run yet.
+- `make`, `make c128`, `make music`: assemble. `node --test tools/*.test.mjs`: 32 pass.
+- The new plan test (traffic.test.mjs, "of two things listed at the same place"): passes.
+- police + traffic + honk e2e, before the `used` fix: 48 of 70 pass; the 22 failures were all pictures with
+  fewer than seven sprites (the wrong sprites on). Rerunning after the fix. Full `make test`: not run yet.
 
 ## Dead ends
 
+- Counting the hardware sprites down (7 to 1) without changing `sprites.used` (which switches sprites on):
+  with fewer than seven listed the wrong ones were on, and every such picture failed. Change both together.
 - The first room.sh printed nothing when the build had errors (64tass stops before warnings): it now turns
   the checks into warnings. Lines with `?` (car.asm's ternary check) are left as they are.
 - x128 started with joysticks on both ports booted in C64 mode: give it port 2 only (`tests/e2e/vice.mjs`).
@@ -127,10 +133,8 @@ front of it, flashing red and blue), which answers the police part of that quest
 
 ## Next
 
-Step 2-5 tests: `tools/assets.test.mjs` (bar list tests, about lines 20 and 124-137, to `bar.bin`'s 37
-bytes), `tests/e2e/game.mjs:51-56` (assets.barAt/barMask, copBitmap), then the JS models: traffic-model.mjs
-(show's lit branch, the plan's countdown and wrap), play.mjs (lit_dir .. lit_blink no longer together:
-lines 517-527, 587), police.test.mjs:312 (lit colour, bit 6), heli-model.mjs (rotor after the body, $40).
+When the police/traffic/honk rerun passes: commit and push, then the full `make test` in the background (about
+25 minutes; check `frame.missed` failures, the screen test is timing-tight). Then the PR "Closes #171".
 
 ## Subagent files
 

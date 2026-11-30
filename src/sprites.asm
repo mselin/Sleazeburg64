@@ -224,7 +224,7 @@ show_frame      bcc +                   ; a new frame: its plan is shown, and th
 +               sty ptrs + 1
                 lda frame.cur_sxh       ; sprite 0's x bit 8; put adds the others'
                 sta SPRITE_X_HIGH
-                lda cur_end             ; how many of sprites 1-7 are used
+                lda cur_end             ; how many of sprites 7-1 are used
                 sec
                 sbc cur
                 cmp #8
@@ -337,6 +337,6 @@ return          lda #1
 bit_set         .byte 1, 2, 4, 8, 16, 32, 64, 128
 bit_clear       .byte $fe, $fd, $fb, $f7, $ef, $df, $bf, $7f
 twice           .byte 0, 2, 4, 6, 8, 10, 12, 14
-used            .byte 0, 2, 6, 14, 30, 62, 126, 254     ; sprites 1 to n on
+used            .byte 0, $80, $c0, $e0, $f0, $f8, $fc, $fe ; sprites 7 down to 8 - n on (plan counts down)
 
                 .bend

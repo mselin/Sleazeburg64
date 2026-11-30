@@ -17,8 +17,7 @@ const player = readFileSync(join(dir, 'player.bin'));
 const playerMade = readFileSync(join(dir, 'player-made.bin'));
 const playerAll = readFileSync(join(dir, 'player-all.bin'));
 const skaters = readFileSync(join(dir, 'skaters.bin'));
-const barAt = readFileSync(join(dir, 'bar-at.bin'));
-const barMask = readFileSync(join(dir, 'bar-mask.bin'));
+const bar = readFileSync(join(dir, 'bar.bin'));
 
 test('the city is the same one as in the browser game', () => {
   const city = generate();
@@ -120,33 +119,35 @@ test('the car looks the same turned a quarter turn: its 16 directions are one sh
   for (let k = 0; k < 16; k++) assert.equal(car[k * 64 + 63], 0, 'the 64th byte of each sprite is unused');
 });
 
-test('a lit police car\'s light bar: pixels added to the car\'s frame, the same list for k and k + 8, nubs both sides', () => {
-  const starts = [...barAt.subarray(0, 9)], bytes = barAt.subarray(9);
-  assert.equal(starts[0], 0);
-  assert.equal(starts[8], bytes.length, 'the last start is the end');
-  assert.equal(barMask.length, bytes.length);
-  for (let k = 0; k < 16; k++) {
-    const frame = car.subarray(k * 64, k * 64 + 64);
-    const lit = Uint8Array.from(frame);
-    const from = starts[k & 7], to = starts[(k & 7) + 1];
-    assert.ok(to - from >= 2, `direction ${k}: a list`);
-    for (let n = from; n < to; n++) {
-      assert.ok(bytes[n] < 63, 'within the sprite');
-      assert.ok(barMask[n] !== 0);
-      assert.equal(frame[bytes[n]] & barMask[n], 0, `direction ${k}: only pixels the car does not have`);
-      lit[bytes[n]] |= barMask[n];
+test('a lit police car\'s light bar: its own frame, across the car\'s middle, inside it, the same for k and k + 8', () => {
+  assert.equal(bar.length, 37, 'the first half of the table: the rest is the same mirrored');
+  // The frame as police.lit_make makes it: rows 6-14, the middle byte entry 8r + way (past the half kept, entry
+  // 72 minus that), and its bit 7 in the byte after.
+  const frameOf = (k) => {
+    const f = new Uint8Array(63);
+    for (let r = 0; r < 9; r++) {
+      const i = r * 8 + (k & 7), b = bar[i < bar.length ? i : 72 - i];
+      f[(6 + r) * 3 + 1] = b;
+      f[(6 + r) * 3 + 2] = b & 0x80;
     }
-    // the nubs are either side of the car: across its middle, half of the added pixels each way from the centre
+    return f;
+  };
+  for (let k = 0; k < 16; k++) {
+    const f = frameOf(k), body = car.subarray(k * 64, k * 64 + 63);
     const a = (k * Math.PI) / 8;
-    let left = 0, right = 0;
+    let n = 0, left = 0, right = 0;
     for (let j = 0; j < 21; j++)
-      for (let i = 0; i < 24; i++)
-        if ((lit[j * 3 + (i >> 3)] & ~frame[j * 3 + (i >> 3)]) & (0x80 >> (i & 7))) {
-          const v = -(i - 12) * Math.sin(a) + (j - 10) * Math.cos(a);
-          if (v < 0) left++;
-          else right++;
-        }
-    assert.ok(left > 0 && right > 0, `direction ${k}: nubs both sides (${left}, ${right})`);
+      for (let i = 0; i < 24; i++) {
+        if (!(f[j * 3 + (i >> 3)] & (0x80 >> (i & 7)))) continue;
+        n++;
+        assert.ok(body[j * 3 + (i >> 3)] & (0x80 >> (i & 7)), `direction ${k}: pixel ${i},${j} is on the car`);
+        const u = (i - 12) * Math.cos(a) + (j - 10) * Math.sin(a), v = -(i - 12) * Math.sin(a) + (j - 10) * Math.cos(a);
+        assert.ok(Math.abs(u) <= 1.5 && Math.abs(v) <= 4.5, `direction ${k}: pixel ${i},${j} is on the bar (${u}, ${v})`);
+        if (v <= -3) left++;
+        if (v >= 3) right++;
+      }
+    assert.ok(n >= 15 && n <= 36, `direction ${k}: a bar's worth of pixels (${n})`);
+    assert.ok(left > 0 && right > 0, `direction ${k}: across the car, from side to side (${left}, ${right})`);
   }
 });
 
