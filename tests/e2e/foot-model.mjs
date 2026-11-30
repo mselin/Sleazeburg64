@@ -106,7 +106,7 @@ export class Player {
     if (i < 0) return;
     const c = traffic.cars[i], car = this.car;
     traffic.stolen = c.cop || c.patrol ? 1 : 0; // a police car, chasing or on patrol: a stolen one (police.cruiser)
-    traffic.mineOn = c.lit ?? 0; // (its switch, the player's now: police.take_cop)
+    traffic.mineOn = (c.lit ?? 0) & 1; // (its switch, the player's now, no longer answering a call: police.take_cop)
     // Taken from its driver (heat-model.mjs): 4, or a police car's 16, and that police car's heat straight up to 2 in
     // the one rise, if it was below (mselin/gta-c64#126).
     const h = this.heat;

@@ -385,14 +385,15 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     see it. It stops answering when its siren goes off, or when the player takes the car. In the design's
     [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), **Backup**
     ("Heard coming") and **Lights and siren**.
+    **On the C64** (mselin/Sleazeburg64#178): done, below ("Backup is heard coming").
   - **Banners along the top of the view** (mselin/gta-c64#142, by mselin/gta-c64#143). OFFICER DOWN, a job
     starting or ending, BUSTED and FLATLINED were drawn across the middle of the view, where the player is, and
     hid them for 2.5 to 3.2 seconds, often in a chase. The banner is now a strip along the top of the view, ending
     above the player's part of it however many lines it has, and the district and radio names at the top move
     below it while it is up. In the design's
     [Banners](https://github.com/mselin/gta-c64/blob/main/specs/design.md#banners).
-    **On the C64** (mselin/Sleazeburg64#178): to do. `police.backup` and `police.officer_down` send the cars, but
-    the siren is heard only within `NOTICE` (150 pixels).
+    **On the C64** (mselin/Sleazeburg64#187): to do. The one banner, BUSTED or WASTED, is screen rows 9-13
+    (`police.BAND`), the middle of the view; officer down has none (the radio says it in the panel).
 - Fighting on foot, by the design's
   [Fighting on foot](https://github.com/mselin/gta-c64/blob/main/specs/design.md#fighting-on-foot): fire uses
   the gun while there is ammo, then the knife if the player has one, otherwise fists. A punch knocks someone
@@ -574,6 +575,17 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   there are at most five traffic cars, a patrol is 7 % of them, and there was no room for the distances; and
   the wait counts down only in frames with heat (`police.backup_tick`, from `lit_switch`), the call needing heat
   anyway. The flooding half has nothing to do here: only the player's car floods (below).
+- **Backup is heard coming** (#178, the browser game's mselin/gta-c64#140 and mselin/gta-c64#141). A car a radio
+  call sends (`police.respond`, from `backup` and from officer down's `all_units`), one on patrol and not yet
+  chasing, has its switch on at once and marked as answering the call: `police.lit_on` is $81, bit 7 the mark.
+  `lit_switch` hears a marked car from twice `NOTICE` (`hear`: the difference halved before `within`), so its
+  siren sounds from 300 pixels; only the police within `NOTICE` flash the border, as before. Switching on keeps
+  the mark (`lit_set` ORs the 1 in); everything that turns a switch off writes 0 and so clears it too: with no
+  heat (`lit_shade`'s `unhook`), flooded or a wreck, a new car, and the player taking the car (`take_cop` keeps
+  only bit 0 for the player's own switch, so the car they leave is not marked). Where the C64 differs: the
+  halving rounds down, so the reach is 300 pixels one way and 301 the other; and with no heat the switches go off
+  the first time a car is shown, as the lights always have, so a marked car out of view while the heat goes and
+  comes back before any car is shown keeps its mark (no room for clearing them in every frame with no heat).
 - **Ramming** (#143, the design's crime table). The player's car hitting a traffic car at `RAM` (205/256 pixels a
   frame, the design's 40 a second) or faster is 9 heat for a police car with an officer in it, 2 for a car with a
   driver, 0.5 for one with none (`traffic.hit`, `who`, `rammed`). Where the C64 differs: the speed is the
@@ -593,12 +605,11 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   pushed or wades, its driver gets out into the water and swims for land: an officer from a police car, and a
   passer-by from any other.
 - **The police car's own picture** (#171, the owner, 29 November 2026: "police cars didn't look like police
-  cars yet, and sirens weren't blaring, nor red/blue lights blinking"). A check of a chase in VICE (on #171)
-  found the lights and the siren working as built above, but a lit car gives up the white that marks the police
-  for two of the civilian colours, with only pixel nubs for its bar, so the cars that chase look like traffic.
-  The siren sounds only with the police within 150 pixels (NOTICE). To decide and build: the police car's own
-  picture at heat 0, and a lit car that still reads as police (the bar flashing on a white body needs a second
-  sprite or a multicolour frame), with picture tests.
+  cars yet, and sirens weren't blaring, nor red/blue lights blinking"): done. A check of a chase in VICE found
+  the lights and the siren working, but a lit car gave up the white that marks the police for two of the
+  civilian colours, so the cars that chase looked like traffic. Now a lit car stays white with its light bar
+  over it ("Lit police cars", above). The siren sounds with the police within 150 pixels (NOTICE), or 300 for
+  a car answering a radio call (#178, "Backup is heard coming", above).
 - Sound effects, and two original tunes (#12, #172): the title page's, which plays on the sunset picture before
   anything is unpacked, and the car radio's, in a car. That is all the music the C64 version has, by the owner's
   decision (29 November 2026); the radio of several tunes is Sleazeburg128's (#176). The tunes and the effects
