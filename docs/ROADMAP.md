@@ -312,8 +312,9 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     player on foot (within 7 × PERSON, at once). The design's [Cars](https://github.com/mselin/gta-c64/blob/main/specs/design.md#cars)
     now gives the traffic's mix: sedan 50 %, van 15 %, taxi 15 %, sports car 13 %, police car on patrol 7 %.
   - **Flatlined without the hospital's bill is a bust** (mselin/gta-c64#118, by mselin/gta-c64#120). Wasted with
-    less than the $500 bill, the player goes as if busted: to the police station, weapons taken, fined a fifth of
-    their cash; with $0 it is the jail ending (BUSTED AND BROKE). The banner still says FLATLINED. In the design's
+    less than the $500 bill, the player goes as if busted: to the police station, weapons taken, fined by the heat
+    (a fifth of the cash until mselin/gta-c64#144, below); with less than the fine it is the jail ending (BUSTED
+    AND BROKE). The banner still says FLATLINED. In the design's
     [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), under
     "Wasted or busted".
   - **The police ram the player's car from heat 3** (mselin/gta-c64#119, by mselin/gta-c64#121). A chasing car
@@ -394,6 +395,14 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     [Banners](https://github.com/mselin/gta-c64/blob/main/specs/design.md#banners).
     **On the C64** (mselin/Sleazeburg64#187): to do. The one banner, BUSTED or WASTED, is screen rows 9-13
     (`police.BAND`), the middle of the view; officer down has none (the radio says it in the panel).
+  - **The fine goes up with the heat, in dollars** (mselin/gta-c64#144, by mselin/gta-c64#145). Busted, the
+    player was fined a fifth of their cash at any heat, and a fifth never takes all of it, so a bust ended the
+    game only with no cash at all. The fine is now by the heat at the arrest: $100 at heat 0 or 1, $250 at 2,
+    $500 at 3, $750 at 4 and $1000 at 5. With less than the fine, the game is over: the jail ending, BUSTED AND
+    BROKE; with exactly the fine, the player pays it all and plays on. The hospital's $500 bill is unchanged, and
+    flatlined short of it is a bust, fined by the heat as above. In the design's
+    [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), under
+    "Wasted or busted".
 - Fighting on foot, by the design's
   [Fighting on foot](https://github.com/mselin/gta-c64/blob/main/specs/design.md#fighting-on-foot): fire uses
   the gun while there is ammo, then the knife if the player has one, otherwise fists. A punch knocks someone
