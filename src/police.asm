@@ -116,12 +116,13 @@ next_car        ldx looked
                 dex
                 bpl each_car
 +               rts
-; Every police car with an officer at the wheel chases the player (officer_down).
+; Every police car with an officer at the wheel chases the player (officer_down): one on patrol answers the
+; call (respond).
 all_units       ldx #SLOTS - 1
 -               stx looked
                 jsr unit
                 bcs +
-                jsr gate_join
+                jsr respond
 +               ldx looked
                 dex
                 bpl -
@@ -308,7 +309,6 @@ each            stx looked
                 lda traffic.ph,x
                 sbc traffic.ph + SLOTS
                 jsr within
-                ldx looked
                 bcs next
                 sec
                 lda traffic.pl + N1,x
@@ -317,7 +317,6 @@ each            stx looked
                 lda traffic.ph + N1,x
                 sbc traffic.ph + SLOTS + N1
                 jsr within
-                ldx looked
                 bcs next
                 lda #1
                 sta around
@@ -356,13 +355,25 @@ quiet           jsr hush
                 lda #PULSE              ; (the gate off: silent)
                 sta SID + 4
                 rts
-; C clear if the difference A (high), Y (low) is NOTICE or less either way.
-within          tax
+; lit_switch: within, for a car answering a radio call (lit_x bit 7: respond) the difference halved first, so
+; that it is heard from twice as far (the design's "Heard coming"): from 2 * NOTICE one way, 2 * NOTICE + 1 the
+; other (the halving rounds down). X kept.
+hear            bit lit_x
+                bpl within
+                cmp #$80                ; (the sign)
+                ror a
+                pha
+                tya
+                ror a
+                tay
+                pla
+; C clear if the difference A (high), Y (low) is NOTICE or less either way. X kept.
+within          pha
                 tya
                 clc
                 adc #NOTICE
                 tay
-                txa
+                pla
                 adc #0
                 beq +                   ; 0-255
                 cmp #1
@@ -391,14 +402,10 @@ first           .byte 0                 ; the ways that close the gaps, the long
 second          .byte 0
 looked          .byte 0                 ; watch: the car looked at
 patrol          .fill SLOTS, 0          ; 1: a police car on patrol in ordinary traffic
-pave_wait       .byte 0                 ; frames before driving on the pavement is a crime again
 patrol_near     .byte 0                 ; 1: one of them within PATROL_NOTICE of the player, this frame
-roll            .byte 0                 ; new_car
 aim             .fill CROWD, 0          ; an officer's frames before they can shoot again (by people's places)
 shot            .byte 0                 ; 1: the player is being hurt by an officer's shot
 stolen          .byte 0                 ; 1: the player's car is a police car (foot.take; foot.out_here ends it)
-wail            .byte 0                 ; frames into the siren's wail
-tone            .byte 0                 ; what the siren's voice plays: 0 nothing, 1 the low note, 2 the high
 boxed_for       .byte 0                 ; frames boxed in (here: watch clears it in any build)
 window_for      .byte 0                 ; frames with an officer at the window
                 .send
@@ -500,6 +507,9 @@ how_slow            .byte 0                 ; slower: how slow
                 .send
 
                 .section low_more       ; (where there is room: main.asm)
+space_down      .byte 0                 ; own_switch: $10 if Space was down last time (here for room)
+lit_now         .byte 0                 ; lit_switch: 1 if switched on this frame
+lit_x           .byte 0                 ; lit_switch: the car looked at's switch (bit 7, answering a call: hear)
                 .send
 
                 .section stack_code     ; (where there is room: waiting.asm)
@@ -627,9 +637,22 @@ paint_heli      jsr paint_look
                 .send
                 .section tile_room1
 gate_paint      #io_gate paint_io
+; (here for room: the police's sections are full)
+pave_wait       .byte 0                 ; frames before driving on the pavement is a crime again
+roll            .byte 0                 ; new_car
+wail            .byte 0                 ; frames into the siren's wail
+tone            .byte 0                 ; what the siren's voice plays: 0 nothing, 1 the low note, 2 the high
                 .send
 
                 .section police_extra   ; (where there is room: waiting.asm)
+; Police car X (looked), with an officer at the wheel, sent by a radio call (backup, all_units): one on patrol
+; answers it, its lights and siren on at once and marked as answering (lit_on bit 7: heard from twice as far,
+; hear), till they go off (lit_switch, lit_shade) or the player takes it (take_cop); then, like one chasing
+; already, it chases (join_io).
+respond         lda patrol,x
+                beq gate_join
+                lda #$81
+                sta lit_on,x
 gate_join       #io_gate join_io        ; (gates to under the I/O area: main.asm)
 
                 .send
@@ -762,19 +785,19 @@ lit_each        lda traffic.on,x
                 cmp #3
                 bcc lit_kept
 lit_set         lda #1
-                sta lit_on,x
                 sta lit_now
+                ora lit_on,x            ; (keeping the mark: respond)
+                sta lit_on,x
 lit_kept        lda lit_on,x
                 beq lit_next
-                stx lit_x               ; on: is the player near?
+                sta lit_x               ; on: is the player near? (heard from twice as far, answering a call: hear)
                 sec
                 lda traffic.pl,x
                 sbc traffic.pl + SLOTS
                 tay
                 lda traffic.ph,x
                 sbc traffic.ph + SLOTS
-                jsr within
-                ldx lit_x
+                jsr hear
                 bcs lit_far
                 sec
                 lda traffic.pl + N1,x
@@ -782,8 +805,7 @@ lit_kept        lda lit_on,x
                 tay
                 lda traffic.ph + N1,x
                 sbc traffic.ph + SLOTS + N1
-                jsr within
-                ldx lit_x
+                jsr hear
                 bcs lit_far
                 lda #1
                 sta lit_near
@@ -842,6 +864,7 @@ take_cop        lda cop,x
                 ora patrol,x
                 sta stolen
                 lda lit_on,x
+                and #1                  ; (no longer answering a call: respond)
                 sta mine_on
                 rts
 ; With no heat, at the wheel of a police car (watch): its switch, which alone sounds the siren then.
@@ -863,11 +886,8 @@ left_car        lda cop,x
 +               rts
 +               jmp quiet
 mine_on         .byte 0                 ; 1: the switch of the police car the player is driving is on
-space_down      .byte 0                 ; own_switch: $10 if Space was down last time
 lit_on          .fill SLOTS, 0          ; 1: police car X's lights and siren are switched on
 lit_near        .byte 0                 ; 1: one switched on is within NOTICE of the player, this frame
-lit_now         .byte 0                 ; lit_switch: 1 if switched on this frame
-lit_x           .byte 0                 ; lit_switch: the car looked at
                 .send
                 .section police_extra
 ; Officer down (the design's "Officer down"): police officer X killed by the player (people.crime, after its 28
@@ -1730,7 +1750,7 @@ b_each          stx looked
                 bcs b_next
                 lda patrol,x            ; (not chasing: join_io clears it)
                 beq b_next
-                jsr gate_join
+                jsr respond
                 dec b_left
                 beq +
 b_next          ldx looked

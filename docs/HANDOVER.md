@@ -9,79 +9,62 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 29 November 2026 (the earlier parts of it are merged: PRs #177-#183): "Have the car sprites and
-people sprites changed in size? Also police cars didn't look like police cars yet, and sirens weren't blaring,
-nor red/blue lights blinking."
-
-Then, 30 November: "Continue". Picked: issue #171, the police car's own look (white body, the light bar in
-front of it, flashing red and blue), which answers the police part of that question.
+The owner, 30 November 2026: "do #178, the sirens". Issue #178: "Backup is heard coming: a radio-called
+police car's siren, on at once and heard from twice as far". A car sent is switched on as it is sent, marked as
+answering a call (the mark clears when its siren goes off or the player takes it), and heard from 2 x NOTICE.
+Tests: the police model and a test in `tests/e2e/police.test.mjs`.
 
 ## Plan
 
-1. Find the room. Check: every section's spare bytes >= 0 in every build. Status: done (all builds assemble:
-   `make`, `make c128`, `make music`; scratch room.sh over game, CARS=16, C128, viewer, music viewer, HONK=0).
-2. `tools/assets.mjs`: `bar.bin`, 37 bytes (below). Check: `node --test tools/*.test.mjs`. Status: done (32 pass).
-3. `src/sprites.asm` plan: the countdown hw, the wrap swap (colour bit 6), and `used` (sprites 7 down to
-   8 - n on); `src/heli.asm`: body listed first, rotor `LIGHT_GREY | $40`. Check: the new plan test in
-   `tests/e2e/traffic.test.mjs` (passes), helicopter tests, screen test timing. Status: done (passes).
-4. `src/police.asm`: `lit_shade` (`and #7`), `lit_hit` (an overlay entry after the body), `lit_make` (bar-only
-   frame). Check: police tests, the lit car's pictures (both colours) and a white one at heat 0. Status:
-   done (passes).
-5. JS models (`tests/e2e/traffic-model.mjs`, `game.mjs`, `play.mjs`, `heli-model.mjs`, `police.test.mjs`).
-   Check: full `make test`, no late frames. Status: done (passes).
-6. ROADMAP ("Lit police cars") and NOTES (rooms), with the C64's differences: done. PR #184 "Closes #171":
-   open, merged when its checks are green.
+1. `src/police.asm`: the mark, `respond`, `hear`; room for them. Check: `make`, `make c128`, `make music`,
+   room.sh over game, C128, `SPAWN=0 CARS=16`, `HONK=0` all >= 0. Status: done (C64 police_high 0, late 0).
+2. JS model (`tests/e2e/play.mjs` backup/officerDown/lit switch, `traffic-model.mjs` lit). Check: the
+   police and heat tests pass. Status: done.
+3. A test in `tests/e2e/police.test.mjs`: backup marks a patrol car and switches it on in the same frame; the
+   siren sounds with it between NOTICE and 2 x NOTICE away; the mark goes when the player takes it. Check: passes.
+   Status: done (two tests, "heard coming").
+4. ROADMAP (police: "Heard coming", the C64's halving) and this file. Check: written. Status: done.
+5. Full `make test` (about 10 minutes, in a subagent or background). Check: all pass, no late frames.
+   Status: running.
+6. PR "Closes #178"; merge when green.
 
 ## Established
 
-- **The design** (`specs/design.md` lines 654-675, "Lights and siren"): bar light red (10) and light blue (14),
-  swapping 6 times a second; on in a chasing car with heat > 0 and in manned police cars from heat 3. Police
-  car white, 20x11; the browser's bar 2 px thick, 9 long, inside the car. C64 differences to write down: the
-  whole bar one colour at a time (`lit_blink & 8`); no blue bonnet and boot.
-- **The car is already white** (`src/police.asm` `new_car`, `traffic.col = WHITE`). Today a lit car swaps
-  the whole frame for a car-with-nubs frame in one colour: it reads as a red or blue car, not a police car.
-- **Decision: an overlay sprite.** The body stays the plain white car frame; a second entry, listed right after
-  it at the same place, shows a bar-only frame (3 slots, chosen by `face & 7`: ways k and k+8 give the same
-  bar). Hires sprites have one colour, so the bar needs its own sprite.
-- **Sprite order.** A lower hardware sprite is in front. `sprites.plan` sorts stably (equal y keeps listing
-  order); the first seven kept get hw = kept+1, reuses take `b_hw - 7,x`. Counting down instead (hw =
-  7 - kept mod 7; same size, same cycles) puts the later-listed of a same-y pair in front, except at the wrap
-  (body hw 1, overlay hw 7). The wrap fix: an entry with colour bit 6 ($40) that gets hw 7 after its partner's
-  1 swaps frame and colour with the entry before it. The VIC ignores colour bits 4-7; bit 7 marks multicolour
-  (`show_frame`'s `bpl`, mux's `asl`), so bit 6 is free. This also fixes the helicopter rotor's wrap.
-- **Every-frame cost.** Nothing may add cycles to frames at heat 0 (the screen test, above); the countdown is
-  free, the wrap fix costs only on reuses. Rejected: storing y/x twice in `traffic.show` (9 bytes saved,
-  about 120 cycles a frame with traffic).
-- **Room, as it is now** (scratch `room.sh`: a copy of `src/` with each `.cerror A > B` turned into a `.warn`
-  of B - A and negative fills clamped to 0): `HIGH_CODE` 3 (CARS=16: 18), tile rooms 7/1/1/3/5/0, zero page
-  0 below $e0, heli_zp 5, once_sq 520, boot about 37. An overfull tile room pushes the next ones (a clamped
-  fill): read the first negative one, not the sum.
-- **The bar's table is symmetric**: mirrored top to bottom, way k is way 8 - k, so entry i (row 6 + r, way k
-  at 8r + k) equals entry 72 - i; `bar.bin` keeps entries 0-36 and `lit_make` reads 72 - i past them
-  (`cmp #BAR_HALF / bcc / eor #$ff / adc #72`). `tools/assets.mjs` throws if the symmetry fails.
-- **Where things went**: `lit_want`, `lit_used`, `lit_blink` in zero page (set in `police.init`, boot);
-  `lit_dir` in room 1, `lit_pointer`/`lit_bit` in room 3, `heli.corner_y` moved to room 5, `sprites.wrap` in
-  room 5 (the viewer has a `tile_room5` with its code now). The 16-car test build (no heat, ever) leaves out
-  `bar` (`bar = lit_make`) and skips the list-size check.
-- **Tile rooms**: the city has exactly 78 tiles; `TILE_ROOM` stays 80 (not needed: kept for new tiles).
-- **Merging, testing, frame time**: `.claude/CLAUDE.md`; `make test` about 25 minutes (last full run 182
-  end-to-end, 27+5 tools); one screen test fails with about 15 more cycles in a frame with no heat.
-- **Memory**: the map and what is where: `docs/NOTES.md` ("Commodore 64 port"). Code run every frame must fit
-  the small gaps; code run now and then lives under the I/O area through `io_gate`.
-- **Not tried on real hardware:** everything has run only in VICE. The owner tests on a C64 and a C128D.
+- **The design** ("Heard coming", mselin/gta-c64#140; browser `respond(c)`): a car sent by backup or officer
+  down (only one not chasing yet) has lights and siren on at once and `respond` set; `sirenNear` hears it from
+  `NOTICE.car * BACKUP.hear` (2); `copLightsStep` clears `respond` when the siren is off or it is the player's
+  car. Only the police close (`around`, NOTICE) flash the border: the reach is the siren's sound only.
+- **The C64's way**: the mark is bit 7 of `police.lit_on` ($81: on and answering). `respond` (police_extra,
+  falls into `gate_join`) marks a patrol car and joins it; `backup` and `all_units` call it. Everything that
+  turns a switch off writes 0 (lit_off, `unhook` at heat 0, `new_car`, `foot.asm` out), so the mark goes with
+  it. `lit_set` ORs 1 in (keeps the mark); `take_cop` takes `lit_on & 1` into `mine_on` (own_switch EORs it).
+- `hear` (police_high, falls into `within`): with `lit_x` bit 7 set, the difference (A high, Y low) shifted
+  right as a signed number first: heard within -300..+301 px each way (the halving rounds down). The model must
+  do the same: `(((d << 16) >> 17) + 150) & 0xffff) <= 300`.
+- `within` keeps X now (pha/pla for tax/txa): the `ldx looked` after it in `watch` and `ldx lit_x`/`stx lit_x`
+  in `lit_kept` went. `off_x`/`off_y` still need theirs (they use X themselves).
+- Room (room.sh, scratchpad `room/room.sh`, prints FREE per `.cerror`): moved `pave_wait`, `roll`, `wail`,
+  `tone` to tile_room1 (3 left) and `space_down`, `lit_now`, `lit_x` to low_more (4 left). After: C64
+  police_high 0, late 0, low_code 10; C128 police_high 0, late 1, low_code 0 (C128 has none there); 16 cars
+  police_high 15, late 2. Tables sized by SLOTS (17 with 16 cars) must stay put.
+- Tests read variables by label (`play.mjs` 60-63: `police.wail`, `tone`, `mine_on`...): moving them is safe.
+- With no heat, switches (and so the mark) go off only the first time a car is shown in view (`lit_shade`'s
+  `unhook`; the model's `show`). Clearing them in every frame with no heat costs 3+ bytes in police_high (0
+  free) and the C128's low_code (0 free): kept lazy and written down in ROADMAP as where the C64 differs. The
+  second test puts a wrecked traffic car in view so that the clearing happens.
 
 ## Changes
 
-- On `claude/confident-euler-70sqzi`, PR #184 (Closes #171): b2321f4 (steps 1-4 as first written), f4ee976
-  (`sprites.used`, the list-size check `3 + 2 * SLOTS` with the helicopter's 3 first, the tests and models,
-  ROADMAP, NOTES), then the handover.
+- Sleazeburg64, branch `claude/confident-euler-70sqzi` (from main 42dc1d7): `src/police.asm`;
+  `tests/e2e/play.mjs` (`respond`, used by `backup` and `officerDown`), `traffic-model.mjs` (`litSwitch`:
+  `hear`, the mark kept), `foot-model.mjs` (`mineOn` takes `lit & 1`), `police.test.mjs` (two tests, "heard
+  coming"); `docs/ROADMAP.md` ("Backup is heard coming" on the C64, and the #171 entry).
 
 ## Verification
 
-- `make`, `make c128`, `make music`: assemble.
-- Full `make test` (30 November 2026): tools 32 of 32, end-to-end 183 of 183 (one more than before: the new
-  plan test), emulator test's three screenshots; no late frames. CI runs the same on PR #184.
-- Unverified: real hardware (a C64 and a C128D); only VICE so far.
+- `make`, `make c128`, `make music` assemble; rooms as above.
+- `node --test tests/e2e/police.test.mjs`: the 41 earlier tests passed; the two new ones pass.
+- Still to run: the full `make test` (frame budget, the C128 and every other suite).
 
 ## Dead ends
 
@@ -134,10 +117,8 @@ front of it, flashing red and blue), which answers the police part of that quest
 
 ## Next
 
-#171 is finished once PR #184 merges. Candidates for the next task (open issues): #178, backup's siren on at
-once and heard from twice as far (the rest of the owner's "sirens weren't blaring" question); #172, the C64's
-two tunes; then Sleazeburg128's #175 (modern) and #176 (the radio). The owner picks.
+Step 5: the full `make test` in the background; then commit, push, PR "Closes #178", merge when green.
 
 ## Subagent files
 
-- None for #171.
+- None for #178.

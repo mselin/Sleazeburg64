@@ -114,10 +114,13 @@ export class Traffic {
    * police.lit_switch, once a frame with heat before makeLit: each police car's switch. On in a chasing car, and
    * from heat 3 in one on patrol with an officer at the wheel (switching on wins); off for good for one that
    * flooded, and for a wreck; off with the heat below 3 and the player further than NOTICE (150) either way.
-   * litNear: one switched on is within NOTICE of the player, the player's own included (ownSwitch: `space`).
+   * litNear: one switched on is within NOTICE of the player, the player's own included (ownSwitch: `space`); one
+   * answering a radio call (lit bit 7: play.mjs respond) from twice as far, its difference halved first, rounding
+   * down (police.hear: -300 to 301 pixels).
    */
   litSwitch(space = 0) {
     const level = this.heat?.level ?? 0, { px, py } = this.player, within = (d) => w16(d + 150) <= 300;
+    const hear = (c, d) => within(c.lit & 0x80 ? (d << 16) >> 17 : d);
     this.litNear = this.stolen ? (this.ownSwitch(space), this.mineOn) : 0;
     for (const c of this.cars) {
       if (!c.on) continue;
@@ -126,9 +129,9 @@ export class Traffic {
         continue;
       }
       const set = c.cop || (c.patrol && !c.wreck && level >= 3);
-      if (set) c.lit = 1;
+      if (set) c.lit |= 1; // (keeping the mark)
       if (!c.lit) continue;
-      if (within(c.px - px) && within(c.py - py)) this.litNear = 1;
+      if (hear(c, c.px - px) && hear(c, c.py - py)) this.litNear = 1;
       else if (!set && level < 3) c.lit = 0;
     }
   }

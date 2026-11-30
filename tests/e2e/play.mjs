@@ -80,6 +80,12 @@ export function modelTraffic(t) {
 }
 
 const signed = (lo, hi) => ((hi << 8) | lo) << 16 >> 16;
+/**
+ * police.respond: police car `c`, with an officer at the wheel, sent by a radio call (backup, officer down). One on
+ * patrol answers it: its lights and siren on at once, marked as answering (lit bit 7: heard from twice as far,
+ * Traffic.litSwitch). Then, like one chasing already, it chases (police.join_io).
+ */
+const respond = (c) => Object.assign(c, { lit: c.patrol ? 0x81 : c.lit, cop: 1, patrol: 0, cruise: 255 });
 /** The player's car in the program: where it is, how it moves, the way it faces, its colour, and its spin. */
 export async function readCar(vice, L) {
   if (L['car.colour'] - L['car.pos_x'] !== 13) throw new Error('readCar expects pos, vel, angle, inside and colour in a row');
@@ -134,7 +140,8 @@ export class World {
   /**
    * police.officer_down: police officer `p` killed (after its 28 heat). Seen by an officer on foot who is not down
    * within OFFICERS.NOTICE (FOOT_NOTICE) of them either way, or by a police car with an officer at the wheel (on,
-   * cop or patrol, not a wreck, not going down) within NOTICE: the heat up to at least 3, and every such car chases.
+   * cop or patrol, not a wreck, not going down) within NOTICE: the heat up to at least 3, and every such car chases,
+   * one on patrol answering the call (respond).
    */
   officerDown(p) {
     const near = (d, lim) => ((d + lim) & 0xffff) <= 2 * lim;
@@ -143,7 +150,7 @@ export class World {
       || this.traffic.cars.some((c) => unit(c) && near(c.px - p.px, 150) && near(c.py - p.py, 150));
     if (!seen) return;
     if (this.heat.level < 3) this.heat.add(H.LEVELS[3] - this.heat.points);
-    for (const c of this.traffic.cars) if (unit(c)) Object.assign(c, { cop: 1, patrol: 0, cruise: 255 });
+    for (const c of this.traffic.cars) if (unit(c)) respond(c);
   }
   /** One pass of the main loop with the joystick held as given. */
   step(bits) {
@@ -365,7 +372,7 @@ export class World {
     let left = OFFICERS.BACKUP_CARS;
     for (let k = t.n - 1; k >= 0 && left; k--) {
       const c = t.cars[k];
-      if (unit(c) && c.patrol) Object.assign(c, { cop: 1, patrol: 0, cruise: 255 }), left--;
+      if (unit(c) && c.patrol) respond(c), left--;
     }
     if (left < OFFICERS.BACKUP_CARS) this.backupWait = OFFICERS.RADIO_WAIT;
   }

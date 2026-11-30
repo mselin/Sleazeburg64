@@ -516,6 +516,72 @@ test('an officer on foot near the player radios for backup: two patrol cars chas
     assert.deepEqual([last.cop, last.patrol], [1, 0], 'then the officer calls the last one');
   }));
 
+// ---------- heard coming ----------
+test('a patrol car a radio call sends is switched on as it is sent, and heard from twice as far: the siren once it is within 300 pixels, and the border black', () =>
+  quietRun(async (vice, w) => {
+    const [sent, seer] = await stabOfficer(vice, w, async () => [
+      await putPatrol(vice, w, 0, 520), // 320 pixels off
+      await putPerson(vice, Q, w.people, 2, { x: 325, y: 24, way: 2, spd: P.COP_PACE, col: P.OFFICER, officer: 1 }), // 115 from them, 125 from the player
+    ]);
+    assert.deepEqual([w.heat.level, sent.cop, sent.patrol], [3, 1, 0], 'officer down: it chases');
+    assert.equal(sent.lit, 0x81, 'switched on as it is sent, and marked as answering the call');
+    assert.deepEqual([...(await vice.read(Q['police.lit_on'], 1))], [0x81], 'in the program too');
+    // The officer who saw it goes (nobody else near to sound the siren), and the car comes.
+    seer.on = 0;
+    await vice.write(Q['people.on'] + 2, [0]);
+    const gaps = [sent.px - w.player.px];
+    for (let k = 1; k <= 150 && !w.traffic.tone; k++) {
+      await pass(vice, Q, w, 0, `it comes, ${k} frames`);
+      gaps.push(sent.px - w.player.px);
+    }
+    assert.notEqual(w.traffic.tone, 0, `the siren heard (${gaps})`);
+    const [before, at] = gaps.slice(-2);
+    assert.ok(before > 301 && at <= 301 && at > 150, `heard from 301 pixels, not from further (${gaps})`);
+    assert.deepEqual([sent.lit, w.traffic.around], [0x81, 0], 'still marked; no police around');
+    assert.equal(await border(vice), 0, 'the border black: the siren only');
+  }));
+
+test('a police car is no longer answering a call once its siren goes off, or once the player takes it: then heard from 150 pixels only', () =>
+  quietRun(async (vice, w) => {
+    await putOnFoot(vice, Q, w, 200, 24, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+    await putHeat(vice, Q, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
+    /** Police car `i`, `x` pixels along, answering a call, its officer out (it stays where it is). */
+    const answering = async (i, x) => {
+      const c = await putTrafficCar(vice, Q, w, i, { x, y: 24, dir: 0, cruise: 0, col: WHITE, wreck: 2 });
+      Object.assign(c, { cop: 1, lit: 0x81 });
+      await vice.write(Q['police.cop'] + i, [1]);
+      await vice.write(Q['police.lit_on'] + i, [0x81]);
+      return c;
+    };
+    const far = await answering(0, 450); // 250 pixels off, out of view
+    // (A wreck in view: with no heat, every switch goes off the first time a car is shown, police.lit_shade.)
+    await putTrafficCar(vice, Q, w, 2, { x: 120, y: 24, dir: 0, cruise: 0, col: 5, wreck: 1 });
+    for (let k = 1; k <= 3; k++) await pass(vice, Q, w, 0, `one answering a call 250 pixels off, ${k} frames`);
+    assert.deepEqual([far.lit, w.traffic.around], [0x81, 0], 'on and marked; no police around');
+    assert.notEqual(w.traffic.tone, 0, 'the siren heard');
+    // Its siren off (a donut: no heat), and on again with heat: no longer answering, not heard from 250 pixels.
+    Object.assign(w.pickups.items[0], { col: 200 >> 4, row: 24 >> 4, kind: DONUT });
+    for (const [name, value] of [['col', 200 >> 4], ['row', 24 >> 4], ['kind', DONUT]]) await vice.write(Q[`pickups.${name}`], [value]);
+    let k = 0;
+    while (w.heat.level && k < 20) await pass(vice, Q, w, 0, `a donut, ${++k} frames`);
+    await pass(vice, Q, w, 0, 'no heat');
+    assert.deepEqual([w.heat.level, far.lit], [0, 0], 'no heat: its siren off');
+    await putHeat(vice, Q, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
+    for (let k = 1; k <= 3; k++) await pass(vice, Q, w, 0, `heat again, ${k} frames`);
+    assert.deepEqual([far.lit, w.traffic.tone], [1, 0], 'on again, no longer answering: not heard from 250 pixels');
+    // One answering a call, taken: the player's switch on, not answering; left, it is heard from 150 pixels only.
+    const near = await answering(1, 212);
+    await pass(vice, Q, w, 0, 'one answering a call beside the player');
+    assert.equal(near.lit, 0x81, 'marked');
+    await inOrOut(vice, w, 0, 'getting in');
+    assert.deepEqual([w.traffic.stolen, w.traffic.mineOn], [1, 1], 'the player\'s, its switch on');
+    assert.deepEqual([...(await vice.read(Q['police.mine_on'], 1))], [1], 'no longer answering, in the program too');
+    await inOrOut(vice, w, 1, 'getting out');
+    const left = w.traffic.cars[w.traffic.mine];
+    assert.deepEqual([left.cop, left.wreck, left.lit], [1, 2, 1], 'left with its switch on, not answering');
+  }));
+
 // ---------- a stolen police car ----------
 /** On foot in the street, a police car coming west at them: it stops for them, and they walk up and get in. */
 async function carjackCop(vice, w) {
