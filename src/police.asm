@@ -582,6 +582,10 @@ init            lda #15                 ; the siren's voice (the first): full vo
                 sta around
                 sta siren
                 sta flash
+                sta lit_used
+                sta lit_blink
+                lda #$ff                ; (no lit car's frame wanted)
+                sta lit_want
                 rts
 
                 .send
@@ -2054,21 +2058,25 @@ reasons_hi      .byte >(r0, r1, r2, r3, r4)
                 .send
 
 ; A lit police car (the design's "Lights and siren"): one chasing while there is heat, or any with an officer at
-; the wheel (not a wreck, which an empty one is here) from heat 3, not in the water. Its colour swaps light red /
-; light blue every 8 frames (6 times a second), and it shows the light bar (tools/assets.mjs: nubs poking out of
-; its sides) from one of three frames made from the car's with the bar added: COP_FRAME_0 and COP_FRAMES (main.asm).
-; A frame is made for a way a lit car faced with none made (lit_want), at most one a frame and only in a frame
-; with time to spare, into one the frame on the screen does not show (lit_used); till then the car shows its plain
-; frame, flashing. The traffic's colour is worked out here (traffic.show calls lit_shade in place of water.shade)
-; only from a frame with heat (make_lit puts it there): lit_shade puts water.shade back once the heat is 0.
+; the wheel (not a wreck, which an empty one is here) from heat 3, not in the water. The car stays white; a
+; second sprite at the same place, listed after it and so in front of it (sprites.plan), shows the light bar
+; across its roof, all light red or all light blue, swapping every 8 frames (6 times a second). The bar's
+; frames are made from bar (tools/assets.mjs) into three slots, COP_FRAME_0 and COP_FRAMES (main.asm), one for
+; each of three ways (the bar is the same for a way and its opposite, face and face + 8). A frame is made for
+; a way a lit car faced with none made (lit_want), at most one a frame and only in a frame with time to spare,
+; into one the frame on the screen does not show (lit_used); till then the car shows without its bar.
+; traffic.show calls lit_shade in place of water.shade only from a frame with heat (make_lit puts it there):
+; lit_shade puts water.shade back once the heat is 0.
                 .section tile_room2     ; (where there is room: main.asm)
-; traffic.show: car X's colour (A), and its frame as sprite Y with the bar if it is lit and one is made. X, Y kept.
+; traffic.show: car X's colour (A), listed as sprite Y, and its bar as sprite Y + 1 if it is lit and one is
+; made. X, Y kept.
 lit_shade       lda status.heat
                 beq unhook
                 lda lit_on,x            ; (its switch: lit_switch)
                 beq plain
 lit             stx traffic.t0
                 lda traffic.face,x
+                and #7
                 ldx #2
 -               cmp lit_dir,x
                 bne +
@@ -2076,7 +2084,7 @@ lit             stx traffic.t0
 +               dex
                 bpl -
                 sta lit_want
-                jmp lit_colour
+                ldx traffic.t0
 plain           jmp water.shade
 unhook          stx traffic.t0          ; with no heat, every switch off
                 ldx #SLOTS - 1
@@ -2092,33 +2100,32 @@ unhook          stx traffic.t0          ; with no heat, every switch off
                 jmp water.shade
                 .send
                 .section tile_room4     ; (the same)
-lit_hit         lda lit_pointer,x
-                sta sprites.u_p,y
-                lda lit_bit,x
+lit_hit         lda lit_bit,x
                 ora lit_used
                 sta lit_used
-lit_colour      ldx traffic.t0
+                lda lit_pointer,x
+                sta sprites.u_p + 1,y
+                lda sprites.u_y,y
+                sta sprites.u_y + 1,y
+                lda sprites.u_xl,y
+                sta sprites.u_xl + 1,y
+                lda sprites.u_xh,y
+                sta sprites.u_xh + 1,y
                 lda lit_blink
                 and #8
                 lsr
-                ora #LIGHT_RED          ; (and LIGHT_BLUE = LIGHT_RED | 4)
-                rts
-; Sprite pointer A's address (bank 0) into the word at X in zero page (lit_make).
-frame_at        sta 1,x
-                lda #0
-                lsr 1,x
-                ror
-                lsr 1,x
-                ror
-                sta 0,x
-                rts
-lit_pointer     .byte COP_FRAME_0 / 64, COP_FRAMES / 64, COP_FRAMES / 64 + 1
-lit_bit         .byte 1, 2, 4
-lit_dir         .byte $ff, $ff, $ff     ; the way each of those faces ($ff: none made yet)
-lit_want        .byte $ff               ; a way wanted ($ff: none)
-lit_used        .byte 0                 ; which of them the frame worked out shows (bits 0-2)
-lit_blink       .byte 0                 ; frames with heat, for the flashing
+                ora #LIGHT_RED | $40    ; (and LIGHT_BLUE = LIGHT_RED | 4; $40: over the car, sprites.wrap)
+                sta sprites.u_c + 1,y
+                inc sprites.n
+                ldx traffic.t0
+                jmp water.shade
                 .cerror LIGHT_BLUE != (LIGHT_RED | 4), "the lights' colours"
+                .cerror SLOTS <= 6 && 2 * SLOTS + 1 > MAX_SPRITES, "no room in the list for every car and its bar"
+                .send
+                .section zp             ; (set by init)
+lit_want        .byte ?                 ; a way wanted ($ff: none)
+lit_used        .byte ?                 ; which of lit_pointer's frames the frame worked out shows (bits 0-2)
+lit_blink       .byte ?                 ; frames with heat, for the flashing
                 .send
                 .section tile_room1     ; (the same)
 ; Once a frame with heat (watch, before traffic.show): the hook, the flashing, and a frame for a way wanted, if
@@ -2146,52 +2153,62 @@ lit_done        lda #$ff                ; (lit_make: none wanted now)
 lit_none        lda #0                  ; (traffic.show says which the next shows)
                 sta lit_used
                 rts
+lit_dir         .byte $ff, $ff, $ff     ; the way (face & 7) each of lit_pointer's frames is for ($ff: none
+                                        ; made yet)
                 .send
                 .section tile_room3     ; (the same)
-; Make frame X, for way Y: the car's frame (CAR_SPRITE + Y) with the bar's bits set.
+; Make frame X, for way Y (0-7): empty but for the bar, rows 6-14, from bar's column 1 (column 2 is its
+; bit 7, where the bar lying across reaches x 16; column 0 is empty).
 lit_make        tya
                 sta lit_dir,x
-                and #7                  ; (the bar is the same for Y and Y + 8)
-                pha
                 lda lit_pointer,x
-                ldx #traffic.cx         ; (free until traffic.show, as traffic.cy)
-                jsr frame_at
-                tya
-                clc
-                adc #CAR_SPRITE
-                ldx #traffic.cy
-                jsr frame_at
+                sta traffic.cx + 1      ; (free until traffic.show, as traffic.cy)
+                lda #0
+                lsr traffic.cx + 1
+                ror
+                lsr traffic.cx + 1
+                ror
+                sta traffic.cx
+                sty traffic.cy
+                lda #0
                 ldy #62
--               lda (traffic.cy),y
-                sta (traffic.cx),y
+-               sta (traffic.cx),y
                 dey
                 bpl -
-                pla
-                tax
-                lda bar_at,x            ; the bar's list, from its end down
-                sta traffic.cy
-                lda bar_at + 1,x
-                tax
--               dex
-                ldy bar_byte,x
-                lda (traffic.cx),y
-                ora bar_mask,x
+                lda traffic.cy
+                ora #8 * 8              ; row 14's
+                ldy #14 * 3 + 1
+-               sta traffic.cy
+                cmp #BAR_HALF
+                bcc +
+                eor #$ff                ; (past the half kept, the same as 72 - it: the carry set)
+                adc #72
++               tax
+                lda bar,x
                 sta (traffic.cx),y
-                cpx traffic.cy
-                bne -
+                iny
+                and #$80
+                sta (traffic.cx),y
+                dey
+                dey
+                dey
+                dey
+                lda traffic.cy
+                sec
+                sbc #8                  ; the row above (none above row 6: the carry clear)
+                bcs -
                 jmp lit_done
+lit_pointer     .byte COP_FRAME_0 / 64, COP_FRAMES / 64, COP_FRAMES / 64 + 1
+lit_bit         .byte 1, 2, 4
                 .send
-                .section tile_room5     ; (the same)
-bar_at          .binary "bar-at.bin", 0, 9      ; where each way's list starts in bar_byte and bar_mask
-bar_byte        .binary "bar-at.bin", 9
-                .send
-; (In the test build with more cars, whose variables run over code that runs only with heat, which it never has,
-; the bits are left out too: there is no room for them.)
+BAR_HALF        = 37
+; (In the test build with more cars, which never has heat, nor the room for them, the bar's bytes are left out.)
 .if SLOTS <= 6
                 .section police_high    ; (the same: waiting.asm)
-bar_mask        .binary "bar-mask.bin"
-                .send
+bar             .binary "bar.bin"       ; by row 6-14, then by way 0-7: the first BAR_HALF of them (the rest
+                .cerror * - bar != BAR_HALF, "the light bar's table" ; are the same as 72 minus where they
+                .send                   ; would be: tools/assets.mjs)
 .else
-bar_mask        = bar_byte
+bar             = lit_make
 .endif
                 .bend

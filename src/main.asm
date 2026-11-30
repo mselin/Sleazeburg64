@@ -702,6 +702,7 @@ char_of         lda cam_hi,x
                 .include "sprites.asm"
 .if VIEWER != 0
                 .dsection tile_room2
+                .dsection tile_room5
                 .dsection tile_room6
 .endif
 .if VIEWER == 0
