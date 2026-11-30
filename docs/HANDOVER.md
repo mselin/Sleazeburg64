@@ -31,7 +31,7 @@ Then, 30 November: "make a Sleazeburg128 logo for the title picture"
 2. PR 21 (closes #174): the first Sleazeburg128, the classic game in C128 mode, `make c128`, its x128 test
    (`tests/e2e/c128.test.mjs`) and its page (`site/c128/`, linked from `site/index.html`, deployed at
    `https://mselin.github.io/Sleazeburg64/c128/`). Check: full `make test`, CI, page deployed. Status: merged
-   as #180 at 604341e; the page waits on `main`'s deploy.
+   as #180 at 604341e; the page is live.
 3. Links to Sleazeburg128. Both sites take their game lists from mselin.github.io's `games.json`
    (`.github/scripts/games.py` writes the homepage cards; mselin/mselin's `games_table.py --check` compares its
    README rows with the published file). Sleazeburg128 has nothing to play in a browser, so `games.json` has an
@@ -42,7 +42,7 @@ Then, 30 November: "make a Sleazeburg128 logo for the title picture"
 4. The owner's police question: done. Sizes changed by #126 (car 19×10 → 20×11, people 1/1.2); the police
    car's own picture was never made (#171); siren and lights in a VICE chase: findings on #171.
 5. PR 22 (closes #181): Sleazeburg128's logo, 128 on the title picture's plaque for 64 (`tools/logo128.mjs`).
-   Check: `tools/logo128.test.mjs`, the x128 test, CI. Status: open as #182; tests pass locally.
+   Check: `tools/logo128.test.mjs`, the x128 test, CI. Status: merged as #182 at a6e8356; #181 closed.
 
 ## Established
 
@@ -78,7 +78,7 @@ Then, 30 November: "make a Sleazeburg128 logo for the title picture"
 
 ## Changes
 
-- PR 22, on claude/confident-euler-70sqzi: `tools/logo128.mjs` (the digits, drawn over 64 with the stripes'
+- PR 22 (#182, merged at a6e8356): `tools/logo128.mjs` (the digits, drawn over 64 with the stripes'
   middles cut), `tools/picture.mjs` (`c128` draws it), `Makefile` (the dependency), `tests/e2e/c128.test.mjs`
   (the picture as the build makes it), `tools/logo128.test.mjs`, ROADMAP, NOTES, `assets/README.md`.
 - PR 21 (#180, merged at 604341e): `src/c128.asm` (BASIC 7 line, mover, MMU set-up), the game built
@@ -152,8 +152,7 @@ Then, 30 November: "make a Sleazeburg128 logo for the title picture"
 
 ## Next
 
-Merge PR 22 (#182, the logo) when green; then the task is done.
-Candidates after it: the C128's modern difficulty (#175) and its radio (#176); the police car's own picture
+The task is done: every step above is merged. Pick the next task with the owner. Candidates: the C128's modern difficulty (#175) and its radio (#176); the police car's own picture
 (#171) and backup heard coming (#178); the C64's two tunes (#172).
 
 ## Subagent files
