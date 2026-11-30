@@ -394,6 +394,14 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     [Banners](https://github.com/mselin/gta-c64/blob/main/specs/design.md#banners).
     **On the C64** (mselin/Sleazeburg64#187): to do. The one banner, BUSTED or WASTED, is screen rows 9-13
     (`police.BAND`), the middle of the view; officer down has none (the radio says it in the panel).
+  - **The fine goes up with the heat, in dollars** (mselin/gta-c64#144, by mselin/gta-c64#145). Busted, the
+    player was fined a fifth of their cash at any heat, and a fifth never takes all of it, so a bust ended the
+    game only with no cash at all. The fine is now by the heat at the arrest: $100 at heat 0 or 1, $250 at 2,
+    $500 at 3, $750 at 4 and $1000 at 5. With less than the fine, the game is over: the jail ending, BUSTED AND
+    BROKE; with exactly the fine, the player pays it all and plays on. The hospital's $500 bill is unchanged, and
+    flatlined short of it is a bust, fined by the heat as above. In the design's
+    [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), under
+    "Wasted or busted".
 - Fighting on foot, by the design's
   [Fighting on foot](https://github.com/mselin/gta-c64/blob/main/specs/design.md#fighting-on-foot): fire uses
   the gun while there is ammo, then the knife if the player has one, otherwise fists. A punch knocks someone
