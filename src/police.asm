@@ -348,13 +348,18 @@ flashing        dec siren
                 lda siren_colours,x
                 sta VIC_BORDER
                 jmp wailing             ; and the sound
-quiet           jsr hush
-                lda #0
+quiet           jmp siren_off           ; (where there is room)
+                .section radio_code     ; (main.asm)
+siren_off       jsr hush
+                lda tone                ; only as the siren stops, the gate off (silent): while it is quiet, voice 1
+                beq +                   ; is the car radio's
+                lda #PULSE
+                sta SID + 4
++               lda #0
                 sta wail
                 sta tone
-                lda #PULSE              ; (the gate off: silent)
-                sta SID + 4
                 rts
+                .send
 ; lit_switch: within, for a car answering a radio call (lit_x bit 7: respond) the difference halved first, so
 ; that it is heard from twice as far (the design's "Heard coming"): from 2 * NOTICE one way, 2 * NOTICE + 1 the
 ; other (the halving rounds down). X kept.

@@ -20,7 +20,7 @@ voice 3 Big Honk's honk). It must be original, with title, author and copyright 
 1. Room (from the survey, `docs/handover/room-survey.md`): (B) tile characters keyed by pixels only
    (`tools/assets.mjs:34`), 120 become 54 (64-117); chars 120-183 ($3bc0-$3dbf, 512 bytes) are the radio's
    code. (A) The game drops `char_colour` (`main.asm:829`, $4400, never read in play): $4400-$44ff (256) is
-   the radio's data. Check: `make` OK, room.sh, tools tests, viewer and picture tests unchanged. Status: to do.
+   the radio's data. Check: `make` OK, room.sh, tools tests, viewer and picture tests unchanged. Status: done.
 2. A compact radio player (`src/radio.asm`), its compile check and model beside `tools/tune.mjs`, with unit
    tests and an e2e test holding the 6502 player to the model every frame (as `player.test.mjs`). Status: to do.
 3. Idle-time playing: after `video.ahead` (`jmp main_loop` becomes `jmp radio.frame`), interrupts on, skipped
@@ -55,9 +55,9 @@ voice 3 Big Honk's honk). It must be original, with title, author and copyright 
   to freq hi each frame from frame 3); no sweep; orders/patterns as SUNSET; read ahead with a hard restart;
   frequency worked out at ages 0 and 1 only. Voices: bass 1, drums 2, lead 3.
 - SID owners: V1 siren (`police.asm` init :576-588 sets $d418=15, +2=0, +3=8, +5=0, +6=$f0; `wailing`
-  :1036-1057 writes +0, +1, +4; `quiet` :351-357 writes +4=PULSE every frame with no heat: change it to
-  write only when `tone` was non-zero). V2 chop (`heli.asm`: +7=0, +8=7, +12=7 from foot.asm:101-102, +13
-  0/1 at :67; `chop` :199-204 writes +11 every frame while about; about = `police.hook` is $4c). V3 honk
+  :1036-1057 writes +0, +1, +4; `quiet` wrote +4=PULSE every frame with no heat: now `siren_off`, in the
+  radio's room (police_high was full), writes it only as the siren stops, when `tone` was non-zero). V2 chop (`heli.asm`: +7=0, +8=7, +12=7 from foot.asm:101-102, +13
+  0/1 at each spawn, :67, so the radio must not restore +13; `chop` :199-204 writes +11 every frame while about; about = `police.hook` is $4c). V3 honk
   (`honk.asm` :88-91 +14=0, +19=$04, +20=0; `honking` :136-153 writes +15, +18 while `flap` != 0).
 - Sharing: a busy voice gets only its effect's setup registers back from the radio each frame (above); a
   free voice gets all 7. The radio never writes $d418. On foot the sequencer holds and free voices' gates go
@@ -70,11 +70,18 @@ voice 3 Big Honk's honk). It must be original, with title, author and copyright 
 
 ## Changes
 
-None yet for part 2. Branch `claude/confident-euler-70sqzi` from main 21cb7e2.
+Branch `claude/confident-euler-70sqzi` from main 21cb7e2 (no PR yet).
+- Step 1: `tools/assets.mjs` keys tile characters by pixels only (54 of them, 64-117) and checks they end by
+  `RADIO_FIRST_CHAR` 120; page 4 of tiles.bin is left empty. `src/main.asm`: `.dsection radio_code` in chars
+  120-183 ($3bc0, 512 bytes), `radio_page` with `.dsection radio_data` at $4400 (256) instead of char_colour.
+  `tools/assets.test.mjs`: the per-character colour tests become "no two alike, end by 120" and "each tile
+  one multicolour colour". `src/police.asm`: `quiet` is `jmp siren_off` (radio_code), which gates voice 1 off
+  only as the siren stops (police_high had 0 bytes; now 14 free).
 
 ## Verification
 
-Nothing yet for part 2.
+- Step 1: `make` and `make c128` OK; tools tests 41/41; e2e city-viewer, screen, police, music 75/75
+  (before the siren_off move); police and honk 51/51 after it.
 
 ## Dead ends
 
@@ -127,11 +134,10 @@ Nothing yet for part 2.
 
 ## Next
 
-Room B+A: change the key in `tools/assets.mjs:34` to the pixels only, add a check that the tile characters
-end by char 120; in `src/main.asm` (game only, VIEWER==0) a radio code section at $3bc0-$3dbf and a radio data
-section replacing `char_colour` at $4400; replace `tools/assets.test.mjs:51-69`'s per-character colour tests
-with: no two tile characters alike, tile characters end by 120, each tile's colour multicolour; check
-`tests/e2e/music.test.mjs:188`. Run make, room.sh, tools tests.
+Step 2: `slide=` in parseTune (the title's compile refuses it); `tools/radio.mjs` (compileRadio: speed >= 3, no
+filter, no sweep, waves of 1-2 entries, no wave loop; one data page; emit; class Radio, the model, with foot and
+busy inputs); `src/radio.asm` (init, frame: the raster check, sequencer, ages, freq, output with busy
+restore, `jmp main_loop`); unit tests; `tests/e2e/radio.test.mjs` as player.test.mjs with inputs per frame.
 
 ## Subagent files
 
