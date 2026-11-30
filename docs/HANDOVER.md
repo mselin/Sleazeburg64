@@ -30,8 +30,8 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
    tunes), the C64's two tunes (title, car radio), #171-#178.
 4. PR 21 (closes #174): the first Sleazeburg128, the classic game in C128 mode, `make c128`, its x128 test
    (`tests/e2e/c128.test.mjs`) and its page (`site/c128/`, linked from `site/index.html`, deployed at
-   `https://mselin.github.io/Sleazeburg64/c128/`). Check: full `make test`, CI, page deployed. Status: on the
-   branch; see Next.
+   `https://mselin.github.io/Sleazeburg64/c128/`). Check: full `make test`, CI, page deployed. Status: open as
+   #180, full `make test` passed locally; waiting on CI.
 5. Links to Sleazeburg128. Both sites take their game lists from mselin.github.io's `games.json`
    (`.github/scripts/games.py` writes the homepage cards; mselin/mselin's `games_table.py --check` compares its
    README rows with the published file). Sleazeburg128 has nothing to play in a browser, so `games.json` gets an
@@ -96,9 +96,12 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
   picture pixel-exact; fire starts the game with `$ff00` = `$3e` and C128 mode kept (`$d505` bit 6 clear); the
   panel; 100 frames held to the C64's models. It fails with the C64's picture layout or one pixel wrong.
   `html-validate` passes both pages. Builds in this checkout are byte-identical to the scratch worktree's.
-- Full `make test` with these changes: see Next.
+- Full `make test` with these changes, locally: passed (27 unit, 182 end-to-end, the C128 two among them).
+- A load from `build/sleazeburg128.d64` in x128 with an emulated 1571 and true drive emulation (scratch script,
+  not a test): it reached `start` with `$ff00` = `$3e`, `$d505` = `$b7` (C128 mode, 40 columns) and showed the
+  title picture. Not checked there after fire (the tests hold the game).
 - Unverified anywhere: real hardware (the owner's C64 and C128D); a 1571 load outside VICE; sounds only as
-  registers.
+  registers. The title picture still says "64": a logo of its own for Sleazeburg128 is for later.
 
 ## Dead ends
 
@@ -147,12 +150,12 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
 
 ## Next
 
-PR 21 is pushed; CI runs the full `make test` (build job: 15 minutes at most). Meanwhile, in
-`/home/user/s128`: the full local `make test` (scratchpad `full-test.log`), then `tests/e2e/c128.test.mjs` for
-the screenshots, then a load from `build/sleazeburg128.d64` in x128's emulated 1571. Merge when green; then
-step 5 (push the two link commits, homepage first).
+#180 (PR 21) is open: merge it when CI is green and its page is live at
+`https://mselin.github.io/Sleazeburg64/c128/`; then step 5 (push the two link commits, homepage first, each
+merged when green).
 
 ## Subagent files
 
-- `docs/handover/c128.md`: C128 research (boot, x128 in tests, memory, modes); done, to fold into step 5.
+- `docs/handover/c128.md`: C128 research (boot, x128 in tests, memory, modes); folded into `docs/NOTES.md`
+  ("3. Sleazeburg128") and deleted.
 - `docs/handover/police-check.md`: a chase in VICE; done, folded into the comment on #171 and deleted.
