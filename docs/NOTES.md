@@ -331,6 +331,67 @@ A briefing for whoever picks this project up next, person or assistant. Written 
 - The end-to-end tests compare VICE's actual picture with a model pixel by pixel, which is how the timing of
   the split was got right. Keep that for anything that draws.
 
+**3. Sleazeburg128 (the Commodore 128 in C128 mode, just started)**
+
+- What it is: `docs/ROADMAP.md`, "Sleazeburg128" (#173-#176). `make c128` builds `build/sleazeburg128.prg` and
+  `build/sleazeburg128.d64` (one file, `sleazeburg 128`; `RUN"SLEAZEBURG 128"` in C128 mode). Its page is
+  `site/c128/index.html`, published at `https://mselin.github.io/Sleazeburg64/c128/` by the same `pages` job.
+- **One source.** The game is built with `-D C128=1` (`tools/build-game.sh`, `build/labels128.txt`), and
+  `src/c128.asm` puts it behind a BASIC 7 line at `$1c01` (`2026 SYS 7181`) and a mover. The mover takes the
+  machine below `$4000` (where `SYS` in BANK 15 can run it): `sei`, `$ff00 = $3e` (RAM bank 0 everywhere, I/O
+  in: the C64's `$35`), the MMU's presets A `$3e`, B `$3f` (all RAM, the C64's `$34`), C `$7e` (bank 1 and I/O,
+  for later), common RAM `$d506 = $04`, and `$01 = $34`. It copies itself to `$fe00` and the game image down to
+  `$0801`, and starts it there as the C64's BASIC line would. From then on the game is the C64's.
+- **The two memory configurations** are the macros `io_in` and `all_ram` (`src/c64.inc`), at every place the
+  game wrote `$35` or `$34` to `$01`. On the C64 they are those two writes. On the C128 they are `sta $ff01` /
+  `sta $ff02`, a write that loads a preset into `$ff00` whatever A holds, so A goes through (on the C64 it is left
+  holding the value). Where the game reads the configuration back (`status.say`), it reads `MEMORY`
+  (`src/main.asm`: `$ff00` or `$01`).
+- **`$01` in C128 mode** maps no memory. Bit 0 picks the colour memory bank the processor sees, bit 1 the one the
+  video chip shows, and bit 2 = 0 lets the video chip see the character ROM at `$1000`/`$9000`. The KERNAL leaves
+  colour bank 1; `$34` gives bank 0 for both and no character ROM, and nothing in the game writes `$01` again.
+- **`$ff00`-`$ff04` are the MMU in every configuration**, so nothing may be written or loaded there:
+  - `TOP_CODE` (`$f300` up) has a hole: `src/waiting.asm` fills `$ff00`-`$ff04` with `.fill MMU_END - *` after
+    `top_low` (which must end by `$ff00`: a `.cerror`), and `car_extra` comes after. Start copies `TOP_PAGES`
+    whole pages up to `$ff00`, then the rest from `$ff05` (`lay_down`, `src/main.asm`). To make the part below
+    `$ff00` fit, `car.grip_of`, `status.m18` and (C128 only) traffic's `lanes` and `colours` (into `low_code`)
+    moved; the C64 build's bytes in `TOP_CODE` are in another order for it, the same code.
+  - `COPY_END` (`$ff00`, or `$fffa` on the C64) is where what start copies, and the packed copy, must end. The
+    packed copy's home is `PACK_HOME = $ff00` less its pages: it may overlap the end of where it unpacks to, as
+    the unpacker writes there only once it has read all but about as many bytes (a `.cerror` checks the margin).
+  - The title picture goes the other way round (`tools/picture.mjs`, `layout(koala, true)`; `title128.bin`):
+    the bitmap at `$c000` and the screen and colours at `$e000`, as a bitmap at `$e000` would reach `$ff00`.
+  - The program file ends by `$ff00` too (`src/c128.asm`'s `.cerror`): a load there would land in the MMU.
+- **Tests in x128** (`tests/e2e/c128.test.mjs`, `make test-c128`; `make e2e` runs it). `Vice.start(prg,
+  { machine: 'c128' })` (`tests/e2e/vice.mjs`) runs x128 `-40col` with Commodore's C128 ROMs, fetched at test
+  time from the VICE svn mirror at a pinned commit and checked by SHA-256 (`C128_ROMS`; never committed; there
+  are no open ROMs for the C128). Every national KERNAL and character ROM flag points at the international ROMs,
+  or x128 will not start. A joystick device in port 1 at start makes x128 boot C64 mode, so only port 2 is
+  given, and `joystick()` refuses `JOY.SPACE` there. The display's offsets differ (x 32, y 36). The test checks
+  the file (BASIC 7 at `$1c01`, ending by `$ff00`), the title picture pixel by pixel, that the machine stays in
+  C128 mode (`$d505` bit 6 = 0) with `$ff00 = $3e`, and 100 frames of driving held to the C64's models
+  (`play.mjs` `World`, made at the first `ready` after fire: one frame later and it is a frame behind). It saves
+  `build/screenshot-c128-title.png` and `build/screenshot-c128.png`, which the page shows.
+- x128 is not x64sc's cycle-exact video chip (VICE 3.7.1 keeps the older core for it), so the timing tests stay
+  on the C64 build. A real C128 must still confirm `$01`'s colour memory and character ROM bits.
+- **For later**, from the research in x128 (29 November 2026; measured there, not on a real C128):
+  - **RAM bank 1** (preset C, `$7e`) is the new room: 48K with the bottom 16K common (`$d506 = $07`), about 62K
+    with 1K. Zero page is bank 0's in every configuration, so bank 1 code uses the game's own (the stack page was
+    not tried). A bridge below `$4000`: `sta $ff03 / jsr x / sta $ff01 / rts`.
+  - **Interrupts while bank 1 code runs**: the processor reads `$fffa`-`$ffff` from its current bank, so bank 1
+    needs its own vectors, to a stub in common RAM that saves `$ff00`, writes `$ff01` and enters the game's
+    handler (about 25 bytes and 40 cycles). A tune played from inside the bottom interrupt needs none of it.
+  - **2 MHz** (`$d030` bit 0) only from the last drawn line to the first bad line, switched in the raster
+    interrupts, never in cycle-counted code: from line 251 to 40 it gave about 5,800 cycles a frame (92 lines).
+    A test must check `$d030` against the raster line: at 2 MHz x128 still draws normally.
+  - **Colour memory** has a second bank (`$01` bits 0-1), so it could be double-buffered like the screens.
+  - **The radio**: an ordinary SID tune took about 27 lines at worst (the Nemesis test tune), about 14 of the 92
+    at 2 MHz. A player's zero page must be saved round each call (the game's is full), or given its own
+    (`$d507`/`$d508`, not tried). The tunes must be ones that may be shipped (`docs/ROADMAP.md`).
+  - **Loading**: a 58,113-byte file (`$1c01`-`$feff`) loaded whole from a `.d64` in x128's true 1571. An
+    autoboot sector (track 1 sector 0, `CBM`) could start it at power-on; one disk for both machines is open.
+  - Not tried: CIA timers at 2 MHz; SID writes at 2 MHz; why a port 1 device sends x128 to C64 mode.
+
 ## What to do next
 
 Milestone 1 (smooth scrolling, the raster split and the car) is done in the emulator. It decides whether the

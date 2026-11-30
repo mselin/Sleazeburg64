@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The title picture, as the C64 shows it: a multicolour bitmap made from the browser game's picture.
 //
-//   node tools/picture.mjs assets/title-sunset.png build/title.bin [preview.png] [TEXT]
+//   node tools/picture.mjs assets/title-sunset.png build/title.bin [preview.png] [TEXT] [c128]
 //
-// TEXT in place of PRESS FIRE TO COMMIT CRIMES: the loader's picture says LOADING (src/loader.asm).
+// TEXT in place of PRESS FIRE TO COMMIT CRIMES: the loader's picture says LOADING (src/loader.asm). c128: laid
+// out for Sleazeburg128 (layout, below). An empty preview or TEXT is none, or the usual.
 //
 // The browser game's picture (mselin/gta-c64, assets/title-sunset.png) is 320 x 180 in the 16 C64 colours,
 // its pixels two wide: a multicolour bitmap's pixels, but with no care for what a character cell may hold.
@@ -14,7 +15,8 @@
 //
 // Out, packed (tools/pack.mjs): the picture as it goes from $c000, which src/title-page.asm unpacks it to
 // and shows: 1000 bytes of screen (colours 1 and 2 of each cell, high and low nybble), 1000 of what goes in
-// colour memory (colour 3), nothing up to $e000, then the 8000 bytes of the bitmap.
+// colour memory (colour 3), nothing up to $e000, then the 8000 bytes of the bitmap (for Sleazeburg128, the
+// bitmap first: layout).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { inflateSync, deflateSync } from 'node:zlib';
 import { FONT } from './font.mjs';
@@ -123,12 +125,17 @@ export function text(pixels, words = TEXT) {
   return pixels;
 }
 
-/** What goes from $c000: screen, colour memory, nothing, then the bitmap at $e000. */
-export function layout(koala) {
-  const out = Buffer.alloc(0x2000 + 8000);
-  koala.copy(out, 0, 8000, 9000);
-  koala.copy(out, 1000, 9000, 10000);
-  koala.copy(out, 0x2000, 0, 8000);
+/**
+ * What goes from $c000: screen, colour memory, nothing, then the bitmap at $e000. For Sleazeburg128 (c128) the
+ * other way round, the bitmap from $c000 and the screen and colour memory from $e000: the bitmap at $e000 would
+ * reach $ff00-$ff04, which are the C128's MMU in every memory configuration.
+ */
+export function layout(koala, c128 = false) {
+  const screen = c128 ? 0x2000 : 0, bitmap = c128 ? 0 : 0x2000;
+  const out = Buffer.alloc(c128 ? 0x2000 + 2000 : 0x2000 + 8000);
+  koala.copy(out, screen, 8000, 9000);
+  koala.copy(out, screen + 1000, 9000, 10000);
+  koala.copy(out, bitmap, 0, 8000);
   return out;
 }
 
@@ -173,9 +180,9 @@ export function bitmap(pixels) {
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/.*\//, ''))) {
-  const [source, out, preview, words = TEXT] = process.argv.slice(2);
-  const { koala, shown, changed } = bitmap(text(colours(readPng(readFileSync(source))), words));
-  const packed = Buffer.from(pack(layout(koala)));
+  const [source, out, preview, words, machine] = process.argv.slice(2);
+  const { koala, shown, changed } = bitmap(text(colours(readPng(readFileSync(source))), words || TEXT));
+  const packed = Buffer.from(pack(layout(koala, machine === 'c128')));
   writeFileSync(out, packed);
   if (preview) {
     const rgb = Buffer.alloc(WIDTH * 2 * HEIGHT * 3);

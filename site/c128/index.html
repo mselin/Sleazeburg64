@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sleazeburg128 for the Commodore 128</title>
+    <meta name="description" content="A top-down crime satire for the Commodore 128 in C128 mode, written in 6502 assembly. Download it for a real C128.">
+    <!-- The Sleazeburg 64 page's icons, copies of the browser version's goose (tools/make-icons.mjs in mselin/gta-c64). -->
+    <link rel="icon" href="../icon-32.png" sizes="32x32" type="image/png">
+    <link rel="icon" href="../icon-16.png" sizes="16x16" type="image/png">
+    <link rel="apple-touch-icon" href="../icon-180.png">
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; background: #000; color: #ddd; font: 18px/1.5 system-ui, sans-serif; }
+      main { max-width: 42rem; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+      h1 { color: #ee7; font-size: 1.8rem; margin: 0 0 0.25rem; }
+      h2 { color: #7dd; font-size: 1.2rem; margin: 2rem 0 0.5rem; }
+      a { color: #8cf; }
+      .play { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 1.25rem 0; }
+      .play a { display: inline-block; padding: 0.7rem 1.1rem; border: 2px solid #8cf; border-radius: 0.4rem; text-decoration: none; font-weight: 600; }
+      .play a:hover, .play a:focus-visible { background: #8cf; color: #000; }
+      img { max-width: 100%; height: auto; image-rendering: pixelated; border: 1px solid #333; }
+      small { color: #999; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Sleazeburg128</h1>
+      <p>A top-down crime satire for the <strong>Commodore 128</strong> in its own C128 mode, written in 6502 assembly: the C128 edition of <a href="../">Sleazeburg 64</a>, which is the real-hardware version of the <a href="https://mselin.github.io/gta-c64/">browser game of the same name</a>.</p>
+      <p>This is an early build. For now it is the classic game, the same as on the C64, running in C128 mode on the 40-column screen. Still to come, and only on the C128: the browser game's <strong>modern</strong> difficulty alongside the classic one, picked on the title page, and a <strong>car radio</strong> with several tunes to tune between. (The C64 version stays classic, with two tunes: one for the title page and one for the car radio.) Progress is tracked on the <a href="https://github.com/mselin/Sleazeburg64/blob/main/docs/ROADMAP.md">roadmap</a>.</p>
+
+      <div class="play">
+        <a href="sleazeburg128.d64" download>Download the disk (.d64)</a>
+        <a href="sleazeburg128.prg" download>Download the .prg</a>
+      </div>
+
+      <img src="screenshot.png" width="384" height="272" alt="The car on a street in Sleazeburg, with the status panel underneath, in C128 mode.">
+
+      <h2>On a real C128</h2>
+      <p>Write <code>sleazeburg128.d64</code> to a disk, or use it on an SD card drive, and plug a joystick into port 2. In C128 mode, on the 40-column screen, type <code>RUN"SLEAZEBURG 128"</code>: the title picture shows once the game has loaded, then press fire. Or copy <code>sleazeburg128.prg</code> to a disk or SD card and <code>RUN</code> it by name the same way. It is written for PAL machines. In 64 mode, or on a C64, play <a href="../">Sleazeburg 64</a> instead.</p>
+      <p>There is no play-in-the-browser link here: the emulator that the Sleazeburg 64 page uses is a C64 only. In <a href="https://vice-emu.sourceforge.io/">VICE</a>, start <code>x128</code> with the disk in drive 8 and the same command.</p>
+
+      <h2>Controls</h2>
+      <p>As on the C64: the joystick in port 2. In the car: up accelerates, down brakes and then reverses, left and right steer, and fire is the handbrake. Standing still, with the stick centred, fire gets you out. On foot: the stick walks, and fire by a car gets you in; anywhere else, fire shoots, stabs or punches, with whatever you have.</p>
+
+      <h2>About</h2>
+      <p>Sleazeburg128 is built from the same source as Sleazeburg 64, with the C128's parts switched on. The game is free software under the GNU GPL, version 2 or later: the source is at <a href="https://github.com/mselin/Sleazeburg64">github.com/mselin/Sleazeburg64</a>. This page and the program are rebuilt and tested every time the source changes, in VICE's C128 emulator; it has not yet been tried on a real C128.</p>
+      <p><small>Copyright (C) 2026 mselin.</small></p>
+    </main>
+  </body>
+</html>

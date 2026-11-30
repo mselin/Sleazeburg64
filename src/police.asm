@@ -1600,11 +1600,9 @@ gate_down       #io_gate down_io
 gate_back       #io_gate back_io
 ; The two halves of every gate but the fast one (io_gate, main.asm): the caller has pushed the flags.
 io_open         sei
-                lda #$34
-                sta CPU_PORT
+                #all_ram
                 rts
-io_close        lda #$35
-                sta CPU_PORT
+io_close        #io_in
                 plp
                 rts
                 .send

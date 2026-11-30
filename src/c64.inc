@@ -2,6 +2,10 @@
 ; Hardware addresses and colours.
 
 CPU_PORT        = $01           ; memory configuration
+MMU_CR          = $ff00         ; Sleazeburg128 (C128 = 1): the C128's memory configuration, in every one
+MMU_LOAD_A      = $ff01         ; a write here, whatever is written, sets MMU_CR to preset A ($d501) ...
+MMU_LOAD_B      = $ff02         ; ... here to preset B ($d502): set by the start (c128.asm) to $3e and $3f
+MMU_END         = $ff05         ; the first byte past the MMU's registers, which are at $ff00 in every one
 SCREEN          = $0400         ; 40x25 character codes
 COLOUR_RAM      = $d800         ; 40x25 colour nybbles
 
@@ -58,3 +62,24 @@ JOY_DOWN = 2
 JOY_LEFT = 4
 JOY_RIGHT = 8
 JOY_FIRE = 16
+
+; The two memory configurations the game runs in: RAM with the I/O area in (io_in), and all RAM (all_ram). On the
+; C64 they are the processor port's $35 and $34, and A is left holding that. In Sleazeburg128 (C128 = 1) they
+; are the MMU's $3e and $3f (RAM bank 0 everywhere, with or without I/O), loaded from its presets, and A goes
+; through. Neither changes the flags on the C128; on the C64 they leave N and Z for A.
+io_in           .macro
+.if C128 != 0
+                sta MMU_LOAD_A
+.else
+                lda #$35
+                sta CPU_PORT
+.endif
+                .endm
+all_ram         .macro
+.if C128 != 0
+                sta MMU_LOAD_B
+.else
+                lda #$34
+                sta CPU_PORT
+.endif
+                .endm
