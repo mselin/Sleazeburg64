@@ -28,9 +28,9 @@ front of it, flashing red and blue), which answers the police part of that quest
    frame). Check: police tests, the lit car's pictures (both colours) and a white one at heat 0. Status:
    done (passes).
 5. JS models (`tests/e2e/traffic-model.mjs`, `game.mjs`, `play.mjs`, `heli-model.mjs`, `police.test.mjs`).
-   Check: full `make test`, no late frames. Status: written; full run going.
-6. ROADMAP ("Lit police cars") and NOTES (rooms), with the C64's differences: written. PR "Closes #171",
-   merge when green.
+   Check: full `make test`, no late frames. Status: done (passes).
+6. ROADMAP ("Lit police cars") and NOTES (rooms), with the C64's differences: done. PR #184 "Closes #171":
+   open, merged when its checks are green.
 
 ## Established
 
@@ -72,15 +72,16 @@ front of it, flashing red and blue), which answers the police part of that quest
 
 ## Changes
 
-- On `claude/confident-euler-70sqzi`: b2321f4 (steps 1-4 as first written), f4ee976 (`sprites.used`, the
-  list-size check `3 + 2 * SLOTS` with the helicopter's 3 first, the tests and models, ROADMAP, NOTES).
+- On `claude/confident-euler-70sqzi`, PR #184 (Closes #171): b2321f4 (steps 1-4 as first written), f4ee976
+  (`sprites.used`, the list-size check `3 + 2 * SLOTS` with the helicopter's 3 first, the tests and models,
+  ROADMAP, NOTES), then the handover.
 
 ## Verification
 
-- `make`, `make c128`, `make music`: assemble. `node --test tools/*.test.mjs`: 32 pass.
-- The new plan test (traffic.test.mjs, "of two things listed at the same place"): passes.
-- police + traffic + honk e2e after the `used` fix: 70 of 70 pass (before it: 48, the rest pictures with fewer
-  than seven sprites). Full `make test`: running.
+- `make`, `make c128`, `make music`: assemble.
+- Full `make test` (30 November 2026): tools 32 of 32, end-to-end 183 of 183 (one more than before: the new
+  plan test), emulator test's three screenshots; no late frames. CI runs the same on PR #184.
+- Unverified: real hardware (a C64 and a C128D); only VICE so far.
 
 ## Dead ends
 
@@ -133,9 +134,9 @@ front of it, flashing red and blue), which answers the police part of that quest
 
 ## Next
 
-When the full `make test` passes (look for `frame.missed` failures; the screen test is timing-tight): put its
-counts in Verification, commit and push, open the PR "Closes #171" (what changed, the C64's two differences
-from the design as in ROADMAP "Lit police cars", the tests), and merge it when its checks are green.
+#171 is finished once PR #184 merges. Candidates for the next task (open issues): #178, backup's siren on at
+once and heard from twice as far (the rest of the owner's "sirens weren't blaring" question); #172, the C64's
+two tunes; then Sleazeburg128's #175 (modern) and #176 (the radio). The owner picks.
 
 ## Subagent files
 
