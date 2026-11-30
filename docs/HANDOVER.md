@@ -34,16 +34,16 @@ Then, 30 November: "make a Sleazeburg128 logo for the title picture"
    as #180 at 604341e; the page waits on `main`'s deploy.
 3. Links to Sleazeburg128. Both sites take their game lists from mselin.github.io's `games.json`
    (`.github/scripts/games.py` writes the homepage cards; mselin/mselin's `games_table.py --check` compares its
-   README rows with the published file). Sleazeburg128 has nothing to play in a browser, so `games.json` gets an
-   optional `download` link (card "Download", row "Download it"). Committed locally on
-   claude/confident-euler-70sqzi, on top of both `main`s' new Games section: mselin.github.io be7d0a8 (also its
-   README's table), mselin 0eb493e. Order: PR 21's page live, then the homepage PR merged and deployed, then the
-   profile PR (its check reads the published file). Check: both merged. Decision: Sleazeburg128 lives in this
-   repository; it can move if the owner makes mselin/Sleazeburg128.
+   README rows with the published file). Sleazeburg128 has nothing to play in a browser, so `games.json` has an
+   optional `download` link (card "Download", row "Download it"). The C64 game's summary there, "So far, smooth
+   scrolling and a car to drive", now says what it has. Homepage: mselin/mselin.github.io#39, merged at 2926dde
+   and deployed. Profile: mselin/mselin#14, merged at d52d3d3. Decision: Sleazeburg128 lives
+   in this repository; it can move if the owner makes mselin/Sleazeburg128.
 4. The owner's police question: done. Sizes changed by #126 (car 19×10 → 20×11, people 1/1.2); the police
    car's own picture was never made (#171); siren and lights in a VICE chase: findings on #171.
 5. PR 22 (closes #181): Sleazeburg128's logo, 128 on the title picture's plaque for 64 (`tools/logo128.mjs`).
-   Check: `tools/logo128.test.mjs`, the x128 test, CI. Status: tests pass locally; to be opened.
+   Check: `tools/logo128.test.mjs`, the x128 test, CI. Status: open as #182; tests pass locally.
+
 ## Established
 
 - **Where the rules come from.** The game's rules and look: `specs/design.md` in mselin/gta-c64, read as
@@ -152,9 +152,9 @@ Then, 30 November: "make a Sleazeburg128 logo for the title picture"
 
 ## Next
 
-Open PR 22 (the logo, closes #181) and merge it when green. Once
-`https://mselin.github.io/Sleazeburg64/c128/` is live, step 3: push the two link commits, homepage first, each
-merged when green.
+Merge PR 22 (#182, the logo) when green; then the task is done.
+Candidates after it: the C128's modern difficulty (#175) and its radio (#176); the police car's own picture
+(#171) and backup heard coming (#178); the C64's two tunes (#172).
 
 ## Subagent files
 
