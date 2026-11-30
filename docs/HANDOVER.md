@@ -17,19 +17,19 @@ voice 3 Big Honk's honk). It must be original, with title, author and copyright 
 
 ## Plan
 
-1. Room: pack the panel's 23 messages 6 bits a character (their screen codes are all under 64), unpadded, and
-   decode in `status.say`. Find the rest from a survey (`docs/handover/room-survey.md`). Check: `make` OK, room.sh
-   shows enough free, the status and message tests pass. Status: in progress.
-2. A compact radio player (`src/radio.asm`) and its format and model in `tools/tune.mjs` (or beside it), with tests:
-   2-3 voices, fixed instruments, a short looped tune. Check: tools tests pass, and an e2e test holds the 6502
-   player to the model every frame. Status: to do.
-3. Idle-time playing: in `frame.wait` (`src/irq.asm`), once per frame, only after the pass has published and
-   only while the raster leaves time before the bottom interrupt (line 250). On a late frame the tune holds for
-   that frame. Check: the late-frame and frame-budget tests pass unchanged, with the radio on. Status: to do.
-4. In a car only. An effect's voice is skipped while the siren (1), chop (2) or honk (3) owns it; the sequencer
-   keeps time. Check: e2e: no radio on foot; voice skipped with the siren on. Status: to do.
-5. The panel's row 3 `RADIO` line in a car when no message shows (light blue 14). Check: a picture test.
-   Status: to do.
+1. Room (from the survey, `docs/handover/room-survey.md`): (B) tile characters keyed by pixels only
+   (`tools/assets.mjs:34`), 120 become 54 (64-117); chars 120-183 ($3bc0-$3dbf, 512 bytes) are the radio's
+   code. (A) The game drops `char_colour` (`main.asm:829`, $4400, never read in play): $4400-$44ff (256) is
+   the radio's data. Check: `make` OK, room.sh, tools tests, viewer and picture tests unchanged. Status: to do.
+2. A compact radio player (`src/radio.asm`), its compile check and model beside `tools/tune.mjs`, with unit
+   tests and an e2e test holding the 6502 player to the model every frame (as `player.test.mjs`). Status: to do.
+3. Idle-time playing: after `video.ahead` (`jmp main_loop` becomes `jmp radio.frame`), interrupts on, skipped
+   only when the 9-bit raster R is in [250-K, 250), K about 16-22 lines. On a skipped frame the tune holds.
+   Check: the late-frame and frame-budget tests pass unchanged, with the radio playing. Status: to do.
+4. In a car only, and sharing the SID (busy mask, restore, police `quiet` fix; see Established). Check: e2e:
+   no radio on foot; a busy voice left to its effect. Status: to do.
+5. The panel's row 3 `RADIO` line in a car when no message shows (light blue 14, scrolling). Check: a
+   picture test. Status: to do.
 6. An original tune (`music/*.txt`), credit in `music/README.md`. A VICE recording sent to the owner. Docs:
    ROADMAP, NOTES, HANDOVER. Full `make test`. PR "Closes #172", merged when green. Status: to do.
 
@@ -45,10 +45,24 @@ voice 3 Big Honk's honk). It must be original, with title, author and copyright 
 - Play-time room (room.sh after `make`): every region has 0-12 bytes free (EXTRA 12, $3800 hidden row 10, $2000
   10, $2600 9, $d600 9, IO_LATE 7, ...). Big numbers in room.sh (e.g. 3855 at $be01, 1744 at $c8d1, 265 at bss
   $0748, 135 at $aef2, 37 at $3748) are file-image, once-time or wrong-limit checks, not play-time room.
-- Messages (`src/status.asm` ~600): 23, stored padded to 40 (1,067 bytes; 1,014 characters, 53 padding), in
-  io_more (m0, m1), io_text (16), top_low (m18), status/EXTRA (m19-m21), heli_font (m4). They use 34 characters,
-  all screen codes under 64. Byte-pair coding: 740 bytes with its table. Six bits: about 780, no table, a cheap
-  decoder. `say` copies a message to `msg_buf` (64 bytes) with interrupts off, from under the I/O area.
+- Room survey (subagent, VICE): with tile characters keyed by pixels only, 110 pictures are pixel-identical;
+  poisoning $4400-$44ff in play changed nothing. Message packing (about 280 bytes, a decoder) is not needed.
+- The radio plays in normal RAM (code at $3bc0, data at $4400). Lines 228-250 hold about 1,250 cycles (bad
+  lines at about 227, 235, 243). R >= 250 means an early publish or a missed frame: the next bottom
+  interrupt is far. Target: at most about 800 cycles a frame.
+- Radio player design: tune text as `tools/tune.mjs`; no filter, no volume ($d418 is police init's 15); an
+  instrument is ad, sr, pw, a wave of at most 2 entries (frame 1, then the rest) and `slide=` (signed, added
+  to freq hi each frame from frame 3); no sweep; orders/patterns as SUNSET; read ahead with a hard restart;
+  frequency worked out at ages 0 and 1 only. Voices: bass 1, drums 2, lead 3.
+- SID owners: V1 siren (`police.asm` init :576-588 sets $d418=15, +2=0, +3=8, +5=0, +6=$f0; `wailing`
+  :1036-1057 writes +0, +1, +4; `quiet` :351-357 writes +4=PULSE every frame with no heat: change it to
+  write only when `tone` was non-zero). V2 chop (`heli.asm`: +7=0, +8=7, +12=7 from foot.asm:101-102, +13
+  0/1 at :67; `chop` :199-204 writes +11 every frame while about; about = `police.hook` is $4c). V3 honk
+  (`honk.asm` :88-91 +14=0, +19=$04, +20=0; `honking` :136-153 writes +15, +18 while `flap` != 0).
+- Sharing: a busy voice gets only its effect's setup registers back from the radio each frame (above); a
+  free voice gets all 7. The radio never writes $d418. On foot the sequencer holds and free voices' gates go
+  off; back in a car it resumes. An effect's first frame may use the radio's leftover ADSR: accepted (each
+  effect soon gates off and on).
 - SID in play: voice 1 siren (`police.asm`, which also writes $d418 at :579), voice 2 chop (`heli.asm`), voice 3
   honk (`honk.asm`). PAL frequencies (985248 Hz).
 - The design (`specs/design.md` ~863 in mselin/gta-c64): in a car with the radio on, row 3 shows `RADIO`, the
@@ -113,10 +127,12 @@ Nothing yet for part 2.
 
 ## Next
 
-Pack the messages (plan step 1): a `tools/` helper or 64tass function that writes each message as 6-bit
-groups, `msg_len` instead of `msg_most`, and a decoder in `say` that pads to 40 with spaces. Then read the
-room survey and find the rest of the radio's room.
+Room B+A: change the key in `tools/assets.mjs:34` to the pixels only, add a check that the tile characters
+end by char 120; in `src/main.asm` (game only, VIEWER==0) a radio code section at $3bc0-$3dbf and a radio data
+section replacing `char_colour` at $4400; replace `tools/assets.test.mjs:51-69`'s per-character colour tests
+with: no two tile characters alike, tile characters end by 120, each tile's colour multicolour; check
+`tests/e2e/music.test.mjs:188`. Run make, room.sh, tools tests.
 
 ## Subagent files
 
-- `docs/handover/room-survey.md`: play-time room survey (requested 30 November 2026).
+- `docs/handover/room-survey.md`: play-time room survey: done, read; its plan B+A is step 1.
