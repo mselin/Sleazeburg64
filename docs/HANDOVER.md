@@ -28,9 +28,9 @@ voice 3 Big Honk's honk). It must be original, with title, author and copyright 
    only when the 9-bit raster R is in [250-SKIP, 250). On a skipped frame the tune holds.
    Check: the late-frame and frame-budget tests pass unchanged, with the radio playing. Status: done (SKIP 34).
    The first full e2e run failed one picture (pickups, north-east: see Established, the split); fixed by
-   keeping the arrow and the S above the band. The full e2e suite is running again.
+   keeping the arrow and the S above the band. Full e2e 188/188 after it.
 4. In a car only, and sharing the SID (busy mask, restore, police `quiet` fix; see Established). Check: e2e:
-   no radio on foot; a busy voice left to its effect. Status: to do.
+   no radio on foot; a busy voice left to its effect. Status: done (`tests/e2e/radio-game.test.mjs`).
 5. The panel's row 3 `RADIO` line in a car when no message shows (light blue 14, scrolling). Check: a
    picture test. Status: to do.
 6. An original tune (`music/*.txt`), credit in `music/README.md`. A VICE recording sent to the owner. Docs:
@@ -90,6 +90,9 @@ voice 3 Big Honk's honk). It must be original, with title, author and copyright 
   pickups.in_view, the player's car and foot edges) but the paint shop's arrow (Y up to 200) and S (205). Now
   both <= 194 (`pickups.A_LOWEST`): the arrow's middle 16 pixels inside the bottom (the design's 10 elsewhere),
   the S's square 12. The radio only changed which cycle the split's interrupt starts on, and exposed it.
+- VICE's monitor reads the SID's registers back as written (scratch `probe/probe2.mjs`: $d400-$d418 with side
+  effects off gave the stored values), so e2e tests can check them with `vice.read(0xd400, 25)`. The program
+  cannot (`police.asm:26`). The helicopter's voice 2 in a game build is not tested in-game (only the model test).
 - The design (`specs/design.md` ~863 in mselin/gta-c64): in a car with the radio on, row 3 shows `RADIO`, the
   station and what is playing, light blue (14), scrolling, when there is no message.
 
@@ -112,6 +115,11 @@ Branch `claude/confident-euler-70sqzi` from main 21cb7e2 (no PR yet).
   `tests/e2e/radio.test.mjs`: CIA 1's timer counts each frame (screen off); test 2, the most through a round.
   Committed 72d4dbb. Then `src/pickups.asm` (`A_LOWEST`: the arrow's and the S's lowest sprite position),
   `tests/e2e/pickups-model.mjs` (`A_HIGH` 194, 194), `src/irq.asm`'s header (what fine scroll 7 relies on).
+  Committed a1e9e9b.
+- Step 4: `tests/e2e/radio-game.test.mjs` (a game build, HONK 0, SPAWN 0): each frame the radio's variables are
+  the model's (told foot and busy from `foot.on`, `police.wail|tone`, `police.hook`; played or held), every free
+  voice's SID registers are what the radio means, $d418 15. Test 1: in a car, out, back in. Test 2: a police car's
+  siren on (voice 1 = `police.note_lo/hi/gate[tone]`, 0, 8, 0, $f0) and off (voice 1 silent, then the radio's).
 
 ## Verification
 
@@ -125,7 +133,10 @@ Branch `claude/confident-euler-70sqzi` from main 21cb7e2 (no PR yet).
   others were on main); room.sh unchanged (radio_code 20 free); e2e radio 2/2 (most 1311 cycles, frame 1152);
   scratch timing as Established. Full e2e: 187/188, the one failure `pickups.test.mjs` "the picture
   north-east: the arrow" (x 31 line 216: colour 6, not 0). After the arrow fix: scratch `split/arrow.mjs` all
-  five pictures right (north-east's write at 216 cycle ~11); `pickups.test.mjs` 9/9. Running: the full e2e.
+  five pictures right (north-east's write at 216 cycle ~11); `pickups.test.mjs` 9/9. Full e2e: 188/188.
+- Step 4: `tests/e2e/radio-game.test.mjs` 2/2 (7 s). Three deliberate breaks in `src/radio.asm`, each caught:
+  voice 1 not left to the siren (the model check), the radio writing voice 1 over the siren (the SID check), on
+  foot gates $ff not $fe (let go). Not yet run: the full `make test` with it.
 
 ## Dead ends
 
@@ -136,9 +147,9 @@ Branch `claude/confident-euler-70sqzi` from main 21cb7e2 (no PR yet).
 
 ## Next
 
-Read the full e2e run's result (scratch `e2e2.log`; all must pass), commit and push. Then step 4: an in-game e2e test (a game build, as
-`tests/e2e/police.test.mjs`): in a car the radio's gates go on; on foot all its voices are let go and the
-tune holds; with the siren on, voice 1's registers are the siren's (and $d405/6 = 0/$f0).
+Step 5: the panel's row 3 `RADIO` line. Read `src/status.asm` (draw_row3's `idle`, ELECTION FUND in dark grey
+via row3_colour) and the design's words; find room (radio_code 20 free, others 0-12): a short text of at most
+40 characters needs no scrolling, e.g. `RADIO KSLZ: NEON MILE`. Then a picture test of row 3 in a car.
 
 ## Subagent files
 
