@@ -49,6 +49,7 @@ KIND_KNIFE      = 4
 PICKUP_SPRITE   = PICKUP_FRAMES / 64
 
 A_CAP           = 53                    ; r from which the arrow's offset along the smaller distance is 255
+A_LOWEST        = 55 + VIEW_H - 1 - 21  ; the arrow's and the S's lowest sprite position: all 21 lines above the band
 ; The arrow's working (arrow_round), in zero page the music test builds' tune has (they have no pickups).
                 .virtual $e0
 a_t             .word ?                 ; a value worked on (and the bigger distance, shifted)
@@ -820,7 +821,10 @@ paint_near      sec
 ; two distances (shifted under 256) and which is which: one of 16 ways (11.25 and 33.75 degrees: r 13, 43),
 ; its frame copied to ARROW_FRAME when it changes; the arrow 400 pixels that way, along the bigger distance
 ; (past the edge) and A_OFF[r] along the smaller, kept 10 pixels inside the view; the S 12 pixels back
-; towards the player (A_S[r / 2]), kept 1 pixel inside. Shown each frame from those (show_arrow).
+; towards the player (A_S[r / 2]), kept 1 pixel inside. Shown each frame from those (show_arrow). But at the
+; bottom, as for every sprite (traffic.show), all of each one's 21 lines must be above the black band under
+; the city: a sprite fetched on line 216 takes cycles the split's timed writes cannot spare (irq.asm). So
+; there the arrow's middle is kept 16 pixels inside, and the S's square 12.
 arrow_round     lda status.heat
                 beq arrow_off
                 lda foot.on
@@ -1043,9 +1047,10 @@ a_off_at                                ; 400 r / sqrt(1 + r * r), r = i / 64: u
                 .byte round(400.0 * i / 64 / sqrt(1 + (i / 64.0) ** 2))
                 .next
 ; Bounds, as sprite positions, by place (the arrow's x, the S's x, the arrow's y, the S's y): the arrow's
-; middle 10 pixels inside the view, the S's black square 1 inside (lx - 1 at 0; its sprite 30 and 53 on)
+; middle 10 pixels inside the view, the S's black square 1 inside (lx - 1 at 0; its sprite 30 and 53 on);
+; but neither sprite lower than A_LOWEST
 a_low_at        .byte 10 + 26, 1 + 30, 10 + 49, 1 + 53
-a_high_lo       .byte <(VIEW_W - 10 + 26), <(VIEW_W - 9 + 30), VIEW_H - 10 + 49, VIEW_H - 9 + 53
+a_high_lo       .byte <(VIEW_W - 10 + 26), <(VIEW_W - 9 + 30), A_LOWEST, A_LOWEST
 a_high_hi       .byte >(VIEW_W - 10 + 26), >(VIEW_W - 9 + 30), 0, 0
                 .send
                 .section police_extra   ; (where there is room: EXTRA_CODE, waiting.asm)

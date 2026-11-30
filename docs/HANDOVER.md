@@ -26,8 +26,9 @@ voice 3 Big Honk's honk). It must be original, with title, author and copyright 
    (`src/radio.asm`, `tools/radio.mjs`, `tools/radio.test.mjs`, `tests/e2e/radio.test.mjs`, `music/neon-mile.txt`).
 3. Idle-time playing: after `video.ahead` (`jmp main_loop` becomes `jmp radio.frame`), interrupts on, skipped
    only when the 9-bit raster R is in [250-SKIP, 250). On a skipped frame the tune holds.
-   Check: the late-frame and frame-budget tests pass unchanged, with the radio playing. Status: done (SKIP 34);
-   the full e2e suite is running.
+   Check: the late-frame and frame-budget tests pass unchanged, with the radio playing. Status: done (SKIP 34).
+   The first full e2e run failed one picture (pickups, north-east: see Established, the split); fixed by
+   keeping the arrow and the S above the band. The full e2e suite is running again.
 4. In a car only, and sharing the SID (busy mask, restore, police `quiet` fix; see Established). Check: e2e:
    no radio on foot; a busy voice left to its effect. Status: to do.
 5. The panel's row 3 `RADIO` line in a car when no message shows (light blue 14, scrolling). Check: a
@@ -82,6 +83,13 @@ voice 3 Big Honk's honk). It must be original, with title, author and copyright 
   (`sequence(tune, { ownRounds: true })`): the longest list is the round, the others must divide it.
 - SID in play: voice 1 siren (`police.asm`, which also writes $d418 at :579), voice 2 chop (`heli.asm`), voice 3
   honk (`honk.asm`). PAL frequencies (985248 Hz).
+- The split with fine scroll 7 (scratch `split/arrow.mjs`): sprites fetched early in line 215 can push the wait's
+  read of the raster into the bad line's hold, so it ends at cycle 55-57 and the black write lands at line 216
+  cycle 10-11, 4-5 cycles before the picture (x 31 at cycle 16). A sprite fetched on line 216 takes about 5 more:
+  the band then starts a pixel late. Every sprite already ended by line 215 (sprite Y <= 194: traffic's LOWEST,
+  pickups.in_view, the player's car and foot edges) but the paint shop's arrow (Y up to 200) and S (205). Now
+  both <= 194 (`pickups.A_LOWEST`): the arrow's middle 16 pixels inside the bottom (the design's 10 elsewhere),
+  the S's square 12. The radio only changed which cycle the split's interrupt starts on, and exposed it.
 - The design (`specs/design.md` ~863 in mselin/gta-c64): in a car with the radio on, row 3 shows `RADIO`, the
   station and what is playing, light blue (14), scrolling, when there is no message.
 
@@ -102,6 +110,8 @@ Branch `claude/confident-euler-70sqzi` from main 21cb7e2 (no PR yet).
 - Step 3: `src/main.asm` ends the main loop with `jmp radio.frame` (the viewer keeps `jmp main_loop`);
   `src/police.asm` downed too. SKIP 34 (`src/radio.asm`, `tools/radio.mjs`, with `MOST` 1400 and the arithmetic).
   `tests/e2e/radio.test.mjs`: CIA 1's timer counts each frame (screen off); test 2, the most through a round.
+  Committed 72d4dbb. Then `src/pickups.asm` (`A_LOWEST`: the arrow's and the S's lowest sprite position),
+  `tests/e2e/pickups-model.mjs` (`A_HIGH` 194, 194), `src/irq.asm`'s header (what fine scroll 7 relies on).
 
 ## Verification
 
@@ -113,7 +123,9 @@ Branch `claude/confident-euler-70sqzi` from main 21cb7e2 (no PR yet).
   voice 2's restore) were caught at frames 146 and 315. Not yet run: the full `make test`.
 - Step 3: `make`, `make c128` OK (no new warnings but the radio's `SPEED` shadow, as the title's: the four
   others were on main); room.sh unchanged (radio_code 20 free); e2e radio 2/2 (most 1311 cycles, frame 1152);
-  scratch timing as Established. Running: the full e2e suite.
+  scratch timing as Established. Full e2e: 187/188, the one failure `pickups.test.mjs` "the picture
+  north-east: the arrow" (x 31 line 216: colour 6, not 0). After the arrow fix: scratch `split/arrow.mjs` all
+  five pictures right (north-east's write at 216 cycle ~11); `pickups.test.mjs` 9/9. Running: the full e2e.
 
 ## Dead ends
 
@@ -124,7 +136,7 @@ Branch `claude/confident-euler-70sqzi` from main 21cb7e2 (no PR yet).
 
 ## Next
 
-Read the full e2e run's result (all must pass unchanged). Then step 4: an in-game e2e test (a game build, as
+Read the full e2e run's result (scratch `e2e2.log`; all must pass), commit and push. Then step 4: an in-game e2e test (a game build, as
 `tests/e2e/police.test.mjs`): in a car the radio's gates go on; on foot all its voices are let go and the
 tune holds; with the siren on, voice 1's registers are the siren's (and $d405/6 = 0/$f0).
 

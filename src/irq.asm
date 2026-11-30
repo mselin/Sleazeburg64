@@ -22,7 +22,10 @@
 ; and the panel's mode at the end of line 222. That window is about twenty cycles wide, and the loops that
 ; wait for a line land anywhere in seven, so each wait is followed by a fixed delay that puts the write in
 ; the middle of it. With fine scroll 7, line 215 is a bad line, which holds the processor until cycle 55
-; whenever it reaches it: that lines the write up just as well.
+; whenever it reaches it. If the wait ends before that, the delay is held there and the write lands at the end
+; of line 215; if it ends there (sprites fetched early in line 215 can make it), at cycle 55-57, the write lands
+; early in line 216, a few cycles before its picture. Those few cycles are why no sprite may be fetched on line
+; 216 or below (traffic.show): one would take them, and the band would start a pixel late.
 ;
 ; The interrupt comes on line 213, two lines early: when the line it comes on is a bad line (fine scroll 5),
 ; the processor only gets to it at cycle 55, and it must still be waiting before line 215 begins.
