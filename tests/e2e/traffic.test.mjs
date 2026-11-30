@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
 import { C, Car, direction16 } from './car-model.mjs';
-import { CENTRE_X, CENTRE_Y, Camera, assemble, assets, camera, pictureMismatches, planned, withProgram } from './game.mjs';
+import { CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, assemble, assets, camera, pictureMismatches, planned, withProgram } from './game.mjs';
 import { LOWEST, T, Traffic, TrafficCar, plan } from './traffic-model.mjs';
 import { Honk, readHonk } from './honk-model.mjs';
 import { modelTraffic, readTraffic } from './play.mjs';
@@ -414,6 +414,35 @@ test('when more than seven are level with each other, the ones left out take tur
       await pass(vice, M, m, 0, `frame ${frame + 1}`);
     }
     assert.equal(seen.size, 10, 'every one of the ten was shown in some frame');
+  }));
+
+test('of two things listed at the same place, the one listed later is in front, where the count of sprites goes round too', () =>
+  withProgram(many.prg, async (vice) => {
+    await vice.runTo(M.ready);
+    // A list as police.lit_hit and heli.lit make it: a thing, then one to be over it at the same place (OVER),
+    // the first such pair where sprite 1 is followed by sprite 7 (wrap), the next where it is not; and a
+    // pair with no OVER listed the same way, which counts down as well.
+    const OVER = 0x40;
+    const list = [
+      ...[60, 70, 75, 80, 82, 85].map((y, k) => ({ y, x: 40 + 40 * k, pointer: CAR_SPRITE + k, colour: 3 + k })),
+      { y: 100, x: 270, pointer: CAR_SPRITE + 8, colour: 1 }, { y: 100, x: 270, pointer: CAR_SPRITE + 9, colour: 10 | OVER },
+      { y: 150, x: 300, pointer: CAR_SPRITE + 10, colour: 6 | 0x80 }, { y: 150, x: 300, pointer: CAR_SPRITE + 11, colour: 15 | OVER },
+      { y: 190, x: 60, pointer: CAR_SPRITE + 12, colour: 1 }, { y: 190, x: 60, pointer: CAR_SPRITE + 13, colour: 7 },
+    ];
+    await vice.runTo(M['sprites.plan']);
+    for (const [name, f] of [['u_y', (s) => s.y], ['u_xl', (s) => s.x & 255], ['u_xh', (s) => s.x >> 8], ['u_p', (s) => s.pointer], ['u_c', (s) => s.colour]])
+      await vice.write(M[`sprites.${name}`], list.map(f));
+    await vice.write(M['sprites.n'], [list.length]);
+    await vice.runTo(M['sprites.done']);
+    const [nxt] = await vice.read(M['sprites.nxt'], 1);
+    const read = async (name) => [...(await vice.read(M[`sprites.${name}`] + nxt, list.length))];
+    const [hw, y, x, p, c, hi] = await Promise.all(['b_hw', 'b_y', 'b_x', 'b_p', 'b_c', 'b_hi'].map(read));
+    const want = plan(list);
+    assert.equal(want.length, list.length, 'all of them kept');
+    assert.deepEqual(want.map((s, k) => [hw[k], y[k], x[k] + (hi[k] ? 256 : 0), p[k], c[k]]), want.map((s) => [s.hw, s.y, s.x, s.pointer, s.colour]), 'the plan, as the model makes it');
+    const front = (at) => want.filter((s) => s.y === at).sort((a, b) => a.hw - b.hw)[0];
+    assert.deepEqual([front(100).pointer, front(150).pointer, front(190).pointer], [CAR_SPRITE + 9, CAR_SPRITE + 11, CAR_SPRITE + 13], 'the one listed later in front, each time');
+    assert.deepEqual(want.filter((s) => s.y === 100).map((s) => s.hw), [1, 7], 'the first pair where the count goes round');
   }));
 
 for (let scroll = 0; scroll < 8; scroll++)

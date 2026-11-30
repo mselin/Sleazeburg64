@@ -48,12 +48,19 @@ export const assets = {
   map: readFileSync(join(ROOT, 'build/map.bin')),
 };
 assets.car = readFileSync(join(ROOT, 'build/car.bin'));
-assets.barAt = readFileSync(join(ROOT, 'build/bar-at.bin')); // a lit police car's light bar: the lists' starts, then bytes
-assets.barMask = readFileSync(join(ROOT, 'build/bar-mask.bin')); // and the bits each sets
-/** A lit police car's frame facing `face`: the car's with the light bar's bits set (police.lit_make). */
-export function copBitmap(face) {
-  const f = Uint8Array.from(assets.car.subarray(face * 64, face * 64 + 63)), k = face & 7;
-  for (let n = assets.barAt[k]; n < assets.barAt[k + 1]; n++) f[assets.barAt[9 + n]] |= assets.barMask[n];
+assets.bar = readFileSync(join(ROOT, 'build/bar.bin')); // a lit police car's light bar: by row 6-14, by way 0-7, half of it
+/**
+ * A lit police car's bar facing `face`, as police.lit_make makes its frame: empty but for rows 6-14, whose
+ * middle byte is the table's entry 8 * (row - 6) + (face & 7) (past the half kept, the one 72 minus it: the bar
+ * the same turned round) and whose last byte is its bit 7. Shown over the white car (police.lit_hit).
+ */
+export function barBitmap(face) {
+  const f = new Uint8Array(63);
+  for (let r = 0; r < 9; r++) {
+    const i = 8 * r + (face & 7), b = assets.bar[i < assets.bar.length ? i : 72 - i];
+    f[(6 + r) * 3 + 1] = b;
+    f[(6 + r) * 3 + 2] = b & 0x80;
+  }
   return f;
 }
 assets.player = readFileSync(join(ROOT, 'build/player-all.bin')); // all 50 frames, as the program should show them

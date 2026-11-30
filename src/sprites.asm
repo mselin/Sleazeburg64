@@ -3,7 +3,7 @@
 ;
 ; Sprite 0 is the player's car, placed as before by car.show. Sprites 1-7 are shared by everything else.
 ; Each pass of the main loop lists what the next frame shows (add), and plan sorts the list from the top of
-; the screen down and hands out sprites 1-7 in turn. The bottom interrupt puts the first seven in place for
+; the screen down and hands out sprites 7-1 in turn. The bottom interrupt puts the first seven in place for
 ; the frame; each one after that takes the sprite of the one seven before it, which has been drawn by then,
 ; and a raster interrupt rewrites that sprite's registers between the two.
 ;
@@ -158,12 +158,14 @@ entry           lda o
                 lda f
                 sta b_free,x
                 lda b_hw - 7,x
-                bne fill                ; (1-7)
+                cmp #7
+                bne fill                ; (1-6)
+                jmp wrap                ; (7: after a 1)
 first           lda #0                  ; one of the first seven: no line to wait for (a reuse's is never 0) ...
                 sta b_free,x
-                lda kept                ; ... and sprite 1-7
-                clc
-                adc #1
+                lda #7                  ; ... and sprite 7-1, counting down: of two on the same line, the one
+                sec                     ; listed later is in front (a lower sprite is), but where the count
+                sbc kept                ; goes round (wrap)
 fill            sta b_hw,x
                 sta hw
                 lda u_y,y
@@ -187,6 +189,22 @@ done            stx next_end
                 sta n
                 rts
 
+; plan: the entry before this one has sprite 1 and this one sprite 7, so this one is behind it. A thing listed
+; to be over the one listed just before it, at the same place (its colour's bit 6 set: the video chip does not
+; read it), swaps with it: the one before shows this one's frame and colour, and this one shows that one.
+                .section tile_room5     ; (where there is room: main.asm)
+wrap            lda u_c,y
+                asl
+                bpl seven
+                lda u_p,y
+                sta b_p - 1,x
+                lda u_c,y
+                sta b_c - 1,x
+                dey                     ; (the one listed before)
+seven           lda #7
+                jmp fill
+                .send
+
 ; Bottom interrupt, once it has put the next frame in place: show the sprites of the plan that frame came
 ; with, and set the next interrupt: a reuse, or the split. In: whether a new frame came, in commit's place
 ; (the caller has cleared it): carry set if it did.
@@ -206,7 +224,7 @@ show_frame      bcc +                   ; a new frame: its plan is shown, and th
 +               sty ptrs + 1
                 lda frame.cur_sxh       ; sprite 0's x bit 8; put adds the others'
                 sta SPRITE_X_HIGH
-                lda cur_end             ; how many of sprites 1-7 are used
+                lda cur_end             ; how many of sprites 7-1 are used
                 sec
                 sbc cur
                 cmp #8
@@ -319,6 +337,6 @@ return          lda #1
 bit_set         .byte 1, 2, 4, 8, 16, 32, 64, 128
 bit_clear       .byte $fe, $fd, $fb, $f7, $ef, $df, $bf, $7f
 twice           .byte 0, 2, 4, 6, 8, 10, 12, 14
-used            .byte 0, 2, 6, 14, 30, 62, 126, 254     ; sprites 1 to n on
+used            .byte 0, $80, $c0, $e0, $f0, $f8, $fc, $fe ; sprites 7 down to 8 - n on (plan counts down)
 
                 .bend

@@ -9,104 +9,86 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 29 November 2026: "do the spin
+The owner, 29 November 2026 (the earlier parts of it are merged: PRs #177-#183): "Have the car sprites and
+people sprites changed in size? Also police cars didn't look like police cars yet, and sirens weren't blaring,
+nor red/blue lights blinking."
 
-Also remove modern version, only classic version should stay with c64.
-
-However begin work for c128 version, which should have modern and classic modes. Also c128 version should have
-a radio with different tunes, where c64 version will have only title page tune, and car radio tune."
-
-And then: "Also add links etc. to c128 version to mselin github profile and mselin.github.io page, as well as to
-the Sleazeburg64 page. c128 version should be called Sleazeburg128"
-
-Then: "Have the car sprites and people sprites changed in size? Also police cars didn't look like police cars
-yet, and sirens weren't blaring, nor red/blue lights blinking."
-
-Then, 30 November: "make a Sleazeburg128 logo for the title picture"
+Then, 30 November: "Continue". Picked: issue #171, the police car's own look (white body, the light bar in
+front of it, flashing red and blue), which answers the police part of that question.
 
 ## Plan
 
-1. PR 9-20 (#152-#179): merged. The spin (#177; #46 keeps weight open); modern out of the C64 (#123), its notes
-   in the ROADMAP's Sleazeburg128 section with issues #171-#178 (PR 20).
-2. PR 21 (closes #174): the first Sleazeburg128, the classic game in C128 mode, `make c128`, its x128 test
-   (`tests/e2e/c128.test.mjs`) and its page (`site/c128/`, linked from `site/index.html`, deployed at
-   `https://mselin.github.io/Sleazeburg64/c128/`). Check: full `make test`, CI, page deployed. Status: merged
-   as #180 at 604341e; the page is live.
-3. Links to Sleazeburg128. Both sites take their game lists from mselin.github.io's `games.json`
-   (`.github/scripts/games.py` writes the homepage cards; mselin/mselin's `games_table.py --check` compares its
-   README rows with the published file). Sleazeburg128 has nothing to play in a browser, so `games.json` has an
-   optional `download` link (card "Download", row "Download it"). The C64 game's summary there, "So far, smooth
-   scrolling and a car to drive", now says what it has. Homepage: mselin/mselin.github.io#39, merged at 2926dde
-   and deployed. Profile: mselin/mselin#14, merged at d52d3d3. Decision: Sleazeburg128 lives
-   in this repository; it can move if the owner makes mselin/Sleazeburg128.
-4. The owner's police question: done. Sizes changed by #126 (car 19×10 → 20×11, people 1/1.2); the police
-   car's own picture was never made (#171); siren and lights in a VICE chase: findings on #171.
-5. PR 22 (closes #181): Sleazeburg128's logo, 128 on the title picture's plaque for 64 (`tools/logo128.mjs`).
-   Check: `tools/logo128.test.mjs`, the x128 test, CI. Status: merged as #182 at a6e8356; #181 closed.
+1. Find the room. Check: every section's spare bytes >= 0 in every build. Status: done (all builds assemble:
+   `make`, `make c128`, `make music`; scratch room.sh over game, CARS=16, C128, viewer, music viewer, HONK=0).
+2. `tools/assets.mjs`: `bar.bin`, 37 bytes (below). Check: `node --test tools/*.test.mjs`. Status: done (32 pass).
+3. `src/sprites.asm` plan: the countdown hw, the wrap swap (colour bit 6), and `used` (sprites 7 down to
+   8 - n on); `src/heli.asm`: body listed first, rotor `LIGHT_GREY | $40`. Check: the new plan test in
+   `tests/e2e/traffic.test.mjs` (passes), helicopter tests, screen test timing. Status: done (passes).
+4. `src/police.asm`: `lit_shade` (`and #7`), `lit_hit` (an overlay entry after the body), `lit_make` (bar-only
+   frame). Check: police tests, the lit car's pictures (both colours) and a white one at heat 0. Status:
+   done (passes).
+5. JS models (`tests/e2e/traffic-model.mjs`, `game.mjs`, `play.mjs`, `heli-model.mjs`, `police.test.mjs`).
+   Check: full `make test`, no late frames. Status: done (passes).
+6. ROADMAP ("Lit police cars") and NOTES (rooms), with the C64's differences: done. PR #184 "Closes #171":
+   open, merged when its checks are green.
 
 ## Established
 
-- **Where the rules come from.** The game's rules and look: `specs/design.md` in mselin/gta-c64, read as
-  `git show origin/main:specs/design.md` (never changed from here: `.claude/CLAUDE.md`, "Stay in this
-  repository"). Unclear or missing there: say so in an issue there. The two opened from here, mselin/gta-c64#108
-  (officers' pace and arrest on foot) and #111 (the share of patrol cars), are answered by mselin/gta-c64#116
-  (merged): officers walk at 47 × PERSON and arrest within 7 × PERSON; patrols are 7 % of traffic. At the C64's
-  scale 1, `people.COP_PACE` (47 px/s) and `police.ARREST` (7) match; the patrol share is PR 7.
-- **"The design doc" in the protocol.** Its finishing step moves lasting decisions into the design doc, but
-  sessions here may not change mselin/gta-c64's `specs/design.md` (`.claude/CLAUDE.md`). Here they go into
-  `docs/ROADMAP.md` (how the C64 does it, where it differs) and `docs/NOTES.md` (memory, tools, threads); a
-  design gap goes to an issue in mselin/gta-c64.
-- **Merging.** Branch, pull request, merge commit once every check passes, without asking; behind `main`: merge
-  `main` in and wait again (`.claude/CLAUDE.md`). CI: `.github/workflows/build.yml`, checks `build` and
-  `All checks passed`.
-- **Testing.** `make test` runs everything in VICE (x64sc) with JavaScript models held to the program frame by
-  frame (`tests/e2e/play.mjs` `World`, `pass()`); about 25 minutes. Last full run (PR 19): 180 pass, tools 27.
-- **Memory is the constraint.** The map of it, and what is left where, is in `docs/NOTES.md` ("Commodore 64
-  port"). Since 27 November 2026, code that runs now and then lives under the I/O area (`$d000`-`$dfff`) and
-  runs through `io_gate` (`src/main.asm`), interrupts off; the panel's messages are there too
-  (`status.say` copies one out). Code run every frame must fit the small gaps (`HIGH_CODE`, tile rooms, the
-  stack page, `low_code`).
-- **Frame time.** One screen test (`tests/e2e/screen.test.mjs`, "whatever is on the screen not shown") fails
-  with about 15 more cycles in every frame with no heat: keep such frames as they are.
-- **Done on the roadmap**: everything up to the play page and the police; `docs/ROADMAP.md` has each.
-- **Space for the siren switch.** The C64 reads only joystick port 2, and fire is getting in and out and the
-  handbrake, so the browser's horn button is Space here: read once a frame only while in a police car, with
-  CIA1's port A set to output for the scan and back to input after (`src/title.asm` leaves it input).
-- **Tests that stop mid-frame** (the helicopter's, PR 16): a test that stops at a label mid-frame must `pass()`
-  once with the same joystick before changing it. The helicopter as built, and the late frame: `docs/NOTES.md`.
-- **Not tried on real hardware:** everything C64 has run only in VICE. The owner tests on a C64 and a C128D.
+- **The design** (`specs/design.md` lines 654-675, "Lights and siren"): bar light red (10) and light blue (14),
+  swapping 6 times a second; on in a chasing car with heat > 0 and in manned police cars from heat 3. Police
+  car white, 20x11; the browser's bar 2 px thick, 9 long, inside the car. C64 differences to write down: the
+  whole bar one colour at a time (`lit_blink & 8`); no blue bonnet and boot.
+- **The car is already white** (`src/police.asm` `new_car`, `traffic.col = WHITE`). Today a lit car swaps
+  the whole frame for a car-with-nubs frame in one colour: it reads as a red or blue car, not a police car.
+- **Decision: an overlay sprite.** The body stays the plain white car frame; a second entry, listed right after
+  it at the same place, shows a bar-only frame (3 slots, chosen by `face & 7`: ways k and k+8 give the same
+  bar). Hires sprites have one colour, so the bar needs its own sprite.
+- **Sprite order.** A lower hardware sprite is in front. `sprites.plan` sorts stably (equal y keeps listing
+  order); the first seven kept get hw = kept+1, reuses take `b_hw - 7,x`. Counting down instead (hw =
+  7 - kept mod 7; same size, same cycles) puts the later-listed of a same-y pair in front, except at the wrap
+  (body hw 1, overlay hw 7). The wrap fix: an entry with colour bit 6 ($40) that gets hw 7 after its partner's
+  1 swaps frame and colour with the entry before it. The VIC ignores colour bits 4-7; bit 7 marks multicolour
+  (`show_frame`'s `bpl`, mux's `asl`), so bit 6 is free. This also fixes the helicopter rotor's wrap.
+- **Every-frame cost.** Nothing may add cycles to frames at heat 0 (the screen test, above); the countdown is
+  free, the wrap fix costs only on reuses. Rejected: storing y/x twice in `traffic.show` (9 bytes saved,
+  about 120 cycles a frame with traffic).
+- **Room, as it is now** (scratch `room.sh`: a copy of `src/` with each `.cerror A > B` turned into a `.warn`
+  of B - A and negative fills clamped to 0): `HIGH_CODE` 3 (CARS=16: 18), tile rooms 7/1/1/3/5/0, zero page
+  0 below $e0, heli_zp 5, once_sq 520, boot about 37. An overfull tile room pushes the next ones (a clamped
+  fill): read the first negative one, not the sum.
+- **The bar's table is symmetric**: mirrored top to bottom, way k is way 8 - k, so entry i (row 6 + r, way k
+  at 8r + k) equals entry 72 - i; `bar.bin` keeps entries 0-36 and `lit_make` reads 72 - i past them
+  (`cmp #BAR_HALF / bcc / eor #$ff / adc #72`). `tools/assets.mjs` throws if the symmetry fails.
+- **Where things went**: `lit_want`, `lit_used`, `lit_blink` in zero page (set in `police.init`, boot);
+  `lit_dir` in room 1, `lit_pointer`/`lit_bit` in room 3, `heli.corner_y` moved to room 5, `sprites.wrap` in
+  room 5 (the viewer has a `tile_room5` with its code now). The 16-car test build (no heat, ever) leaves out
+  `bar` (`bar = lit_make`) and skips the list-size check.
+- **Tile rooms**: the city has exactly 78 tiles; `TILE_ROOM` stays 80 (not needed: kept for new tiles).
+- **Merging, testing, frame time**: `.claude/CLAUDE.md`; `make test` about 25 minutes (last full run 182
+  end-to-end, 27+5 tools); one screen test fails with about 15 more cycles in a frame with no heat.
+- **Memory**: the map and what is where: `docs/NOTES.md` ("Commodore 64 port"). Code run every frame must fit
+  the small gaps; code run now and then lives under the I/O area through `io_gate`.
+- **Not tried on real hardware:** everything has run only in VICE. The owner tests on a C64 and a C128D.
 
 ## Changes
 
-- PR 22 (#182, merged at a6e8356): `tools/logo128.mjs` (the digits, drawn over 64 with the stripes'
-  middles cut), `tools/picture.mjs` (`c128` draws it), `Makefile` (the dependency), `tests/e2e/c128.test.mjs`
-  (the picture as the build makes it), `tools/logo128.test.mjs`, ROADMAP, NOTES, `assets/README.md`.
-- PR 21 (#180, merged at 604341e): `src/c128.asm` (BASIC 7 line, mover, MMU set-up), the game built
-  with `-D C128=1` (`io_in`/`all_ram` macros in `src/c64.inc`; `top_low` and the hole at `$ff00`-`$ff04`;
-  `grip_of`, `m18`, lanes and colours moved), `tools/picture.mjs` (the c128 layout of the title picture),
-  `Makefile` (`c128`, `test-c128`), `tests/e2e/vice.mjs` (`machine: 'c128'`, C128 ROMs fetched pinned into
-  `.cache/`), `tests/e2e/c128.test.mjs`, CI (`make c128`, both pages validated, `public/c128/`), the pages,
-  `docs/NOTES.md` ("3. Sleazeburg128"), `docs/ROADMAP.md` (#174 done in its first form). The C64 build is not
-  byte-identical to before by design (`grip_of` and `m18` moved); the full test suite holds it.
+- On `claude/confident-euler-70sqzi`, PR #184 (Closes #171): b2321f4 (steps 1-4 as first written), f4ee976
+  (`sprites.used`, the list-size check `3 + 2 * SLOTS` with the helicopter's 3 first, the tests and models,
+  ROADMAP, NOTES), then the handover.
 
 ## Verification
 
-- Sleazeburg128 in x128 (`node --test tests/e2e/c128.test.mjs`): the file's BASIC 7 line and end; the title
-  picture pixel-exact; fire starts the game with `$ff00` = `$3e` and C128 mode kept (`$d505` bit 6 clear); the
-  panel; 100 frames held to the C64's models. It fails with the C64's picture layout or one pixel wrong.
-  `html-validate` passes both pages. Builds in this checkout are byte-identical to the scratch worktree's.
-- Full `make test` with these changes, locally: passed (27 unit, 182 end-to-end, the C128 two among them).
-- A load from `build/sleazeburg128.d64` in x128 with an emulated 1571 and true drive emulation (scratch script,
-  not a test): it reached `start` with `$ff00` = `$3e`, `$d505` = `$b7` (C128 mode, 40 columns) and showed the
-  title picture. Not checked there after fire (the tests hold the game).
-- The logo (PR 22): `node --test tools/*.test.mjs` 32 pass (5 new); `tests/e2e/c128.test.mjs` 2 pass with the
-  picture pixel-exact in x128. In the C64's cells 94 of the plaque's pixels take another colour, against 64's
-  105. The no-op logo fails the new tests; the digits' shapes are judged by eye only (the test reads `DIGITS`).
-- Unverified anywhere: real hardware (the owner's C64 and C128D); a 1571 load outside VICE; sounds only as
-  registers.
+- `make`, `make c128`, `make music`: assemble.
+- Full `make test` (30 November 2026): tools 32 of 32, end-to-end 183 of 183 (one more than before: the new
+  plan test), emulator test's three screenshots; no late frames. CI runs the same on PR #184.
+- Unverified: real hardware (a C64 and a C128D); only VICE so far.
 
 ## Dead ends
 
+- Counting the hardware sprites down (7 to 1) without changing `sprites.used` (which switches sprites on):
+  with fewer than seven listed the wrong ones were on, and every such picture failed. Change both together.
+- The first room.sh printed nothing when the build had errors (64tass stops before warnings): it now turns
+  the checks into warnings. Lines with `?` (car.asm's ternary check) are left as they are.
 - x128 started with joysticks on both ports booted in C64 mode: give it port 2 only (`tests/e2e/vice.mjs`).
 - Making the models' World at fire left it a frame behind the C128 game: make it at the first `ready` after fire.
 - Putting a new label (`way`) on a line that was an anonymous `+` moved the target of an earlier `bpl +`:
@@ -152,11 +134,10 @@ Then, 30 November: "make a Sleazeburg128 logo for the title picture"
 
 ## Next
 
-The task is done: every step above is merged. Pick the next task with the owner. Candidates: the C128's modern difficulty (#175) and its radio (#176); the police car's own picture
-(#171) and backup heard coming (#178); the C64's two tunes (#172).
+#171 is finished once PR #184 merges. Candidates for the next task (open issues): #178, backup's siren on at
+once and heard from twice as far (the rest of the owner's "sirens weren't blaring" question); #172, the C64's
+two tunes; then Sleazeburg128's #175 (modern) and #176 (the radio). The owner picks.
 
 ## Subagent files
 
-- `docs/handover/c128.md`: C128 research (boot, x128 in tests, memory, modes); folded into `docs/NOTES.md`
-  ("3. Sleazeburg128") and deleted.
-- `docs/handover/police-check.md`: a chase in VICE; done, folded into the comment on #171 and deleted.
+- None for #171.

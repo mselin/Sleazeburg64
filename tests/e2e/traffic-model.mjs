@@ -2,7 +2,7 @@
 // A model of the traffic (src/traffic.asm) and of how the sprite multiplexer (src/sprites.asm) shows it,
 // worked out again here so the tests can hold the program to it frame by frame. The rules are the
 // program's: see the comments there for why they are what they are.
-import { CAR_SPRITE, MAP_PIXELS, copBitmap } from './game.mjs';
+import { CAR_SPRITE, MAP_PIXELS, barBitmap } from './game.mjs';
 
 export const T = {
   ACCEL: 4, BRAKE: 11, CRUISE_MIN: 120, SLOW: 8, HELD: 175, GHOST: 80, AHEAD_MIN: 4, AHEAD_MAX: 36, SIDE: 8, P_AHEAD: 26, P_SIDE: 9,
@@ -19,7 +19,7 @@ const w16 = (v) => v & 0xffff;
 export const SINK = { AWASH: 60, UNDER: 150, DONE: 200 };
 /** The colour a car is shown in: its own, or light blue (14) and then black (0) as it goes down. */
 export const shade = (c) => (!c.sink || c.sink <= SINK.AWASH ? c.col : c.sink <= SINK.UNDER ? 14 : 0);
-/** A lit police car's colours, and the sprites its three frames with the light bar are made in (police.lit_pointer). */
+/** A lit police car's bar's colours, and the sprites its three frames of the bar alone are made in (police.lit_pointer). */
 export const LIGHT_RED = 10, LIGHT_BLUE = 14;
 export const LIT_SPRITES = [0x0800 / 64, 0x0f80 / 64, 0x0fc0 / 64];
 /** The lowest a car's sprite can be listed (traffic.LOWEST): all of it above the black band under the city. */
@@ -86,7 +86,7 @@ export class Traffic {
     Object.assign(this, { chaseWait: 0, around: 0, heat: null, wail: 0, tone: 0, stolen: 0, patrolNear: 0 }); // (wail, tone: the siren's sound)
     // The switch of the police car the player drives (police.mine_on), and Space last time (police.space_down).
     Object.assign(this, { mineOn: 0, spaceDown: 0 });
-    // A lit police car's frames (police.make_lit): the way each of the three faces (-1: none made), a way wanted,
+    // A lit police car's bar's frames (police.make_lit): the way (face & 7) each of the three is for (-1: none made), a way wanted,
     // which the last list showed, the frames with heat (the flashing), and whether show works the colours out.
     this.lit = { dir: [-1, -1, -1], want: -1, used: 0, blink: 0, hooked: false };
   }
@@ -411,13 +411,15 @@ export class Traffic {
         l.hooked = false;
         for (const d of this.cars) d.lit = 0;
       }
-      else if (l.hooked && this.isLit(c)) {
-        const k = [2, 1, 0].find((k) => l.dir[k] === c.face);
-        if (k === undefined) l.want = c.face;
-        else [s.pointer, s.bitmap, l.used] = [LIT_SPRITES[k], copBitmap(c.face), l.used | (1 << k)];
-        s.colour = l.blink & 8 ? LIGHT_BLUE : LIGHT_RED;
-      }
       list.push(s);
+      if (l.hooked && this.isLit(c)) { // (police.lit_hit: the white car, and its bar listed after it, over it)
+        const k = [2, 1, 0].find((k) => l.dir[k] === (c.face & 7));
+        if (k === undefined) l.want = c.face & 7;
+        else {
+          l.used |= 1 << k;
+          list.push({ y: s.y, x: s.x, pointer: LIT_SPRITES[k], bitmap: barBitmap(c.face), colour: (l.blink & 8 ? LIGHT_BLUE : LIGHT_RED) | OVER });
+        }
+      }
     }
     this.rot = (this.rot + 1) % this.n;
     return list;
@@ -425,27 +427,38 @@ export class Traffic {
 }
 
 export const MUX = { FREE: 22, LATE: 2, LAST_WRITE: 210 };
+/** A colour's bit 6, which the video chip does not read: listed to be over the one listed just before it (sprites.wrap). */
+export const OVER = 0x40;
 
 /**
  * What the multiplexer makes of a list (sprites.plan): sorted by y, keeping the listed order among equals,
- * the first seven on sprites 1-7, and each later one on the sprite of the one seven before it if its writes
- * can be done in time; the rest left out. Returns the ones shown, each with its hardware sprite.
+ * the first seven on sprites 7-1 counting down (so of two on the same line the one listed later is in front: a
+ * lower sprite is), and each later one on the sprite of the one seven before it if its writes can be done in
+ * time; the rest left out. Where the count goes round, from 1 to 7, one listed to be over the one before it
+ * (OVER) swaps with it. Returns the ones shown, each with its hardware sprite.
  */
 export function plan(list) {
-  const order = list.map((s, i) => ({ ...s, i })).sort((a, b) => a.y - b.y || a.i - b.i);
+  const listed = list.map((s, i) => ({ ...s, i }));
+  const order = [...listed].sort((a, b) => a.y - b.y || a.i - b.i);
   const kept = [];
   let w = 0;
   for (const s of order) {
     const k = kept.length;
     if (k < 7) {
-      kept.push({ ...s, hw: k + 1 });
+      kept.push({ ...s, hw: 7 - k });
       continue;
     }
     const free = kept[k - 7].y + MUX.FREE;
     const done = Math.max(free, w) + MUX.LATE;
     if (done > MUX.LAST_WRITE || done >= s.y) continue;
     w = done;
-    kept.push({ ...s, hw: kept[k - 7].hw });
+    const hw = kept[k - 7].hw;
+    if (hw === 7 && s.colour & OVER) { // (wrap: the one before shows this one's frame and colour, this one that one)
+      const before = kept[k - 1];
+      Object.assign(before, { pointer: s.pointer, bitmap: s.bitmap, colour: s.colour });
+      const { i, ...was } = listed[s.i - 1];
+      kept.push({ ...was, i: s.i, hw });
+    } else kept.push({ ...s, hw });
   }
   return kept;
 }

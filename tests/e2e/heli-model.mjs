@@ -23,8 +23,8 @@ export const FRAMES = (() => {
   if (bytes.length !== 5 * 64) throw new Error(`heli_frames: ${bytes.length} bytes`);
   return [0, 1, 2, 3, 4].map((k) => Uint8Array.from(bytes.slice(k * 64, k * 64 + 63)));
 })();
-/** The rotor's colour (LIGHT_GREY) and the body's (BLUE, multicolour). */
-const ROTOR_COLOUR = 15, BODY_COLOUR = 6 | 0x80;
+/** The rotor's colour (LIGHT_GREY, over the body: bit 6, sprites.wrap) and the body's (BLUE, multicolour). */
+const ROTOR_COLOUR = 15 | 0x40, BODY_COLOUR = 6 | 0x80;
 
 const s8 = (v) => ((v & 255) ^ 128) - 128;
 
@@ -106,7 +106,7 @@ export class Heli {
     mid.reverse().forEach((b, k) => { this.ns[(k + 2) * 3 + 1] = b; });
   }
   /**
-   * heli.lit: which way it faces; the rotor (on top, listed first), the body and with heat 5 the ring, 14 pixels
+   * heli.lit: which way it faces; the body, the rotor (listed after it, to be on top) and with heat 5 the ring, 14 pixels
    * lower, if in view (pickups.in_view, from where it is alone); with heat 5 the message once; leaving, out of
    * view, gone.
    */
@@ -120,8 +120,8 @@ export class Heli {
     }
     const body = this.faces === 17 ? this.ns : FRAMES[2 + this.faces];
     this.shown = [
-      { y: t + 20, x: u + 8, colour: ROTOR_COLOUR, bitmap: FRAMES[(w.pickups.clock >> 1) & 1] },
       { y: t + 20, x: u + 8, colour: BODY_COLOUR, bitmap: Uint8Array.from(body) },
+      { y: t + 20, x: u + 8, colour: ROTOR_COLOUR, bitmap: FRAMES[(w.pickups.clock >> 1) & 1] },
       ...(heat ? [{ y: t + 34, x: u + 8, colour: HELI.COLOUR, bitmap: RING }] : []),
     ];
     if (heat) this.said = 1; // (heli.tell: the panel says so the first time)

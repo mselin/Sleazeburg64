@@ -180,7 +180,7 @@ corner          sec
                 sta traffic.cx + 1
                 jmp corner_y
                 .send
-                .section tile_room3
+                .section tile_room5
 corner_y        sec
                 lda cam_lo + 1
                 sbc #10
@@ -217,15 +217,15 @@ lit             jsr face
                 cmp #5
                 php                     ; (C: heat 5)
                 ldx sprites.n
-                lda pickups.clock       ; the rotor, turning every other frame, on top: listed first
-                lsr
-                and #1
-                ora #ROTOR
-                ldy #LIGHT_GREY
-                jsr show
-                lda faces
+                lda faces               ; the body ...
                 eor #14
                 ldy #BLUE | $80
+                jsr show
+                lda pickups.clock       ; ... and the rotor, turning every other frame, listed after it to be on
+                lsr                     ; top ($40: sprites.wrap)
+                and #1
+                ora #ROTOR
+                ldy #LIGHT_GREY | $40
                 jsr show
                 cpx sprites.n           ; (out of view: nothing listed)
                 beq out
