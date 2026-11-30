@@ -18,6 +18,7 @@
 ;   HONK               0 leaves Big Honk out
 ;   ITEMS              0 leaves the pickups out (pickups.asm), for tests about something else
 ;   PACKED             1 carries the map and the code that is copied up packed, from PACK_FILE (the Makefile)
+;   C128               1 builds the game for Sleazeburg128 (c128.asm): the same game, in the C128's RAM bank 0
 
         .cpu "6502"
         .include "c64.inc"
@@ -34,8 +35,12 @@ CROWD          = 4                     ; passers-by at most at once (people.asm)
 PACKED          = 0
 PACK_FILE       = "packed.bin"
 TITLE           = 0                     ; 1: the title page first (title-page.asm), as the game is shipped
+C128            = 0                     ; 1: Sleazeburg128, for the Commodore 128 in C128 mode (c128.asm)
                 .endweak
 WITH_HONK       = VIEWER == 0 && HONK != 0
+MEMORY          = C128 != 0 ? MMU_CR : CPU_PORT ; where the memory configuration is read and put back
+COPY_END        = C128 != 0 ? MMU_CR : $fffa ; what start copies a page at a time ends before this
+                .cerror C128 != 0 && (VIEWER != 0 || MUSIC != 0), "Sleazeburg128 is the game only"
                 .cerror MUSIC != 0 && VIEWER == 0, "only the city viewer can have a tune: the game's code is at $e000"
 .if MUSIC != 0
                 .include "tune-ingame.inc"
@@ -240,8 +245,7 @@ boot            cld
                 sta CIA2_IRQ
                 lda CIA1_IRQ            ; and forget any that were pending
                 lda CIA2_IRQ
-                lda #$35                ; BASIC and KERNAL out, I/O in: the program owns the machine
-                sta CPU_PORT
+                #io_in                  ; BASIC and KERNAL out, I/O in: the program owns the machine
 .if VIEWER == 0
 .if PACKED != 0 && TITLE != 0
                 jsr title_page.show     ; first of all, the title page, until fire
@@ -255,15 +259,17 @@ boot            cld
 .endif
 .endif
 .if VIEWER == 0
-                lda #$34                ; (all RAM, to write under the I/O area; first, as some of the code there
-                sta CPU_PORT            ; waits where the passers-by's frames go, and some past HIGH_CODE)
+                #all_ram                ; (all RAM, to write under the I/O area; first, as some of the code there
+                                        ; waits where the passers-by's frames go, and some past HIGH_CODE)
                 ldx #raised.io - raised
                 lda #raised.high - raised
                 jsr raise_all
-                lda #$35
-                sta CPU_PORT
+                #io_in
                 lda #raised.end - raised
                 jsr raise_all           ; (X is where the last ended)
+.if C128 != 0                           ; (the rest of TOP_CODE, past the MMU's registers)
+                #lay_down top_image + MMU_END - TOP_CODE, MMU_END, top_end - MMU_END
+.endif
                 #lay_down stack_image, $0100, stack_end - $0100      ; (last: what waits after the map is all up now)
                 #lay_down gap_image, map_end, gap_end - map_end
                 jsr police.init         ; (its variables are with its code, up there now)
@@ -317,11 +323,9 @@ io_gate         .macro target
 io_gate_fast    .macro target
                 php
                 sei
-                lda #$34
-                sta CPU_PORT
+                #all_ram
                 jsr \target
-                lda #$35
-                sta CPU_PORT
+                #io_in
                 plp
                 rts
                 .endm
@@ -342,8 +346,8 @@ unpack          .block
 src             = $f8                   ; zero page, as nothing else uses it yet
 dst             = $fa
 ref             = $fc
-                lda #$34                ; all RAM, the I/O area's too, which the packed copy can reach into
-                sta CPU_PORT            ; (interrupts are off)
+                #all_ram                ; all RAM, the I/O area's too, which the packed copy can reach into
+                                        ; (interrupts are off)
                 lda #<packed_start      ; the move: whole pages, then the rest (they do not overlap)
                 sta src
                 lda #>packed_start
@@ -405,8 +409,7 @@ match           sbc #$80 - 3            ; (C is set) n - $80 + 3 bytes from earl
 +               dex
                 bne -
                 beq next
-done            lda #$35
-                sta CPU_PORT
+done            #io_in
                 rts
 get             lda (src),y
                 inc src
@@ -837,17 +840,28 @@ packed_start    = *
                 .endv
 packed_bytes    .binary PACK_FILE
 packed_end
+.if C128 != 0                           ; Sleazeburg128: it is moved a page at a time and must end by $ff00 (the
+PACK_HOME       = MMU_CR - (packed_end - packed_start + 255) / 256 * 256 ; MMU's), so it may overlap the end of
+                                        ; where it unpacks to. Unpack writes there only once it has read all but
+                                        ; about as many packed bytes (at most 129 for every 128: tools/pack.mjs)
+                .cerror (program_end - PACK_HOME) * 129 / 128 + 2 > packed_end - packed_start, "what is unpacked catches up with the packed copy"
+.else
 PACK_HOME       = (program_end + 255) & $ff00 ; where start moves it to unpack it: clear of where it unpacks to, in
                                         ; RAM that is free until the code is copied up after it (over the title
                                         ; page's code and picture, which are done with by then)
                 .cerror program_end > PACK_HOME, "what is unpacked runs into the packed copy"
-                .cerror PACK_HOME + (packed_end - packed_start) > $fffa, format("%d over: ", PACK_HOME + (packed_end - packed_start) - $fffa) .. "the packed copy runs into the interrupt vectors"
+.endif
+                .cerror PACK_HOME + (packed_end - packed_start) > COPY_END, format("%d over: ", PACK_HOME + (packed_end - packed_start) - COPY_END) .. "the packed copy runs into the interrupt vectors"
                                         ; (past $d000 it is in the RAM under the I/O area and the KERNAL, which the
                                         ; code copied up there only takes once it has been unpacked)
                 .cerror packed_end > PACK_HOME, "the packed data would be overwritten as it is moved"
                 .cerror * - packed_start != size(packed_bytes), "the packed data is not all there"
 .if TITLE != 0
+.if C128 != 0
+packed_title    .binary "title128.bin"  ; (Sleazeburg128's, its bitmap first: tools/picture.mjs)
+.else
 packed_title    .binary "title.bin"     ; the title page's picture, packed (title-page.asm): shown, then written over
+.endif
 packed_title_end
                 .cerror packed_title_end > TITLE_HOME, "the title picture runs into the title page's code"
                 .fill TITLE_HOME - *    ; (nothing, up to it)

@@ -30,9 +30,10 @@ jobs:
       - name: Install the assembler and the emulator
         run: sudo apt-get update && sudo apt-get install -y 64tass vice xvfb
       - run: make
+      - run: make c128
       - run: make test
-      - name: Check the play page's HTML
-        run: npx --yes html-validate@11.21.1 site/index.html
+      - name: Check the pages' HTML
+        run: npx --yes html-validate@11.21.1 site/index.html site/c128/index.html
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -40,11 +41,14 @@ jobs:
           path: |
             build/sleazeburg64.prg
             build/sleazeburg64.d64
+            build/sleazeburg128.prg
+            build/sleazeburg128.d64
             build/screenshot-*.png
             build/vice-*.log
 
-  # After the tests pass on main: publish the tested program and the play page in site/ with GitHub Pages,
-  # at https://mselin.github.io/Sleazeburg64/. (The repository's Pages source has to be "GitHub Actions".)
+  # After the tests pass on main: publish the tested programs and the pages in site/ with GitHub Pages, at
+  # https://mselin.github.io/Sleazeburg64/ and, for Sleazeburg128, .../c128/. (The repository's Pages source has to
+  # be "GitHub Actions".)
   pages:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [build]
@@ -72,6 +76,9 @@ jobs:
           cp site/index.html site/icon-*.png public/
           cp build/sleazeburg64.prg build/sleazeburg64.d64 public/
           cp build/screenshot-autopilot.png public/screenshot.png
+          mkdir -p public/c128
+          cp site/c128/index.html build/sleazeburg128.prg build/sleazeburg128.d64 public/c128/
+          cp build/screenshot-c128.png public/c128/screenshot.png
       # Named after the run's attempt, so that re-running this job (as the deploy step asks when GitHub Pages fails)
       # deploys its own upload: a run keeps the uploads of every attempt, and two of the same name stop the deploy
       # ("Multiple artifacts named github-pages were unexpectedly found"), as in mselin/gta-c64#44.

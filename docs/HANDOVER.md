@@ -24,25 +24,24 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
 
 ## Plan
 
-1. PR 9-18 (#152-#168): merged; the last were settling (#167) and the flooding check in car tests (#168).
-2. PR 19 (the spin of #46; weight stays open there): spin after a crash by the design's "Spin" (Car against
-   car). Check: 9 builds fit; car model and test; full `make test`; CI. Status: done (#177 merged; #46 told).
-3. Modern on the C64: already out of the code (#123; `grep -i modern` finds only ROADMAP). Tidy the ROADMAP's
-   modern notes into the C128 section. Check: grep. Status: done in PR 20.
-4. PR 20 (docs): ROADMAP section and issues for the C128 version (classic and modern, a radio of tunes) and the
-   C64's two tunes (title, car radio); #178 for "Backup is heard coming" (#170's note had none). Check: every
-   new item has an issue (#171-#178). Status: PR open, waiting on CI.
-5. PR 21: a first Sleazeburg128 build that boots in C128 mode under x128, with a test, and its page on this
-   repository's site (`site/`, linked from the Sleazeburg64 page). Check: CI, page deployed. Status: research by
-   a subagent (docs/handover/c128.md).
-6. Links to Sleazeburg128: mselin/mselin's README (profile) and mselin/mselin.github.io (`index.html` card,
-   `README.md` table), each a PR there on branch claude/confident-euler-70sqzi (both reset to origin/main).
-   Check: PRs merged. Status: to do, after PR 21's page exists. Decision: Sleazeburg128 lives in this
-   repository (no new repository can be made from here); its page is `https://mselin.github.io/Sleazeburg64/c128/`.
-7. The owner's police question. Sizes: changed by #126 (d63c8b0, 28 Nov: car 19×10 → 20×11, people 1/1.2).
-   The police car's own picture (#126 asked for a bar cut into the roof and a body pattern) was never made: a new
-   issue. Siren and lights in a real chase: checked in VICE by a subagent (docs/handover/police-check.md).
-   Check: issue opened (#171); findings on #171. Status: done (commented on #171).
+1. PR 9-19 (#152-#177): merged; the last was the spin (#177; #46 keeps weight open).
+2. Modern on the C64: out of the code since #123; the ROADMAP's notes on it moved to the C128 section (PR 20).
+3. PR 20 (#179, merged at edca0df): ROADMAP section and issues for Sleazeburg128 (classic and modern, a radio of
+   tunes), the C64's two tunes (title, car radio), #171-#178.
+4. PR 21 (closes #174): the first Sleazeburg128, the classic game in C128 mode, `make c128`, its x128 test
+   (`tests/e2e/c128.test.mjs`) and its page (`site/c128/`, linked from `site/index.html`, deployed at
+   `https://mselin.github.io/Sleazeburg64/c128/`). Check: full `make test`, CI, page deployed. Status: on the
+   branch; see Next.
+5. Links to Sleazeburg128. Both sites take their game lists from mselin.github.io's `games.json`
+   (`.github/scripts/games.py` writes the homepage cards; mselin/mselin's `games_table.py --check` compares its
+   README rows with the published file). Sleazeburg128 has nothing to play in a browser, so `games.json` gets an
+   optional `download` link (card "Download", row "Download it"). Committed locally on
+   claude/confident-euler-70sqzi, on top of both `main`s' new Games section: mselin.github.io be7d0a8 (also its
+   README's table), mselin 0eb493e. Order: PR 21's page live, then the homepage PR merged and deployed, then the
+   profile PR (its check reads the published file). Check: both merged. Decision: Sleazeburg128 lives in this
+   repository; it can move if the owner makes mselin/Sleazeburg128.
+6. The owner's police question: done. Sizes changed by #126 (car 19×10 → 20×11, people 1/1.2); the police
+   car's own picture was never made (#171); siren and lights in a VICE chase: findings on #171.
 
 ## Established
 
@@ -82,24 +81,29 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
 
 ## Changes
 
-- PR 20, on claude/confident-euler-70sqzi: `docs/ROADMAP.md` only (Sleazeburg128 section, two tunes, police
-  picture, #178 noted).
-- PR 19 (#177, merged): the spin. `car.spin_hit` (after `traffic.bump`, which now
-  leaves the point in `traffic.point`) sets `car.spin`/`spin_way`; `update` turns 4 × spin a frame through
-  `car.way` and takes (grip+4)/8 off; no settling while it spins; getting in clears it. Room: `io_gate` shares
-  `police.io_open`/`io_close`, gates moved to `extra_late`/`police_high`, tables moved (`docs/NOTES.md`, "The
-  spin"). Models: `car-model.mjs` (`swing`, `spinHit`), `traffic-model.mjs`, `foot-model.mjs`; test in
-  `traffic.test.mjs`. ROADMAP and NOTES say what is done and what is left (weight).
-- PR 18 (#168) and PR 17 (#167): merged.
+- PR 21, on claude/confident-euler-70sqzi: `src/c128.asm` (BASIC 7 line, mover, MMU set-up), the game built
+  with `-D C128=1` (`io_in`/`all_ram` macros in `src/c64.inc`; `top_low` and the hole at `$ff00`-`$ff04`;
+  `grip_of`, `m18`, lanes and colours moved), `tools/picture.mjs` (the c128 layout of the title picture),
+  `Makefile` (`c128`, `test-c128`), `tests/e2e/vice.mjs` (`machine: 'c128'`, C128 ROMs fetched pinned into
+  `.cache/`), `tests/e2e/c128.test.mjs`, CI (`make c128`, both pages validated, `public/c128/`), the pages,
+  `docs/NOTES.md` ("3. Sleazeburg128"), `docs/ROADMAP.md` (#174 done in its first form). The C64 build is not
+  byte-identical to before by design (`grip_of` and `m18` moved); the full test suite holds it.
+- PR 20 (#179) and PR 19 (#177): merged.
 
 ## Verification
 
-- Spin: 9 builds fit; traffic tests 3/3 and screen tests 2/2 pass; with the spin step taken out, the new test
-  fails. Full `make test` (29 November 2026): tools 27 pass, e2e 180 pass.
-- Unverified anywhere: real hardware (the owner's); sounds only as registers.
+- Sleazeburg128 in x128 (`node --test tests/e2e/c128.test.mjs`): the file's BASIC 7 line and end; the title
+  picture pixel-exact; fire starts the game with `$ff00` = `$3e` and C128 mode kept (`$d505` bit 6 clear); the
+  panel; 100 frames held to the C64's models. It fails with the C64's picture layout or one pixel wrong.
+  `html-validate` passes both pages. Builds in this checkout are byte-identical to the scratch worktree's.
+- Full `make test` with these changes: see Next.
+- Unverified anywhere: real hardware (the owner's C64 and C128D); a 1571 load outside VICE; sounds only as
+  registers.
 
 ## Dead ends
 
+- x128 started with joysticks on both ports booted in C64 mode: give it port 2 only (`tests/e2e/vice.mjs`).
+- Making the models' World at fire left it a frame behind the C128 game: make it at the first `ready` after fire.
 - Putting a new label (`way`) on a line that was an anonymous `+` moved the target of an earlier `bpl +`:
   every forward turn went wrong. Name the branch's target instead (`bpl way`).
 - The helicopter's ring lagged a pixel behind while the window moved: `pickups.in_view` measures from
@@ -143,10 +147,10 @@ yet, and sirens weren't blaring, nor red/blue lights blinking."
 
 ## Next
 
-Merge PR 20 when green. Then step 5 in the scratch worktree `/home/user/s128` (branch `c128-wip`, never pushed):
-the `io_in`/`all_ram` macros are in `src/c64.inc` and at every site; next the `top_low` section and the hole at
-`$ff00`-`$ff04` (`docs/handover/c128.md`), then check the C64 build is byte-identical, then bring it onto the
-branch as PR 21.
+PR 21 is pushed; CI runs the full `make test` (build job: 15 minutes at most). Meanwhile, in
+`/home/user/s128`: the full local `make test` (scratchpad `full-test.log`), then `tests/e2e/c128.test.mjs` for
+the screenshots, then a load from `build/sleazeburg128.d64` in x128's emulated 1571. Merge when green; then
+step 5 (push the two link commits, homepage first).
 
 ## Subagent files
 

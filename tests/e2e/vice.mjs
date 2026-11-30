@@ -9,9 +9,12 @@
 // fetches them into .cache/ from a fixed commit of the VICE project's own repository
 // (github.com/VICE-Team/svn-mirror) and checks their SHA-256, or
 // with VICE_ROMS=open uses the MEGA65 project's open-source Open ROMs. See tools/vice-lib.sh.
+//
+// Sleazeburg128 runs in x128, VICE's Commodore 128, with the C128's ROMs fetched the same way (there are no open
+// ones): Vice.start(prg, { machine: 'c128' }).
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import net from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +40,17 @@ const ROM_SET = ROM_SETS[process.env.VICE_ROMS || 'commodore'];
 if (!ROM_SET) throw new Error(`VICE_ROMS must be one of ${Object.keys(ROM_SETS).join(', ')}`);
 const ROMS = join(ROOT, ROM_SET.dir);
 const ROM_FILES = { kernal: ROM_SET.kernal[0], basic: ROM_SET.basic[0], chargen: ROM_SET.chargen[0] };
+// The C128's: its own KERNAL, BASIC 7 in two halves and characters, and for its C64 mode the C64's KERNAL and BASIC.
+const C128_ROMS = {
+  dir: join(ROOT, '.cache/vice-roms-c128'),
+  url: 'https://raw.githubusercontent.com/VICE-Team/svn-mirror/83095dcbf3a535167fb864fc4801b0c8ef5be517/vice/data/C128',
+  kernal: ['kernal-318020-05.bin', '64ed21ad31da2840aa90eab70c6ed4731f63268a1b3c5cf85273e28d6cfa6d4d'],
+  basiclo: ['basiclo-318018-04.bin', 'ccb0d516219f12857fef3ae7409fff072e47b9480d7eafb5eea7e0b188c958f5'],
+  basichi: ['basichi-318019-04.bin', '121b7c7f15f9b72e83f293f8fb3c4686730ee02359cea71d18a72c6f489cd2d7'],
+  chargen: ['chargen-390059-01.bin', 'f08d8f525b44f5cbb3f5776739fcdff737886e1813f1eb7a20aedb128db1d4a8'],
+  kernal64: ['kernal64-901227-03.bin', '83c60d47047d7beab8e5b7bf6f67f80daa088b7a6a27de0d7e016f6484042721'],
+  basic64: ['basic64-901226-01.bin', '89878cea0a268734696de11c4bae593eaaa506465d2029d619c0e0cbccdfa62d'],
+};
 
 // SPACE is no line of port 2's: it is the Space key, held as the fire of the joystick in port 1, which pulls the
 // keyboard's column for it (port B bit 4) low whichever row is scanned.
@@ -48,14 +62,32 @@ const CMD = { MEM_GET: 0x01, MEM_SET: 0x02, CHECKPOINT_SET: 0x12, CHECKPOINT_DEL
 const REPLY = { CHECKPOINT: 0x11, REGISTERS: 0x31, STOPPED: 0x62, RESUMED: 0x63 };
 const EVENT = 0xffffffff;
 
-function roms() {
-  mkdirSync(ROMS, { recursive: true });
-  for (const [file, sha256] of [ROM_SET.kernal, ROM_SET.basic, ROM_SET.chargen]) {
-    const path = join(ROMS, file);
-    if (!existsSync(path)) execFileSync('curl', ['-fsSL', '-o', path, `${ROM_SET.url}/${file}`], { stdio: 'inherit' });
+/** Fetch the ROMs (`[file, sha256]` each) into `dir` if they are not there yet, and check them. */
+function roms(dir = ROMS, url = ROM_SET.url, files = [ROM_SET.kernal, ROM_SET.basic, ROM_SET.chargen]) {
+  mkdirSync(dir, { recursive: true });
+  for (const [file, sha256] of files) {
+    const path = join(dir, file);
+    if (!existsSync(path)) {
+      const part = `${path}.${process.pid}`; // (test files run side by side: each fetches its own, then renames it)
+      execFileSync('curl', ['-fsSL', '--retry', '3', '-o', part, `${url}/${file}`], { stdio: 'inherit' });
+      renameSync(part, path);
+    }
     if (createHash('sha256').update(readFileSync(path)).digest('hex') !== sha256)
       throw new Error(`${path} is not the expected ROM`);
   }
+}
+
+/**
+ * x128's options for the C128's ROMs. It loads a KERNAL and characters for every country it knows of too, and
+ * stops if one is missing: all of them are the international ones here.
+ */
+function c128Roms() {
+  const { dir, url, kernal, basiclo, basichi, chargen, kernal64, basic64 } = C128_ROMS;
+  roms(dir, url, [kernal, basiclo, basichi, chargen, kernal64, basic64]);
+  const at = (rom) => join(dir, rom[0]);
+  return [...['', 'de', 'fi', 'fr', 'it', 'no', 'se', 'ch'].flatMap((c) => [`-kernal${c}`, at(kernal)]),
+    ...['', 'de', 'fr', 'se', 'ch', 'no'].flatMap((c) => [`-charg${c ? c : 'en'}`, at(chargen)]),
+    '-basiclo', at(basiclo), '-basichi', at(basichi), '-kernal64', at(kernal64), '-basic64', at(basic64)];
 }
 
 function freePort() {
@@ -105,19 +137,26 @@ export class Vice {
   /**
    * Start VICE and load and run a program (a path relative to the repository). The joystick is let go
    * before the program is loaded, and the machine then waits, stopped, for the first runTo(). `extra`: more
-   * of VICE's command-line options (a disk drive, for a disk image).
+   * of VICE's command-line options (a disk drive, for a disk image). `machine`: 'c64', or 'c128' for x128 in
+   * C128 mode on its 40-column screen.
    */
-  static async start(prg, { timeoutMs = 60000, extra = [] } = {}) {
-    roms();
+  static async start(prg, { timeoutMs = 60000, extra = [], machine = 'c64' } = {}) {
+    const c128 = machine === 'c128';
+    if (!c128 && machine !== 'c64') throw new Error(`no machine ${machine}`);
+    if (!c128) roms();
     const port = await freePort();
     // Control port 2 gets VICE's "I/O simulation" device, whose five lines the monitor can set: that is the
-    // joystick. Port 1 gets one too, let go but for its fire as the Space key (JOY.SPACE).
-    const args = ['-a', 'x64sc', '-default', '-kernal', join(ROMS, ROM_FILES.kernal), '-basic', join(ROMS, ROM_FILES.basic),
-      '-chargen', join(ROMS, ROM_FILES.chargen), '-controlport2device', '37', '-controlport1device', '37', '-sounddev', 'dummy', '-warp',
-      '-autostartprgmode', '1', '-binarymonitor', '-binarymonitoraddress', `ip4://127.0.0.1:${port}`, ...extra];
+    // joystick. Port 1 gets one too, let go but for its fire as the Space key (JOY.SPACE). Not on the C128: given
+    // one there, x128 starts in C64 mode, as if the Commodore key were held.
+    const args = [...(c128 ? ['-a', 'x128', '-default', '-40col', ...c128Roms()]
+      : ['-a', 'x64sc', '-default', '-kernal', join(ROMS, ROM_FILES.kernal), '-basic', join(ROMS, ROM_FILES.basic),
+        '-chargen', join(ROMS, ROM_FILES.chargen), '-controlport1device', '37']),
+    '-controlport2device', '37', '-sounddev', 'dummy', '-warp',
+    '-autostartprgmode', '1', '-binarymonitor', '-binarymonitoraddress', `ip4://127.0.0.1:${port}`, ...extra];
     // In a process group of its own, so that quitting can stop xvfb-run's virtual display along with VICE.
     const child = spawn('xvfb-run', args, { cwd: ROOT, stdio: 'ignore', detached: true });
     const vice = new Vice(child, await connect(port, child), timeoutMs);
+    vice.c128 = c128;
     await vice.joystick(0);
     const name = Buffer.from(prg, 'latin1');
     if (name.length > 255) throw new Error(`the path ${prg} is too long for VICE's autostart command`);
@@ -246,8 +285,9 @@ export class Vice {
     const b = reply.body;
     const info = b.readUInt32LE(0);
     const width = b.readUInt16LE(4);
-    const offsetX = b.readUInt16LE(8);
-    const offsetY = b.readUInt16LE(10);
+    // x128 gives 0, 0 and the whole 384 by 272 as the inner area: there line 51 is its row 35 and x 24 its column 32.
+    const offsetX = this.c128 ? 32 : b.readUInt16LE(8);
+    const offsetY = this.c128 ? 36 : b.readUInt16LE(10);
     const pixels = b.subarray(8 + info, 8 + info + b.readUInt32LE(4 + info));
     return { at: (x, line) => pixels[(line - 52 + offsetY) * width + (x - 24 + offsetX)] };
   }
@@ -264,6 +304,10 @@ export class Vice {
       await this.#command(CMD.JOYPORT_SET, body);
     };
     await set(1, bits & 0x1f);
+    if (this.c128) {
+      if (bits & JOY.SPACE) throw new Error('no Space on the C128 yet: port 1 has no device there (start)');
+      return;
+    }
     const space = bits & JOY.SPACE ? JOY.FIRE : 0;
     if (space !== this.space) await set(0, space);
     this.space = space;

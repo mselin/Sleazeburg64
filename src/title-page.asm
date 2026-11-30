@@ -1,6 +1,7 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; The title page (TITLE=1, the game as it is shipped): the sunset picture from the browser game's title screen
 ; (mselin/gta-c64, assets/title-sunset.png), with PRESS FIRE TO COMMIT CRIMES blinking under it, until fire.
+; Sleazeburg128 has it the same, in a C128 picture file (title128.bin), its bitmap first.
 ;
 ; It is the first thing start does, before anything is unpacked or copied up, so memory is free: the picture
 ; (tools/picture.mjs: a multicolour bitmap, packed, after the rest of the packed program file) is unpacked to
@@ -12,24 +13,28 @@
 
 title_page      .block
 
+.if C128 != 0                           ; (Sleazeburg128: the other way round, as the bitmap at $e000 would
+PIC_SCREEN      = $e000                 ; reach $ff00-$ff04, the MMU's, in every memory configuration)
+BITMAP          = $c000
+.else
 PIC_SCREEN      = $c000                 ; where tools/picture.mjs puts it: the screen ...
-COLOURS         = PIC_SCREEN + 1000         ; ... what goes in colour memory ...
 BITMAP          = $e000                 ; ... and the bitmap
+.endif
+COLOURS         = PIC_SCREEN + 1000     ; and what goes in colour memory, after the screen
 TEXT_ROW        = 24                    ; the character row of PRESS FIRE ..., in colour 1 of its cells
 BLINK           = 25                    ; frames on, then off
 CIA2_PRA        = $dd00                 ; bits 0-1: the video chip's bank, the other way up
 
                 .section title_code     ; (runs once: from above where the rest is unpacked to, main.asm)
-show            lda #<packed_title      ; the picture, unpacked from the program file to $c000-$ff3f
+show            lda #<packed_title      ; the picture, from the program file to $c000-$ff3f (-$e7cf in Sleazeburg128)
                 sta unpack.src
                 lda #>packed_title
                 sta unpack.src + 1
-                lda #<PIC_SCREEN
+                lda #<$c000
                 sta unpack.dst
-                lda #>PIC_SCREEN
+                lda #>$c000
                 sta unpack.dst + 1
-                lda #$34                ; (all RAM: it runs under the I/O area)
-                sta CPU_PORT
+                #all_ram                ; (all RAM: it runs under the I/O area)
                 jsr unpack.stream       ; (and back to $35)
                 ldx #0
 -               lda COLOURS,x           ; (four pages: the last 24 bytes are past the screen, which is all right)

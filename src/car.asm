@@ -725,7 +725,7 @@ tyres           lda held_grip           ; (worked out already if the car turned)
                 #sub16 nl, mr, nl
                 rts
 
-                .section car_extra
+                .section top_low        ; (where there is room, below $ff00: waiting.asm)
 ; held_grip = what the tyres hold sideways now, for the forward speed in fwd: less on the handbrake, braking,
 ; on grass and in the water.
 grip_of         ldx #GRIP

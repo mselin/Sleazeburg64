@@ -13,6 +13,12 @@
 #   make music      build build/sleazeburg64-music.prg (title screen with a tune, then the game)
 #                   and build/sleazeburg64-ingame.prg (the game it starts, which has no room for a tune)
 #   make test-music run both in a headless emulator: screenshots, and recordings to check they make sound
+#
+# Sleazeburg128, the game for the Commodore 128 in C128 mode (src/c128.asm):
+#
+#   make c128       build build/sleazeburg128.prg (RUN"SLEAZEBURG 128" on a C128) and build/sleazeburg128.d64
+#   make test-c128  only its end-to-end test (tests/e2e/c128.test.mjs), in a headless x128; the C128's ROMs
+#                   are fetched into .cache/ as the C64's are (tests/e2e/vice.mjs). make e2e runs it too.
 
 ASM      ?= 64tass
 NODE     ?= node
@@ -23,6 +29,10 @@ INGAME_PRG = build/sleazeburg64-ingame.prg
 ASSETS    = build/chars.bin build/tiles.bin build/map.bin build/bar-at.bin build/bar-mask.bin
 TITLE_PIC = build/title.bin
 DISK      = build/sleazeburg64.d64
+C128_PRG  = build/sleazeburg128.prg
+C128_GAME = build/sleazeburg128-game.prg
+C128_DISK = build/sleazeburg128.d64
+C128_PIC  = build/title128.bin
 LOADER    = build/loader.prg
 SOURCES   = $(wildcard src/*.asm src/*.inc)
 ASMFLAGS  = --cbm-prg --ascii --quiet -Wall -Wno-implied-reg -I src -I build
@@ -37,6 +47,9 @@ $(ASSETS) &: tools/assets.mjs tools/city.mjs tools/font.mjs
 # The title page's picture (src/title-page.asm): the browser game's, made a C64 multicolour bitmap, packed.
 $(TITLE_PIC): assets/title-sunset.png tools/picture.mjs tools/pack.mjs tools/font.mjs
 	$(NODE) tools/picture.mjs $< $@
+
+$(C128_PIC): assets/title-sunset.png tools/picture.mjs tools/pack.mjs tools/font.mjs
+	$(NODE) tools/picture.mjs $< $@ '' '' c128
 
 build/loading.bin: assets/title-sunset.png tools/picture.mjs tools/pack.mjs tools/font.mjs
 	$(NODE) tools/picture.mjs $< $@ '' LOADING
@@ -74,6 +87,24 @@ music: $(MUSIC_PRG) $(INGAME_PRG)
 test-music: music
 	tools/music-test.sh
 
+# Sleazeburg128: the game built for the C128 (C128=1), behind a BASIC 7 line and a mover (src/c128.asm).
+$(C128_GAME): $(SOURCES) $(ASSETS) $(C128_PIC) tools/pack.mjs tools/build-game.sh
+	tools/build-game.sh $@ build/labels128.txt -D TITLE=1 -D C128=1 $(DEFS)
+
+$(C128_PRG): src/c128.asm src/c64.inc $(C128_GAME)
+	$(ASM) $(ASMFLAGS) -o $@ src/c128.asm
+	@ls -l $@
+
+$(C128_DISK): $(C128_PRG)
+	rm -f $@
+	c1541 -silent -format "sleazeburg 128,sb" d64 $@ -write $(C128_PRG) "sleazeburg 128" >/dev/null
+	@ls -l $@
+
+c128: $(C128_PRG) $(C128_DISK)
+
+test-c128: $(ASSETS) c128
+	$(NODE) --test tests/e2e/c128.test.mjs
+
 run: $(PRG)
 	$(VICE) -autostartprgmode 1 -joydev2 1 $(PRG)
 
@@ -89,4 +120,4 @@ test: $(ASSETS) $(TITLE_PIC)
 clean:
 	rm -rf build
 
-.PHONY: all run test e2e clean music test-music disk
+.PHONY: all run test e2e clean music test-music disk c128 test-c128

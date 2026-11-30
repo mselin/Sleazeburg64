@@ -657,12 +657,15 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
 The owner, 29 November 2026 (#173): a Commodore 128 version, called Sleazeburg128, with both of the browser game's
 difficulties, classic and modern, and a radio of several tunes. The C64 version stays classic only, with two
 tunes. It lives in this repository and is built from the same source with `-D C128=1`: a separate tree would
-copy the whole game, and every later fix to classic would be made twice. Its page will be
+copy the whole game, and every later fix to classic would be made twice. Its page is
 `https://mselin.github.io/Sleazeburg64/c128/`. If the owner makes a mselin/Sleazeburg128 repository, it can move.
 
-- **A first build that boots in C128 mode** (#174). It is the classic game, started from a BASIC 7 line at
-  `$1c01`, with a test under VICE's x128, its page, and links to it from the play page, the owner's profile and
-  mselin.github.io. What the research in x128 found:
+- **A first build that boots in C128 mode** (#174). Done in its first form (30 November 2026): `make c128`
+  builds the classic game, started from a BASIC 7 line at `$1c01`; a test runs it in VICE's x128 (title
+  picture, C128 mode kept, 100 frames of driving held to the C64's models); its page is published at `c128/`,
+  linked from the play page, with links from the owner's profile and mselin.github.io to follow. How it is
+  built and tested: `docs/NOTES.md`, "Sleazeburg128". Not yet tried on a real C128, nor loaded from a disk in a
+  1571 other than in VICE. What the research in x128 found:
   - **Memory.** The game keeps the C64's layout in RAM bank 0, with `$ff00 = $3e` (RAM, I/O in) where the C64
     has `$35`, and `$3f` for `$34`. `$ff00`-`$ff04` are the MMU in every configuration, so the code at the top
     ends by `$feff`. In C128 mode `$01` picks the colour memory bank and the character ROM, not ROMs: written

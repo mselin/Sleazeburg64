@@ -43,7 +43,12 @@ more_end
 top_image
                 .logical TOP_CODE
                 .include "traffic.asm"
-                .dsection car_extra     ; (where there is room: the passers-by's jaywalking filled EXTRA_CODE)
+                .dsection top_low       ; (where there is room: the passers-by's jaywalking filled EXTRA_CODE)
+.if C128 != 0                           ; Sleazeburg128: the MMU's registers are at $ff00-$ff04 in every
+                .cerror * > MMU_CR, format("%d over: ", * - MMU_CR) .. "the code at TOP_CODE runs into the MMU"
+                .fill MMU_END - *       ; configuration; start copies the code up to $ff00 and from MMU_END
+.endif
+                .dsection car_extra     ; (the same)
 top_end
                 .endlogical
 extra_image
@@ -94,7 +99,7 @@ gap_end
                 .cerror stack_image < video.COLOUR_11, "what is copied after the map would be written over"
 HIGH_PAGES      = (high_end - HIGH_CODE + 255) / 256
 MORE_PAGES      = (more_end - MORE_CODE + 255) / 256
-TOP_PAGES       = (top_end - TOP_CODE + 255) / 256
+TOP_PAGES       = C128 != 0 ? (MMU_CR - TOP_CODE) / 256 : (top_end - TOP_CODE + 255) / 256
 EXTRA_PAGES     = (extra_end - EXTRA_CODE + 255) / 256
                 .cerror HIGH_CODE < video.COLOUR_END, "HIGH_CODE is in a colour routine"
                 .cerror high_end > SQUARES_START, "the code at HIGH_CODE runs into the table"   ; (the rest of its last
@@ -132,7 +137,7 @@ late_end
                 .endlogical
 LATE_PAGES      = (late_end - extra_end + 255) / 256
                 .cerror late_end > TOP_CODE, format("%d over: ", late_end - TOP_CODE) .. "the end of the code at EXTRA_CODE runs into TOP_CODE"
-                .cerror extra_end + LATE_PAGES * 256 > $fffa, "copying it up reaches the interrupt vectors"
+                .cerror extra_end + LATE_PAGES * 256 > COPY_END, "copying it up reaches the interrupt vectors"
 ; The helicopter's frames (heli.asm), copied down at start in two pages: the first four to $0300 (pointers 12-15),
 ; and from the second on to $0700, so that the fifth lands at $07c0 (pointer 31: the panel's screen's row 24,
 ; never shown, and its sprite pointers, which nothing reads). The panel's page and video.init write over the rest.

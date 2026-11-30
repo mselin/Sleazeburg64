@@ -145,10 +145,9 @@ say             lda msg_lo,x            ; its text, copied out from under the I/
                 tay
                 php                     ; (as the gate does, but keeping the port as it was: say is called from
                 sei                     ; under the I/O area too)
-                lda CPU_PORT
+                lda MEMORY
                 pha
-                lda #$34
-                sta CPU_PORT
+                #all_ram
 -               dey
 copy            lda $ffff,y             ; (the address is written above)
                 sta msg_buf,y
@@ -159,7 +158,7 @@ copy            lda $ffff,y             ; (the address is written above)
                 lda msg_left_hi,x
                 sta left + 1
                 pla
-                sta CPU_PORT
+                sta MEMORY
                 plp
                 lda #0
                 sta offset
@@ -630,7 +629,7 @@ m10             .text format("%-40s", MESSAGES[10])
 m11             .text format("%-40s", MESSAGES[11])
 m22             .text format("%-40s", MESSAGES[22])
                 .send
-                .section car_extra      ; (one more, where there is room: say reads any of them with all RAM in)
+                .section top_low        ; (one more, where there is room: say reads any of them with all RAM in)
 m18             .text format("%-40s", MESSAGES[18])
                 .send
                 .section status         ; (two more, in EXTRA_CODE, read the same way)

@@ -1266,9 +1266,18 @@ div12           .byte range(104) / 12   ; tile / 12 and tile % 12: which block o
 mod12           .byte range(98) % 12
 road_lo         .byte <(range(9) * 192) ; where each road starts
 road_hi         .byte >(range(9) * 192)
-lanes           .byte 24, 8, 8, 24      ; each direction's lane, from the road's edge
 aim             .byte 0, 4, 8, 12       ; the picture for each direction
 koff            .char -1, 0, 1, 0
+lanes_colours   .segment                ; (a macro whose labels are traffic's own)
+lanes           .byte 24, 8, 8, 24      ; each direction's lane, from the road's edge
 colours         .byte PURPLE, GREEN, ORANGE, LIGHT_RED, LIGHT_GREEN, LIGHT_BLUE, CYAN, YELLOW
+                .endm
+.if C128 != 0                           ; (Sleazeburg128: TOP_CODE is five bytes shorter, for the MMU)
+                .section low_code
+                #lanes_colours
+                .send
+.else
+                #lanes_colours
+.endif
 
                 .bend

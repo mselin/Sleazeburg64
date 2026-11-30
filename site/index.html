@@ -26,7 +26,7 @@
   <body>
     <main>
       <h1>Sleazeburg 64</h1>
-      <p>A top-down crime satire for the <strong>Commodore 64</strong>, written in 6502 assembly: the real-hardware version of the <a href="https://mselin.github.io/gta-c64/">browser game of the same name</a>. This is an early build: a car to drive around the city, with the view scrolling smoothly to follow it. No traffic, people or game yet.</p>
+      <p>A top-down crime satire for the <strong>Commodore 64</strong>, written in 6502 assembly: the real-hardware version of the <a href="https://mselin.github.io/gta-c64/">browser game of the same name</a>. This is an early build: a city to drive and walk around, with traffic, passers-by, weapons to pick up and the police on your tail, but no jobs to do yet.</p>
 
       <div class="play">
         <a href="https://vc64web.github.io/#openROMS=true#port2=true#https://mselin.github.io/Sleazeburg64/sleazeburg64.prg">Play with the keyboard</a>
@@ -38,10 +38,13 @@
       <img src="screenshot.png" width="384" height="272" alt="The car on a street in Sleazeburg, with the status panel underneath.">
 
       <h2>Controls</h2>
-      <p>The joystick in port 2. In the car: up accelerates, down brakes and then reverses, left and right steer, and fire is the handbrake. Standing still, with the stick centred, fire gets you out. On foot: the stick walks, and fire by a car gets you in. In the browser the cursor keys are the stick and space is fire; on a phone there is a joystick on the screen.</p>
+      <p>The joystick in port 2. In the car: up accelerates, down brakes and then reverses, left and right steer, and fire is the handbrake. Standing still, with the stick centred, fire gets you out. On foot: the stick walks, and fire by a car gets you in; anywhere else, fire shoots, stabs or punches, with whatever you have. In the browser the cursor keys are the stick and space is fire; on a phone there is a joystick on the screen.</p>
 
       <h2>On a real C64 or C128</h2>
       <p>Write <code>sleazeburg64.d64</code> to a disk, or use it on an SD card drive, plug a joystick into port 2, then <code>LOAD"*",8,1</code> and <code>RUN</code>: the title picture says LOADING while the game loads, then press fire. Or copy <code>sleazeburg64.prg</code> to a disk, SD card or cartridge and <code>LOAD</code> and <code>RUN</code> that, which shows the picture once it has loaded. It is written for PAL machines.</p>
+
+      <h2>Sleazeburg128, for the Commodore 128</h2>
+      <p>A C128 edition is on its way, in the C128's own mode: <a href="c128/">Sleazeburg128</a>. Its early build is the same classic game; it will add the browser game's modern difficulty and a car radio with several tunes. On a C128 in 64 mode, this one runs as on a C64.</p>
 
       <h2>About</h2>
       <p>The browser version runs in <a href="https://github.com/vc64web/virtualc64web">VirtualC64 Web</a> (GPL-3.0), an emulator on its own site, with the open-source <a href="https://github.com/MEGA65/open-roms">MEGA65 Open ROMs</a> (LGPL-3.0) in place of Commodore's. The game is free software under the GNU GPL, version 2 or later: the source is at <a href="https://github.com/mselin/Sleazeburg64">github.com/mselin/Sleazeburg64</a>. This page and the program are rebuilt and tested every time the source changes.</p>
