@@ -403,6 +403,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     flatlined short of it is a bust, fined by the heat as above. In the design's
     [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), under
     "Wasted or busted".
+    **On the C64** (mselin/Sleazeburg64#190): to do.
 - Fighting on foot, by the design's
   [Fighting on foot](https://github.com/mselin/gta-c64/blob/main/specs/design.md#fighting-on-foot): fire uses
   the gun while there is ammo, then the knife if the player has one, otherwise fists. A punch knocks someone
