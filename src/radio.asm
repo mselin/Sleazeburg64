@@ -8,10 +8,11 @@
 ; page. Every voice's pulse width is $0800 (init, with what start runs once), the siren's too, and nothing
 ; changes it.
 ;
-; It plays in the time a frame has left: the main loop ends here (frame), after video.ahead, and this goes on
-; to main_loop. It plays unless the raster is in the SKIP lines before the bottom interrupt, where it could
-; make the next frame start late; then the tune holds a frame (so it is a little slower in a busy part of the
-; city). As tools/tune.mjs's player, a step is SPEED frames, and each voice reads one event ahead, in the
+; It plays in the time a frame has left: the main loop ends here (frame), after video.ahead (and the pause
+; after going down, police.asm's downed), and this goes on to main_loop. It plays unless the raster is in the
+; SKIP lines before the bottom interrupt, below the city's picture (216-249), where it could run into that
+; interrupt and make the next frame start late; then the tune holds a frame (so it is a little slower in a busy
+; part of the city: about one frame in forty on the long drive). As tools/tune.mjs's player, a step is SPEED frames, and each voice reads one event ahead, in the
 ; step's last frame, with a hard restart before a note. An instrument's first wave entry is its note's first
 ; frame, the second the rest of it, and from the third frame its frequency's top byte slides.
 ;
@@ -23,8 +24,8 @@
 
 radio           .block
 REST            = $60                   ; (tools/tune.mjs)
-SKIP            = 22                    ; (tools/radio.mjs)
-BOTTOM          = 250                   ; (video.asm: the bottom interrupt)
+SKIP            = 34                    ; (tools/radio.mjs)
+BOTTOM          = 250                   ; (irq.asm: the bottom interrupt)
 
                 .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
 init            lda #0                  ; voices 2 and 3's pulse width $0800, for good, as the siren's (police.asm)

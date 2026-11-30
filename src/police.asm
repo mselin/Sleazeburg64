@@ -1889,7 +1889,7 @@ downed          dec paused
                 bne -
                 jsr sprites.plan
                 jsr video.follow        ; (and published)
-                jmp main_loop
+                jmp radio.frame         ; (the car radio plays on, and goes on to main_loop)
 paused          .byte 0                 ; frames of the pause left; 0: playing
                 .send
                 .section bss            ; (set by go_down and make_banner before they are read)

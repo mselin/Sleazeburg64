@@ -232,8 +232,10 @@ ready           jsr input.read          ; A = which directions are held
                                         ; and published
 .if VIEWER == 0
                 jsr video.ahead         ; and with the time left, some of what the next pass may need
-.endif
+                jmp radio.frame         ; and the car radio, which goes on to main_loop
+.else
                 jmp main_loop
+.endif
 
 ignore          rti
 

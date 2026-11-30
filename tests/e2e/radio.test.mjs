@@ -3,15 +3,16 @@
 // plays the car radio's tune with the SID's registers in RAM, so that what it writes can be read back, and with
 // what the radio reads of the game (the raster, the player on foot, the siren, the helicopter, Big Honk) in RAM
 // too, set frame by frame from a list the test writes. It keeps, frame by frame, those registers and the radio's
-// variables. Every frame, through the tune twice, on foot, near the bottom interrupt and with the game's sounds
-// on its voices, must be the model's.
+// variables, and how many cycles it took (CIA 1's timer, with the screen off). Every frame, through the tune
+// twice, on foot, near the bottom interrupt and with the game's sounds on its voices, must be the model's; and no
+// frame through the whole tune may take more than tools/radio.mjs's MOST, which its SKIP is worked out from.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './vice.mjs';
 import { OUT, assemble, withProgram } from './game.mjs';
-import { BOTTOM, RESTORE, Radio, SKIP, VAR_LIST, compileRadio } from '../../tools/radio.mjs';
+import { BOTTOM, MOST, RESTORE, Radio, SKIP, VAR_LIST, compileRadio } from '../../tools/radio.mjs';
 import { parseTune } from '../../tools/tune.mjs';
 
 const BATCH = 128; // frames the program keeps before the test reads them
@@ -26,6 +27,7 @@ SID             = shadow                ; the SID's registers, in RAM
 VIC_CTRL1       = ctrl1                 ; and the raster
 VIC_RASTER      = raster
 WITH_HONK       = true
+CIA1            = $dc00
 OUT             = $fb                   ; where the next frame is kept
 IN              = $fd                   ; and what the game has for the next
 BATCH           = ${BATCH}
@@ -37,6 +39,8 @@ VARS            = radio.s_sr + 3 - radio.tick
 +               .word 0
 
 start           sei
+                lda #$0b                ; the screen off: no bad lines, so the timer counts the radio's cycles alone
+                sta $d011
                 lda #8                  ; voice 1's pulse width $0800, as police.asm's init sets it
                 sta SID + 3
                 jsr radio.init
@@ -64,6 +68,12 @@ each            ldy #0
                 inx
                 cpx #VARS
                 bne -
+                lda cycles              ; and how long the frame before took
+                sta (OUT),y
+                iny
+                lda cycles + 1
+                sta (OUT),y
+                iny
                 tya
                 clc
                 adc OUT
@@ -97,12 +107,25 @@ each            ldy #0
                 sta IN
                 bcc +
                 inc IN + 1
-+               jmp radio.frame
-main_loop       dec count
-                bne each
++               lda #$ff                ; CIA 1's timer A counts the radio's cycles down from $ffff
+                sta CIA1 + 4
+                sta CIA1 + 5
+                lda #$11                ; (loaded and started: its last cycle is the first counted)
+                sta CIA1 + 14
+                jmp radio.frame
+main_loop       lda #0                  ; (stopped as this is written)
+                sta CIA1 + 14
+                lda CIA1 + 4
+                sta cycles
+                lda CIA1 + 5
+                sta cycles + 1
+                dec count
+                beq kept
+                jmp each
 kept            jmp next_batch          ; (the test reads them here)
 
 count           .byte 0
+cycles          .word $ffff
 shadow          .fill 25
 raster          .byte 0
 ctrl1           .byte 0
@@ -128,7 +151,7 @@ VOICE_AD        = $${HONK_AD}
 const program = assemble('radio/plays', { source: SOURCE });
 const L = program.labels;
 const NAMES = VAR_LIST.map(([name]) => name).filter((name) => name !== 'shift'); // (shift is scratch)
-const SNAP = 25 + VAR_LIST.reduce((n, [, size]) => n + size, 0);
+const SNAP = 25 + VAR_LIST.reduce((n, [, size]) => n + size, 0) + 2; // (and the cycles the frame before took)
 const compiled = compileRadio(parseTune(readFileSync(join(ROOT, 'music/neon-mile.txt'), 'utf8')));
 const ROUND = compiled.steps.after * compiled.speed;
 
@@ -199,4 +222,25 @@ test('the car radio plays its tune as the model does, every frame, twice through
     assert.ok(played >= 2 * ROUND, `the tune twice through: ${played} of ${2 * ROUND} frames`);
     assert.ok(held > 100, `held near the bottom interrupt: ${held} frames`);
     assert.equal(RESTORE[2][19], parseInt(HONK_AD, 16), 'Big Honk\'s envelope as src/honk.asm has it');
+  }));
+
+test(`the car radio takes at most ${MOST} cycles a frame, through the whole tune`, () =>
+  withProgram(program.prg, async (vice) => {
+    // In a car, nothing else on the SID, far from the bottom interrupt: every frame of a round, played.
+    const frames = Math.ceil((ROUND + 1) / BATCH) * BATCH;
+    const bytes = [0, 0x1b, 0, 0, 0, 0x60, 0];
+    let most = 0, at = 0;
+    await vice.runTo(L.ready);
+    for (let f = 0; f < frames; f += BATCH) {
+      await vice.write(INPUTS, Array.from({ length: BATCH }, () => bytes).flat());
+      await vice.runTo(L.kept);
+      const batch = await vice.read(BUFFER, BATCH * SNAP);
+      for (let i = f ? 0 : 1; i < BATCH; i++) {
+        const cycles = 0xffff - batch.readUInt16LE((i + 1) * SNAP - 2);
+        if (cycles > most) [most, at] = [cycles, f + i];
+      }
+    }
+    console.log(`the most: ${most} cycles, in frame ${at}`);
+    assert.ok(most <= MOST, `${most} cycles in frame ${at}`);
+    assert.ok(most > MOST / 2, `${most} cycles: the timer counts`);
   }));

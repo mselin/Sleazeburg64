@@ -17,8 +17,14 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { REST, TABLE, VOICES, bytes, frequency, label, parseTune, sequence } from './tune.mjs';
 
-export const SKIP = 22; // the player has no time for the tune from this many lines before the bottom interrupt
-export const BOTTOM = 250; // (the bottom interrupt's line: src/video.asm)
+// The player holds the tune when the main loop ends this many lines before the bottom interrupt, or nearer: below
+// the city's picture (lines 216-249). From line 215, the last it plays from, to the bottom interrupt are 35 lines,
+// 2,205 cycles; less the split's interrupt (to line 216 and a little), the panel's (lines 221-223, about 150),
+// and the bad lines at 215, 223, 231, 239 and 247 (about 43 each), about 1,750 are the player's. MOST is the most
+// it takes in a frame (tests/e2e/radio.test.mjs holds it to that).
+export const SKIP = 34;
+export const BOTTOM = 250; // (the bottom interrupt's line: src/irq.asm)
+export const MOST = 1400;
 // src/radio.asm's variables, in the tune's page after it, each a byte or one for each voice. They start as
 // they are in the file: as the model's after it is made (Radio's constructor).
 export const VAR_LIST = [
