@@ -65,7 +65,8 @@ Branch `claude/confident-euler-70sqzi` from main 43c05a4 (PR to open):
   prerequisite of the game, C128 game and the tests; both title pictures get the credit.
 - `src/title-page.asm`: `music.init` before the loop, `music.play` each frame (X, Y kept), SID $d400-$d418
   zeroed on fire (police.init sets the volume again at boot); the `music` block with `ZP = unpack.src`.
-- `tests/e2e/player.test.mjs` (new); `tests/e2e/title-page.test.mjs`, `c128.test.mjs`: pictures with credit.
+- `tests/e2e/player.test.mjs` (new); `title-page.test.mjs`, `c128.test.mjs`, `disk.test.mjs`: the title
+  page's picture with the credit (not the loader's LOADING picture: no tune plays there).
 - `music/README.md`: our own tunes' table; `docs/ROADMAP.md`: #172's title tune done, the radio to do.
 
 ## Verification
@@ -73,7 +74,8 @@ Branch `claude/confident-euler-70sqzi` from main 43c05a4 (PR to open):
 - `make` OK (C64 file_end $ba4a, under the loader's $be00); `make c128` OK (file_end $ba49).
 - `node --test tools/*.test.mjs`: 40 pass. `tests/e2e/player.test.mjs` and `title-page.test.mjs`: pass.
 - VICE recording of the title page: not silent; sent to the owner.
-- Full `make test` (with `make c128` first): running. Known before: `make test-music` fails on main (the
+- Full `make test` (with `make c128` first): running; the disk test failed (its title page lacked the credit,
+  1394 pixels), fixed, to rerun. Known before: `make test-music` fails on main (the
   chain shows the MSG_CAR hint at 80M cycles where the direct start shows ELECTION FUND); CI does not run it.
 
 ## Dead ends

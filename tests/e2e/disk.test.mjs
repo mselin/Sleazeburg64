@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
 import { assemble, readPanel, withProgram } from './game.mjs';
-import { HEIGHT, LOADING, WIDTH, bitmap, colours, readPng, text } from '../../tools/picture.mjs';
+import { HEIGHT, LOADING, WIDTH, bitmap, colours, credit, readPng, text } from '../../tools/picture.mjs';
 
 execFileSync('make', ['--quiet', 'build/sleazeburg64.d64'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
 // The disk's two files, read back out of it; and a folder holding them, as VICE's drive 8. (VICE's own drive
@@ -25,7 +25,9 @@ for (const [as, name] of Object.entries(files)) {
 const G = assemble('disk-game', { defs: { TITLE: 1 } }).labels; // the game on the disk: its labels, all of them
 const loader = assemble('loader', { source: 'src/loader.asm' });
 const png = readPng(readFileSync(join(ROOT, 'assets/title-sunset.png')));
-const shown = (words) => bitmap(text(colours(png), words)).shown;
+const tune = readFileSync(join(ROOT, 'music/sunset.txt'), 'utf8');
+/** The picture saying those words; the title page's has its tune's credit too (the loader plays none). */
+const shown = (words, credited = true) => bitmap(credited ? credit(text(colours(png), words), tune) : text(colours(png), words)).shown;
 const FIRST = 51, LEFT = 24; // the screen's first line and pixel (vice.mjs's display)
 
 async function wrong(vice, want) {
@@ -50,7 +52,7 @@ test('the loader: the picture says LOADING while the game loads, then PRESS FIRE
     await vice.runTo(loader.labels.loading);
     for (let i = 0; i < 60; i++) await vice.runTo(0xea31); // (a second: the KERNAL's interrupt is once a frame, and in
     // warp VICE draws only some frames)
-    assert.equal(await wrong(vice, shown(LOADING)), 0, 'the picture saying LOADING, as the game is loaded');
+    assert.equal(await wrong(vice, shown(LOADING, false)), 0, 'the picture saying LOADING, as the game is loaded');
     await vice.runTo(loader.labels.loaded);
     const file = readFileSync(join(ROOT, 'build/sleazeburg64.prg'));
     assert.ok((await vice.read(0x0801, file.length - 2)).equals(file.subarray(2)), 'the game loaded, byte for byte');
