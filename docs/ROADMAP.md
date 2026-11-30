@@ -312,8 +312,9 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     player on foot (within 7 × PERSON, at once). The design's [Cars](https://github.com/mselin/gta-c64/blob/main/specs/design.md#cars)
     now gives the traffic's mix: sedan 50 %, van 15 %, taxi 15 %, sports car 13 %, police car on patrol 7 %.
   - **Flatlined without the hospital's bill is a bust** (mselin/gta-c64#118, by mselin/gta-c64#120). Wasted with
-    less than the $500 bill, the player goes as if busted: to the police station, weapons taken, fined a fifth of
-    their cash; with $0 it is the jail ending (BUSTED AND BROKE). The banner still says FLATLINED. In the design's
+    less than the $500 bill, the player goes as if busted: to the police station, weapons taken, fined by the heat
+    (a fifth of the cash until mselin/gta-c64#144, below); with less than the fine it is the jail ending (BUSTED
+    AND BROKE). The banner still says FLATLINED. In the design's
     [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), under
     "Wasted or busted".
   - **The police ram the player's car from heat 3** (mselin/gta-c64#119, by mselin/gta-c64#121). A chasing car
