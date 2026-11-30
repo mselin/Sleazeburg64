@@ -1,5 +1,17 @@
 # Music
 
+## Our own tunes
+
+Tunes written for this game are text files here, committed and licensed like the code (GPL-2.0-or-later).
+`tools/tune.mjs` says how they are written and compiles them for the player, `src/player.asm`. Each gives its
+title, author and copyright, which the game shows with it.
+
+| Where it plays | Title | Author | Copyright | File |
+|---|---|---|---|---|
+| Title page | SUNSET DRIVE | mselin, written with Claude Code | 2026 mselin | [`sunset.txt`](sunset.txt) |
+
+## Tunes from the High Voltage SID Collection
+
 The music test builds (`make music`) play a tune that is **not part of this repository and not covered by its
 licence**. They remain the property of their copyright holders.
 

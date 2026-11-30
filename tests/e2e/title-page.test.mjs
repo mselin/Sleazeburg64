@@ -7,11 +7,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
 import { assemble, readPanel, withProgram } from './game.mjs';
-import { HEIGHT, TEXT_ROW, WIDTH, bitmap, colours, layout, readPng, text } from '../../tools/picture.mjs';
+import { HEIGHT, TEXT_ROW, WIDTH, bitmap, colours, credit, layout, readPng, text } from '../../tools/picture.mjs';
 import { pack } from '../../tools/pack.mjs';
 
 // The picture as the build makes it (Makefile), made afresh here.
-const picture = bitmap(text(colours(readPng(readFileSync(join(ROOT, 'assets/title-sunset.png'))))));
+const picture = bitmap(credit(text(colours(readPng(readFileSync(join(ROOT, 'assets/title-sunset.png'))))),
+  readFileSync(join(ROOT, 'music/sunset.txt'), 'utf8')));
 writeFileSync(join(ROOT, 'build/title.bin'), Buffer.from(pack(layout(picture.koala))));
 const game = assemble('title-page', { defs: { TITLE: 1 } });
 const L = game.labels;

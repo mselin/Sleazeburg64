@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BACKGROUND, HEIGHT, TEXT_ROW, TOP, WIDTH, bitmap, colours, layout, readPng, text } from './picture.mjs';
+import { BACKGROUND, CREDIT_COLOUR, CREDIT_ROW, HEIGHT, TEXT_ROW, TOP, WIDTH, bitmap, colours, credit, layout, readPng, text } from './picture.mjs';
 import { pack, unpack } from './pack.mjs';
 
 const png = readPng(readFileSync(new URL('../assets/title-sunset.png', import.meta.url)));
@@ -50,6 +50,20 @@ test('PRESS FIRE ... is in the last row, in colour 1 of its cells (which the tit
     }
   }
   assert.ok(lit > 300, `the text is there (${lit} pixels)`);
+});
+
+test('the title page tune\'s title and copyright are in the first row, in light grey on black, and only there', () => {
+  const tune = readFileSync(new URL('../music/sunset.txt', import.meta.url), 'utf8');
+  const credited = bitmap(credit(text(colours(png)), tune)).shown;
+  let lit = 0;
+  for (let i = 0; i < WIDTH * HEIGHT; i++) {
+    const y = Math.floor(i / WIDTH);
+    if (y >= CREDIT_ROW * 8 && y < CREDIT_ROW * 8 + 8) {
+      assert.ok(credited[i] === BACKGROUND || credited[i] === CREDIT_COLOUR, 'light grey on black');
+      if (credited[i]) lit++;
+    } else assert.equal(credited[i], shown[i], `nothing else changes (line ${y})`);
+  }
+  assert.ok(lit > 200, `the credit is there (${lit} pixels)`);
 });
 
 test('packed, it unpacks to the screen at $c000, colour memory\'s at $c3e8 and the bitmap at $e000', () => {

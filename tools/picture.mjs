@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The title picture, as the C64 shows it: a multicolour bitmap made from the browser game's picture.
 //
-//   node tools/picture.mjs assets/title-sunset.png build/title.bin [preview.png] [TEXT] [c128]
+//   node tools/picture.mjs assets/title-sunset.png build/title.bin [preview.png] [TEXT] [c128] [tune.txt]
 //
 // TEXT in place of PRESS FIRE TO COMMIT CRIMES: the loader's picture says LOADING (src/loader.asm). c128:
 // Sleazeburg128's, with 128 on the plaque for 64 (tools/logo128.mjs) and laid out for it (layout, below). An
-// empty preview or TEXT is none, or the usual.
+// empty preview, TEXT or c128 is none, or the usual. tune.txt: the tune that plays with the picture
+// (tools/tune.mjs), credited in the top character row, which is black (credit).
 //
 // The browser game's picture (mselin/gta-c64, assets/title-sunset.png) is 320 x 180 in the 16 C64 colours,
 // its pixels two wide: a multicolour bitmap's pixels, but with no care for what a character cell may hold.
@@ -23,12 +24,14 @@ import { inflateSync, deflateSync } from 'node:zlib';
 import { FONT } from './font.mjs';
 import { logo128 } from './logo128.mjs';
 import { pack } from './pack.mjs';
+import { parseTune } from './tune.mjs';
 
 /** The C64's colours (as the browser game has them: specs/design.md there). */
 export const PALETTE = ['000000', 'ffffff', '68372b', '70a4b2', '6f3d86', '588d43', '352879', 'b8c76f',
   '6f4f25', '433900', '9a6759', '444444', '6c6c6c', '9ad284', '6c5eb5', '959595'].map((h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)));
 export const WIDTH = 160, HEIGHT = 200, TOP = 10, BACKGROUND = 0, TEXT_COLOUR = 1;
 export const TEXT = 'PRESS FIRE TO COMMIT CRIMES', LOADING = 'LOADING', TEXT_ROW = 24;
+export const CREDIT_ROW = 0, CREDIT_COLOUR = 15; // (light grey)
 const SPACE = 4; // a space's width in pixels: with a whole glyph's, the text would be wider than the screen
 
 /** An 8-bit RGB or RGBA PNG with no interlace: { width, height, pixel(x, y) → [r, g, b] }. */
@@ -109,8 +112,8 @@ export function colours(png) {
   return out;
 }
 
-/** `words` written into `pixels` across the last character row, in the middle. */
-export function text(pixels, words = TEXT) {
+/** `words` written into `pixels` across a character row (the last), in the middle. */
+export function text(pixels, words = TEXT, row = TEXT_ROW, colour = TEXT_COLOUR) {
   const width = [...words].reduce((w, ch) => w + (ch === ' ' ? SPACE : 6), -1);
   if (width > WIDTH) throw new Error('the text is wider than the screen');
   let x = (WIDTH - width) >> 1;
@@ -120,11 +123,17 @@ export function text(pixels, words = TEXT) {
       continue;
     }
     FONT[ch].forEach((bits, y) => {
-      for (let i = 0; i < 5; i++) if (bits & (16 >> i)) pixels[(TEXT_ROW * 8 + y) * WIDTH + x + i] = TEXT_COLOUR;
+      for (let i = 0; i < 5; i++) if (bits & (16 >> i)) pixels[(row * 8 + y) * WIDTH + x + i] = colour;
     });
     x += 6;
   }
   return pixels;
+}
+
+/** The tune that plays with the picture, credited across its top row: SUNSET DRIVE (C) 2026 MSELIN. */
+export function credit(pixels, tuneText) {
+  const { title, released } = parseTune(tuneText);
+  return text(pixels, `${title} (C) ${released}`.toUpperCase(), CREDIT_ROW, CREDIT_COLOUR);
 }
 
 /**
@@ -182,9 +191,11 @@ export function bitmap(pixels) {
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/.*\//, ''))) {
-  const [source, out, preview, words, machine] = process.argv.slice(2);
+  const [source, out, preview, words, machine, tune] = process.argv.slice(2);
   const c128 = machine === 'c128', picture = colours(readPng(readFileSync(source)));
-  const { koala, shown, changed } = bitmap(text(c128 ? logo128(picture, WIDTH, TOP) : picture, words || TEXT));
+  const pixels = text(c128 ? logo128(picture, WIDTH, TOP) : picture, words || TEXT);
+  if (tune) credit(pixels, readFileSync(tune, 'utf8'));
+  const { koala, shown, changed } = bitmap(pixels);
   const packed = Buffer.from(pack(layout(koala, c128)));
   writeFileSync(out, packed);
   if (preview) {
