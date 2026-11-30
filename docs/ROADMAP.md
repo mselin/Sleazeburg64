@@ -385,6 +385,12 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     see it. It stops answering when its siren goes off, or when the player takes the car. In the design's
     [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), **Backup**
     ("Heard coming") and **Lights and siren**.
+  - **Banners along the top of the view** (mselin/gta-c64#142, by mselin/gta-c64#143). OFFICER DOWN, a job
+    starting or ending, BUSTED and FLATLINED were drawn across the middle of the view, where the player is, and
+    hid them for 2.5 to 3.2 seconds, often in a chase. The banner is now a strip along the top of the view, ending
+    above the player's part of it however many lines it has, and the district and radio names at the top move
+    below it while it is up. In the design's
+    [Banners](https://github.com/mselin/gta-c64/blob/main/specs/design.md#banners).
     **On the C64** (mselin/Sleazeburg64#178): to do. `police.backup` and `police.officer_down` send the cars, but
     the siren is heard only within `NOTICE` (150 pixels).
 - Fighting on foot, by the design's
