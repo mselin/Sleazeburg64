@@ -10,74 +10,57 @@ in it: it is committed and public.
 ## Task
 
 The owner, 30 November 2026: "do #172, the two tunes". Issue #172: the C64's two tunes, the title page's and
-the car radio's. The title page tune plays on the sunset picture until fire (the title page runs before
-anything is unpacked, so it costs nothing in play if it is gone by then). The car radio tune plays while the
-player is in a car: room in play for a player and the tune, raster time every frame, and a share of the SID
-(voice 1 the siren, voice 2 the helicopter's chop; voice 3 is Big Honk's honk). Both original (or shippable
-with their authors' leave); HVSC tunes only in private test builds. Title, author and copyright travel with
-each tune (`music/README.md`). Part of #12.
+the car radio's. Part 1 (the player, `tools/tune.mjs`, SUNSET DRIVE on the title page) is merged (#189).
+This is part 2: the car radio tune, playing while the player is in a car. It needs room in play for a player and
+the tune, raster time every frame, and a share of the SID (voice 1 the siren, voice 2 the helicopter's chop,
+voice 3 Big Honk's honk). It must be original, with title, author and copyright (`music/README.md`). Part of #12.
 
 ## Plan
 
-Two pull requests: the player and the title page tune first (no room needed in play), then the radio.
-
-1. `tools/tune.mjs`: the tune format, its compiler (tables and an `.inc`) and a model of the player;
-   `tools/tune.test.mjs`. Check: tools tests pass. Status: done (8 tests).
-2. `src/player.asm`. Check: its state every frame equals the model's (`tests/e2e/player.test.mjs`, 4,608
-   frames: the tune's start and twice round its loop). Status: done.
-3. The title tune, original (`music/sunset.txt`, SUNSET DRIVE); credit in the picture's row 0. Check: a VICE
-   recording sounds right; `tools/picture.test.mjs` credit test. Status: done (recording sent to the owner).
-4. `src/title-page.asm`: plays once a frame, the SID quiet on fire. Check: `make`, `make c128`, title page
-   and C128 e2e tests (their pictures now built with the credit). Status: done.
-5. `music/README.md`, ROADMAP (#172 part 1 done). Full `make test`. PR "Part of #172", merge when green.
-   Status: tests pass; PR #189 open, waiting on CI.
-6. Second PR: the car radio. Find about 1 KB in play (room.sh shows 0-12 bytes free in each region), the
-   radio tune, voices shared (an effect's voice skipped, the sequencer keeps time), the panel's row 3 `RADIO`
-   line in a car (design: light blue 14). Status: to do.
+1. Room: pack the panel's 23 messages 6 bits a character (their screen codes are all under 64), unpadded, and
+   decode in `status.say`. Find the rest from a survey (`docs/handover/room-survey.md`). Check: `make` OK, room.sh
+   shows enough free, the status and message tests pass. Status: in progress.
+2. A compact radio player (`src/radio.asm`) and its format and model in `tools/tune.mjs` (or beside it), with tests:
+   2-3 voices, fixed instruments, a short looped tune. Check: tools tests pass, and an e2e test holds the 6502
+   player to the model every frame. Status: to do.
+3. Idle-time playing: in `frame.wait` (`src/irq.asm`), once per frame, only after the pass has published and
+   only while the raster leaves time before the bottom interrupt (line 250). On a late frame the tune holds for
+   that frame. Check: the late-frame and frame-budget tests pass unchanged, with the radio on. Status: to do.
+4. In a car only. An effect's voice is skipped while the siren (1), chop (2) or honk (3) owns it; the sequencer
+   keeps time. Check: e2e: no radio on foot; voice skipped with the siren on. Status: to do.
+5. The panel's row 3 `RADIO` line in a car when no message shows (light blue 14). Check: a picture test.
+   Status: to do.
+6. An original tune (`music/*.txt`), credit in `music/README.md`. A VICE recording sent to the owner. Docs:
+   ROADMAP, NOTES, HANDOVER. Full `make test`. PR "Closes #172", merged when green. Status: to do.
 
 ## Established
 
-- Title page (`src/title-page.asm`): unpacks the picture to $c000 (screen) and $e000 (bitmap; the other way
-  round in Sleazeburg128), then loops once a frame at raster 251 blinking row 24 until fire. Its code is
-  `title_code`, at TITLE_HOME = $b600 in the file (`src/main.asm` ~860-880); `file_end` $b699 before the tune ($ba4a with it); the loader
-  needs `game.file_end <= $be00` (`src/loader.asm`:35). Zero page and the game's variables are not in use yet.
-- Memory in play is full: C64 police_high 0, more_end 1, top 2, low_code 10, bss 1 byte before PANEL_CODE.
-- SID use in play: voice 1 siren (police.asm), voice 2 chop (heli.asm, set up by foot.init), voice 3 Big
-  Honk's honk (honk.asm); `police.asm`:579 writes $d418. Frequencies are PAL (985248 Hz).
-- The browser game's design: in a car with the radio on, panel row 3 shows `RADIO`, the station and what is
-  playing, light blue (14), when there is no message; the HVSC radio is not expected on the C64 (`specs/design.md`).
-- `music/README.md` rules: tune files of others never committed; title, author, copyright shown on screen.
-  README.md:333 "Copyright (C) 2026 mselin." Credit chosen for the original tunes: author "mselin, written
-  with Claude Code", copyright "2026 mselin", GPL-2.0-or-later like the code (the owner can change it).
+- The SUNSET player (`src/player.asm`) is too big and slow for play: 451 bytes of code + 48 of variables, and
+  per frame a median of 816 and a max of 2293 cycles (scratch `radio/cycles.mjs`).
+- Frame finish, in lines after the bottom interrupt (scratch `radio/finish.mjs`, traffic build, the long drive,
+  1500 frames): max 302, median 207; 84 frames at or over 240, 1 at or over 300; at most 3 busy frames in a row;
+  0 missed. `docs/NOTES.md` records 311 at worst. So publish is almost always before line 228.
+- Lines 223-250 have no interrupt due (split at 213 waits to 216, panel at 221 to 222, bottom at 250).
+  `video.ahead` uses spare time after publish and is done by line 228.
+- Play-time room (room.sh after `make`): every region has 0-12 bytes free (EXTRA 12, $3800 hidden row 10, $2000
+  10, $2600 9, $d600 9, IO_LATE 7, ...). Big numbers in room.sh (e.g. 3855 at $be01, 1744 at $c8d1, 265 at bss
+  $0748, 135 at $aef2, 37 at $3748) are file-image, once-time or wrong-limit checks, not play-time room.
+- Messages (`src/status.asm` ~600): 23, stored padded to 40 (1,067 bytes; 1,014 characters, 53 padding), in
+  io_more (m0, m1), io_text (16), top_low (m18), status/EXTRA (m19-m21), heli_font (m4). They use 34 characters,
+  all screen codes under 64. Byte-pair coding: 740 bytes with its table. Six bits: about 780, no table, a cheap
+  decoder. `say` copies a message to `msg_buf` (64 bytes) with interrupts off, from under the I/O area.
+- SID in play: voice 1 siren (`police.asm`, which also writes $d418 at :579), voice 2 chop (`heli.asm`), voice 3
+  honk (`honk.asm`). PAL frequencies (985248 Hz).
+- The design (`specs/design.md` ~863 in mselin/gta-c64): in a car with the radio on, row 3 shows `RADIO`, the
+  station and what is playing, light blue (14), scrolling, when there is no message.
 
 ## Changes
 
-Branch `claude/confident-euler-70sqzi` from main 43c05a4 (PR to open):
-- `tools/tune.mjs` (new): format (a `#` comment needs a line start or a space before it: `c#4` is a note;
-  `voiceN+` continues a voice's list; notes checked as their line is read, so errors give it), `compile`,
-  `emit` (`.inc`), `Player` model, CLI `tune.mjs in out`. `tools/tune.test.mjs` (new).
-- `src/player.asm` (new): `init`, `play`; needs `SID`, `ZP` (2 bytes) and the `.inc` in the same block.
-  451 bytes of code, 48 of variables; SUNSET DRIVE's `.inc` 424 bytes.
-- `music/sunset.txt` (new): 44.8 s before it goes round, a 256-step (35.84 s) loop.
-- `tools/picture.mjs`: `credit(pixels, tuneText)` writes `TITLE (C) RELEASED` in row 0, light grey (15);
-  sixth CLI argument the tune file. `tools/picture.test.mjs`: the credit test.
-- `Makefile`: `build/song-%.inc` from `music/%.txt` (`build/tune-%` is sid.mjs's, for HVSC); `SONG` a
-  prerequisite of the game, C128 game and the tests; both title pictures get the credit.
-- `src/title-page.asm`: `music.init` before the loop, `music.play` each frame (X, Y kept), SID $d400-$d418
-  zeroed on fire (police.init sets the volume again at boot); the `music` block with `ZP = unpack.src`.
-- `tests/e2e/player.test.mjs` (new); `title-page.test.mjs`, `c128.test.mjs`, `disk.test.mjs`: the title
-  page's picture with the credit (not the loader's LOADING picture: no tune plays there).
-- `music/README.md`: our own tunes' table; `docs/ROADMAP.md`: #172's title tune done, the radio to do.
+None yet for part 2. Branch `claude/confident-euler-70sqzi` from main 21cb7e2.
 
 ## Verification
 
-- `make` OK (C64 file_end $ba4a, under the loader's $be00); `make c128` OK (file_end $ba49).
-- `node --test tools/*.test.mjs`: 40 pass. `tests/e2e/player.test.mjs` and `title-page.test.mjs`: pass.
-- VICE recording of the title page: not silent; sent to the owner.
-- Full `make test` (with `make c128` first): 185 of 186 pass; the disk test failed (its title page lacked
-  the credit, 1394 pixels), fixed and rerun: pass. `tools/emulator-test.sh`: pass; the title screenshot shows
-  SUNSET DRIVE (C) 2026 MSELIN across the top. Known before: `make test-music` fails on main (the
-  chain shows the MSG_CAR hint at 80M cycles where the direct start shows ELECTION FUND); CI does not run it.
+Nothing yet for part 2.
 
 ## Dead ends
 
@@ -130,9 +113,10 @@ Branch `claude/confident-euler-70sqzi` from main 43c05a4 (PR to open):
 
 ## Next
 
-Merge PR #189 when green (merge main in first if it is behind). Then #172 part 2, the car radio: start
-with `tools/room.sh` to find the 1 KB.
+Pack the messages (plan step 1): a `tools/` helper or 64tass function that writes each message as 6-bit
+groups, `msg_len` instead of `msg_most`, and a decoder in `say` that pads to 40 with spaces. Then read the
+room survey and find the rest of the radio's room.
 
 ## Subagent files
 
-- None for #172.
+- `docs/handover/room-survey.md`: play-time room survey (requested 30 November 2026).
