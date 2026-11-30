@@ -676,6 +676,12 @@ copy the whole game, and every later fix to classic would be made twice. Its pag
   - **Tests.** The e2e harness drives x128 with a few changes. It needs Commodore's C128 ROMs, which are never
     committed. A joystick in control port 1 at start makes x128 boot C64 mode, so it is set after boot. The
     display offsets differ. x128 is not x64sc's cycle-exact VIC-II, so the frame-time tests stay on the C64 build.
+- **Its own logo** (#181). Done (30 November 2026): the title picture's plaque says SLEAZEBURG 128 where
+  Sleazeburg 64's says 64. `tools/logo128.mjs` draws 1, 2 and 8 on the browser game's picture as the C128's
+  picture is made, painted as the 64 is (yellow, through orange to light red, then purple, a dark blue shadow
+  under each underside), and takes columns from the middles of the stripes either side to make room. Sleazeburg
+  64's picture is unchanged. If the browser game's picture changes, the plaque must still be where
+  `tools/logo128.mjs` expects it (x 38-108, y 123-152 of the picture).
 - **The modern difficulty** (#175): the setting on the title page, cursed driver assistance, car alarms, the
   GAGGLE cameras and the scooter riders, from the design. Much of it was built here once and taken out again by
   #123 (see below), and can come back under `C128=1`.

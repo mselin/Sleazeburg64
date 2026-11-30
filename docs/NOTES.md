@@ -361,6 +361,8 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     the unpacker writes there only once it has read all but about as many bytes (a `.cerror` checks the margin).
   - The title picture goes the other way round (`tools/picture.mjs`, `layout(koala, true)`; `title128.bin`):
     the bitmap at `$c000` and the screen and colours at `$e000`, as a bitmap at `$e000` would reach `$ff00`.
+    It says 128 on the plaque for 64 (#181): `tools/logo128.mjs` draws it on the browser game's picture before
+    it is made a bitmap (`picture.mjs ... c128`), and `tools/logo128.test.mjs` and the x128 test hold it.
   - The program file ends by `$ff00` too (`src/c128.asm`'s `.cerror`): a load there would land in the MMU.
 - **Tests in x128** (`tests/e2e/c128.test.mjs`, `make test-c128`; `make e2e` runs it). `Vice.start(prg,
   { machine: 'c128' })` (`tests/e2e/vice.mjs`) runs x128 `-40col` with Commodore's C128 ROMs, fetched at test
