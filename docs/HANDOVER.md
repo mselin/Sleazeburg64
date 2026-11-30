@@ -123,7 +123,7 @@ Tests: the police model and a test in `tests/e2e/police.test.mjs`.
 ## Next
 
 Merge mselin/Sleazeburg64#185 when CI is green (merge main in if it is behind). Candidates after: why
-`make test-music` fails on main (above); the police car's own picture (#171's to-do in ROADMAP).
+`make test-music` fails on main (above); #172, the C64's two tunes; Sleazeburg128's #175 and #176.
 
 ## Subagent files
 

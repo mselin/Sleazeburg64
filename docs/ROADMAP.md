@@ -597,12 +597,11 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   pushed or wades, its driver gets out into the water and swims for land: an officer from a police car, and a
   passer-by from any other.
 - **The police car's own picture** (#171, the owner, 29 November 2026: "police cars didn't look like police
-  cars yet, and sirens weren't blaring, nor red/blue lights blinking"). A check of a chase in VICE (on #171)
-  found the lights and the siren working as built above, but a lit car gives up the white that marks the police
-  for two of the civilian colours, with only pixel nubs for its bar, so the cars that chase look like traffic.
-  The siren sounds only with the police within 150 pixels (NOTICE), or 300 for a car answering a radio call
-  (#178, above). To decide and build: the police car's own picture at heat 0, and a lit car that still reads as
-  police (the bar flashing on a white body needs a second sprite or a multicolour frame), with picture tests.
+  cars yet, and sirens weren't blaring, nor red/blue lights blinking"): done. A check of a chase in VICE found
+  the lights and the siren working, but a lit car gave up the white that marks the police for two of the
+  civilian colours, so the cars that chase looked like traffic. Now a lit car stays white with its light bar
+  over it ("Lit police cars", above). The siren sounds with the police within 150 pixels (NOTICE), or 300 for
+  a car answering a radio call (#178, "Backup is heard coming", above).
 - Sound effects, and two original tunes (#12, #172): the title page's, which plays on the sunset picture before
   anything is unpacked, and the car radio's, in a car. That is all the music the C64 version has, by the owner's
   decision (29 November 2026); the radio of several tunes is Sleazeburg128's (#176). The tunes and the effects
