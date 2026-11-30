@@ -33,6 +33,7 @@ C128_PRG  = build/sleazeburg128.prg
 C128_GAME = build/sleazeburg128-game.prg
 C128_DISK = build/sleazeburg128.d64
 C128_PIC  = build/title128.bin
+SONG      = build/song-sunset.inc
 LOADER    = build/loader.prg
 SOURCES   = $(wildcard src/*.asm src/*.inc)
 ASMFLAGS  = --cbm-prg --ascii --quiet -Wall -Wno-implied-reg -I src -I build
@@ -44,12 +45,17 @@ all: $(PRG) $(DISK)
 $(ASSETS) &: tools/assets.mjs tools/city.mjs tools/font.mjs
 	$(NODE) tools/assets.mjs build
 
-# The title page's picture (src/title-page.asm): the browser game's, made a C64 multicolour bitmap, packed.
-$(TITLE_PIC): assets/title-sunset.png tools/picture.mjs tools/pack.mjs tools/font.mjs
-	$(NODE) tools/picture.mjs $< $@
+# The title page's picture (src/title-page.asm): the browser game's, made a C64 multicolour bitmap, packed,
+# with its tune's credit at the top.
+$(TITLE_PIC): assets/title-sunset.png music/sunset.txt tools/picture.mjs tools/pack.mjs tools/font.mjs tools/tune.mjs
+	$(NODE) tools/picture.mjs $< $@ '' '' '' music/sunset.txt
 
-$(C128_PIC): assets/title-sunset.png tools/picture.mjs tools/logo128.mjs tools/pack.mjs tools/font.mjs
-	$(NODE) tools/picture.mjs $< $@ '' '' c128
+$(C128_PIC): assets/title-sunset.png music/sunset.txt tools/picture.mjs tools/logo128.mjs tools/pack.mjs tools/font.mjs tools/tune.mjs
+	$(NODE) tools/picture.mjs $< $@ '' '' c128 music/sunset.txt
+
+# Tunes of our own (music/*.txt), for src/player.asm: the title page's is song-sunset.inc.
+build/song-%.inc: music/%.txt tools/tune.mjs
+	$(NODE) tools/tune.mjs $< $@
 
 build/loading.bin: assets/title-sunset.png tools/picture.mjs tools/pack.mjs tools/font.mjs
 	$(NODE) tools/picture.mjs $< $@ '' LOADING
@@ -67,7 +73,7 @@ $(DISK): $(LOADER) $(PRG)
 disk: $(DISK)
 
 # The game as it is shipped starts with the title page.
-$(PRG): $(SOURCES) $(ASSETS) $(TITLE_PIC) tools/pack.mjs tools/build-game.sh
+$(PRG): $(SOURCES) $(ASSETS) $(TITLE_PIC) $(SONG) tools/pack.mjs tools/build-game.sh
 	tools/build-game.sh $@ build/labels.txt -D TITLE=1 $(DEFS)
 	@ls -l $@
 
@@ -88,7 +94,7 @@ test-music: music
 	tools/music-test.sh
 
 # Sleazeburg128: the game built for the C128 (C128=1), behind a BASIC 7 line and a mover (src/c128.asm).
-$(C128_GAME): $(SOURCES) $(ASSETS) $(C128_PIC) tools/pack.mjs tools/build-game.sh
+$(C128_GAME): $(SOURCES) $(ASSETS) $(C128_PIC) $(SONG) tools/pack.mjs tools/build-game.sh
 	tools/build-game.sh $@ build/labels128.txt -D TITLE=1 -D C128=1 $(DEFS)
 
 $(C128_PRG): src/c128.asm src/c64.inc $(C128_GAME)
@@ -102,17 +108,17 @@ $(C128_DISK): $(C128_PRG)
 
 c128: $(C128_PRG) $(C128_DISK)
 
-test-c128: $(ASSETS) c128
+test-c128: $(ASSETS) $(SONG) c128
 	$(NODE) --test tests/e2e/c128.test.mjs
 
 run: $(PRG)
 	$(VICE) -autostartprgmode 1 -joydev2 1 $(PRG)
 
 # One emulator at a time: xvfb-run cannot reliably pick displays for several started at once.
-e2e: $(ASSETS)
+e2e: $(ASSETS) $(SONG)
 	$(NODE) --test --test-concurrency=1 "tests/e2e/*.test.mjs"
 
-test: $(ASSETS) $(TITLE_PIC)
+test: $(ASSETS) $(TITLE_PIC) $(SONG)
 	$(NODE) --test "tools/*.test.mjs"
 	$(MAKE) e2e
 	tools/emulator-test.sh

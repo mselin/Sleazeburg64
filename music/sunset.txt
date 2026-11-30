@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# The title page's tune (src/title-page.asm), for tools/tune.mjs: A minor, Am F C G. Four bars of bass and beat,
+# then the tune goes round: the first melody twice over Am F C G, the second over F G Em Am F G Am Am.
+
+title    SUNSET DRIVE
+author   mselin, written with Claude Code
+released 2026 mselin
+speed    7                              # 107 beats a minute
+filter   cutoff=$400 res=4 voices=2 mode=lp
+
+instrument lead   ad=$09 sr=$a9 pw=$400 sweep=24 wave=41:12 41:0
+instrument bass   ad=$08 sr=$80 wave=21:0
+instrument arpmin ad=$00 sr=$a6 pw=$600 sweep=-16 wave=| 41:0 41:3 41:7
+instrument arpmaj ad=$00 sr=$a6 pw=$600 sweep=-16 wave=| 41:0 41:4 41:7
+instrument kick   ad=$00 sr=$f4 wave=81:=c-7 11:=c-4 11:=g-3 11:=d-3 11:=a-2 11:=e-2 10:=c-2
+instrument snare  ad=$00 sr=$f8 pw=$800 wave=81:=c-7 41:=g-4 41:=d-4 81:=a-6 81:=f-6 80:=d-6
+instrument hat    ad=$00 sr=$c2 wave=81:=a#7 80:=a#7
+
+pattern rest
+  . . . . . . . . . . . . . . . .
+
+pattern bass                            # a bar on A, transposed for the other chords
+  @bass a-1 - a-2 - a-1 - a-2 - a-1 - a-2 - a-1 - a-2 a-1
+
+pattern beatmin                         # drums, and a minor chord's stabs on A
+  @kick c-4 . @arpmin a-3 a-3 @snare c-4 . @hat c-4 @arpmin a-3
+  @kick c-4 . @kick c-4 @arpmin a-3 @snare c-4 . @hat c-4 c-4
+
+pattern beatmaj                         # and a major chord's
+  @kick c-4 . @arpmaj a-3 a-3 @snare c-4 . @hat c-4 @arpmaj a-3
+  @kick c-4 . @kick c-4 @arpmaj a-3 @snare c-4 . @hat c-4 c-4
+
+pattern melody1                         # Am F C G
+  @lead e-4 - - - a-4 - b-4 - c-5 - - - - - b-4 -
+  a-4 - - - - - c-5 - a-4 - - - g-4 - - -
+  e-4 - - - - - g-4 - c-5 - - - d-5 - - -
+  b-4 - - - - - - - d-5 - - - b-4 - g-4 -
+
+pattern melody2                         # Am F C G
+  @lead e-5 - - - - - d-5 - c-5 - - - b-4 - - -
+  c-5 - - - - - a-4 - f-4 - - - - - - -
+  g-4 - - - c-5 - - - e-5 - - - - - d-5 -
+  d-5 - - - - - c-5 - b-4 - - - - - - -
+
+pattern melody3                         # F G Em Am
+  @lead a-4 - - - c-5 - - - f-5 - - - - - - -
+  e-5 - d-5 - - - - - b-4 - - - - - - -
+  b-4 - - - e-5 - - - g-5 - - - - - e-5 -
+  e-5 - - - - - - - c-5 - - - a-4 - - -
+
+pattern melody4                         # F G Am Am
+  @lead f-4 - - - a-4 - - - c-5 - - - f-5 - - -
+  e-5 - - - d-5 - - - b-4 - - - g-4 - - -
+  a-4 - - - - - - - - - - - b-4 - c-5 -
+  b-4 - - - a-4 - - - - - - - . . . .
+
+voice1 rest rest rest rest | melody1 melody2 melody3 melody4
+voice2 bass bass-4 bass+3 bass-2 | bass bass-4 bass+3 bass-2 bass bass-4 bass+3 bass-2
+voice2+ bass-4 bass-2 bass+7 bass bass-4 bass-2 bass bass
+voice3 beatmin beatmaj-4 beatmaj+3 beatmaj-2 | beatmin beatmaj-4 beatmaj+3 beatmaj-2 beatmin beatmaj-4 beatmaj+3 beatmaj-2
+voice3+ beatmaj-4 beatmaj-2 beatmin+7 beatmin beatmaj-4 beatmaj-2 beatmin beatmin

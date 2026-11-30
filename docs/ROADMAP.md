@@ -622,7 +622,16 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
 - Sound effects, and two original tunes (#12, #172): the title page's, which plays on the sunset picture before
   anything is unpacked, and the car radio's, in a car. That is all the music the C64 version has, by the owner's
   decision (29 November 2026); the radio of several tunes is Sleazeburg128's (#176). The tunes and the effects
-  share the SID's three voices: the siren has voice 1 and the helicopter voice 2.
+  share the SID's three voices: the siren has voice 1, the helicopter voice 2 and Big Honk voice 3.
+  - **The title page's tune**: done. SUNSET DRIVE (`music/sunset.txt`), original, plays from the picture
+    until fire, and its title and copyright are in the picture's top row. Our own tunes are text files in
+    `music/`, committed like the code (GPL-2.0-or-later): `tools/tune.mjs` compiles one into the tables of
+    our player (`src/player.asm`, 0.5 KB, and 0.4 KB for SUNSET DRIVE's tables: a step of SPEED frames, patterns with
+    transpositions, instruments with a wave table and a pulse sweep, a hard restart before each note), and
+    has a model of the player that `tests/e2e/player.test.mjs` holds it to, every frame, through the tune and
+    once round its loop.
+  - **The car radio's tune**: to do. It needs room in play (about 1 KB with the player, and memory in play is
+    full), raster time every frame, and a way to give up a voice while an effect has it.
 - Loading from disk for anything that does not fit in memory at once.
 - NTSC support, if wanted.
 

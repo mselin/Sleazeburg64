@@ -1,7 +1,8 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; The title page (TITLE=1, the game as it is shipped): the sunset picture from the browser game's title screen
-; (mselin/gta-c64, assets/title-sunset.png), with PRESS FIRE TO COMMIT CRIMES blinking under it, until fire.
-; Sleazeburg128 has it the same, in a C128 picture file (title128.bin), its bitmap first.
+; (mselin/gta-c64, assets/title-sunset.png), with PRESS FIRE TO COMMIT CRIMES blinking under it, and its tune
+; (music/sunset.txt, credited at the top of the picture) playing, until fire. Sleazeburg128 has it the same, in
+; a C128 picture file (title128.bin), its bitmap first.
 ;
 ; It is the first thing start does, before anything is unpacked or copied up, so memory is free: the picture
 ; (tools/picture.mjs: a multicolour bitmap, packed, after the rest of the packed program file) is unpacked to
@@ -59,6 +60,7 @@ show            lda #<packed_title      ; the picture, from the program file to 
                 sta VIC_CTRL2
                 lda #$3b                ; a bitmap, shown
                 sta VIC_CTRL1
+                jsr music.init
                 ldy #BLINK
                 ldx #0                  ; 0: waiting for fire to be let go (if it was held to start), 1: pressed
 each_frame      lda VIC_RASTER          ; once a frame, below the picture
@@ -67,6 +69,15 @@ each_frame      lda VIC_RASTER          ; once a frame, below the picture
                 lda VIC_RASTER
                 cmp #251
                 bne each_frame
+                txa                     ; a frame of the tune
+                pha
+                tya
+                pha
+                jsr music.play
+                pla
+                tay
+                pla
+                tax
                 dey
                 bne +
                 ldy #BLINK
@@ -90,8 +101,19 @@ each_frame      lda VIC_RASTER          ; once a frame, below the picture
                 lda CIA2_PRA
                 ora #%00000011
                 sta CIA2_PRA
+                lda #0                  ; the SID quiet (police.init sets it up again)
+                ldx #$18
+-               sta SID,x
+                dex
+                bpl -
                 rts
 frame_up        ldx #1
                 bne each_frame
+
+music           .block                  ; the tune (src/player.asm)
+ZP              = unpack.src            ; (free once the picture is unpacked)
+                .include "player.asm"
+                .include "song-sunset.inc"
+                .bend
                 .send
                 .bend

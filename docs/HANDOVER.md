@@ -9,67 +9,75 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 30 November 2026: "do #178, the sirens". Issue #178: "Backup is heard coming: a radio-called
-police car's siren, on at once and heard from twice as far". A car sent is switched on as it is sent, marked as
-answering a call (the mark clears when its siren goes off or the player takes it), and heard from 2 x NOTICE.
-Tests: the police model and a test in `tests/e2e/police.test.mjs`.
+The owner, 30 November 2026: "do #172, the two tunes". Issue #172: the C64's two tunes, the title page's and
+the car radio's. The title page tune plays on the sunset picture until fire (the title page runs before
+anything is unpacked, so it costs nothing in play if it is gone by then). The car radio tune plays while the
+player is in a car: room in play for a player and the tune, raster time every frame, and a share of the SID
+(voice 1 the siren, voice 2 the helicopter's chop; voice 3 is Big Honk's honk). Both original (or shippable
+with their authors' leave); HVSC tunes only in private test builds. Title, author and copyright travel with
+each tune (`music/README.md`). Part of #12.
 
 ## Plan
 
-1. `src/police.asm`: the mark, `respond`, `hear`; room for them. Check: `make`, `make c128`, `make music`,
-   room.sh over game, C128, `SPAWN=0 CARS=16`, `HONK=0` all >= 0. Status: done (C64 police_high 0, late 0).
-2. JS model (`tests/e2e/play.mjs` backup/officerDown/lit switch, `traffic-model.mjs` lit). Check: the
-   police and heat tests pass. Status: done.
-3. A test in `tests/e2e/police.test.mjs`: backup marks a patrol car and switches it on in the same frame; the
-   siren sounds with it between NOTICE and 2 x NOTICE away; the mark goes when the player takes it. Check: passes.
-   Status: done (two tests, "heard coming").
-4. ROADMAP (police: "Heard coming", the C64's halving) and this file. Check: written. Status: done.
-5. Full `make test` (about 10 minutes, in a subagent or background). Check: all pass, no late frames.
-   Status: done (all pass; `make test-music` fails, as on main: Verification).
-6. PR "Closes #178"; merge when green. Status: open, mselin/Sleazeburg64#185.
+Two pull requests: the player and the title page tune first (no room needed in play), then the radio.
+
+1. `tools/tune.mjs`: the tune format, its compiler (tables and an `.inc`) and a model of the player;
+   `tools/tune.test.mjs`. Check: tools tests pass. Status: done (8 tests).
+2. `src/player.asm`. Check: its state every frame equals the model's (`tests/e2e/player.test.mjs`, 4,608
+   frames: the tune's start and twice round its loop). Status: done.
+3. The title tune, original (`music/sunset.txt`, SUNSET DRIVE); credit in the picture's row 0. Check: a VICE
+   recording sounds right; `tools/picture.test.mjs` credit test. Status: done (recording sent to the owner).
+4. `src/title-page.asm`: plays once a frame, the SID quiet on fire. Check: `make`, `make c128`, title page
+   and C128 e2e tests (their pictures now built with the credit). Status: done.
+5. `music/README.md`, ROADMAP (#172 part 1 done). Full `make test`. PR "Part of #172", merge when green.
+   Status: tests pass; PR #189 open, waiting on CI.
+6. Second PR: the car radio. Find about 1 KB in play (room.sh shows 0-12 bytes free in each region), the
+   radio tune, voices shared (an effect's voice skipped, the sequencer keeps time), the panel's row 3 `RADIO`
+   line in a car (design: light blue 14). Status: to do.
 
 ## Established
 
-- **The design** ("Heard coming", mselin/gta-c64#140; browser `respond(c)`): a car sent by backup or officer
-  down (only one not chasing yet) has lights and siren on at once and `respond` set; `sirenNear` hears it from
-  `NOTICE.car * BACKUP.hear` (2); `copLightsStep` clears `respond` when the siren is off or it is the player's
-  car. Only the police close (`around`, NOTICE) flash the border: the reach is the siren's sound only.
-- **The C64's way**: the mark is bit 7 of `police.lit_on` ($81: on and answering). `respond` (police_extra,
-  falls into `gate_join`) marks a patrol car and joins it; `backup` and `all_units` call it. Everything that
-  turns a switch off writes 0 (lit_off, `unhook` at heat 0, `new_car`, `foot.asm` out), so the mark goes with
-  it. `lit_set` ORs 1 in (keeps the mark); `take_cop` takes `lit_on & 1` into `mine_on` (own_switch EORs it).
-- `hear` (police_high, falls into `within`): with `lit_x` bit 7 set, the difference (A high, Y low) shifted
-  right as a signed number first: heard within -300..+301 px each way (the halving rounds down). The model must
-  do the same: `(((d << 16) >> 17) + 150) & 0xffff) <= 300`.
-- `within` keeps X now (pha/pla for tax/txa): the `ldx looked` after it in `watch` and `ldx lit_x`/`stx lit_x`
-  in `lit_kept` went. `off_x`/`off_y` still need theirs (they use X themselves).
-- Room (room.sh, scratchpad `room/room.sh`, prints FREE per `.cerror`): moved `pave_wait`, `roll`, `wail`,
-  `tone` to tile_room1 (3 left) and `space_down`, `lit_now`, `lit_x` to low_more (4 left). After: C64
-  police_high 0, late 0, low_code 10; C128 police_high 0, late 1, low_code 0 (C128 has none there); 16 cars
-  police_high 15, late 2. Tables sized by SLOTS (17 with 16 cars) must stay put.
-- Tests read variables by label (`play.mjs` 60-63: `police.wail`, `tone`, `mine_on`...): moving them is safe.
-- With no heat, switches (and so the mark) go off only the first time a car is shown in view (`lit_shade`'s
-  `unhook`; the model's `show`). Clearing them in every frame with no heat costs 3+ bytes in police_high (0
-  free) and the C128's low_code (0 free): kept lazy and written down in ROADMAP as where the C64 differs. The
-  second test puts a wrecked traffic car in view so that the clearing happens.
+- Title page (`src/title-page.asm`): unpacks the picture to $c000 (screen) and $e000 (bitmap; the other way
+  round in Sleazeburg128), then loops once a frame at raster 251 blinking row 24 until fire. Its code is
+  `title_code`, at TITLE_HOME = $b600 in the file (`src/main.asm` ~860-880); `file_end` $b699 before the tune ($ba4a with it); the loader
+  needs `game.file_end <= $be00` (`src/loader.asm`:35). Zero page and the game's variables are not in use yet.
+- Memory in play is full: C64 police_high 0, more_end 1, top 2, low_code 10, bss 1 byte before PANEL_CODE.
+- SID use in play: voice 1 siren (police.asm), voice 2 chop (heli.asm, set up by foot.init), voice 3 Big
+  Honk's honk (honk.asm); `police.asm`:579 writes $d418. Frequencies are PAL (985248 Hz).
+- The browser game's design: in a car with the radio on, panel row 3 shows `RADIO`, the station and what is
+  playing, light blue (14), when there is no message; the HVSC radio is not expected on the C64 (`specs/design.md`).
+- `music/README.md` rules: tune files of others never committed; title, author, copyright shown on screen.
+  README.md:333 "Copyright (C) 2026 mselin." Credit chosen for the original tunes: author "mselin, written
+  with Claude Code", copyright "2026 mselin", GPL-2.0-or-later like the code (the owner can change it).
 
 ## Changes
 
-- Sleazeburg64, branch `claude/confident-euler-70sqzi` (from main 42dc1d7): `src/police.asm`;
-  `tests/e2e/play.mjs` (`respond`, used by `backup` and `officerDown`), `traffic-model.mjs` (`litSwitch`:
-  `hear`, the mark kept), `foot-model.mjs` (`mineOn` takes `lit & 1`), `police.test.mjs` (two tests, "heard
-  coming"); `docs/ROADMAP.md` ("Backup is heard coming" on the C64, and the #171 entry).
+Branch `claude/confident-euler-70sqzi` from main 43c05a4 (PR to open):
+- `tools/tune.mjs` (new): format (a `#` comment needs a line start or a space before it: `c#4` is a note;
+  `voiceN+` continues a voice's list; notes checked as their line is read, so errors give it), `compile`,
+  `emit` (`.inc`), `Player` model, CLI `tune.mjs in out`. `tools/tune.test.mjs` (new).
+- `src/player.asm` (new): `init`, `play`; needs `SID`, `ZP` (2 bytes) and the `.inc` in the same block.
+  451 bytes of code, 48 of variables; SUNSET DRIVE's `.inc` 424 bytes.
+- `music/sunset.txt` (new): 44.8 s before it goes round, a 256-step (35.84 s) loop.
+- `tools/picture.mjs`: `credit(pixels, tuneText)` writes `TITLE (C) RELEASED` in row 0, light grey (15);
+  sixth CLI argument the tune file. `tools/picture.test.mjs`: the credit test.
+- `Makefile`: `build/song-%.inc` from `music/%.txt` (`build/tune-%` is sid.mjs's, for HVSC); `SONG` a
+  prerequisite of the game, C128 game and the tests; both title pictures get the credit.
+- `src/title-page.asm`: `music.init` before the loop, `music.play` each frame (X, Y kept), SID $d400-$d418
+  zeroed on fire (police.init sets the volume again at boot); the `music` block with `ZP = unpack.src`.
+- `tests/e2e/player.test.mjs` (new); `title-page.test.mjs`, `c128.test.mjs`, `disk.test.mjs`: the title
+  page's picture with the credit (not the loader's LOADING picture: no tune plays there).
+- `music/README.md`: our own tunes' table; `docs/ROADMAP.md`: #172's title tune done, the radio to do.
 
 ## Verification
 
-- `make`, `make c128`, `make music` assemble; rooms as above.
-- `node --test tests/e2e/police.test.mjs`: the 41 earlier tests passed; the two new ones pass.
-- `make && make c128 && make music && make test`: all pass (tools 32/32, e2e 185/185 with the C128's, the
-  emulator test); no late frames.
-- `make test-music` fails: "the game started from the title screen does not look like the game started
-  directly". Row 3 of the panel still says `FIRE: HANDBRAKE. STANDING STILL: GET OUT` in the chain, where the
-  direct start shows the election fund. It fails the same way on main 42dc1d7 (a scratch worktree, the same
-  picture), so it is not #178's. CI does not run it. Not looked into yet.
+- `make` OK (C64 file_end $ba4a, under the loader's $be00); `make c128` OK (file_end $ba49).
+- `node --test tools/*.test.mjs`: 40 pass. `tests/e2e/player.test.mjs` and `title-page.test.mjs`: pass.
+- VICE recording of the title page: not silent; sent to the owner.
+- Full `make test` (with `make c128` first): 185 of 186 pass; the disk test failed (its title page lacked
+  the credit, 1394 pixels), fixed and rerun: pass. `tools/emulator-test.sh`: pass; the title screenshot shows
+  SUNSET DRIVE (C) 2026 MSELIN across the top. Known before: `make test-music` fails on main (the
+  chain shows the MSG_CAR hint at 80M cycles where the direct start shows ELECTION FUND); CI does not run it.
 
 ## Dead ends
 
@@ -122,9 +130,9 @@ Tests: the police model and a test in `tests/e2e/police.test.mjs`.
 
 ## Next
 
-Merge mselin/Sleazeburg64#185 when CI is green (merge main in if it is behind). Candidates after: why
-`make test-music` fails on main (above); #172, the C64's two tunes; Sleazeburg128's #175 and #176.
+Merge PR #189 when green (merge main in first if it is behind). Then #172 part 2, the car radio: start
+with `tools/room.sh` to find the 1 KB.
 
 ## Subagent files
 
-- None for #178.
+- None for #172.
