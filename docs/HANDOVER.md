@@ -22,7 +22,8 @@ voice 3 Big Honk's honk). It must be original, with title, author and copyright 
    code. (A) The game drops `char_colour` (`main.asm:829`, $4400, never read in play): $4400-$44ff (256) is
    the radio's data. Check: `make` OK, room.sh, tools tests, viewer and picture tests unchanged. Status: done.
 2. A compact radio player (`src/radio.asm`), its compile check and model beside `tools/tune.mjs`, with unit
-   tests and an e2e test holding the 6502 player to the model every frame (as `player.test.mjs`). Status: to do.
+   tests and an e2e test holding the 6502 player to the model every frame (as `player.test.mjs`). Status: done
+   (`src/radio.asm`, `tools/radio.mjs`, `tools/radio.test.mjs`, `tests/e2e/radio.test.mjs`, `music/neon-mile.txt`).
 3. Idle-time playing: after `video.ahead` (`jmp main_loop` becomes `jmp radio.frame`), interrupts on, skipped
    only when the 9-bit raster R is in [250-K, 250), K about 16-22 lines. On a skipped frame the tune holds.
    Check: the late-frame and frame-budget tests pass unchanged, with the radio playing. Status: to do.
@@ -63,6 +64,13 @@ voice 3 Big Honk's honk). It must be original, with title, author and copyright 
   free voice gets all 7. The radio never writes $d418. On foot the sequencer holds and free voices' gates go
   off; back in a car it resumes. An effect's first frame may use the radio's leftover ADSR: accepted (each
   effect soon gates off and on).
+- The radio as built: code 492 of radio_code's 512 bytes (room.sh: 20 free at main.asm:814); the page at $4400
+  holds the tune (199 bytes) and the 50 bytes of variables, as they start (emitted by `tools/radio.mjs` from the
+  model's constructor, so nothing clears or sets them at start), 7 free. `radio.init` (once_sq) only sets voices
+  2 and 3's pulse width to $0800; voice 1's is police init's. No instrument has a pulse width of its own.
+- NEON MILE (`music/neon-mile.txt`): E minor, 125 bpm (speed 6), bass voice 1 (a bar, transposed), drums voice
+  2 (a bar), lead voice 3 (eight bars of melody, four of rest): a 23.04 s round. Voices go round on their own
+  (`sequence(tune, { ownRounds: true })`): the longest list is the round, the others must divide it.
 - SID in play: voice 1 siren (`police.asm`, which also writes $d418 at :579), voice 2 chop (`heli.asm`), voice 3
   honk (`honk.asm`). PAL frequencies (985248 Hz).
 - The design (`specs/design.md` ~863 in mselin/gta-c64): in a car with the radio on, row 3 shows `RADIO`, the
@@ -77,67 +85,34 @@ Branch `claude/confident-euler-70sqzi` from main 21cb7e2 (no PR yet).
   `tools/assets.test.mjs`: the per-character colour tests become "no two alike, end by 120" and "each tile
   one multicolour colour". `src/police.asm`: `quiet` is `jmp siren_off` (radio_code), which gates voice 1 off
   only as the siren stops (police_high had 0 bytes; now 14 free).
+- Step 2 (uncommitted until this commit): `src/radio.asm` (frame, play, the sequencer, ages, output, read_event,
+  next_pattern; init in once_sq), `tools/radio.mjs` (compileRadio, emitRadio, Radio, RESTORE, VAR_LIST, SKIP 22),
+  `tools/tune.mjs` (`slide=`, which the title's compile refuses; `sequence` exported, with `ownRounds`),
+  `music/neon-mile.txt`, the Makefile's `$(RADIO)` (build/radio-tune.inc) rule, `jsr radio.init` and the include
+  in `src/main.asm`. Not yet called in play: `radio.frame` is not jumped to (step 3).
 
 ## Verification
 
 - Step 1: `make` and `make c128` OK; tools tests 41/41; e2e city-viewer, screen, police, music 75/75
   (before the siren_off move); police and honk 51/51 after it.
+- Step 2: `make` and `make c128` OK; tools tests 48/48 (radio 7/7); `tests/e2e/radio.test.mjs` 1/1: the 6502
+  player equals the model every frame for 3712 frames (the tune more than twice through, with the raster at
+  lines around the hold, on foot, and each voice busy now and then). Two deliberate breaks (the hold's line;
+  voice 2's restore) were caught at frames 146 and 315. Not yet run: the full `make test`.
 
 ## Dead ends
 
-- Counting the hardware sprites down (7 to 1) without changing `sprites.used` (which switches sprites on):
-  with fewer than seven listed the wrong ones were on, and every such picture failed. Change both together.
-- The first room.sh printed nothing when the build had errors (64tass stops before warnings): it now turns
-  the checks into warnings. Lines with `?` (car.asm's ternary check) are left as they are.
-- x128 started with joysticks on both ports booted in C64 mode: give it port 2 only (`tests/e2e/vice.mjs`).
-- Making the models' World at fire left it a frame behind the C128 game: make it at the first `ready` after fire.
-- Putting a new label (`way`) on a line that was an anonymous `+` moved the target of an earlier `bpl +`:
-  every forward turn went wrong. Name the branch's target instead (`bpl way`).
-- The helicopter's ring lagged a pixel behind while the window moved: `pickups.in_view` measures from
-  `traffic.cx`/`cy`, set only in `traffic.show` (after the ring is listed) and used as scratch by
-  `police.make_lit`. `heli.corner` works the corner out itself. Making `traffic.show` call a shared corner
-  routine put what waits after the map 1 byte over, and costs every frame 12 cycles: don't.
-- `pass()` does not compare the sprites' list, only the pictures do: a wrong `sprites.n` showed up only as a
-  late frame. In the middle of the city the helicopter starts out of view; at the top (200, 24) it does not.
-- A branch "always" after `adc` (`bcc` then fall through) was not always: the leaving code fell into the
-  following code going up. Check the carry on both ways.
-- The title with the game (`make music`) must end by $d000 (LOAD stops there): watch it when the program file grows; check with `src/title.asm`'s `.cerror` turned to a `.warn` of `*`. The helicopter's rows
-  ($3748-$37f1) now wait in the title screen's room below its tune (about 1.4 KB left). Skipping zero runs
-  instead fails: the music test compares the moved game whole, and `ARROW_FRAME` relies on its zeros.
-- 64tass `--labels` writes only labels outside blocks: `src/title.asm` cannot see `heli.*`, so main.asm has
-  `heli_rows` (and the viewer build its own).
-- Room in `low_more`: data costs the same anywhere, so a table moved to `low_code` frees its bytes (PR 6).
-- Ramming's code in `TOP_CODE` or `car_extra`: both are in the waiting image, which is full (and `TOP` had
-  8 bytes). It went to `low_code` / `low_more`. `ram` as a label clashes with `RAM`.
-- The busted and wasted tests hung after `status.init` moved out: they wrote `bcd(7)` (3 bytes) to the one-byte
-  `status.ammo`, and the third byte, past `status.knife`, is now `status.say` (it was the spent `init`). They
-  write one byte now (`tests/e2e/police.test.mjs`). Write a variable's own size only.
-- A `.dsection` declared inside a `.section` is that section's child: `.section once_msg` alone is "not
-  defined"; nest it in `.section tile_room1`. A dotted section name is a syntax error.
-- Two colour routines (3c1fa91): 20 raster lines too slow, 3 late frames. Do not retry for room.
-- Turning copies the right way round in spare time (`ahead`'s `none`) would save the miss 16 lines: 45 bytes,
-  and EXTRA+late had 11.
-- `TOP` really has 4 bytes (a 400-byte fill test overflowed it); zero page is full to `$df`. Branches cannot
-  cross between sections in different rooms: glue pieces with `jmp`.
-- A store to `$00ff,x` is a zero-page store that wraps round in page 0: it overwrote the CPU port at start.
-  Copying into the stack page needs `sta @w` (`src/main.asm`, `lay_down`).
-- Code waiting after the map must end before `HIGH_CODE` (what start runs once included): once it did not, and
-  copying the code up wrote over `car.init` before it ran (the check in `src/waiting.asm` now covers it).
-- Writing the border black in every frame with no heat broke the timing-tight screen test (above).
-- 64tass labels are case-insensitive: a constant and a label of the same letters clash (`GET_OUT`/`get_out`,
-  `WINDOW`/`window`, `pace`, `down`, `px`). Macros' names clash with labels too (`put`, `gate`).
-- `status.digit` in `HIGH_CODE`: the build with sixteen cars (traffic tests) overflowed it by 18 bytes.
-- Code under the I/O area must not call `crime` / `status.add_heat`: that is a second `io_gate`, whose
-  return switches the I/O area back in under the caller, and the program hung. Use `status.heat_a`.
-- No walls touch the roads (pavement between), and the car cannot be put within 8 px of the map's edge: the
-  wall case of the push test is on the pavement by a building (330, 41), wall from y 48.
+- `radio.init` clearing and setting up the variables in once_sq: the packed copy ran 12 bytes into the
+  interrupt vectors (main.asm:869). The variables are now in the file as they start.
+- Per-instrument pulse width: 113 bytes over radio_code with the rest; dropped (every voice $0800).
+- Earlier tasks' dead ends: `docs/NOTES.md`, Don't.
 
 ## Next
 
-Step 2: `slide=` in parseTune (the title's compile refuses it); `tools/radio.mjs` (compileRadio: speed >= 3, no
-filter, no sweep, waves of 1-2 entries, no wave loop; one data page; emit; class Radio, the model, with foot and
-busy inputs); `src/radio.asm` (init, frame: the raster check, sequencer, ages, freq, output with busy
-restore, `jmp main_loop`); unit tests; `tests/e2e/radio.test.mjs` as player.test.mjs with inputs per frame.
+Step 3: in `src/main.asm` (~:235) the main loop's last `jmp main_loop` (after `video.ahead`) becomes
+`jmp radio.frame`. Measure the radio's worst-case cycles a frame (a scratch harness as tests/e2e/radio.test.mjs
+with a cycle count, or VICE's `registers()` CYC/LIN before and after) and set SKIP (radio.asm and radio.mjs)
+from it. Then run the late-frame and frame-budget e2e tests (traffic, police) unchanged.
 
 ## Subagent files
 

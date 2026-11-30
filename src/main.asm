@@ -173,6 +173,7 @@ inits           jsr video.init          ; draws the first picture and sets up th
                 jsr people.init
 .endif
                 jsr foot.init
+                jsr radio.init
 .if ITEMS != 0
                 jsr pickups.init        ; after video.init: the window is where it starts
 .if CROWD != 0
@@ -710,6 +711,7 @@ char_of         lda cam_hi,x
                 .include "pickups.asm"
                 .include "police.asm"   ; (its code is with the code copied up: HIGH_CODE)
                 .include "heli.asm"     ; (in pieces, where there is room)
+                .include "radio.asm"    ; (in the city's characters 120-183, and a page of its own)
 .if CROWD != 0
                 .include "gun.asm"
 .endif
