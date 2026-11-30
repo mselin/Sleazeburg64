@@ -23,12 +23,12 @@ front of it, flashing red and blue), which answers the police part of that quest
 2. `tools/assets.mjs`: `bar.bin`, 37 bytes (below). Check: `node --test tools/*.test.mjs`. Status: done (32 pass).
 3. `src/sprites.asm` plan: the countdown hw, the wrap swap (colour bit 6), and `used` (sprites 7 down to
    8 - n on); `src/heli.asm`: body listed first, rotor `LIGHT_GREY | $40`. Check: the new plan test in
-   `tests/e2e/traffic.test.mjs` (passes), helicopter tests, screen test timing. Status: written, rerunning.
+   `tests/e2e/traffic.test.mjs` (passes), helicopter tests, screen test timing. Status: done (passes).
 4. `src/police.asm`: `lit_shade` (`and #7`), `lit_hit` (an overlay entry after the body), `lit_make` (bar-only
    frame). Check: police tests, the lit car's pictures (both colours) and a white one at heat 0. Status:
-   written, rerunning.
+   done (passes).
 5. JS models (`tests/e2e/traffic-model.mjs`, `game.mjs`, `play.mjs`, `heli-model.mjs`, `police.test.mjs`).
-   Check: full `make test`, no late frames. Status: written.
+   Check: full `make test`, no late frames. Status: written; full run going.
 6. ROADMAP ("Lit police cars") and NOTES (rooms), with the C64's differences: written. PR "Closes #171",
    merge when green.
 
@@ -72,15 +72,15 @@ front of it, flashing red and blue), which answers the police part of that quest
 
 ## Changes
 
-- Uncommitted on `claude/confident-euler-70sqzi` (b2321f4 holds steps 1-4 as first written): `sprites.used`, the
-  list-size check (`3 + 2 * SLOTS`, the helicopter's 3 first), the tests and models of step 5, ROADMAP, NOTES.
+- On `claude/confident-euler-70sqzi`: b2321f4 (steps 1-4 as first written), f4ee976 (`sprites.used`, the
+  list-size check `3 + 2 * SLOTS` with the helicopter's 3 first, the tests and models, ROADMAP, NOTES).
 
 ## Verification
 
 - `make`, `make c128`, `make music`: assemble. `node --test tools/*.test.mjs`: 32 pass.
 - The new plan test (traffic.test.mjs, "of two things listed at the same place"): passes.
-- police + traffic + honk e2e, before the `used` fix: 48 of 70 pass; the 22 failures were all pictures with
-  fewer than seven sprites (the wrong sprites on). Rerunning after the fix. Full `make test`: not run yet.
+- police + traffic + honk e2e after the `used` fix: 70 of 70 pass (before it: 48, the rest pictures with fewer
+  than seven sprites). Full `make test`: running.
 
 ## Dead ends
 
@@ -133,8 +133,9 @@ front of it, flashing red and blue), which answers the police part of that quest
 
 ## Next
 
-When the police/traffic/honk rerun passes: commit and push, then the full `make test` in the background (about
-25 minutes; check `frame.missed` failures, the screen test is timing-tight). Then the PR "Closes #171".
+When the full `make test` passes (look for `frame.missed` failures; the screen test is timing-tight): put its
+counts in Verification, commit and push, open the PR "Closes #171" (what changed, the C64's two differences
+from the design as in ROADMAP "Lit police cars", the tests), and merge it when its checks are green.
 
 ## Subagent files
 
