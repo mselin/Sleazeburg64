@@ -17,9 +17,11 @@
 ;
 ; Busted: with heat, in a car slower than SLOW (12 pixels a second) either way with a police car within BOXED
 ; pixels either way (not a wreck), for BUSTED_AFTER frames on end. Then the police cars go; so do the heat, the
-; ammo, the knife and a fifth of the money (the design's "civil asset forfeiture"); the car is left where it is,
-; as when the player gets out; and the player is on foot at the police station, the window there. The design
-; ends the game when the player is busted with no money; with no game over yet, here they come back as ever.
+; ammo, the knife and the fine (the design's "civil asset forfeiture"): by the heat at the arrest, $100 at heat 0
+; or 1, $250, $500, $750, $1000 at heat 5 (mselin/gta-c64#144); the car is left where it is, as when the player
+; gets out; and the player is on foot at the police station, the window there. The design ends the game when
+; the player is busted with less than the fine; with no game over yet, here the fine takes all the money and
+; they come back as ever.
 ; The message cannot say how much was taken: the panel's messages are fixed.
 ; The sound (wailing), with the siren: the SID's first voice, a square wave, the low note for NOTE frames, the
 ; high one for NOTE, then a frame of nothing, over and over; quiet the moment the siren stops (quiet). `tone`
@@ -500,7 +502,7 @@ close           tax
 +               sec
                 rts
 
-fine            .fill 3, 0              ; busted: a fifth of the money
+down_heat       .byte 0                 ; the heat when the player went down, for the fine
 reach           .byte 0                 ; close: how near
 span            .byte 0
 how_slow            .byte 0                 ; slower: how slow
@@ -1446,33 +1448,26 @@ join_io         ldx looked
                 rts
 ; Busted (busted, the gate).
 ; Busted.
-busted_io       sed                     ; a fifth of the money: twice it, a digit less
-                clc
-                ldx #0
--               lda status.money,x
-                adc status.money,x
-                sta fine,x
-                inx
-                txa
-                eor #3
-                bne -
-                ldy #4                  ; (the carry: the digit twice the money has beyond six)
--               ror fine + 2
-                ror fine + 1
-                ror fine
-                clc
-                dey
-                bne -
+busted_io       ldx down_heat           ; the fine, by the heat at the arrest
+                sed
                 sec
-                ldx #0
--               lda status.money,x
-                sbc fine,x
-                sta status.money,x
-                inx
-                txa
-                eor #3
-                bne -
+                lda status.money
+                sbc fine_lo,x
+                sta status.money
+                lda status.money + 1
+                sbc fine_hi,x
+                sta status.money + 1
+                lda status.money + 2
+                sbc #0
+                sta status.money + 2
                 cld
+                bcs +                   ; less than the fine: all of it (no game over yet)
+                ldx #2
+                lda #0
+-               sta status.money,x
+                dex
+                bpl -
++
                 lda foot.on             ; (on foot already: straight to the station)
                 bne station_at
                 ldx #SLOTS - 1          ; out of the car, as getting out does, where it is, into a free place
@@ -1565,7 +1560,9 @@ calm            lda #0
 ; health; the hospital bills up to $500; and the player is at the hospital, the window there.
 ; Going down (go_down, the gate), busted or wasted: the police take the weapons (busted, always; wasted, with
 ; the police about, a patrol car near, or shot by an officer); the police and the heat go; and the banner.
-down_io         ldx #status.MSG_WASTED
+down_io         lda status.heat         ; (the heat for the fine, before calm takes it)
+                sta down_heat
+                ldx #status.MSG_WASTED
                 lda down_kind
                 beq +
                 jsr cant_pay            ; (wasted with less than the bill: as busted)
@@ -1590,6 +1587,9 @@ back_io         lda down_kind
                 jsr cant_pay
                 bcs pay
 +               jmp busted_io
+; The fine by the heat, 0 to 5, in binary-coded decimal: $100, $100, $250, $500, $750, $1000.
+fine_lo         .byte $00, $00, $50, $00, $50, $00
+fine_hi         .byte $01, $01, $02, $05, $07, $10
 ; Carry clear with less than the hospital's bill.
 cant_pay        lda status.money + 2
                 bne +
