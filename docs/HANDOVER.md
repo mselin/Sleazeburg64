@@ -25,8 +25,8 @@ Tests: the police model and a test in `tests/e2e/police.test.mjs`.
    Status: done (two tests, "heard coming").
 4. ROADMAP (police: "Heard coming", the C64's halving) and this file. Check: written. Status: done.
 5. Full `make test` (about 10 minutes, in a subagent or background). Check: all pass, no late frames.
-   Status: running.
-6. PR "Closes #178"; merge when green.
+   Status: done (all pass; `make test-music` fails, as on main: Verification).
+6. PR "Closes #178"; merge when green. Status: open, mselin/Sleazeburg64#185.
 
 ## Established
 
@@ -64,7 +64,12 @@ Tests: the police model and a test in `tests/e2e/police.test.mjs`.
 
 - `make`, `make c128`, `make music` assemble; rooms as above.
 - `node --test tests/e2e/police.test.mjs`: the 41 earlier tests passed; the two new ones pass.
-- Still to run: the full `make test` (frame budget, the C128 and every other suite).
+- `make && make c128 && make music && make test`: all pass (tools 32/32, e2e 185/185 with the C128's, the
+  emulator test); no late frames.
+- `make test-music` fails: "the game started from the title screen does not look like the game started
+  directly". Row 3 of the panel still says `FIRE: HANDBRAKE. STANDING STILL: GET OUT` in the chain, where the
+  direct start shows the election fund. It fails the same way on main 42dc1d7 (a scratch worktree, the same
+  picture), so it is not #178's. CI does not run it. Not looked into yet.
 
 ## Dead ends
 
@@ -117,7 +122,8 @@ Tests: the police model and a test in `tests/e2e/police.test.mjs`.
 
 ## Next
 
-Step 5: the full `make test` in the background; then commit, push, PR "Closes #178", merge when green.
+Merge mselin/Sleazeburg64#185 when CI is green (merge main in if it is behind). Candidates after: why
+`make test-music` fails on main (above); the police car's own picture (#171's to-do in ROADMAP).
 
 ## Subagent files
 
