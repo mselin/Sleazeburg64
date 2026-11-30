@@ -30,7 +30,7 @@ Two pull requests: the player and the title page tune first (no room needed in p
 4. `src/title-page.asm`: plays once a frame, the SID quiet on fire. Check: `make`, `make c128`, title page
    and C128 e2e tests (their pictures now built with the credit). Status: done.
 5. `music/README.md`, ROADMAP (#172 part 1 done). Full `make test`. PR "Part of #172", merge when green.
-   Status: docs done; full test and PR in progress.
+   Status: tests pass; PR #189 open, waiting on CI.
 6. Second PR: the car radio. Find about 1 KB in play (room.sh shows 0-12 bytes free in each region), the
    radio tune, voices shared (an effect's voice skipped, the sequencer keeps time), the panel's row 3 `RADIO`
    line in a car (design: light blue 14). Status: to do.
@@ -74,8 +74,9 @@ Branch `claude/confident-euler-70sqzi` from main 43c05a4 (PR to open):
 - `make` OK (C64 file_end $ba4a, under the loader's $be00); `make c128` OK (file_end $ba49).
 - `node --test tools/*.test.mjs`: 40 pass. `tests/e2e/player.test.mjs` and `title-page.test.mjs`: pass.
 - VICE recording of the title page: not silent; sent to the owner.
-- Full `make test` (with `make c128` first): running; the disk test failed (its title page lacked the credit,
-  1394 pixels), fixed, to rerun. Known before: `make test-music` fails on main (the
+- Full `make test` (with `make c128` first): 185 of 186 pass; the disk test failed (its title page lacked
+  the credit, 1394 pixels), fixed and rerun: pass. `tools/emulator-test.sh`: pass; the title screenshot shows
+  SUNSET DRIVE (C) 2026 MSELIN across the top. Known before: `make test-music` fails on main (the
   chain shows the MSG_CAR hint at 80M cycles where the direct start shows ELECTION FUND); CI does not run it.
 
 ## Dead ends
@@ -129,8 +130,8 @@ Branch `claude/confident-euler-70sqzi` from main 43c05a4 (PR to open):
 
 ## Next
 
-Once the full test passes: commit, push, open the PR "Part of #172", merge when green. Then #172 part 2,
-the car radio: start with `tools/room.sh` to find the 1 KB.
+Merge PR #189 when green (merge main in first if it is behind). Then #172 part 2, the car radio: start
+with `tools/room.sh` to find the 1 KB.
 
 ## Subagent files
 
