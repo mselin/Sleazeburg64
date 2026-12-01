@@ -35,6 +35,9 @@ published disk), title, author and copyright with each.
    <STATION>: <TITLE>`, light blue). Check: room.sh -D C128=1 nothing over; `make test-c128`. **Done** (room: main
    code 2 free, radio_code 205, the $4400 page 226; `make test-c128` 2 pass, 100 frames of driving to the models).
 5. New original tunes (about three) and stations; `music/README.md` credits. Check: they compile; recordings.
+   **Done**: HARBOUR LIGHTS (SID FM, after NEON MILE), BACKHANDER BOOGIE (HONK GOLD), ELECTION NIGHT (KICKBACK FM);
+   69-81 s each; `make c128` file ends $dbe7 (< $ff00), bank 1 14 pages from $3c58; room: radio_data 131 free;
+   `make test-c128` 2 pass.
 6. `tests/e2e/radio128.test.mjs`: the SID every frame against the model in x128, with the keys, on foot, the
    game's sounds; the panel; no missed frames on a drive. Check: passes.
 7. ROADMAP, NOTES, `make test`, PR "Closes #176", merged when green.
@@ -83,6 +86,8 @@ Branch `claude/confident-euler-70sqzi` from main dc89c9d.
   copies bank 1 with `to_bank1` at $0300), `src/c64.inc` (`MMU_LOAD_C`, `VIC_CLOCK`), `src/main.asm` (dial.asm
   for C128, `RADIO_BRIDGE`, `RADIO_HONK_AD`), `src/irq.asm` (`jsr radio.irq` for C128), Makefile ($(RADIO128)),
   tools/radio.mjs (`now` in the dial include), tests/e2e/c128.test.mjs (bank 1 read back).
+- Step 5: `music/harbour-lights.txt`, `music/backhander-boogie.txt`, `music/election-night.txt` (new),
+  `music/stations.txt` (three stations), `music/README.md` (credits).
 
 ## Verification
 
@@ -98,9 +103,10 @@ Branch `claude/confident-euler-70sqzi` from main dc89c9d.
 
 ## Next
 
-Plan step 5: about three new tunes of our own in music/*.txt (format as music/neon-mile.txt: one page each with
-its variables), stations in music/stations.txt (names ours), credits in music/README.md; `make c128` and the
-room (bank 1 must end below $d000: c128.asm's .cerror; the file below $ff00).
+Plan step 6: `tests/e2e/radio128.test.mjs` in x128: the SID each frame against tools/radio.mjs `Radio128` (with
+R/N/M, on foot, the siren/heli/honk voices), the panel's row 3 (`RADIO <STATION>: <TITLE>`, colour 14), no
+missed frames on a drive. Model it on the C64's radio test (tests/e2e/radio*.test.mjs) and c128.test.mjs.
+Recordings of the new tunes: scratch `rec128/` (rec.asm: bank1.asm on a C64, x64sc to wav).
 
 ## Subagent files
 

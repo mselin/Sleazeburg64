@@ -4,3 +4,10 @@
 
 station sid fm
 tune neon-mile.txt
+tune harbour-lights.txt
+
+station honk gold
+tune backhander-boogie.txt
+
+station kickback fm
+tune election-night.txt

@@ -4,14 +4,18 @@
 
 Tunes written for this game are text files here, committed and licensed like the code (GPL-2.0-or-later).
 `tools/tune.mjs` says how they are written and compiles them for the title page's player, `src/player.asm`;
-`tools/radio.mjs` compiles the car radio's, which has less in it (see there), for `src/radio.asm`. Each gives
-its title, author and copyright: the title page credits its tune in the picture, and in a car the panel's last
-row names what the radio plays.
+`tools/radio.mjs` compiles the car radio's, which has less in it (see there), for `src/radio.asm`, and
+Sleazeburg128's radio of several stations from [`stations.txt`](stations.txt), for `src/bank1.asm` and
+`src/dial.asm`. Each gives its title, author and copyright: the title page credits its tune in the picture, and in
+a car the panel's last row names what the radio plays.
 
 | Where it plays | Title | Author | Copyright | File |
 |---|---|---|---|---|
 | Title page | SUNSET DRIVE | mselin, written with Claude Code | 2026 mselin | [`sunset.txt`](sunset.txt) |
-| The car radio, in play | NEON MILE | mselin, written with Claude Code | 2026 mselin | [`neon-mile.txt`](neon-mile.txt) |
+| The car radio, in play (and on Sleazeburg128's SID FM) | NEON MILE | mselin, written with Claude Code | 2026 mselin | [`neon-mile.txt`](neon-mile.txt) |
+| Sleazeburg128's car radio, SID FM | HARBOUR LIGHTS | mselin, written with Claude Code | 2026 mselin | [`harbour-lights.txt`](harbour-lights.txt) |
+| Sleazeburg128's car radio, HONK GOLD | BACKHANDER BOOGIE | mselin, written with Claude Code | 2026 mselin | [`backhander-boogie.txt`](backhander-boogie.txt) |
+| Sleazeburg128's car radio, KICKBACK FM | ELECTION NIGHT | mselin, written with Claude Code | 2026 mselin | [`election-night.txt`](election-night.txt) |
 
 ## Tunes from the High Voltage SID Collection
 

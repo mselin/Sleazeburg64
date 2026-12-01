@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Sleazeburg128's car radio, HONK GOLD (music/stations.txt), for tools/radio.mjs: a twelve-bar boogie in A,
+# A7 D7 E7, as a shuffle: a bar is twelve steps, three a beat, the long note two of them and the short one.
+# A chorus with the riff high, then one with it low, and round again.
+
+title    BACKHANDER BOOGIE
+author   mselin, written with Claude Code
+released 2026 mselin
+speed    7                              # 143 beats a minute
+
+instrument bass  ad=$07 sr=$60 wave=41:12 41:0
+instrument kick  ad=$05 sr=$00 wave=81:=c-6 11:=g-3 slide=-1
+instrument hat   ad=$01 sr=$00 wave=81:=a#7
+instrument snare ad=$06 sr=$00 wave=41:=d-4 81:=c-7 slide=-6
+instrument lead  ad=$0a sr=$79 wave=21:12 21:0
+
+pattern boogie                          # a bar on A, transposed for D and E
+  @bass a-2 - c#3 e-3 - f#3 g-3 - f#3 e-3 - c#3
+
+pattern drums
+  @kick c-4 - @hat c-4 @snare c-4 - @hat c-4 @kick c-4 - @hat c-4 @snare c-4 - @hat c-4
+
+pattern riff                            # a bar of A, transposed for the others
+  @lead e-5 - g-5 a-5 - g-5 e-5 - c-5 a-4 - .
+
+pattern rest                            # a bar
+  . - - - - - - - - - - -
+
+pattern turn                            # the last two bars: A, then E to go round
+  @lead a-5 - g-5 e-5 - d#5 d-5 - c-5 a-4 - -
+  e-4 - g#4 b-4 - d-5 e-5 - - . - -
+
+voice1 boogie boogie boogie boogie boogie+5 boogie+5 boogie boogie boogie+7 boogie+5 boogie boogie+7
+voice2 drums
+voice3 riff rest riff rest riff+5 rest riff rest riff+7 riff+5 turn
+voice3+ rest rest riff-12 riff-12 riff-7 riff-7 riff-12 rest riff-5 riff-7 turn

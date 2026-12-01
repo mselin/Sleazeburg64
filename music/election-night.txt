@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Sleazeburg128's car radio, KICKBACK FM (music/stations.txt), for tools/radio.mjs: a campaign fanfare in D major,
+# D A Bm G, a bar each. The tune over eight bars, then four of brass on the off-beats, and round again.
+
+title    ELECTION NIGHT
+author   mselin, written with Claude Code
+released 2026 mselin
+speed    5                              # 150 beats a minute
+
+instrument bass  ad=$08 sr=$60 wave=21:12 21:0
+instrument kick  ad=$05 sr=$00 wave=81:=c-6 11:=g-3 slide=-1
+instrument hat   ad=$01 sr=$00 wave=81:=a#7
+instrument snare ad=$06 sr=$00 wave=41:=d-4 81:=c-7 slide=-6
+instrument brass ad=$2a sr=$a9 wave=21:12 21:0
+instrument stab  ad=$05 sr=$00 wave=41:0
+
+pattern bass                            # root, octave and fifth on D, transposed for the other chords
+  @bass d-2 - d-3 - a-2 - d-3 - d-2 - d-3 - a-2 - d-3 -
+
+pattern drums                           # a march
+  @kick c-4 - @hat c-4 - @snare c-4 - @hat c-4 - @kick c-4 - @hat c-4 @kick c-4 @snare c-4 - @hat c-4 @snare c-4
+
+pattern mela                            # D A
+  @brass a-4 - - d-5 - - f#5 - a-5 - - - f#5 - d-5 -
+  e-5 - - - c#5 - a-4 - e-5 - f#5 - e-5 - - -
+
+pattern melb                            # Bm G
+  @brass f#5 - - - d-5 - b-4 - d-5 - f#5 - b-5 - - -
+  a-5 - g-5 - f#5 - e-5 - d-5 - - - b-4 - . -
+
+pattern melc                            # Bm G, to the brass
+  @brass d-5 - - - f#5 - - - b-5 - a-5 - f#5 - - -
+  g-5 - - - b-5 - - - a-5 - - - - - . -
+
+pattern stab                            # a bar on D, transposed for the other chords
+  @stab . - d-5 - . - d-5 - . - d-5 - . - d-5 -
+
+voice1 bass bass+7 bass-3 bass+5
+voice2 drums
+voice3 mela melb mela melc stab stab+7 stab-3 stab+5
