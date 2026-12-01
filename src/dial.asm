@@ -1,0 +1,187 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; Sleazeburg128's car radio, the part in RAM bank 0 (src/main.asm includes it in place of src/radio.asm when
+; C128 is 1): the dial, its keys and what the panel says. The tunes and their players are in RAM bank 1
+; (src/bank1.asm), and tools/radio.mjs has a model of the two together (Radio128) that the tests hold them to.
+;
+; Stations of several tunes each (music/stations.txt), as the browser game's radio: in a car, R tunes to the
+; next station, N to the station's next tune, M turns the music off and on again. Each station remembers its
+; tune, and a tune that has played its length (tools/radio.mjs tuneLength: whole rounds, at least a minute) goes
+; on to the station's next. On foot, and with the music off, the tune holds where it is and lets its voices go,
+; as Sleazeburg 64's (src/radio.asm). It shares the SID with the game's sounds as that does, and the volume is
+; the siren's.
+;
+; It plays in the bottom interrupt (src/irq.asm's bottom, which calls irq in place of its own ack), in the
+; border below the panel, at 2 MHz: the video chip reads nothing there, and the C128 can go at twice the speed
+; (VIC_CLOCK). frame, at the end of the main loop, reads the keys; irq turns the dial with what was pressed,
+; then plays a frame of the tune in bank 1 through the bridge. No zero page.
+
+radio           .block
+KEY_R           = $02                   ; (tools/radio.mjs KEY: port B, rows 2 and 4 together)
+KEY_M           = $10
+KEY_N           = $80
+F_PAUSED        = 1                     ; the flags src/bank1.asm reads (tools/radio.mjs PAUSED, BUSY; F_: 64tass
+F_SIREN         = 2                     ; has no case, and honk is the goose)
+F_HELI          = 4
+F_HONK          = 8
+
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
+init            lda #0                  ; voices 2 and 3's pulse width $0800, for good, as the siren's (police.asm)
+                sta SID + 9
+                sta SID + 16
+                lda #8
+                sta SID + 10
+                sta SID + 17
+                rts
+                .send
+
+                .section radio_code
+; The bottom interrupt, after the sprites (irq.asm's bottom; A, X and Y are saved).
+irq             lda #1
+                sta VIC_IRQ             ; (first: an interrupt due while this runs is late, not lost)
+                sta VIC_CLOCK           ; 2 MHz: the border, to raster line 311 and on from 0, has no picture
+                lda request             ; what was pressed (frame): M, then R, then N
+                beq flags
+                ldx #0
+                stx request
+                pha
+                and #KEY_M
+                beq +
+                lda off                 ; M: the music off, or on again
+                eor #1
+                sta off
++               pla
+                pha
+                and #KEY_R
+                beq no_r
+                ldx station             ; R: the next station (round to the first), and its tune
+                inx
+                cpx #STATIONS
+                bcc +
+                ldx #0
++               stx station
+                lda now,x
+                sta tune
+no_r            pla
+                bpl +                   ; (N is bit 7)
+                jsr next_tune           ; N: the station's next tune
++               jsr redraw
+flags           ldx #0                  ; the flags (X): held on foot or with the music off ...
+                lda foot.on
+                ora off
+                beq +
+                ldx #F_PAUSED
++               lda police.wail         ; ... and a voice for each of the game's sounds heard (src/radio-player.asm)
+                ora police.tone
+                beq +
+                txa
+                ora #F_SIREN
+                tax
++               lda police.hook
+                cmp #$4c                ; (a jmp: the helicopter is about)
+                bne +
+                txa
+                ora #F_HELI
+                tax
++
+.if WITH_HONK
+                lda honk.flap
+                beq +
+                txa
+                ora #F_HONK
+                tax
++
+.endif
+                lda tune
+                jsr bridge
+                lsr a
+                bcc +
+                jsr next_tune           ; it has ended
++               lda #0
+                sta VIC_CLOCK           ; 1 MHz again, well before the picture
+                rts
+
+; A frame of tune A in RAM bank 1, with the flags X: A = 1 if its length is out, else 0 (src/bank1.asm).
+bridge          sta MMU_LOAD_C          ; RAM bank 1: the processor reads on there, `jsr entry` and `sta MMU_LOAD_A`
+station         .byte 0                 ; (these six bytes bank 0's own: never run) the station
+tune            .byte 0                 ; the tune it plays (of all, in music/stations.txt's order)
+off             .byte 0                 ; 1: the music off (M)
+keys            .byte 0                 ; KEY_*: down when frame last read them
+request         .byte 0                 ; and pressed since irq last turned the dial
+row4            .byte 0                 ; (frame's)
+                .cerror * - bridge != 9, "bank 1's bridge returns to bank 0 at bridge + 9"
+                rts                     ; (back in bank 0)
+
+; The station's next tune, round to its first.
+next_tune       ldx station
+                ldy now,x
+                iny
+                tya
+                cmp first + 1,x
+                bcc +
+                lda first,x
++               sta now,x
+                sta tune
+redraw          lda #1                  ; row 3 again (status.asm), if it shows the radio
+                sta status.redraw3
+                rts
+
+; The end of the main loop (and of police.asm's downed): in a car, the keys pressed since it last looked.
+frame           lda foot.on
+                bne done
+                php
+                sei                     ; (no interrupt sees port A as outputs: police.asm's own_switch)
+                lda #$ef                ; row 4: N and M
+                sta CIA1_PORT_A
+                lda #$ff
+                sta CIA1_DDR_A
+                lda CIA1_PORT_B
+                and #KEY_N | KEY_M
+                sta row4
+                lda #$fb                ; row 2: R
+                sta CIA1_PORT_A
+                lda CIA1_PORT_B
+                ldx #0
+                stx CIA1_DDR_A          ; (port A back to inputs, for the joystick)
+                and #KEY_R
+                ora row4
+                eor #KEY_R | KEY_M | KEY_N ; 1: down
+                tay
+                eor keys                ; changed
+                sty keys
+                and keys                ; and down: pressed
+                ora request
+                sta request
+                plp
+done            jmp main_loop
+
+; The panel's row 3 with no message (status.asm's draw_row3): on foot or with the music off the election fund
+; (status.asm), else RADIO, the station and what it plays, in light blue.
+idle            lda foot.on
+                ora off
+                beq +
+                jmp status.fund
++               lda #LIGHT_BLUE
+                jsr status.row3_colour
+                ldx station
+                ldy name_at,x
+                ldx #0
+                jsr text
+                ldy tune
+                lda title_at,y
+                tay
+                jsr text
+                jmp status.spaces       ; (the rest of the row)
+text            lda texts,y             ; texts from Y to its $ff at column X on
+                cmp #$ff
+                beq +
+                sta status.PANEL + status.ROW3,x
+                inx
+                iny
+                bne text
++               rts
+                .send
+
+                .section radio_data
+                .include "radio128-dial.inc" ; (with now, each station's tune)
+                .send
+                .bend

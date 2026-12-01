@@ -5,6 +5,7 @@ CPU_PORT        = $01           ; memory configuration
 MMU_CR          = $ff00         ; Sleazeburg128 (C128 = 1): the C128's memory configuration, in every one
 MMU_LOAD_A      = $ff01         ; a write here, whatever is written, sets MMU_CR to preset A ($d501) ...
 MMU_LOAD_B      = $ff02         ; ... here to preset B ($d502): set by the start (c128.asm) to $3e and $3f
+MMU_LOAD_C      = $ff03         ; ... and here to preset C ($d503): $7e, RAM bank 1 with I/O (src/bank1.asm)
 MMU_END         = $ff05         ; the first byte past the MMU's registers, which are at $ff00 in every one
 SCREEN          = $0400         ; 40x25 character codes
 COLOUR_RAM      = $d800         ; 40x25 colour nybbles
@@ -30,6 +31,7 @@ VIC_BORDER      = $d020
 VIC_BACKGROUND  = $d021
 VIC_MULTI1      = $d022         ; shared multicolour 1
 VIC_MULTI2      = $d023         ; shared multicolour 2
+VIC_CLOCK       = $d030         ; Sleazeburg128: the C128's 2 MHz (bit 0), only where the picture has nothing
 
 SID             = $d400         ; 25 write-only sound registers
 

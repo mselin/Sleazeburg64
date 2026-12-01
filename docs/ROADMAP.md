@@ -294,6 +294,13 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     **Its chop (part 3, done, mselin/Sleazeburg64#157):** while it is about, the SID's second voice (the siren has the first) gives a short
     burst of low noise every 4 frames, the gate on for 2 of them: every 0.08 seconds, where the design's is 0.09
     (4.5 frames, which a chop on whole frames cannot keep). Gone with it, the last burst fades by itself.
+    **With the paint shop's arrow (#195, fixed 1 December 2026):**
+    - The fault: both kept their variables in zero page from `$e0`. At heat 5 at the wheel, both run, so each
+      wrote over the other.
+    - The fix: the arrow's variables now come after the helicopter's.
+    - The test: a police test holds both to their models while the helicopter is over the car with the arrow
+      showing.
+    - Still open (#196): driving flat out like that, frames are late on the C64.
   - **Changed in the browser game: the police and the pavement** (mselin/gta-c64#107). Driving faster than 15
     px/s on a pavement or plaza where a chasing car, a patrol car or an officer on foot notices the player is a
     crime of 4 points, at most every 3 seconds, with a line from the police ("OFFICER: THAT IS A SIDEWALK, NOT A
@@ -739,9 +746,22 @@ copy the whole game, and every later fix to classic would be made twice. Its pag
 - **The modern difficulty** (#175): the setting on the title page, cursed driver assistance, car alarms, the
   GAGGLE cameras and the scooter riders, from the design. Much of it was built here once and taken out again by
   #123 (see below), and can come back under `C128=1`.
-- **The radio** (#176): several tunes to tune between in a car, as the browser game's stations, with the panel's
-  `RADIO` line. The tunes and their player live in bank 1, called through a short bridge in shared RAM. The
-  player runs at 2 MHz in the border. The tunes are original, or ones their authors allow to be shipped.
+- **The radio** (#176). Done in its first form (1 December 2026), in VICE's x128 only.
+  - **What it does**: several tunes to tune between in a car, as the browser game's stations, with the
+    panel's `RADIO` line. The keys are the browser game's: R the next station, N the next tune, M music off
+    and on.
+  - **The stations**, in `music/stations.txt`:
+    - SID FM: NEON MILE and HARBOUR LIGHTS;
+    - HONK GOLD: BACKHANDER BOOGIE;
+    - KICKBACK FM: ELECTION NIGHT.
+
+    All four tunes are our own, credited in `music/README.md`. None comes from HVSC.
+  - **Where it runs**: the tunes and their player are in RAM bank 1 (`src/bank1.asm`). They are called from
+    the bottom interrupt at 2 MHz, through a short bridge in bank 0 (`src/dial.asm`). They use no zero page.
+  - **Sharing the SID**: the radio gives way to the siren (voice 1), the helicopter (2) and Big Honk (3).
+  - **Tests**: `tools/radio.mjs` models it, and `tests/e2e/radio128.test.mjs` holds it to the model every frame.
+    How it is built: `docs/NOTES.md`, "Sleazeburg128's radio".
+  - **Not yet tried on a real C128.**
 
 ## What will not carry over from the browser game
 

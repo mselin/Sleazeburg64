@@ -12,6 +12,8 @@
 ; - common RAM as the KERNAL leaves it, the bottom 1K, and the video chip in RAM bank 0 ($d506 = $04);
 ; - $01 = $34: colour memory bank 0 for the processor and the video chip both, and RAM, not the character ROM,
 ;   where the video chip would see it at $1000 and $9000 (in C128 mode $01 maps no memory: the MMU does);
+; - copies the car radio's tunes and players (src/bank1.asm, after the game in this file) to RAM bank 1, with a
+;   loop in common RAM (COMMON_AT), and bank 1's NMI and IRQ vectors to an rti;
 ; - copies the rest of itself to COPY_AT, above all of it, and from there the game down to $0801, where it
 ;   starts it as Sleazeburg 64's BASIC line would.
 ;
@@ -30,6 +32,8 @@ game            .block                  ; the game's labels
 
 GAME_HOME       = $0801                 ; where the game runs from, as on the C64
 COPY_AT         = $fe00                 ; where the mover copies the game from: above all of it, in RAM bank 0
+COMMON_AT       = $0300                 ; where the copy to RAM bank 1 runs from: common RAM (MMU_RCR), the game's later
+BANK1_AT        = game.RADIO_BRIDGE + 3 ; where src/bank1.asm runs, in RAM bank 1: the bridge's other half
 MMU_PCRA        = $d501                 ; the MMU's presets, which MMU_LOAD_A ... load into MMU_CR
 MMU_PCRB        = $d502
 MMU_PCRC        = $d503
@@ -53,6 +57,12 @@ take            sei
                 sta MMU_RCR
                 lda #$34
                 sta CPU_PORT
+                ldx #to_bank1_end - to_bank1 - 1
+-               lda to_bank1,x
+                sta COMMON_AT,x
+                dex
+                bpl -
+                jsr COMMON_AT            ; the car radio to RAM bank 1
                 ldx #mover_end - mover
 -               lda mover - 1,x
                 sta COPY_AT - 1,x
@@ -76,10 +86,43 @@ to              sta GAME_HOME,x
                 .endlogical
 mover_end
 
+to_bank1        .logical COMMON_AT
+                ldy #BANK1_PAGES        ; whole pages: what is copied past bank1.asm's end is left over from here
+                ldx #0
+-               sta MMU_LOAD_B          ; RAM bank 0 everywhere, no I/O: the file goes on past $d000
+bank1_from      lda bank1_image,x
+                sta MMU_LOAD_C          ; RAM bank 1, with I/O
+bank1_to        sta BANK1_AT,x
+                inx
+                bne -
+                inc bank1_from + 2
+                inc bank1_to + 2
+                dey
+                bne -
+                ldx #5
+-               lda vectors,x           ; (in common RAM: the same in both banks)
+                sta $fffa,x             ; bank 1's NMI, reset and IRQ vectors
+                dex
+                bpl -
+                sta MMU_LOAD_A          ; RAM bank 0 again
+                rts
+vectors         .word tunes.nothing, tunes.nothing, tunes.nothing
+                .endlogical
+to_bank1_end
+
 image           .binary GAME_FILE, 2 ; (less its load address)
 image_end
 PAGES           = (image_end - image + 255) / 256
 
+bank1_image     .logical BANK1_AT       ; the car radio in RAM bank 1
+                .include "bank1.asm"
+                .endlogical
+bank1_end
+BANK1_PAGES     = (bank1_end - bank1_image + 255) / 256
+
                 .cerror * > $ff00, "the file runs into the MMU's registers"
                 .cerror image + PAGES * 256 > COPY_AT, "the game is copied from where the mover is"
                 .cerror game.file_end - GAME_HOME != image_end - image, "the game file is not the game"
+                .cerror to_bank1_end - to_bank1 > 256, "the copy to bank 1 is more than COMMON_AT's page"
+                .cerror BANK1_AT + BANK1_PAGES * 256 > $d000, "the copy to bank 1 runs into I/O"
+                .cerror BANK1_AT < $0400, "bank 1 starts under the common RAM"

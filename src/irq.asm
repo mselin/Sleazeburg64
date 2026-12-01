@@ -254,8 +254,12 @@ late            inc missed
 +               lda fresh
                 lsr
                 jsr sprites.show_frame  ; sprites 1-7, and the next interrupt: the multiplexer's or the split's
+.if C128 != 0
+                jsr radio.irq           ; Sleazeburg128: the ack, and a frame of the radio (dial.asm)
+.else
                 lda #1
                 sta VIC_IRQ
+.endif
 .if MUSIC != 0
                 jsr tune.play
 .endif

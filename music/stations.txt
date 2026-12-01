@@ -1,0 +1,13 @@
+# Sleazeburg128's car radio (src/dial.asm, src/bank1.asm): its stations, in the order R tunes through them, and
+# each one's tunes, in the order N and a tune's end go through them. tools/radio.mjs compiles them (make c128).
+# Every tune is our own (music/README.md): never one from the High Voltage SID Collection.
+
+station sid fm
+tune neon-mile.txt
+tune harbour-lights.txt
+
+station honk gold
+tune backhander-boogie.txt
+
+station kickback fm
+tune election-night.txt

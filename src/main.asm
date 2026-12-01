@@ -89,10 +89,11 @@ PLAYER_FRAMES   = $2600                 ; the twelve the others are made from, i
                 * = $02
                 .dsection zp
                 .cerror * > $e0, "zero page overflow: from $e0 on is the music test builds' tune's"
-.if VIEWER == 0                         ; (the game has no tune: the helicopter's, from there)
-                .virtual $e0
-                .dsection heli_zp
-                .cerror * > $f8, "the helicopter's variables run into unpack's ($f8-$fd)"
+.if VIEWER == 0                         ; (the game has no tune: the helicopter's and the paint shop arrow's,
+                .virtual $e0            ; from there, apart, as both are kept with heat 5 at the wheel; unpack's
+                .dsection heli_zp       ; src to ref are free once it has run)
+                .dsection arrow_zp
+                .cerror * > $100, "the helicopter's and the arrow's variables run past zero page"
                 .endv
 .endif
 
@@ -713,7 +714,13 @@ char_of         lda cam_hi,x
                 .include "pickups.asm"
                 .include "police.asm"   ; (its code is with the code copied up: HIGH_CODE)
                 .include "heli.asm"     ; (in pieces, where there is room)
+.if C128 != 0
+                .include "dial.asm"     ; Sleazeburg128's: the dial here, the tunes in RAM bank 1 (bank1.asm)
+RADIO_BRIDGE    = radio.bridge          ; (for c128.asm, which has only the top-level labels)
+RADIO_HONK_AD   = WITH_HONK ? honk.VOICE_AD : 0
+.else
                 .include "radio.asm"    ; (in the city's characters 120-183, and a page of its own)
+.endif
 .if CROWD != 0
                 .include "gun.asm"
 .endif
@@ -860,8 +867,10 @@ packed_end
 .if C128 != 0                           ; Sleazeburg128: it is moved a page at a time and must end by $ff00 (the
 PACK_HOME       = MMU_CR - (packed_end - packed_start + 255) / 256 * 256 ; MMU's), so it may overlap the end of
                                         ; where it unpacks to. Unpack writes there only once it has read all but
-                                        ; about as many packed bytes (at most 129 for every 128: tools/pack.mjs)
+                                        ; about as many packed bytes (at most 129 for every 128: tools/pack.mjs).
+.if program_end > PACK_HOME             ; (with no overlap there is nothing to check, and 64tass's addresses
                 .cerror (program_end - PACK_HOME) * 129 / 128 + 2 > packed_end - packed_start, "what is unpacked catches up with the packed copy"
+.endif                                  ; have no negative difference)
 .else
 PACK_HOME       = (program_end + 255) & $ff00 ; where start moves it to unpack it: clear of where it unpacks to, in
                                         ; RAM that is free until the code is copied up after it (over the title

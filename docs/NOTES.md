@@ -251,7 +251,8 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     rows had no room left for it. Its five frames wait there too: the rotor's two and the body east and west at
     `$0300`-`$03ff` (pointers 12-15), the body north or south at `$07c0` (pointer 31, the panel screen's row 24,
     never shown), turned over row by row when it turns round. Its variables are in zero page from `$e0`, which
-    the game leaves free (not the music viewer). Left, measured: `heli_b1` 0, `heli_b2` 4, `heli_a` 8, the font
+    the game leaves free (not the music viewer), and the paint shop arrow's after them (#195: both once started
+    at `$e0`, and with heat 5 at the wheel each wrote over the other). Left, measured: `heli_b1` 0, `heli_b2` 4, `heli_a` 8, the font
     0, rooms 1 0, 2 1, 3 3, 4 0, 5 6, 6 3; `MORE_CODE` 1; after the chop (part 3), `police_high` about 5 and
     the run-once code before the car's frames (`foot.init`) 2.
     The packed copy now starts right after what is unpacked, over the title page's code, which is done with by
@@ -285,6 +286,12 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     look there first if that test fails after a change that adds work to every frame.
   - Zero page is full: it is used up to `$d7`, and up to `$df` in the city viewer's music build, whose tune
     has `$e0` on.
+  - `$e0`-`$fe` (#195, 1 December 2026): the helicopter's (`heli_zp`, 19 bytes), then the arrow's
+    (`arrow_zp`, 12), with 1 byte free (`src/main.asm`'s `.cerror`); unpack's `$f8`-`$ff` are free once it
+    has run. The arrow's working for its sum once a round (`a_t` to `a_off`, 12 bytes) is on the car's
+    `car.qx` to `car.mp` (`$66`-`$71`). That holds only while every user of those writes them before reading
+    them, no interrupt touches them, and `arrow_round` calls nothing of the car's: check all three before
+    sharing zero page again.
     New variables go in the panel screen's rows 0-20, which the video chip never shows (`.section bss`, from
     `$0400`, up to `$0640`): 1 byte is left there (measured 29 November 2026). From `$0640` to `$073f` is code
     (`.section panel_code`, `PANEL_CODE`: busted, its counter and its message, 26 November 2026, the owner's
@@ -394,7 +401,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
   - **Colour memory** has a second bank (`$01` bits 0-1), so it could be double-buffered like the screens.
   - **The radio**: an ordinary SID tune took about 27 lines at worst (the Nemesis test tune), about 14 of the 92
     at 2 MHz. A player's zero page must be saved round each call (the game's is full), or given its own
-    (`$d507`/`$d508`, not tried). The tunes must be ones that may be shipped (`docs/ROADMAP.md`).
+    (`$d507`/`$d508`, not tried). (#176 did neither: its players keep their variables in bank 1, "Sleazeburg128's radio" below.) The tunes must be ones that may be shipped (`docs/ROADMAP.md`).
   - **Loading**: a 58,113-byte file (`$1c01`-`$feff`) loaded whole from a `.d64` in x128's true 1571. An
     autoboot sector (track 1 sector 0, `CBM`) could start it at power-on; one disk for both machines is open.
   - Not tried: CIA timers at 2 MHz; SID writes at 2 MHz; why a port 1 device sends x128 to C64 mode.
@@ -461,6 +468,48 @@ on the title page and NEON MILE on the car radio. Both are text files in `music/
 - **Not yet heard on hardware**: I have a recording from VICE. How it sounds on a real 6581, with the siren
   over it, is for me to hear.
 
+### Sleazeburg128's radio (#176)
+
+Done in its first form on 1 December 2026, in VICE's x128 only.
+
+- **What it plays**: three stations of our own (`music/stations.txt`), credited in `music/README.md`:
+  - SID FM: NEON MILE and HARBOUR LIGHTS;
+  - HONK GOLD: BACKHANDER BOOGIE;
+  - KICKBACK FM: ELECTION NIGHT.
+
+  The station names are ours, not the browser game's (those name HVSC composers). The keys are the browser
+  game's: R the next station, N the next tune, M music off and on (there is no OFF station). Each station
+  remembers its tune. A tune plays the fewest whole rounds that last a minute (`tuneLength`), then the
+  station's next. A change of tune is a hard restart: a paused frame with the gates off and ADSR 0.
+- **Where it lives**: `src/bank1.asm`, in RAM bank 1 from `$3c58` (`BANK1_AT`). It holds one copy of the
+  player per tune, as the player addresses its tables absolutely. The player is `src/radio-player.asm`,
+  shared with the C64's `src/radio.asm`: `BANK1` picks the C128's flags and `rts`.
+  - At start, `c128.asm`'s `take` copies bank 1's part with `to_bank1`, a loop in common RAM at `$0300`: it
+    reads in preset B, all RAM (so it reads under `$d000`), and writes in preset C, bank 1. It points bank
+    1's `$fffa`-`$ffff` at an `rti`.
+  - `c128.asm`'s file now runs past `$d000`, and must end by `$ff00`.
+- **The bridge**, `src/dial.asm`'s `radio`, in bank 0:
+  - `irq` is called from the bottom interrupt in place of its `lda #1 / sta VIC_IRQ`: 3 bytes for 5, as the
+    C128's main code had 0 free. It acknowledges the interrupt, sets 2 MHz, applies the keys and the
+    flags, goes into bank 1 with `sta $ff03`, comes back with `sta $ff01`, and moves to the next tune when
+    one ends.
+  - `frame`, in a car, turns presses of R, N and M into `request`. Only `irq` changes the dial.
+  - `idle` writes the panel's row 3: `RADIO <STATION>: <TITLE>` in light blue.
+- **No zero page**: the players' variables are in bank 1.
+- **Interrupts while bank 1 is in**: the bottom interrupt never runs `cli`, so no IRQ comes then. An NMI
+  (RESTORE) returns at once.
+- **Sharing the SID**: as the C64's radio, with voice 1 the siren, 2 the helicopter and 3 Big Honk.
+- **Model and tests**:
+  - `tools/radio.mjs` models it as `Radio128`, `Bank1` and `Dial` (`node --test tools/`).
+  - `tests/e2e/radio128.test.mjs` (`make test-c128`, x128) holds the SID to the model every frame, with the
+    keys, on foot and against the game's sounds. It also checks the panel, and that a drive has no late
+    frame.
+  - `tests/e2e/vice.mjs` reads and writes bank 1 as `ram01`.
+- **The packing check**: `src/main.asm` checks the C128's packing only where the unpacked game reaches the
+  packed copy. With `SPAWN=0` it had fired falsely, because 64tass wrapped the negative difference to 65721.
+- **Not yet heard or run on a real C128**: 2 MHz in the border, bank 1, and how the tunes sound are for me to
+  try on the C128D.
+
 ## Setting up the environment
 
 ```bash
@@ -509,6 +558,10 @@ apt-get update && apt-get install -y 64tass vice xvfb
   repositories and are never published; a page playing the game in a browser would still use the Open ROMs.
 
 ## Open threads
+
+- **Late frames at heat 5 at the wheel with the helicopter and the arrow (C64, #196):** flat out, 17 frames in
+  150 are late. My decision (1 December 2026): the radio merged first, and the police test of the two has no
+  late-frame check until this is fixed; #196 has the numbers, the options and the check to put back.
 
 - **Phone audio (browser game):** choppy on my Pixel 10 Pro with GrapheneOS. The likely cause is Vanadium
   running WebAssembly without JIT. The game now has an economy mode and a "SID player" load figure on its

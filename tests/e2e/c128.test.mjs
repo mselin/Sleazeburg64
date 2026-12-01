@@ -75,6 +75,25 @@ test('Sleazeburg128 in C128 mode: the title picture, then fire starts the game i
     await pass(vice, L, w, 0, 'first');
     assert.equal((await vice.read(MMU_CR))[0], 0x3e, 'RAM bank 0 everywhere, I/O at $d000');
     assert.equal((await vice.read(MMU_MCR))[0] & 0x40, 0, 'still in C128 mode');
+    // The car radio's code in RAM bank 1 as the file has it (its variables and tunes change as it plays), and
+    // bank 1's NMI, reset and IRQ vectors at its rti (src/bank1.asm).
+    const F = file.labels, from = F.bank1_image - 0x1c01 + 2, code = F['tunes.flags'] - F.BANK1_AT;
+    assert.equal(F.BANK1_AT, L['radio.bridge'] + 3, "the bridge's other half");
+    const got = await vice.read(F.BANK1_AT, code, 'ram01'), want = Buffer.from(file.bytes.subarray(from, from + code));
+    const tunes = Object.keys(F).filter((k) => /^tunes\.tune\d+$/.test(k)).length;
+    assert.ok(tunes > 0, 'tunes');
+    for (const [call, kind] of [['tunes.call_reset', 'reset'], ['tunes.call_play', 'play']]) {
+      const at = F[call] + 1 - F.BANK1_AT, to = got.readUInt16LE(at); // (self-modified: a tune's, once it has played)
+      assert.equal(want.readUInt16LE(at), 0xffff);
+      assert.ok(to === 0xffff || [...Array(tunes).keys()].some((t) => F[`tunes.tune${t}.${kind}`] === to),
+        `${call} calls a tune's ${kind}, not $${to.toString(16)}`);
+      want.writeUInt16LE(to, at);
+    }
+    assert.deepEqual(got, want, 'the car radio in RAM bank 1');
+    const rti = Buffer.alloc(6);
+    for (let i = 0; i < 6; i += 2) rti.writeUInt16LE(F['tunes.nothing'], i);
+    assert.deepEqual(await vice.read(0xfffa, 6, 'ram01'), rti, "bank 1's vectors");
+    assert.equal((await vice.read(F['tunes.nothing'], 1, 'ram01'))[0], 0x40, 'an rti');
     assert.equal((await readPanel(vice))[0], '$000000 HEAT ***** HP????? CAR???   FIST', 'the game, running');
     for (let i = 1; i <= 100; i++) await pass(vice, L, w, i < 60 ? JOY.UP : JOY.UP | JOY.RIGHT, `driving, frame ${i}`);
     assert.ok(Math.abs(w.car.vx) + Math.abs(w.car.vy) > 0, 'the car moved');

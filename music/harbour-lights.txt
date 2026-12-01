@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Sleazeburg128's car radio, SID FM (music/stations.txt), for tools/radio.mjs: A minor, Am F C G, a bar each.
+# The melody over eight bars, then four of arpeggios over the same chords, and round again.
+
+title    HARBOUR LIGHTS
+author   mselin, written with Claude Code
+released 2026 mselin
+speed    7                              # 107 beats a minute
+
+instrument bass  ad=$09 sr=$60 wave=21:12 21:0
+instrument kick  ad=$05 sr=$00 wave=81:=c-6 11:=g-3 slide=-1
+instrument hat   ad=$01 sr=$00 wave=81:=a#7
+instrument snare ad=$07 sr=$00 wave=41:=d-4 81:=c-7 slide=-6
+instrument lead  ad=$29 sr=$a8 wave=41:12 41:0
+instrument arp   ad=$01 sr=$40 wave=11:0
+
+pattern bass                            # a bar on A, transposed for the other chords: root, octave, fifth
+  @bass a-2 - a-2 a-3 - a-2 a-2 - a-3 - a-2 - e-3 - a-3 -
+
+pattern drums
+  @kick c-4 - @hat c-4 - c-4 - c-4 - @snare c-4 - @hat c-4 - @kick c-4 - @hat c-4 c-4
+
+pattern mela                            # Am F
+  @lead e-5 - - - d-5 - c-5 - b-4 - c-5 - - - a-4 -
+  a-4 - - - - - . - c-5 - a-4 - f-4 - g-4 -
+
+pattern melb                            # C G
+  @lead e-4 - g-4 - c-5 - - - e-5 - d-5 - c-5 - - -
+  d-5 - - - b-4 - g-4 - - - . - - - - -
+
+pattern melc                            # C G, and back to Am
+  @lead g-5 - - - e-5 - c-5 - e-5 - g-5 - a-5 - g-5 -
+  d-5 - - - b-4 - g-4 - a-4 - b-4 - d-5 - e-5 -
+
+pattern arpam                           # a bar of Am
+  @arp a-4 c-5 e-5 a-5 e-5 c-5 a-4 c-5 e-5 a-5 e-5 c-5 a-4 c-5 e-5 c-5
+
+pattern arpf                            # a bar of F, transposed for C and G
+  @arp f-4 a-4 c-5 f-5 c-5 a-4 f-4 a-4 c-5 f-5 c-5 a-4 f-4 a-4 c-5 a-4
+
+voice1 bass bass-4 bass+3 bass-2
+voice2 drums
+voice3 mela melb mela melc arpam arpf arpf+7 arpf+2

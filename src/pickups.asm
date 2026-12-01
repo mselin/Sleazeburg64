@@ -50,24 +50,29 @@ PICKUP_SPRITE   = PICKUP_FRAMES / 64
 
 A_CAP           = 53                    ; r from which the arrow's offset along the smaller distance is 255
 A_LOWEST        = 55 + VIEW_H - 1 - 21  ; the arrow's and the S's lowest sprite position: all 21 lines above the band
-; The arrow's working (arrow_round), in zero page the music test builds' tune has (they have no pickups).
-                .virtual $e0
+; The arrow's working (arrow_round), in zero page: what it keeps after the helicopter's (main.asm), as both are
+; kept with heat 5 at the wheel ...
+                .section arrow_zp
+a_shown         .byte ?                 ; the way in ARROW_FRAME
+a_at_lo         .byte ?, ?, ?, ?        ; where: the arrow's x, the S's x, the arrow's y, the S's y
+a_at_hi         .byte ?, ?, ?, ?
+a_in            .byte ?                 ; the shop in the view: a bit clear by axis
+a_so            .byte ?                 ; the S's two offsets
+a_i             .byte ?
+                .send
+; ... and the rest on the car's working, car.qx to car.mp: arrow_round runs in the main loop, calls nothing of
+; the car's, and the car's code writes all of these before it reads them.
+                .virtual car.qx
 a_t             .word ?                 ; a value worked on (and the bigger distance, shifted)
 a_big           = a_t
-a_in            .byte ?                 ; the shop in the view: a bit clear by axis
 a_d             .byte ?, ?              ; how far to the shop, x then y: low ...
 a_dh            .byte ?, ?              ; ... and high
 a_neg           .byte ?, ?              ; bit 7: it is the other way (left, up)
 a_swap          .byte ?                 ; 0: x is the bigger; 1: y
 a_r             .byte ?
 a_way           .byte ?                 ; 0-15: clockwise from east
-a_shown         .byte ?                 ; the way in ARROW_FRAME
 a_off           .byte ?                 ; along the smaller
-a_so            .byte ?                 ; the S's two offsets
-a_i             .byte ?
-a_at_lo         .byte ?, ?, ?, ?        ; where: the arrow's x, the S's x, the arrow's y, the S's y
-a_at_hi         .byte ?, ?, ?, ?
-                .cerror * > $f8, "the arrow's working runs into src (main.asm)"
+                .cerror * > car.mp + 2, "the arrow's working runs past the car's (car.qx to car.mp)"
                 .endv
 
 ; Place them all, at start.

@@ -17,7 +17,7 @@
 # Sleazeburg128, the game for the Commodore 128 in C128 mode (src/c128.asm):
 #
 #   make c128       build build/sleazeburg128.prg (RUN"SLEAZEBURG 128" on a C128) and build/sleazeburg128.d64
-#   make test-c128  only its end-to-end test (tests/e2e/c128.test.mjs), in a headless x128; the C128's ROMs
+#   make test-c128  only its end-to-end tests (tests/e2e/c128.test.mjs, radio128.test.mjs), in a headless x128; the C128's ROMs
 #                   are fetched into .cache/ as the C64's are (tests/e2e/vice.mjs). make e2e runs it too.
 
 ASM      ?= 64tass
@@ -35,6 +35,7 @@ C128_DISK = build/sleazeburg128.d64
 C128_PIC  = build/title128.bin
 SONG      = build/song-sunset.inc
 RADIO     = build/radio-tune.inc
+RADIO128  = build/radio128-bank1.inc build/radio128-dial.inc
 LOADER    = build/loader.prg
 SOURCES   = $(wildcard src/*.asm src/*.inc)
 ASMFLAGS  = --cbm-prg --ascii --quiet -Wall -Wno-implied-reg -I src -I build
@@ -61,6 +62,10 @@ build/song-%.inc: music/%.txt tools/tune.mjs
 # The car radio's (src/radio.asm), for its own small player.
 $(RADIO): music/neon-mile.txt tools/radio.mjs tools/tune.mjs
 	$(NODE) tools/radio.mjs $< $@
+
+# Sleazeburg128's radio: its stations and their tunes (src/bank1.asm, src/dial.asm).
+$(RADIO128) &: music/stations.txt music/*.txt tools/radio.mjs tools/tune.mjs
+	$(NODE) tools/radio.mjs --c128 $< $(RADIO128)
 
 build/loading.bin: assets/title-sunset.png tools/picture.mjs tools/pack.mjs tools/font.mjs
 	$(NODE) tools/picture.mjs $< $@ '' LOADING
@@ -99,10 +104,10 @@ test-music: music
 	tools/music-test.sh
 
 # Sleazeburg128: the game built for the C128 (C128=1), behind a BASIC 7 line and a mover (src/c128.asm).
-$(C128_GAME): $(SOURCES) $(ASSETS) $(C128_PIC) $(SONG) $(RADIO) tools/pack.mjs tools/build-game.sh
+$(C128_GAME): $(SOURCES) $(ASSETS) $(C128_PIC) $(SONG) $(RADIO) $(RADIO128) tools/pack.mjs tools/build-game.sh
 	tools/build-game.sh $@ build/labels128.txt -D TITLE=1 -D C128=1 $(DEFS)
 
-$(C128_PRG): src/c128.asm src/c64.inc $(C128_GAME)
+$(C128_PRG): src/c128.asm src/bank1.asm src/radio-player.asm src/c64.inc $(C128_GAME) $(RADIO128)
 	$(ASM) $(ASMFLAGS) -o $@ src/c128.asm
 	@ls -l $@
 
@@ -113,17 +118,17 @@ $(C128_DISK): $(C128_PRG)
 
 c128: $(C128_PRG) $(C128_DISK)
 
-test-c128: $(ASSETS) $(SONG) $(RADIO) c128
-	$(NODE) --test tests/e2e/c128.test.mjs
+test-c128: $(ASSETS) $(SONG) $(RADIO) $(RADIO128) c128
+	$(NODE) --test --test-concurrency=1 tests/e2e/c128.test.mjs tests/e2e/radio128.test.mjs
 
 run: $(PRG)
 	$(VICE) -autostartprgmode 1 -joydev2 1 $(PRG)
 
 # One emulator at a time: xvfb-run cannot reliably pick displays for several started at once.
-e2e: $(ASSETS) $(SONG) $(RADIO)
+e2e: $(ASSETS) $(SONG) $(RADIO) $(RADIO128)
 	$(NODE) --test --test-concurrency=1 "tests/e2e/*.test.mjs"
 
-test: $(ASSETS) $(TITLE_PIC) $(SONG) $(RADIO)
+test: $(ASSETS) $(TITLE_PIC) $(SONG) $(RADIO) $(RADIO128)
 	$(NODE) --test "tools/*.test.mjs"
 	$(MAKE) e2e
 	tools/emulator-test.sh
