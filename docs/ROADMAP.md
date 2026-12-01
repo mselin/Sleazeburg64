@@ -495,6 +495,13 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   pixels a second, and the part of a bar that is not filled is dark grey only in whole characters, as a
   character has one colour. Nothing changes the money, health or ammo yet (heat, above): what does sets
   `status.changed`, and row 1 is drawn again. The jobs (#9) fill row 2.
+- **The jail ending** (#194): busted with less than the fine for the heat at the arrest, the game is over,
+  BUSTED AND BROKE, as in the browser game (the design's
+  [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), "Wasted
+  or busted"). Wasted short of the hospital's $500 bill goes as a bust, so it ends the same way. With exactly the
+  fine, the player pays it all and plays on. Until then (#190), less than the fine takes all the money and play
+  goes on. The screen: BUSTED AND BROKE, `NO MONEY. NO BAIL. NO LAWYER.`, `THE SYSTEM WORKS. FOR SOMEBODY.`, and
+  a new game from it; its behind-bars picture is #11 (below), and a text-only screen will do before that.
 - Title screen, game-over and victory pictures.
   - **Changed in the browser game** (mselin/gta-c64#58): the title screen shows its text page for 10 seconds,
     then a sunset picture for 8, in turn: the owner's artwork with the SLEAZEBURG 64 logo, made C64-like, 320 ×
