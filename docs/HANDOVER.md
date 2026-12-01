@@ -39,9 +39,11 @@ published disk), title, author and copyright with each.
    69-81 s each; `make c128` file ends $dbe7 (< $ff00), bank 1 14 pages from $3c58; room: radio_data 131 free;
    `make test-c128` 2 pass.
 6. `tests/e2e/radio128.test.mjs`: the SID every frame against the model in x128, with the keys, on foot, the
-   game's sounds; the panel; no missed frames on a drive. Check: passes. **In progress**: written, in
-   `make test-c128`; runs being fixed (title page start, no player before frame 1, the opening tip: done).
-7. ROADMAP, NOTES, `make test`, PR "Closes #176", merged when green.
+   game's sounds; the panel; no missed frames on a drive. Check: passes. **Done** (4 pass). Its test 4 found #195,
+   fixed here: see Established.
+7. ROADMAP, NOTES, `make test`, PR "Closes #176", merged when green. **In hand**: ROADMAP and NOTES written; the
+   late frames are #196 (the owner's decision, 1 December 2026: merge the radio now; the new police test has no
+   late-frame check until #196 is fixed).
 
 ## Established
 
@@ -81,6 +83,25 @@ published disk), title, author and copyright with each.
   `emitDial` (first, name_at, title_at, texts in screen codes ending $ff); models `Bank1`, `Dial`, `Radio128`;
   CLI `--c128 list bank1.inc dial.inc`.
 
+- #195 (C64 and C128 alike, older than this task): the helicopter's zero page (heli_zp, 19 bytes) and the
+  paint shop arrow's (24) were both at $e0, and both run with heat 5 at the wheel: each wrote over the other.
+  Now main.asm puts heli_zp then arrow_zp (a_shown, a_at_lo/hi, a_in, a_so, a_i: 12 bytes) at $e0-$fe (1 free;
+  unpack's $f8-$ff are free once it has run), and the arrow's working a_t ... a_off (12 bytes) is on the car's
+  car.qx to car.mp ($66-$71): every user of those writes them before reading them, no IRQ touches them, and
+  arrow_round calls nothing of the car's. tests/e2e/pickups-model.mjs reads the way shown from a_shown (a_way is
+  working now; arrow_round makes a_shown a_way before it writes paint_tail's JMP).
+- Late frames (C64, found by the new police test, older than this task: never reached, as #195 garbled it and
+  the helicopter's tests are on foot): heat 5 at the wheel, flat out east from (200, 24), SPAWN=0, HONK=0, 150
+  frames (scratch probelate4.mjs): 17 late (from frame 48, then every 4th); without the arrow 0; without the
+  helicopter 0; heat 4 (arrow, no helicopter) 0; with the radio silenced 4 (48, 63, 68, 72). The chain: a colour
+  memory frame reaches video.ahead at ~233-245, past 220, so no columns are copied ahead; the next frame that
+  moves the screen copies all of it (follow 81 to ahead 272) and the radio plays after (to ~286); the colour
+  memory frame after it starts at ~105 and needs ~154 lines: follow at 263-270, past 250. heli.update costs
+  1211 cycles in the border, 1297-1420 in the picture; pickups.update 84-137, ~400 a round, 1667 when the
+  arrow's frame is copied. To fit: ~12 lines out of that frame, or ~17 out of every colour memory frame.
+  Opened as #196, with the options. The owner chose (AskUserQuestion, 1 December 2026) "Merge radio now, issue
+  for it": the police test keeps its helicopter and arrow checks, and its late-frame check is in #196, to put
+  back when that is fixed.
 ## Changes
 
 Branch `claude/confident-euler-70sqzi` from main dc89c9d.
@@ -91,20 +112,27 @@ Branch `claude/confident-euler-70sqzi` from main dc89c9d.
   copies bank 1 with `to_bank1` at $0300), `src/c64.inc` (`MMU_LOAD_C`, `VIC_CLOCK`), `src/main.asm` (dial.asm
   for C128, `RADIO_BRIDGE`, `RADIO_HONK_AD`), `src/irq.asm` (`jsr radio.irq` for C128), Makefile ($(RADIO128)),
   tools/radio.mjs (`now` in the dial include), tests/e2e/c128.test.mjs (bank 1 read back).
-- Step 6 (uncommitted): `tests/e2e/radio128.test.mjs` (new), `make test-c128` runs it; `tests/e2e/vice.mjs`
+- Step 6 (4b91c6b): `tests/e2e/radio128.test.mjs` (new), `make test-c128` runs it; `tests/e2e/vice.mjs`
   `write(start, bytes, bank)`; `tools/radio.mjs` `Bank1` keeps bank1.asm's flags and ended; `src/main.asm`:
   the C128's packing check only where the unpacked game reaches the packed copy (it fired falsely with SPAWN=0:
   64tass wrapped the negative difference to 65721; the normal build byte for byte as before).
+- #195: `src/main.asm`, `src/pickups.asm`, `src/car.asm` (zero page as above), `tests/e2e/pickups-model.mjs`
+  (a_shown), `tests/e2e/police.test.mjs` (the helicopter over the car with the arrow shown, at heat 5, held to
+  both models; no late-frame check, #196). Step 7: `docs/ROADMAP.md`, `docs/NOTES.md`.
 - Step 5: `music/harbour-lights.txt`, `music/backhander-boogie.txt`, `music/election-night.txt` (new),
   `music/stations.txt` (three stations), `music/README.md` (credits).
 
 ## Verification
 
-- The bank probe (scratch `probe/banks.mjs`): ram00/ram01 differ at $1c01 as they should.
-- `node --test tools/*.test.mjs`: 53 pass. `node tools/radio.mjs music/neon-mile.txt` = build/radio-tune.inc.
-- After steps 3-4: `make` leaves the C64 files byte for byte as before (loader, ld, sleazeburg64-ingame and
-  -unpacked, against scratch copies); `make test-c128` 2 pass. Not yet checked: the SID against the model frame
-  by frame (step 6), the keys, the panel's row 3, frames missed.
+- `node --test tools/*.test.mjs`: 53 pass. `make` and `make c128` build; room (C64 and C128): pickups.asm:75
+  0 free, main.asm:96 1 free.
+- `make test-c128` steps: radio128.test.mjs 4 pass after the #195 fix (test 4 failed before it).
+- The #195 probe (scratch probeheli.mjs, x128, heat 5 at the wheel): heli and pickups match their models 8
+  frames running; before the fix the helicopter's d was the arrow's.
+- The new police test (helicopter over the car with the arrow, heat 5, driving): both models hold, the picture
+  holds; with its late-frame check it failed on that only (1 late), as above (#196).
+- `make test-c128`: pass (c128 and radio128). `make test`: running.
+- Not verified: anything on a real C128 (bank 1, 2 MHz, the tunes' sound); the late frames' fix (#196).
 
 ## Dead ends
 
@@ -112,10 +140,9 @@ Branch `claude/confident-euler-70sqzi` from main dc89c9d.
 
 ## Next
 
-Plan step 6: `tests/e2e/radio128.test.mjs` in x128: the SID each frame against tools/radio.mjs `Radio128` (with
-R/N/M, on foot, the siren/heli/honk voices), the panel's row 3 (`RADIO <STATION>: <TITLE>`, colour 14), no
-missed frames on a drive. Model it on the C64's radio test (tests/e2e/radio*.test.mjs) and c128.test.mjs.
-Recordings of the new tunes: scratch `rec128/` (rec.asm: bank1.asm on a C64, x64sc to wav).
+When `make test` passes: commit, push, PR "Closes #176, closes #195" (says #196 is open by the owner's choice),
+merge when green, then reset the branch to origin/main. Candidate next tasks: #196 (the late frames), #175 (the
+modern difficulty), trying Sleazeburg128 on the owner's C128D.
 
 ## Subagent files
 

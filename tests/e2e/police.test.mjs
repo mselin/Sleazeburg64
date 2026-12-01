@@ -5,7 +5,7 @@
 // to it frame by frame, as everywhere else.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CAR_SPRITE, assemble, readPanel, screenText, withProgram } from './game.mjs';
+import { ARROW_SPRITE, CAR_SPRITE, SIGN_SPRITE, arrowFrame, assemble, readPanel, screenText, withProgram } from './game.mjs';
 import { LIGHT_BLUE, LIGHT_RED, LIT_SPRITES, OVER, plan } from './traffic-model.mjs';
 import { BUSTED, HURT, OFFICERS, PAINT, RAM, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { P, putPerson } from './people-model.mjs';
@@ -1124,6 +1124,40 @@ test('coming at heat 5 while out of view, the helicopter lists nothing and takes
       assert.equal(w.heli.shown, null, 'out of view');
     }
     await assertPicture(vice, Q, w, 'the helicopter coming, out of view');
+  }));
+
+test('at heat 5 at the wheel the helicopter comes over the car while the arrow points to the paint shop: each keeps its own working', () =>
+  quietRun(async (vice, w) => {
+    // (#195: the two once shared zero page, from $e0, and each wrote over the other here. Driving flat out
+    // like this, frames are late on the C64 (#196): its check for that comes back when that is fixed.)
+    await putCar(vice, Q, w, 200, 24, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+    await putHeat(vice, Q, w.heat, { level: 5, points: H.LEVELS[5], cool: 60000 });
+    let i = 0, from = 0;
+    do {
+      await pass(vice, Q, w, 0, `heat 5, the helicopter coming, ${++i} frames`);
+      assert.ok(w.heli.about, 'it comes');
+      if (w.pickups.arrow) from ||= i; // (worked out once a round of the pickups)
+      else assert.equal(from, 0, `the arrow to the paint shop stays (${i} frames)`);
+    } while (!w.heli.over && i < 300);
+    assert.ok(w.heli.over, `over the car (${i} frames)`);
+    assert.ok(from && from < 10 && i - from > 20, `the arrow shown from ${from} frames, the helicopter over at ${i}`);
+    const arrowIn = async (what) => {
+      assert.ok(w.list.some((s) => s.pointer === ARROW_SPRITE) && w.list.some((s) => s.pointer === SIGN_SPRITE),
+        `${what}: the arrow and the S are in the list`);
+      assert.deepEqual([...(await vice.read(Q.ARROW_FRAME, 63))], [...arrowFrame(w.pickups.arrow.way)],
+        `${what}: the arrow's way, ${w.pickups.arrow.way}`);
+    };
+    assert.equal(w.heli.shown?.length, 3, 'the rotor, the body and the searchlight are in view');
+    await arrowIn('overhead');
+    await assertPicture(vice, Q, w, 'the helicopter over the car, the arrow to the paint shop');
+    await pass(vice, Q, w, 0, 'after the picture');
+    // Driving on: both go on with it, the program held to the models every frame.
+    for (let k = 1; k <= 60; k++) {
+      await pass(vice, Q, w, JOY.UP, `driving, ${k} frames`);
+      assert.ok(w.heli.about && w.pickups.arrow, `the helicopter and the arrow, ${k} frames`);
+    }
+    await arrowIn('driving');
   }));
 
 test('below heat 5 the helicopter flies straight on the way it came, facing that way and lighting nobody up, and is gone out of view; at heat 5 again it comes again', () =>

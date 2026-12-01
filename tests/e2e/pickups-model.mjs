@@ -263,7 +263,8 @@ export async function readPickups(vice, L) {
   const [rounds] = await get('rounds', 1), [lastCol] = await get('last_col', 1), [lastRow] = await get('last_row', 1), [listed] = await get('listed', 1);
   const list = listed ? await get('near_list', listed) : [];
   const [skip] = await get('paint_skip', 1), paint = skip === 0x2c; // (bit: near; jmp, past the marker: not)
-  const [tail] = await get('paint_tail', 1), [way] = await get('a_way', 1);
+  // (the way shown, a_shown: arrow_round makes it a_way before it writes the JMP; a_way is working, on the car's)
+  const [tail] = await get('paint_tail', 1), [way] = await get('a_shown', 1);
   const [lo4, hi4] = [await get('a_at_lo', 4), await get('a_at_hi', 4)];
   const arrow = tail === 0x4c ? { way, at: lo4.map((v, i) => v | (hi4[i] << 8)) } : null; // (jmp: shown)
   const [dk, dxl, dxh, dyl, dyh, dll, dlh] = await Promise.all(['dkind', 'dx_lo', 'dx_hi', 'dy_lo', 'dy_hi', 'dlife_lo', 'dlife_hi'].map((n) => get(n, K.DROPS)));

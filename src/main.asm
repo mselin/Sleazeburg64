@@ -89,10 +89,11 @@ PLAYER_FRAMES   = $2600                 ; the twelve the others are made from, i
                 * = $02
                 .dsection zp
                 .cerror * > $e0, "zero page overflow: from $e0 on is the music test builds' tune's"
-.if VIEWER == 0                         ; (the game has no tune: the helicopter's, from there)
-                .virtual $e0
-                .dsection heli_zp
-                .cerror * > $f8, "the helicopter's variables run into unpack's ($f8-$fd)"
+.if VIEWER == 0                         ; (the game has no tune: the helicopter's and the paint shop arrow's,
+                .virtual $e0            ; from there, apart, as both are kept with heat 5 at the wheel; unpack's
+                .dsection heli_zp       ; src to ref are free once it has run)
+                .dsection arrow_zp
+                .cerror * > $100, "the helicopter's and the arrow's variables run past zero page"
                 .endv
 .endif
 

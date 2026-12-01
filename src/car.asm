@@ -75,7 +75,8 @@ sum             .word ?
 px              .word ?                 ; hits: the centre and direction to try
 py              .word ?
 dir             .byte ?
-qx              .word ?
+                                        ; qx to mp: written before they are read, wherever they are used, as the
+qx              .word ?                 ; paint shop's arrow works there too (pickups.asm)
 qy              .word ?
 t16             .word ?
 tx0             .byte ?
