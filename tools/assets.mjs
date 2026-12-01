@@ -100,6 +100,7 @@ const sameBuilding = (x, y, id) => x >= 0 && y >= 0 && x < MW && y < MW && bid[y
 // the fountain, where cars flood), 4 a pavement or a plaza (open to a car; where people like to walk). Tiles that look the same share a design, so every
 // city tile type behind a design must agree on its kind.
 const KIND_OF = { [BLD]: 1, [TREE]: 1, [GRASS]: 2, [WATER]: 3, [FOUNT]: 3, [WALK]: 4, [PLAZA]: 4 };
+if (Math.max(...Object.values(KIND_OF)) > 4) throw new Error('car.survey (src/car.asm) keeps a mark for tile kinds 0-4 only');
 const tileKinds = [];
 
 const out = new Uint8Array(MW * MW);

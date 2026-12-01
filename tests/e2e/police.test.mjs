@@ -1128,10 +1128,10 @@ test('coming at heat 5 while out of view, the helicopter lists nothing and takes
 
 test('at heat 5 at the wheel the helicopter comes over the car while the arrow points to the paint shop: each keeps its own working', () =>
   quietRun(async (vice, w) => {
-    // (#195: the two once shared zero page, from $e0, and each wrote over the other here. Driving flat out
-    // like this, frames are late on the C64 (#196): its check for that comes back when that is fixed.)
+    // (#195: the two once shared zero page, from $e0, and each wrote over the other here.)
     await putCar(vice, Q, w, 200, 24, 0);
     for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+    const late = await missed(vice, Q);
     await putHeat(vice, Q, w.heat, { level: 5, points: H.LEVELS[5], cool: 60000 });
     let i = 0, from = 0;
     do {
@@ -1158,6 +1158,7 @@ test('at heat 5 at the wheel the helicopter comes over the car while the arrow p
       assert.ok(w.heli.about && w.pickups.arrow, `the helicopter and the arrow, ${k} frames`);
     }
     await arrowIn('driving');
+    assert.equal(await missed(vice, Q) - late, 0, 'no frame was late');
   }));
 
 test('below heat 5 the helicopter flies straight on the way it came, facing that way and lighting nobody up, and is gone out of view; at heat 5 again it comes again', () =>

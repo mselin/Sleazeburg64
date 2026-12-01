@@ -300,7 +300,9 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     - The fix: the arrow's variables now come after the helicopter's.
     - The test: a police test holds both to their models while the helicopter is over the car with the arrow
       showing.
-    - Still open (#196): driving flat out like that, frames are late on the C64.
+    - Frames late driving flat out like that (#196, fixed 1 December 2026): three exact savings (the two screens'
+      swap, the helicopter's look and `car.survey`; `docs/NOTES.md`, Frame budget), and the police test holds
+      every frame of that drive to time again.
   - **Changed in the browser game: the police and the pavement** (mselin/gta-c64#107). Driving faster than 15
     px/s on a pavement or plaza where a chasing car, a patrol car or an officer on foot notices the player is a
     crime of 4 points, at most every 3 seconds, with a line from the police ("OFFICER: THAT IS A SIDEWALK, NOT A

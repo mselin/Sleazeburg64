@@ -84,6 +84,8 @@ tx1             .byte ?
 ty0             .byte ?
 ty1             .byte ?
 mp              .word ?
+kinds           = qx                    ; survey: a mark for each tile kind, 0-4 (tools/assets.mjs, KIND_OF),
+                .cerror t16 != kinds + 4 ; on qx to t16 (no caller of it keeps anything there across it)
 size_lo         .byte ?, ?, ?           ; |cs| and |sn|, low bytes at 0 and 2 (as cs and sn are) ...
 size_hi         .byte ?, ?, ?           ; ... and high bytes (1 for 256)
 sign_of         .byte ?, ?, ?           ; and their signs
@@ -174,6 +176,7 @@ mul             .macro v, s, to         ; to = v * s / 256, rounded towards 0, f
                 #mov16 mr, \to
 .endif
                 .endm
+
 
                 .section late_once      ; (run once, last at start, from where the police cars' frames go: main.asm)
 ; Build the quarter square table: n * n / 4, rounded down, for n = -255..511, the low bytes at SQUARES + n
@@ -1219,8 +1222,8 @@ one_tile        lda video.row_lo,x
 
 ; What the 3 by 3 tiles round the tile (px, py) is in hold, kept for the last two tiles asked about (open_col,
 ; open_row, and other_col, other_row), which are usually the same ones: A bit 0 set if any is a wall, bit 1 if any is water, both if they
-; are not all in the city.
-city_edge       lda #3                  ; (for the first tests below, in reach)
+; are not all in the city. A new tile reads its 9 from one pointer, marking each one's kind in kinds.
+city_edge       lda #3                  ; (for the tests below, in reach)
                 rts
 survey          lda px + 1              ; (well inside the city: a high byte of 6 or less)
                 cmp #7
@@ -1237,13 +1240,13 @@ survey          lda px + 1              ; (well inside the city: a high byte of 
                 jsr tile_of
                 sta ty0
                 lda tx0                 ; not on the city's edge
-                beq edge_of_city
+                beq city_edge
                 cmp #MAP_SIZE - 1
-                bcs edge_of_city
+                bcs city_edge
                 lda ty0
-                beq edge_of_city
+                beq city_edge
                 cmp #MAP_SIZE - 1
-                bcs edge_of_city
+                bcs city_edge
                 lda tx0
                 cmp open_col
                 bne +
@@ -1270,48 +1273,50 @@ survey          lda px + 1              ; (well inside the city: a high byte of 
                 sta open_col
                 lda ty0
                 sta open_row
-                lda #0
-                sta open_walled
-                ldx ty0
-                dex
-                stx ty1
--               ldx ty1
-                lda video.row_lo,x
-                sta mp
-                lda video.row_hi,x
-                sta mp + 1
-                ldy tx0
+                lda #0                  ; kinds: whether any of the 9 is a wall, and whether any is water
+                sta kinds + WALL
+                sta kinds + WATER_KIND
+                ldx ty0                 ; mp: the tile above it and to the left (the map's rows are MAP_SIZE
+                ldy tx0                 ; apart, so the 9 are all within 2 * MAP_SIZE + 2 of it)
                 dey
-                jsr survey_tile
-                iny
-                jsr survey_tile
-                iny
-                jsr survey_tile
-                inc ty1
-                lda ty1
-                sec
-                sbc ty0
-                cmp #2
-                bne -
-                lda open_walled
-                rts
-edge_of_city    lda #3
-                rts
-survey_tile     lda (mp),y
+                tya
+                clc
+                adc video.row_lo - 1,x
+                sta mp
+                lda video.row_hi - 1,x
+                adc #0
+                sta mp + 1              ; (C clear)
+                ldy #0
+-               lda (mp),y              ; a row's three: each marks its kind
                 tax
                 lda tile_kind,x
-                cmp #WALL
-                bne +
-                lda #1
-                ora open_walled
+                tax
+                sta kinds,x             ; (the kind's own number: not 0 for a wall or water)
+                iny
+                lda (mp),y
+                tax
+                lda tile_kind,x
+                tax
+                sta kinds,x
+                iny
+                lda (mp),y
+                tax
+                lda tile_kind,x
+                tax
+                sta kinds,x
+                iny
+                cpy #2 * MAP_SIZE + 3
+                bcs +
+                tya                     ; (C clear) the next row
+                adc #MAP_SIZE - 3
+                tay
+                bcc -                   ; (always)
++               lda kinds + WATER_KIND
+                and #2
+                ora kinds + WALL
                 sta open_walled
                 rts
-+               cmp #WATER_KIND
-                bne +
-                lda #2
-                ora open_walled
-                sta open_walled
-+               rts
+                .cerror WALL != 1 || WATER_KIND != 3 || 2 * MAP_SIZE + 2 > 255, "survey expects these"
 ; C clear if none of those is a wall (and all are in the city).
 open            jsr survey
                 lsr
