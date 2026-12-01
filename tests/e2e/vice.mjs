@@ -58,7 +58,7 @@ export const JOY = { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, FIRE: 16, SPACE: 32 };
 
 // Binary monitor commands and replies, from the VICE manual ("Binary monitor").
 const CMD = { MEM_GET: 0x01, MEM_SET: 0x02, CHECKPOINT_SET: 0x12, CHECKPOINT_DELETE: 0x13, REGISTERS_GET: 0x31,
-  REGISTERS_AVAILABLE: 0x83, DISPLAY_GET: 0x84, JOYPORT_SET: 0xa2, EXIT: 0xaa, QUIT: 0xbb, AUTOSTART: 0xdd };
+  BANKS_AVAILABLE: 0x82, REGISTERS_AVAILABLE: 0x83, DISPLAY_GET: 0x84, JOYPORT_SET: 0xa2, EXIT: 0xaa, QUIT: 0xbb, AUTOSTART: 0xdd };
 const REPLY = { CHECKPOINT: 0x11, REGISTERS: 0x31, STOPPED: 0x62, RESUMED: 0x63 };
 const EVENT = 0xffffffff;
 
@@ -229,12 +229,35 @@ export class Vice {
     return reply;
   }
 
-  /** Read memory as the processor sees it, from `start` for `length` bytes. */
-  async read(start, length = 1) {
+  /** The monitor's banks by name (x128's include 'ram00' and 'ram01', the C128's RAM banks 0 and 1). */
+  async banks() {
+    if (!this.bankIds) {
+      const reply = await this.#command(CMD.BANKS_AVAILABLE);
+      this.bankIds = {};
+      let at = 2;
+      for (let n = reply.body.readUInt16LE(0); n > 0; n--) {
+        const size = reply.body[at];
+        this.bankIds[reply.body.latin1Slice(at + 4, at + 4 + reply.body[at + 3])] = reply.body.readUInt16LE(at + 1);
+        at += size + 1;
+      }
+    }
+    return this.bankIds;
+  }
+
+  /**
+   * Read memory as the processor sees it, from `start` for `length` bytes; or with `bank`, one of the monitor's
+   * banks by name (banks()), whatever the processor has in.
+   */
+  async read(start, length = 1, bank) {
     const body = Buffer.alloc(8);
     body[0] = 0; // no side effects: do not clear interrupt flags and the like by looking
     body.writeUInt16LE(start, 1);
     body.writeUInt16LE(start + length - 1, 3);
+    if (bank !== undefined) {
+      const id = (await this.banks())[bank];
+      if (id === undefined) throw new Error(`no bank ${bank} in VICE's monitor`);
+      body.writeUInt16LE(id, 6);
+    }
     const reply = await this.#command(CMD.MEM_GET, body);
     return Buffer.from(reply.body.subarray(2, 2 + reply.body.readUInt16LE(0)));
   }
