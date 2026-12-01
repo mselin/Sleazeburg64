@@ -713,7 +713,13 @@ char_of         lda cam_hi,x
                 .include "pickups.asm"
                 .include "police.asm"   ; (its code is with the code copied up: HIGH_CODE)
                 .include "heli.asm"     ; (in pieces, where there is room)
+.if C128 != 0
+                .include "dial.asm"     ; Sleazeburg128's: the dial here, the tunes in RAM bank 1 (bank1.asm)
+RADIO_BRIDGE    = radio.bridge          ; (for c128.asm, which has only the top-level labels)
+RADIO_HONK_AD   = WITH_HONK ? honk.VOICE_AD : 0
+.else
                 .include "radio.asm"    ; (in the city's characters 120-183, and a page of its own)
+.endif
 .if CROWD != 0
                 .include "gun.asm"
 .endif

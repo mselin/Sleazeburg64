@@ -400,6 +400,7 @@ export function emitDial(stations, source) {
     `${label('STATIONS')}= ${stations.length}`,
     `${label('TUNES')}= ${tunes.length}`,
     `${label('first')}.byte ${[...first, tunes.length].join(', ')} ; each station's first tune, and TUNES`,
+    `${label('now')}.byte ${first.join(', ')} ; each station's tune, as it starts: its first`,
     `${label('name_at')}.byte ${nameAt.join(', ')} ; where each station's line starts in texts`,
     `${label('title_at')}.byte ${titleAt.join(', ')} ; and each tune's title`,
     `${label('texts')}; in screen codes, each ending in $ff`,

@@ -238,6 +238,7 @@ test('what Sleazeburg128\'s radio emits: every tune with its player in bank 1, t
   const dial = emitDial(st, 'stations.txt');
   assert.match(dial, /^STATIONS +=  ?2$/m);
   assert.match(dial, /^first +\.byte 0, 2, 3 /m);
+  assert.match(dial, /^now +\.byte 0, 2 /m);
   const code = (s) => [...s].map((ch) => (ch >= 'A' && ch <= 'Z' ? ch.charCodeAt(0) - 64 : ch.charCodeAt(0)));
   const texts = [...code('RADIO FIRST FM: '), 255, ...code('RADIO SECOND: '), 255, ...code('ONE'), 255, ...code('TWO'), 255, ...code('THREE'), 255];
   const bytes = [...dial.slice(dial.indexOf('texts')).matchAll(/^ +\.byte (.*)$/gm)].flatMap((m) => m[1].split(',').map((b) => Number(b.trim().replace('$', '0x'))));

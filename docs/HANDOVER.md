@@ -27,11 +27,13 @@ published disk), title, author and copyright with each.
 3. `src/bank1.asm` (in c128.asm's file, copied to RAM bank 1 by take, with an NMI vector there): the bridge's
    other half, `entry`, a player per tune. take copies it with a loop in common RAM ($0300): `sta $ff02` (preset
    B, all RAM: reads under $d000), `lda`, `sta $ff03` (C, bank 1), `sta`; then bank 1's $fffa-$ffff to an `rti`,
-   `sta $ff01`. Check: `make c128`, bank 1 read back in x128.
+   `sta $ff01`. Check: `make c128`, bank 1 read back in x128. **Done** (c128.test.mjs reads bank 1's code and
+   vectors back after the game starts).
 4. `src/dial.asm`, the C128's `radio` block in bank 0: `irq` (acks the bottom interrupt in place of irq.asm's
    `lda #1 / sta VIC_IRQ`, 2 MHz, applies the keys M, R, N, the flags, the bridge, next tune on an end), `frame`
    (in a car, keys R/N/M as the browser's: edges into `request`, only irq changes the dial), `idle` (`RADIO
-   <STATION>: <TITLE>`, light blue). Check: room.sh -D C128=1 nothing over; `make test-c128`.
+   <STATION>: <TITLE>`, light blue). Check: room.sh -D C128=1 nothing over; `make test-c128`. **Done** (room: main
+   code 2 free, radio_code 205, the $4400 page 226; `make test-c128` 2 pass, 100 frames of driving to the models).
 5. New original tunes (about three) and stations; `music/README.md` credits. Check: they compile; recordings.
 6. `tests/e2e/radio128.test.mjs`: the SID every frame against the model in x128, with the keys, on foot, the
    game's sounds; the panel; no missed frames on a drive. Check: passes.
@@ -60,6 +62,12 @@ published disk), title, author and copyright with each.
   full); a change of tune restarts it with a paused frame (gates off, ADSR 0: a hard restart); keys as the
   browser's: R next station, N next tune, M music on/off (no OFF station); each station remembers its tune; a
   tune plays the fewest whole rounds that last a minute (`tuneLength`), then the station's next.
+- 64tass has no case here (no -C): `HONK` is `honk`, `COMMON` is `common`, `BANK1` is `bank1`. So dial.asm's
+  flags are `F_PAUSED` ... `F_HONK`, bank 1's block is `tunes`, c128.asm's loop is `to_bank1` at `COMMON_AT`.
+- c128.asm's file now runs past $d000 (bank1_image $ced7-$d279, after the game image); take's loop reads it in
+  preset B (all RAM). BANK1_AT = radio.bridge + 3 = $3c58 (the bridge is in radio_code, the characters).
+- The bottom interrupt has no `cli`, so no IRQ comes while bank 1 is in (its IRQ vector is an `rti`, which would
+  loop on an unacknowledged VIC interrupt); an NMI (RESTORE) returns at once.
 - tools/radio.mjs: `compileRadio(t, {page:false})` for bank 1; `parseStations`, `tuneLength`, `emitBank1` (a
   `tuneN .block` per tune with `.include "radio-player.asm"`, `start`, `credit`; plays/resets/lengths tables),
   `emitDial` (first, name_at, title_at, texts in screen codes ending $ff); models `Bank1`, `Dial`, `Radio128`;
@@ -71,11 +79,18 @@ Branch `claude/confident-euler-70sqzi` from main dc89c9d.
 - `tests/e2e/vice.mjs`: `banks()` and `read(start, length, bank)` (f3fa97f).
 - `tools/radio.mjs`, `tools/radio.test.mjs`: step 1 (6525139).
 - `src/radio-player.asm` (new): `play` … `put` out of `src/radio.asm`, which includes it with `BANK1 = false` (96218bc).
+- Steps 3-4 (this commit): `src/bank1.asm`, `src/dial.asm`, `music/stations.txt` (new); `src/c128.asm` (take
+  copies bank 1 with `to_bank1` at $0300), `src/c64.inc` (`MMU_LOAD_C`, `VIC_CLOCK`), `src/main.asm` (dial.asm
+  for C128, `RADIO_BRIDGE`, `RADIO_HONK_AD`), `src/irq.asm` (`jsr radio.irq` for C128), Makefile ($(RADIO128)),
+  tools/radio.mjs (`now` in the dial include), tests/e2e/c128.test.mjs (bank 1 read back).
 
 ## Verification
 
 - The bank probe (scratch `probe/banks.mjs`): ram00/ram01 differ at $1c01 as they should.
 - `node --test tools/*.test.mjs`: 53 pass. `node tools/radio.mjs music/neon-mile.txt` = build/radio-tune.inc.
+- After steps 3-4: `make` leaves the C64 files byte for byte as before (loader, ld, sleazeburg64-ingame and
+  -unpacked, against scratch copies); `make test-c128` 2 pass. Not yet checked: the SID against the model frame
+  by frame (step 6), the keys, the panel's row 3, frames missed.
 
 ## Dead ends
 
@@ -83,9 +98,9 @@ Branch `claude/confident-euler-70sqzi` from main dc89c9d.
 
 ## Next
 
-Plan steps 3 and 4 together (bank1.asm needs main.asm's top-level `RADIO_BRIDGE`, `RADIO_HONK_AD`): src/bank1.asm,
-`MMU_LOAD_C = $ff03` in c64.inc, a first music/stations.txt (neon-mile), the Makefile rule for
-build/radio128-bank1.inc and build/radio128-dial.inc, take's copy loop in c128.asm, src/dial.asm, irq.asm's hook.
+Plan step 5: about three new tunes of our own in music/*.txt (format as music/neon-mile.txt: one page each with
+its variables), stations in music/stations.txt (names ours), credits in music/README.md; `make c128` and the
+room (bank 1 must end below $d000: c128.asm's .cerror; the file below $ff00).
 
 ## Subagent files
 
