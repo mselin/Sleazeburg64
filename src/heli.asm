@@ -205,7 +205,8 @@ chop_at         sta SID + 11
                 .send
 
 ; The rotor, the body under it and, with heat 5, the ring, 14 pixels lower; once in view the panel's message.
-; All three are in view at the same times (pickups.in_view measures from mid_x, mid_y alone).
+; All three are in view at the same times (pickups.in_view measures from mid_x, mid_y alone), so it works out
+; where the body goes and lists the others from there (sprites.add keeps sx, sy, sp and sc).
                 .section heli_a         ; (screen A's hidden rows, copied there at start: waiting.asm)
 lit             jsr face
                 ldx #3
@@ -219,33 +220,35 @@ lit             jsr face
                 ldx sprites.n
                 lda faces               ; the body ...
                 eor #14
-                ldy #BLUE | $80
-                jsr show
-                lda pickups.clock       ; ... and the rotor, turning every other frame, listed after it to be on
-                lsr                     ; top ($40: sprites.wrap)
+                sta sprites.sp
+                lda #BLUE | $80
+                sta sprites.sc
+                lda #-14
+                jsr pickups.in_view     ; (X kept)
+                cpx sprites.n           ; (out of view: nothing listed)
+                beq out
+                lda pickups.clock       ; ... and the rotor at the same place, turning every other frame, listed
+                lsr                     ; after it to be on top ($40: sprites.wrap)
                 and #1
                 ora #ROTOR
                 ldy #LIGHT_GREY | $40
-                jsr show
-                cpx sprites.n           ; (out of view: nothing listed)
-                beq out
+                jsr again
                 plp
                 bcc done
+                lda sprites.sy          ; with heat 5 the ring, 14 lines lower (C set)
+                adc #14 - 1
+                sta sprites.sy
                 lda #RING
                 ldy #YELLOW
-                sta sprites.sp
-                sty sprites.sc
-                lda #0
-                jsr pickups.in_view
+                jsr again
                 jmp tell
 out             plp                     ; leaving and out of view: gone
                 bcs done
                 jmp gone
 done            rts
-show            sta sprites.sp
+again           sta sprites.sp
                 sty sprites.sc
-                lda #-14
-                jmp pickups.in_view     ; (X kept)
+                jmp sprites.add
 
 ; Which way it faces, every 8 frames: the way it went most since, across or down. Not moving, as it was.
 face            lda pickups.clock

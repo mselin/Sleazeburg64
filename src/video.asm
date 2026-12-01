@@ -357,27 +357,25 @@ part            sty start_col
 
 ; The copy at ptr, of k_rows rows, turned round to the other pair of screens (A = 1: from B to A, 0: from A to
 ; B): the high byte of each row's lda (from) and sta (to) moved 4 pages, the screens' distance, either way.
-; About 950 cycles, in a frame that moves the screen a character.
-swap_pair       ldy #>(SCREEN_B - SCREEN_A)
-                ldx #<-(>(SCREEN_B - SCREEN_A))
-                lsr
-                bcs +
-                ldy #<-(>(SCREEN_B - SCREEN_A))
-                ldx #>(SCREEN_B - SCREEN_A)
-+               sty d_from
-                stx d_to
+; The carry carries the 1 of each 4: adc #3 with it set adds 4 and leaves it clear, sbc #3 with it clear takes
+; 4 and leaves it set (high bytes $2f-$37: no wrap). About 930 cycles, in a frame that moves the screen.
+swap_pair       lsr                     ; C = A: lda's high byte first, + 4 (adc) from B, - 4 (sbc) from A
+                lda #$e9                ; (sbc #)
+                bcc +
+                lda #$69                ; (adc #)
++               sta sp_from
+                eor #$69 ^ $e9          ; and the sta's the other way
+                sta sp_to
                 ldx k_rows
                 ldy #4                  ; the first row's lda's high byte: after ldx #n, at 2 + 2
 -               lda (ptr),y
-                clc
-                adc d_from
+sp_from         adc #((SCREEN_B - SCREEN_A) >> 8) - 1
                 sta (ptr),y
                 iny                     ; its sta's, 3 on
                 iny
                 iny
                 lda (ptr),y
-                clc
-                adc d_to
+sp_to           sbc #((SCREEN_B - SCREEN_A) >> 8) - 1
                 sta (ptr),y
                 iny                     ; the next row's lda's
                 iny
@@ -386,9 +384,8 @@ swap_pair       ldy #>(SCREEN_B - SCREEN_A)
                 bne -
                 rts
                 .cerror (SCREEN_B - SCREEN_A) & $ff != 0, "swap_pair expects the screens a whole number of pages apart"
+                .cerror SCREEN_A - 41 < $0400 || SCREEN_B + 40 * ROWS + 40 >= $fc00, "swap_pair expects no high byte to wrap"
 pair            .byte 0
-d_from          .byte 0
-d_to            .byte 0
 copy_for        .fill 9, 0              ; which way round each copy is now: 0 from SCREEN_A, 1 from SCREEN_B
                 .send
 

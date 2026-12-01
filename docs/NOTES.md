@@ -98,6 +98,21 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     next. That frame is the place to look first when the next thing that runs every frame makes a frame late.
     The way to find it is to time each routine of the main loop in that pass (run to each in turn and read the
     raster), on main and on the branch.
+  - Heat 5 at the wheel with the paint shop's arrow, flat out (#196, 1 December 2026): 17 frames of 600 were
+    late, all while the car speeds up, none flat out after. The frames there go by twos: one moves the screen
+    (its copy runs to about line 249), the next works out colour memory and is done about 219-249; together
+    about 600 of 608 lines. A colour memory frame that ends at 249 lets the radio play after the bottom
+    interrupt, the frame after it starts 18 lines late, and the colour memory frame after that is late. Three
+    exact savings put it right (0 late in 600, the radio holding in 190 frames where main held in 188):
+    - the two screens' swap (`video.swap_pair`) patches its `adc`/`sbc #3` with the carry, about 930 cycles;
+    - the helicopter (`heli.lit`) asks whether it is in view once, for its body, and lists the rotor (and the
+      ring at heat 5) from that;
+    - `car.survey` reads a new tile's 3 by 3 from one pointer (the map's rows are `MAP_SIZE` apart) and marks
+      each one's kind in `kinds` (on `car.qx` to `car.t16`, which no caller of it keeps anything in across it):
+      about 450 cycles where it was about 580, and a new tile comes every 4 frames flat out east.
+    The police test holds every frame of that drive to time again. The margin is small (the busiest colour
+    memory frame publishes at line 245, late at 249): the next thing that runs every frame at the wheel has to
+    bring its own time. The radio holding in about a third of the frames flat out is #198.
   - The status panel (`src/status.asm`) writes only what changed, and only in a frame that does not move the
     screen: row 3 about 8 lines, 16 when its colour changes, and row 1 whole about 25, which also waits for a
     frame with no colour memory. The city viewer keeps the old readout (`src/panel.asm`, `src/digits.asm`).
