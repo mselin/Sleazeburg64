@@ -143,7 +143,7 @@ test('boxed in by a police car for two seconds, the player is busted: on foot at
     assert.ok(w.traffic.cars.every((c) => !c.cop), 'the police car gone');
     assert.ok(w.traffic.cars.some((c) => c.on && c.wreck), 'the car left where it was');
     assert.deepEqual(w.heat.state.level, 0, 'no heat');
-    assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 12345 - 2469, 'a fifth of the money gone');
+    assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 12345 - 100, 'the fine at heat 1, $100');
     assert.equal((await vice.read(Q['status.ammo'], 1))[0], 0, 'no ammo');
     assert.equal((await vice.read(Q['status.knife'], 1))[0], 0, 'no knife');
     assert.equal(await border(vice), 0, 'no siren');
@@ -815,10 +815,13 @@ test('wasted with the police about: the police take the weapons, and go', () =>
     assert.ok(rows.some((r) => r.startsWith('AMBULANCE RIDE BILLED. THE POLICE KEPT')), `the line says so (${rows.join(' | ')})`);
   }));
 
-test('wasted with less than the bill, it goes as a bust: the weapons taken, a fifth of the money, at the police station', () =>
+// The fine by the heat at the arrest (mselin/gta-c64#144): with less than it, all the money (no game over yet).
+for (const [heat, left] of [[0, 495 - 100], [2, 495 - 250], [5, 0]]) {
+test(`wasted with less than the bill at heat ${heat}, it goes as a bust: the weapons taken, $${left} left, at the police station`, () =>
   quietRun(async (vice, w) => {
     await putOnFoot(vice, Q, w, 200, 24, 0);
     for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+    await putHeat(vice, Q, w.heat, { level: heat, points: H.LEVELS[heat], cool: 60000 });
     w.hp = 10;
     await vice.write(Q['status.hp'], [10]);
     w.money = 495;
@@ -831,13 +834,14 @@ test('wasted with less than the bill, it goes as a bust: the weapons taken, a fi
     await bannerAndPause(vice, w, 'FLATLINED', 'A PEDESTRIAN. IN THIS ECONOMY?');
     assert.deepEqual([w.player.x >> 8, w.player.y >> 8], BUSTED.STATION, 'at the police station');
     assert.equal(await hp(vice), 100, 'healed');
-    assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 495 - 99, 'a fifth of the money gone');
+    assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), left, `the fine at heat ${heat}`);
     assert.equal((await vice.read(Q['status.ammo'], 1))[0], 0, 'the ammo taken, with no police about');
     assert.equal((await vice.read(Q['status.knife'], 1))[0], 0, 'and the knife');
     for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `at the station, ${i} frames`);
     await assertPicture(vice, Q, w, 'at the police station');
     assert.ok((await readPanel(vice)).includes('BUSTED. YOUR WEAPONS ARE NOW EVIDENCE'), 'the forfeiture line');
   }));
+}
 
 // ---------- officers shoot ----------
 /** On foot in the street, heat `level`, an officer 60 pixels east, coming; the player walking west, away. */

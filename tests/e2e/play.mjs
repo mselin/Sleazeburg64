@@ -19,7 +19,7 @@ export const START = [9 * 16, 8 * 16]; // the window's top left corner at start;
 /** Ramming (police.shove): from this heat; how far in front it charges, and knocks; to the side; the knock. */
 export const RAM = { HEAT: 3, AHEAD: 36, REACH: 18, SIDE: 9, KNOCK: 176 };
 /** Busted (police.boxed_in, police.busted): slower than SLOW, a police car within BOXED, for AFTER frames. */
-export const BUSTED = { DOWN: 160, SLOW: 61, BOXED: 24, AFTER: 100, STATION: [(6 * 12 + 7) * 16, (2 * 12 + 2) * 16 + 8] };
+export const BUSTED = { DOWN: 160, SLOW: 61, BOXED: 24, AFTER: 100, FINE: [100, 100, 250, 500, 750, 1000], STATION: [(6 * 12 + 7) * 16, (2 * 12 + 2) * 16 + 8] };
 /** The siren's sound (police.wailing): a wail every WAIL frames, two notes of NOTE frames; `tone` 1 low, 2 high. */
 export const SIREN = { WAIL: 35, NOTE: 17 };
 /** The paint shop (police.paint_look): where, how near, frames between. */
@@ -412,7 +412,7 @@ export class World {
     if (this.boxed >= AFTER) this.busted();
   }
   /**
-   * police.busted: the police cars go, and the heat, the ammo, the knife and a fifth of the money; the car stays
+   * police.busted: the police cars go, and the heat, the ammo, the knife and the fine (by the heat); the car stays
    * where it is, as when the player gets out; and the player is on foot at the police station, the window there,
    * the program drawing the screen afresh.
    */
@@ -425,13 +425,14 @@ export class World {
    */
   goDown(kind, seized) {
     if (seized && this.pickups) Object.assign(this.pickups, { ammo: 0, knife: 0 });
+    this.downHeat = this.heat.level; // (police.down_heat, for the fine)
     this.calm();
     this.quiet();
     Object.assign(this, { downKind: kind, paused: BUSTED.DOWN });
   }
   /**
-   * police.back_io, at the start of the pass the pause ends in (before foot.update): busted, a fifth of the
-   * money and out of the car where it is, at the police station; wasted, full health and the hospital's bill, at
+   * police.back_io, at the start of the pass the pause ends in (before foot.update): busted, the fine by the
+   * heat and out of the car where it is, at the police station; wasted, full health and the hospital's bill, at
    * the hospital, or with less than the bill, full health and as busted.
    */
   back() {
@@ -439,7 +440,7 @@ export class World {
     if (this.downKind === 'wasted' && this.money < 500) this.hp = 100; // (the hospital hands them to the police)
     else if (this.downKind === 'wasted') return this.billed();
     {
-      this.money -= Math.floor(this.money / 5);
+      this.money = Math.max(0, this.money - BUSTED.FINE[this.downHeat]); // (short of it: all, no game over yet)
       if (!player.on) player.out(traffic, Player.place(traffic), [car.px, car.py], 0);
       return this.putAt(BUSTED.STATION, true);
     }
@@ -488,7 +489,7 @@ export class World {
   /**
    * police.wasted: the police take the weapons if they are about (as of the last frame's police.watch); the
    * police and the heat go; full health; the hospital bills $500, at the hospital; no siren. With less than the
-   * bill it goes as busted (police.cant_pay): the weapons taken, a fifth of the money, at the police station.
+   * bill it goes as busted (police.cant_pay): the weapons taken, the fine by the heat, at the police station.
    */
   wasted(shot = false) {
     this.goDown('wasted', !!(this.money < 500 || this.traffic.around || this.traffic.patrolNear || shot));

@@ -202,7 +202,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     own `car.way`, so a turn into a wall, the steering's or the spin's, stops the spin as well (the car is
     against the wall). Left, measured in the game build: the main code below `$2000` 15 (the autopilot build 5),
     `low_more` 7, `late` 6, `HIGH_CODE` 4 (the sixteen-car build 18), `io_text` 12, `TOP` 2, `more` 1,
-    `io_code` 9, `io_more` 7, `gap_code` 3, `stack_code` 4, and the tile rooms 1 5, 2 1, 3-6 none.
+    `io_code` none, `io_more` 7, `gap_code` 3, `stack_code` 4, and the tile rooms 1 5, 2 1, 3-6 none.
   - The tables by tile (`$4000`-`$46ff`) have room for 96 tiles (`TILE_ROOM`; the city has 78, and
     `tools/assets.mjs` refuses more than 96): the rest of six of the seven pages is `.section tile_room1`-`6`,
     160 bytes each (128 from 26 November 2026, measured as the one room with no cost left; 160 on 28 November
