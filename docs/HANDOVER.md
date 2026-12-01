@@ -21,7 +21,7 @@ given the choice for the link, "a, link to EmulatorJS's hosted copy". (#196 is d
    and fails on a `stable` path, a missing `EJS_pathtodata` or a missing copy. **Done.**
 3. Docs: ROADMAP item (#200), NOTES, BROWSER.md "Sleazeburg128". **Done.**
 4. `make test`, PR "Closes"-free (#200 stays open until the owner tries it), merge when green. **In progress**:
-   `make test` running, no failures so far.
+   `make test` passed; PR open, waiting for CI.
 5. After the deploy: mselin.github.io and the profile README say Sleazeburg128 plays in the browser too.
 
 ## Established
@@ -50,6 +50,7 @@ Issue #200 opened.
 - `node --test --test-name-pattern="the disk, autostarted" tests/e2e/c128.test.mjs`: passes.
 - `node --test tools/site.test.mjs`: 5 pass; each of the three mutations above fails it.
 - `npx html-validate@11.21.1` on the three pages: clean.
+- `make test` on 1ed54af: tools 58 of 58, end-to-end 198 of 198 (exit 0).
 - Not run in a browser: cdn.emulatorjs.org is 403 from here, and a Playwright run of EmulatorJS was refused.
   Not tried on a real C128.
 
@@ -61,7 +62,7 @@ Issue #200 opened.
 
 ## Next
 
-`make test`, commit, push, open the PR, subscribe, merge when green. Then fetch mselin.github.io and mselin
+Merge the PR when its checks pass. Then fetch mselin.github.io and mselin
 (both have a stale origin/main), and in each change the Sleazeburg128 card/row (index.html:141, README.md:150) to
 "Plays in the browser in EmulatorJS, or on a real C128." with a Play link to
 `https://mselin.github.io/Sleazeburg64/c128/play.html`; PR, merge when green.
