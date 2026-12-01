@@ -39,7 +39,8 @@ published disk), title, author and copyright with each.
    69-81 s each; `make c128` file ends $dbe7 (< $ff00), bank 1 14 pages from $3c58; room: radio_data 131 free;
    `make test-c128` 2 pass.
 6. `tests/e2e/radio128.test.mjs`: the SID every frame against the model in x128, with the keys, on foot, the
-   game's sounds; the panel; no missed frames on a drive. Check: passes.
+   game's sounds; the panel; no missed frames on a drive. Check: passes. **In progress**: written, in
+   `make test-c128`; runs being fixed (title page start, no player before frame 1, the opening tip: done).
 7. ROADMAP, NOTES, `make test`, PR "Closes #176", merged when green.
 
 ## Established
@@ -58,6 +59,10 @@ published disk), title, author and copyright with each.
   tools/radio.mjs `KEY` = {R: $02, M: $10, N: $80} (the two rows' port B ORed).
 - status.asm row 3: `draw_row3` calls `radio.idle` when there is no message; `redraw3 = 1` redraws it next frame;
   `fund`, `spaces` (blank from X to 40), `row3_colour`.
+- radio128.test.mjs, found in its first runs: the title page starts only on fire pressed after it saw fire up
+  (title-page.asm `frame_up`), so a test runs to `title_page.frame_up` before FIRE; at `ready` frame.count is
+  0 (no radio frame yet); the game opens with a tip on row 3 (`FIRE: HANDBRAKE. STANDING STILL: GET OUT`,
+  status.left 355 frames), so the radio shows on row 3 only after it (`shows` waits status.left + 10).
 - VICE's monitor names C128 RAM banks `ram00` and `ram01`; `vice.read(addr, n, 'ram01')` reads bank 1
   (tests/e2e/vice.mjs `banks`, checked: bank 1 at $1c01 is not bank 0's BASIC line).
 - Station names are ours: the browser's (HVSC composers) are not copied. `SID FM` (the chip) is the C64's already.
@@ -82,10 +87,14 @@ Branch `claude/confident-euler-70sqzi` from main dc89c9d.
 - `tests/e2e/vice.mjs`: `banks()` and `read(start, length, bank)` (f3fa97f).
 - `tools/radio.mjs`, `tools/radio.test.mjs`: step 1 (6525139).
 - `src/radio-player.asm` (new): `play` … `put` out of `src/radio.asm`, which includes it with `BANK1 = false` (96218bc).
-- Steps 3-4 (this commit): `src/bank1.asm`, `src/dial.asm`, `music/stations.txt` (new); `src/c128.asm` (take
+- Steps 3-4 (d90dda0): `src/bank1.asm`, `src/dial.asm`, `music/stations.txt` (new); `src/c128.asm` (take
   copies bank 1 with `to_bank1` at $0300), `src/c64.inc` (`MMU_LOAD_C`, `VIC_CLOCK`), `src/main.asm` (dial.asm
   for C128, `RADIO_BRIDGE`, `RADIO_HONK_AD`), `src/irq.asm` (`jsr radio.irq` for C128), Makefile ($(RADIO128)),
   tools/radio.mjs (`now` in the dial include), tests/e2e/c128.test.mjs (bank 1 read back).
+- Step 6 (uncommitted): `tests/e2e/radio128.test.mjs` (new), `make test-c128` runs it; `tests/e2e/vice.mjs`
+  `write(start, bytes, bank)`; `tools/radio.mjs` `Bank1` keeps bank1.asm's flags and ended; `src/main.asm`:
+  the C128's packing check only where the unpacked game reaches the packed copy (it fired falsely with SPAWN=0:
+  64tass wrapped the negative difference to 65721; the normal build byte for byte as before).
 - Step 5: `music/harbour-lights.txt`, `music/backhander-boogie.txt`, `music/election-night.txt` (new),
   `music/stations.txt` (three stations), `music/README.md` (credits).
 

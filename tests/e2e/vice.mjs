@@ -262,10 +262,16 @@ export class Vice {
     return Buffer.from(reply.body.subarray(2, 2 + reply.body.readUInt16LE(0)));
   }
 
-  async write(start, bytes) {
+  /** Write bytes from `start`, as the processor sees memory or, with `bank`, into one of the monitor's banks. */
+  async write(start, bytes, bank) {
     const body = Buffer.alloc(8 + bytes.length);
     body.writeUInt16LE(start, 1);
     body.writeUInt16LE(start + bytes.length - 1, 3);
+    if (bank !== undefined) {
+      const id = (await this.banks())[bank];
+      if (id === undefined) throw new Error(`no bank ${bank} in VICE's monitor`);
+      body.writeUInt16LE(id, 6);
+    }
     Buffer.from(bytes).copy(body, 8);
     await this.#command(CMD.MEM_SET, body);
   }

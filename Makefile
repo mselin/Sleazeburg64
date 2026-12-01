@@ -17,7 +17,7 @@
 # Sleazeburg128, the game for the Commodore 128 in C128 mode (src/c128.asm):
 #
 #   make c128       build build/sleazeburg128.prg (RUN"SLEAZEBURG 128" on a C128) and build/sleazeburg128.d64
-#   make test-c128  only its end-to-end test (tests/e2e/c128.test.mjs), in a headless x128; the C128's ROMs
+#   make test-c128  only its end-to-end tests (tests/e2e/c128.test.mjs, radio128.test.mjs), in a headless x128; the C128's ROMs
 #                   are fetched into .cache/ as the C64's are (tests/e2e/vice.mjs). make e2e runs it too.
 
 ASM      ?= 64tass
@@ -119,7 +119,7 @@ $(C128_DISK): $(C128_PRG)
 c128: $(C128_PRG) $(C128_DISK)
 
 test-c128: $(ASSETS) $(SONG) $(RADIO) $(RADIO128) c128
-	$(NODE) --test tests/e2e/c128.test.mjs
+	$(NODE) --test --test-concurrency=1 tests/e2e/c128.test.mjs tests/e2e/radio128.test.mjs
 
 run: $(PRG)
 	$(VICE) -autostartprgmode 1 -joydev2 1 $(PRG)

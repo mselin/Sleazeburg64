@@ -420,30 +420,32 @@ export class Bank1 {
   constructor(tunes, sid = newSid()) {
     this.tunes = tunes; // ({c, length}, in order)
     this.sid = sid;
+    this.flags = 0; // (src/bank1.asm's variables: the flags of the last frame, PAUSED in too if it restarted)
     this.current = 0xff;
     this.playing = 0;
     this.count = 0;
+    this.ended = 0;
     this.player = null;
   }
 
   frame(tune, flags) {
-    let paused = flags & PAUSED;
     if (tune !== this.current) {
       this.current = this.playing = tune;
       this.player = new Radio(this.tunes[tune].c, this.sid);
       this.count = this.tunes[tune].length;
-      paused = PAUSED;
+      flags |= PAUSED;
     }
-    let ended = 0;
-    if (!paused) {
+    this.flags = flags;
+    this.ended = 0;
+    if (!(flags & PAUSED)) {
       this.count = (this.count - 1) & 0xffff;
       if (this.count === 0) {
-        ended = 1;
+        this.ended = 1;
         this.current = 0xff;
       }
     }
-    this.player.frame({ foot: !!paused, busy: BUSY.map((b) => !!(flags & b)) });
-    return ended;
+    this.player.frame({ foot: !!(flags & PAUSED), busy: BUSY.map((b) => !!(flags & b)) });
+    return this.ended;
   }
 }
 
