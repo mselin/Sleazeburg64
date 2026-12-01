@@ -726,7 +726,7 @@ copy the whole game, and every later fix to classic would be made twice. Its pag
 - **A first build that boots in C128 mode** (#174). Done in its first form (30 November 2026): `make c128`
   builds the classic game, started from a BASIC 7 line at `$1c01`; a test runs it in VICE's x128 (title
   picture, C128 mode kept, 100 frames of driving held to the C64's models); its page is published at `c128/`,
-  linked from the play page, with links from the owner's profile and mselin.github.io to follow. How it is
+  linked from the play page and from the owner's profile and mselin.github.io. How it is
   built and tested: `docs/NOTES.md`, "Sleazeburg128". Not yet tried on a real C128, nor loaded from a disk in a
   1571 other than in VICE. What the research in x128 found:
   - **Memory.** The game keeps the C64's layout in RAM bank 0, with `$ff00 = $3e` (RAM, I/O in) where the C64
@@ -739,6 +739,11 @@ copy the whole game, and every later fix to classic would be made twice. Its pag
   - **Tests.** The e2e harness drives x128 with a few changes. It needs Commodore's C128 ROMs, which are never
     committed. A joystick in control port 1 at start makes x128 boot C64 mode, so it is set after boot. The
     display offsets differ. x128 is not x64sc's cycle-exact VIC-II, so the frame-time tests stay on the C64 build.
+- **Play in the browser** (#200). Done (1 December 2026), not yet tried in a browser: the page's
+  "Play in your browser" (`site/c128/play.html`) runs the disk in EmulatorJS 4.2.3 with VICE's C128, loaded from
+  EmulatorJS's own site (cdn.emulatorjs.org), pinned to that release. The owner's choice (1 December 2026), as the
+  core carries Commodore's C128 ROMs: this repository and its pages never serve them. `docs/BROWSER.md`,
+  "Sleazeburg128".
 - **Its own logo** (#181). Done (30 November 2026): the title picture's plaque says SLEAZEBURG 128 where
   Sleazeburg 64's says 64. `tools/logo128.mjs` draws 1, 2 and 8 on the browser game's picture as the C128's
   picture is made, painted as the 64 is (yellow, through orange to light red, then purple, a dark blue shadow

@@ -401,6 +401,17 @@ A briefing for whoever picks this project up next, person or assistant. Written 
   C128 mode (`$d505` bit 6 = 0) with `$ff00 = $3e`, and 100 frames of driving held to the C64's models
   (`play.mjs` `World`, made at the first `ready` after fire: one frame later and it is a frame behind). It saves
   `build/screenshot-c128-title.png` and `build/screenshot-c128.png`, which the page shows.
+  A test also autostarts the published disk, as an emulator given it does: with `+drive8truedrive -virtualdev8`,
+  VICE's virtual drive, as there is no 1571 ROM here (with true drive emulation and no drive ROM the C128 waits
+  for the drive for ever, at `$e3ba` with the BASIC banner showing).
+- **Play in the browser** (#200): `site/c128/play.html` runs the disk in EmulatorJS 4.2.3 with VICE's C128 core
+  (`EJS_core = 'c128'`, `vice_x128`), all of it loaded from `https://cdn.emulatorjs.org/4.2.3/data/`. The owner's
+  choice (1 December 2026), as the core has Commodore's C128 ROMs built in: never host EmulatorJS's cores or data
+  here. `EJS_pathtodata` must be the CDN's folder, or its loader looks for the rest on our site. The core's
+  defaults suit the game (PAL, joystick in port 2, 40 columns, autostart, a 1571, B fire = the X key), so the page
+  sets none. Its code runs in the mselin.github.io origin, which the browser game's settings (`localStorage`)
+  share. `tools/site.test.mjs` holds the page's settings and the workflow's copy; nothing here can run the page
+  (the CDN answers 403 and a browser run was refused), so only the owner can try it.
 - x128 is not x64sc's cycle-exact video chip (VICE 3.7.1 keeps the older core for it), so the timing tests stay
   on the C64 build. A real C128 must still confirm `$01`'s colour memory and character ROM bits.
 - **For later**, from the research in x128 (29 November 2026; measured there, not on a real C128):
@@ -574,9 +585,9 @@ apt-get update && apt-get install -y 64tass vice xvfb
 
 ## Open threads
 
-- **Late frames at heat 5 at the wheel with the helicopter and the arrow (C64, #196):** flat out, 17 frames in
-  150 are late. My decision (1 December 2026): the radio merged first, and the police test of the two has no
-  late-frame check until this is fixed; #196 has the numbers, the options and the check to put back.
+- **Sleazeburg128 in the browser (#200):** the play page loads EmulatorJS from its own site, which could not be
+  reached or run from the assistant's environment. For me to try: that it loads, the title picture comes up, the
+  cursor keys and X steer and fire, and the touch pad on my phone.
 
 - **Phone audio (browser game):** choppy on my Pixel 10 Pro with GrapheneOS. The likely cause is Vanadium
   running WebAssembly without JIT. The game now has an economy mode and a "SID player" load figure on its
@@ -594,7 +605,7 @@ apt-get update && apt-get install -y 64tass vice xvfb
 - Don't commit copyrighted SID tunes or Commodore ROMs to either repository, and don't publish a program or
   recording that contains the tunes (`build/sleazeburg64-music.prg`, `build/sleazeburg64-ingame.prg`,
   `build/sound-*.wav`), or anything that contains the Commodore ROMs (CI's artifacts hold only this program,
-  screenshots and logs).
+  screenshots and logs). EmulatorJS's cores carry them too: the C128 play page loads EmulatorJS from its own site.
 - Don't rename or rebrand the game after any existing commercial game.
 - Don't push to `main` in either repo except through a merged pull request.
 

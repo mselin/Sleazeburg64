@@ -5,6 +5,7 @@
 // tests; what differs is where things sit in memory (docs/NOTES.md, "Sleazeburg128").
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
@@ -60,6 +61,24 @@ test('the program file: a BASIC 7 line at $1c01, ending before the MMU at $ff00'
   assert.equal(at, 0x1c01, 'loads where BASIC 7 programs go');
   assert.ok(at + file.bytes.length - 2 <= MMU_CR, `ends at $${(at + file.bytes.length - 2).toString(16)}`);
   assert.equal(file.bytes[2 + 4], 0x9e, 'SYS');
+});
+
+// The disk as the page publishes it (Makefile), started as an emulator starts a disk image it is given: the play
+// page's (site/c128/play.html), VICE's C128 in EmulatorJS, autostarts it. (Here VICE's virtual drive, as no drive
+// ROM is here; the page's has a 1571.)
+test('the disk, autostarted: its one file is the program, and it starts the title picture in C128 mode', () => {
+  execFileSync('make', ['--quiet', 'build/sleazeburg128.d64'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
+  const list = execFileSync('c1541', ['-attach', 'build/sleazeburg128.d64', '-list'], { cwd: ROOT, encoding: 'latin1' });
+  assert.equal(list.match(/ prg/g)?.length, 1, 'one program');
+  const out = join(ROOT, 'build/e2e/c128/from-disk.prg');
+  execFileSync('c1541', ['-silent', '-attach', 'build/sleazeburg128.d64', '-read', 'sleazeburg 128', out], { cwd: ROOT, stdio: 'ignore' });
+  assert.ok(readFileSync(out).equals(file.bytes), 'the program, as built here');
+  return withProgram('build/sleazeburg128.d64', async (vice) => {
+    await vice.runTo(L['title_page.each_frame']);
+    await frames(vice, 3 * 312);
+    assert.deepEqual(await wrong(vice), [], 'the picture');
+    assert.equal((await vice.read(MMU_MCR))[0] & 0x40, 0, 'in C128 mode');
+  }, { machine: 'c128', extra: ['+drive8truedrive', '-virtualdev8'] });
 });
 
 test('Sleazeburg128 in C128 mode: the title picture, then fire starts the game in RAM bank 0 with I/O in', () =>

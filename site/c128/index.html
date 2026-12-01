@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sleazeburg128 for the Commodore 128</title>
-    <meta name="description" content="A top-down crime satire for the Commodore 128 in C128 mode, written in 6502 assembly. Download it for a real C128.">
+    <meta name="description" content="A top-down crime satire for the Commodore 128 in C128 mode, written in 6502 assembly. Play it in your browser or download it for a real C128.">
     <!-- The Sleazeburg 64 page's icons, copies of the browser version's goose (tools/make-icons.mjs in mselin/gta-c64). -->
     <link rel="icon" href="../icon-32.png" sizes="32x32" type="image/png">
     <link rel="icon" href="../icon-16.png" sizes="16x16" type="image/png">
@@ -30,6 +30,7 @@
       <p>This is an early build. For now it is the classic game, the same as on the C64, running in C128 mode on the 40-column screen. Still to come, and only on the C128: the browser game's <strong>modern</strong> difficulty alongside the classic one, picked on the title page, and a <strong>car radio</strong> with several tunes to tune between. (The C64 version stays classic, with two tunes: one for the title page and one for the car radio.) Progress is tracked on the <a href="https://github.com/mselin/Sleazeburg64/blob/main/docs/ROADMAP.md">roadmap</a>.</p>
 
       <div class="play">
+        <a href="play.html">Play in your browser</a>
         <a href="sleazeburg128.d64" download>Download the disk (.d64)</a>
         <a href="sleazeburg128.prg" download>Download the .prg</a>
       </div>
@@ -38,7 +39,10 @@
 
       <h2>On a real C128</h2>
       <p>Write <code>sleazeburg128.d64</code> to a disk, or use it on an SD card drive, and plug a joystick into port 2. In C128 mode, on the 40-column screen, type <code>RUN"SLEAZEBURG 128"</code>: the title picture shows once the game has loaded, then press fire. Or copy <code>sleazeburg128.prg</code> to a disk or SD card and <code>RUN</code> it by name the same way. It is written for PAL machines. In 64 mode, or on a C64, play <a href="../">Sleazeburg 64</a> instead.</p>
-      <p>There is no play-in-the-browser link here: the emulator that the Sleazeburg 64 page uses is a C64 only. In <a href="https://vice-emu.sourceforge.io/">VICE</a>, start <code>x128</code> with the disk in drive 8 and the same command.</p>
+      <p>In <a href="https://vice-emu.sourceforge.io/">VICE</a>, start <code>x128</code> with the disk in drive 8 and the same command.</p>
+
+      <h2>In your browser</h2>
+      <p><a href="play.html">Play in your browser</a> runs the disk in an emulated C128: <a href="https://github.com/EmulatorJS/EmulatorJS">EmulatorJS</a> with VICE's C128, loaded from EmulatorJS's own site. (The emulator the Sleazeburg 64 page uses is a C64 only.) The cursor keys are the joystick and <kbd>X</kbd> is fire; on a phone or tablet there is a pad on the screen.</p>
 
       <h2>Controls</h2>
       <p>As on the C64: the joystick in port 2. In the car: up accelerates, down brakes and then reverses, left and right steer, and fire is the handbrake. Standing still, with the stick centred, fire gets you out. On foot: the stick walks, and fire by a car gets you in; anywhere else, fire shoots, stabs or punches, with whatever you have.</p>
