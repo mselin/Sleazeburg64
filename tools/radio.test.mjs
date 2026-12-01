@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Tests of tools/radio.mjs: what the car radio will not play, voices going round on their own, the bytes and
 // variables it emits, and its model's timing (hard restart, waves, slide), its sharing of the SID with the
-// game's sounds, on foot and near the bottom interrupt, worked out by hand here. The 6502 player is held to
-// the model in tests/e2e/radio.test.mjs.
+// game's sounds, on foot and near the bottom interrupt, worked out by hand here; and Sleazeburg128's: its
+// stations, each tune's length, what it emits for RAM bank 1 and the dial, and the models of both. The 6502 is
+// held to the models in tests/e2e/radio.test.mjs and tests/e2e/radio128.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BOTTOM, PW, RESTORE, Radio, SKIP, VARS, compileRadio, emitRadio } from './radio.mjs';
+import {
+  BOTTOM, BUSY, Bank1, Dial, KEY, MINUTE, PAUSED, PW, RESTORE, Radio, Radio128, SKIP, VARS, compileRadio, emitBank1, emitDial,
+  emitRadio, newSid, parseStations, tuneLength,
+} from './radio.mjs';
 import { REST, TOP_NOTE, compile, frequency, noteNumber, parseTune } from './tune.mjs';
 
 const head = 'title T\nauthor A\nreleased 2026 B\n';
@@ -148,4 +152,182 @@ test('NEON MILE: 23 s round, again and again the same, and every frame the model
     if (f < round) first.push(r.sid.slice());
     else assert.deepEqual(r.sid, first[f - round], `frame ${f + 1}: as a round before`);
   }
+});
+
+// ---------- Sleazeburg128 ----------
+
+/** Stations from a list and tune files given here (name: body after the head, title from the name). */
+function stations(list, files) {
+  return parseStations(list, (name) => {
+    if (!(name in files)) throw new Error(`no ${name}`);
+    return `title ${name.replace('.txt', '').toUpperCase()}\nauthor A\nreleased 2026 B\n${files[name]}`;
+  });
+}
+// Tunes of 4 steps at speed 3 (12 frames a round: a minute is 250 of them), of 2 + 4 and of 4 at speed 30.
+const tunes = {
+  'one.txt': good + voices,
+  'two.txt': 'speed 3\ninstrument sq\npattern a\n  @sq e-4 f-4\npattern b\n  . .\npattern p\n  @sq c-4 - d-4 .\nvoice1 a | p\nvoice2 b | p\nvoice3 b | p\n',
+  'three.txt': good.replace('speed 3', 'speed 30').replace('d-4', 'g-4') + voices,
+};
+const LIST = 'station first fm  # a comment\ntune one.txt\ntune two.txt\n\nstation second\ntune three.txt\n';
+
+test('Sleazeburg128\'s stations: each with its tunes, and what the panel can\'t show is said', () => {
+  const st = stations(LIST, tunes);
+  assert.deepEqual(st.map((s) => [s.name, s.tunes.map((t) => t.file)]), [['FIRST FM', ['one.txt', 'two.txt']], ['SECOND', ['three.txt']]]);
+  assert.equal(st[0].tunes[1].c.credit.title, 'TWO');
+  const wrong = [
+    ['tune one.txt\n', /stations line 1: a tune before any station/],
+    ['station a\ntune one.txt\nstation b\n', /station B: no tunes/],
+    ['', /no stations/],
+    ['station a\nplay one.txt\n', /stations line 2: what is 'play'\?/],
+    ['station\n', /stations line 1: a station needs a name/],
+    ['station a\ntune nine.txt\n', /stations line 2: nine\.txt: no nine\.txt/],
+    ['station a\ntune bad.txt\n', /stations line 2: bad\.txt: the car radio has no filter/],
+    ['station ' + 'x'.repeat(30) + '\ntune one.txt\n', /'RADIO X{30}: ONE' is longer than the panel's 40/],
+    ['station a~b\ntune one.txt\n', /station A~B: 'RADIO A~B: ONE': the font has no '~'/],
+  ];
+  const files = { ...tunes, 'bad.txt': 'filter cutoff=$300 res=8 voices=2 mode=lp\n' + good + voices };
+  for (const [list, error] of wrong) assert.throws(() => stations(list, files), error, list);
+  assert.doesNotThrow(() => stations('station ' + 'x'.repeat(29) + '\ntune one.txt\n', tunes));
+});
+
+test('a tune\'s length: the fewest of its rounds that last a minute, from the start, as the radio counts', () => {
+  const [[one, two], [three]] = stations(LIST, tunes).map((s) => s.tunes.map((t) => t.c));
+  assert.equal(MINUTE, 3000);
+  assert.equal(tuneLength(one), 3000); // 250 rounds of 12 frames
+  assert.deepEqual(two.steps, { before: 2, after: 4 });
+  assert.equal(tuneLength(two), (2 + 4 * 250) * 3); // the start, then rounds: 3006
+  assert.equal(tuneLength(three), 3000); // 25 rounds of 120
+  // More than a page is fine in bank 1 (not on the C64); more than src/bank1.asm counts is not.
+  const long = Array.from({ length: 12 }, (_, i) => `pattern q${i}\n  @sq ${'c-4 d-4 '.repeat(8)}\n`).join('');
+  const big = good + long + 'voice1 ' + Array.from({ length: 12 }, (_, i) => `q${i}`).join(' ') + '\nvoice2 q0\nvoice3 q0\n';
+  assert.ok(compileRadio(parseTune(head + big), { page: false }).size + VARS > 256);
+  const twice = Array.from({ length: 24 }, (_, i) => `q${i % 12}`).join(' ');
+  const slow = compileRadio(parseTune(head + big.replace('speed 3', 'speed 171').replace(/^voice1 .*$/m, `voice1 ${twice}`)), { page: false });
+  assert.throws(() => tuneLength(slow), /T is longer than src\/bank1\.asm counts/); // 384 steps of 171 frames: 65664
+  const most = compileRadio(parseTune(head + big.replace('speed 3', 'speed 170').replace(/^voice1 .*$/m, `voice1 ${twice}`)), { page: false });
+  assert.equal(tuneLength(most), 65280);
+});
+
+test('what Sleazeburg128\'s radio emits: every tune with its player in bank 1, the panel\'s texts in bank 0', () => {
+  const st = stations(LIST, tunes);
+  const inc = emitBank1(st, 'stations.txt');
+  assert.match(inc, /^; Sleazeburg128's radio: its tunes, in RAM bank 1\. Made by tools\/radio\.mjs from stations\.txt/);
+  assert.match(inc, /^TUNES +=  ?3$/m);
+  assert.equal(inc.match(/^ +\.include "radio-player\.asm"$/gm).length, 3);
+  assert.equal(inc.match(/^voff /gm).length, 1, 'one copy of the tables every player reads');
+  for (const [i, t] of st.flatMap((s) => s.tunes).entries()) {
+    const block = inc.slice(inc.indexOf(`tune${i} `), inc.indexOf('.bend', inc.indexOf(`tune${i} `)));
+    assert.match(block, new RegExp(`; ${t.file}: ${(t.length / 50).toFixed(1)} s\\n; ${t.c.credit.title}, by A\\. Copyright \\(C\\) 2026 B\\.`));
+    const start = block.match(/^start +\.byte (.*)$/m)[1].split(', ').map(Number);
+    const vars = [...block.slice(block.indexOf('; The player'), block.search(/^start /m)).matchAll(/\.byte (.*)/g)].flatMap((m) => m[1].split(', ').map(Number));
+    assert.equal(start.length, VARS);
+    assert.deepEqual(start, vars, `tune ${i}: start is the variables as they start`);
+    assert.match(block, new RegExp(`^credit +\\.text "${t.c.credit.title}, by A\\. Copyright \\(C\\) 2026 B\\."$`, 'm'));
+  }
+  assert.match(inc, /^plays_lo +\.byte <tune0\.play, <tune1\.play, <tune2\.play$/m);
+  assert.match(inc, /^resets_hi +\.byte >tune0\.reset, >tune1\.reset, >tune2\.reset$/m);
+  assert.match(inc, /^lengths_lo +\.byte \$b8, \$be, \$b8$/m); // 3000, 3006, 3000
+  assert.match(inc, /^lengths_hi +\.byte \$0b, \$0b, \$0b$/m);
+  const quoted = stations('station a\ntune q.txt\n', { 'q.txt': good + voices });
+  quoted[0].tunes[0].c.credit.author = 'the "Q"';
+  assert.match(emitBank1(quoted, 's'), /\.text "Q, by the ""Q""\. Copyright/);
+  quoted[0].tunes[0].c.credit.author = 'Ä';
+  assert.throws(() => emitBank1(quoted, 's'), /only printable ASCII in a credit/);
+
+  const dial = emitDial(st, 'stations.txt');
+  assert.match(dial, /^STATIONS +=  ?2$/m);
+  assert.match(dial, /^first +\.byte 0, 2, 3 /m);
+  const code = (s) => [...s].map((ch) => (ch >= 'A' && ch <= 'Z' ? ch.charCodeAt(0) - 64 : ch.charCodeAt(0)));
+  const texts = [...code('RADIO FIRST FM: '), 255, ...code('RADIO SECOND: '), 255, ...code('ONE'), 255, ...code('TWO'), 255, ...code('THREE'), 255];
+  const bytes = [...dial.slice(dial.indexOf('texts')).matchAll(/^ +\.byte (.*)$/gm)].flatMap((m) => m[1].split(',').map((b) => Number(b.trim().replace('$', '0x'))));
+  assert.deepEqual(bytes, texts);
+  assert.match(dial, /^name_at +\.byte 0, 17 /m);
+  assert.match(dial, /^title_at +\.byte 32, 36, 40 /m);
+  const many = 'station a\n' + Array.from({ length: 12 }, (_, i) => `tune t${i}.txt\n`).join('');
+  const titles = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`t${i}.txt`, good + voices]));
+  assert.doesNotThrow(() => emitDial(stations(many, titles), 's'));
+  for (const t of stations(many, titles)[0].tunes) t.c.credit.title = 'X'.repeat(20);
+  assert.throws(() => emitDial(stations(many, titles).map((s) => ({ ...s, tunes: s.tunes.map((t) => ({ ...t, c: { ...t.c, credit: { ...t.c.credit, title: 'X'.repeat(20) } } })) })), 's'),
+    /the panel's texts are 2\d\d bytes, more than a page/);
+});
+
+test('Sleazeburg128\'s bank 1: a new tune from its start after a hard restart, held, counted, ended and begun again', () => {
+  const st = stations(LIST, tunes);
+  const all = st.flatMap((s) => s.tunes);
+  const b = new Bank1(all);
+  // The first frame of a tune is held: every gate off, every envelope quick.
+  assert.equal(b.frame(0, 0), 0);
+  for (let v = 0; v < 3; v++) assert.deepEqual([b.sid[7 * v + 4], b.sid[7 * v + 5], b.sid[7 * v + 6]], [0, 0, 0], `voice ${v + 1}`);
+  // Then it plays as the C64's radio from its start, frame for frame.
+  const r = new Radio(all[0].c);
+  for (let f = 1; f <= 40; f++) {
+    assert.equal(b.frame(0, 0), 0, `frame ${f}`);
+    r.frame();
+    assert.deepEqual(b.sid, r.sid, `frame ${f}`);
+  }
+  // Held (on foot, the music off) it does not count; a sound's voice is the sound's, and counts.
+  assert.equal(b.count, all[0].length - 40);
+  b.frame(0, PAUSED);
+  assert.equal(b.count, all[0].length - 40);
+  b.frame(0, BUSY[1]);
+  for (const [reg, value] of Object.entries(RESTORE[1])) assert.equal(b.sid[reg], value);
+  assert.equal(b.count, all[0].length - 41);
+  // It ends after as many frames as its length, not held: the last of them plays.
+  let played = 41;
+  while (b.frame(0, 0) === 0) played++;
+  assert.equal(played + 1, all[0].length, 'its last frame: ended');
+  assert.deepEqual([b.count, b.current], [0, 0xff]);
+  // Even the same tune then begins again, with a held frame.
+  assert.equal(b.frame(0, 0), 0);
+  assert.equal(b.count, all[0].length);
+  assert.deepEqual([b.sid[4], b.sid[5], b.sid[6]], [0, 0, 0]);
+  // Another tune: from its start, whatever the last was doing.
+  b.frame(2, 0);
+  assert.equal(b.count, all[2].length);
+  const three = new Radio(all[2].c);
+  for (let f = 1; f <= 40; f++) {
+    b.frame(2, 0);
+    three.frame();
+    assert.deepEqual(b.sid, three.sid, `tune 3, frame ${f}`);
+  }
+  assert.deepEqual(newSid().filter((_, i) => i < 21 && (i % 7 === 2 || i % 7 === 3)), [0, 8, 0, 8, 0, 8]);
+});
+
+test('Sleazeburg128\'s dial: R the next station, N its next tune, M the music; a tune that ends goes to the next', () => {
+  const st = stations(LIST, tunes);
+  const d = new Dial(st);
+  assert.deepEqual([d.station, d.tune, d.off, d.panel()], [0, 0, 0, 'RADIO FIRST FM: ONE']);
+  assert.equal(d.panel(true), null, 'on foot: the election fund');
+  d.press(KEY.N);
+  assert.deepEqual([d.station, d.tune, d.panel()], [0, 1, 'RADIO FIRST FM: TWO']);
+  d.press(KEY.R);
+  assert.deepEqual([d.station, d.tune, d.panel()], [1, 2, 'RADIO SECOND: THREE']);
+  d.press(KEY.N);
+  assert.deepEqual([d.station, d.tune], [1, 2], 'round to the station\'s first');
+  d.press(KEY.R);
+  assert.deepEqual([d.station, d.tune], [0, 1], 'each station keeps its tune');
+  d.press(KEY.N);
+  assert.equal(d.tune, 0);
+  d.press(KEY.M);
+  assert.deepEqual([d.off, d.panel(), d.flags()], [1, null, PAUSED]);
+  d.press(KEY.M | KEY.R | KEY.N); // M, then R, then N
+  assert.deepEqual([d.off, d.station, d.tune], [0, 1, 2]);
+  assert.equal(d.flags({ foot: true, busy: [true, false, true] }), PAUSED | BUSY[0] | BUSY[2]);
+  assert.equal(d.flags({ busy: [false, true, false] }), BUSY[1]);
+  assert.deepEqual(KEY, { R: 0x02, M: 0x10, N: 0x80 });
+
+  // The whole radio: tune one ends and two begins, held a frame; a station changed starts its tune from the start.
+  const radio = new Radio128(st);
+  const one = st[0].tunes[0].length;
+  for (let f = 0; f <= one; f++) radio.frame(); // (the first held)
+  assert.deepEqual([radio.dial.tune, radio.bank1.current, radio.bank1.count], [1, 0xff, 0], 'ended, and the dial on');
+  radio.frame();
+  assert.deepEqual([radio.dial.tune, radio.bank1.current, radio.bank1.count], [1, 1, st[0].tunes[1].length]);
+  for (let f = 0; f < 10; f++) radio.frame({ foot: true });
+  assert.equal(radio.bank1.count, st[0].tunes[1].length, 'on foot it holds');
+  radio.frame({ keys: KEY.R });
+  assert.deepEqual([radio.dial.station, radio.bank1.current, radio.bank1.count], [1, 2, st[1].tunes[0].length]);
+  radio.frame({ keys: KEY.R });
+  assert.deepEqual([radio.dial.station, radio.bank1.current, radio.bank1.count], [0, 1, st[0].tunes[1].length], 'from its start again');
 });

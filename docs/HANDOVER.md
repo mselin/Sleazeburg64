@@ -20,12 +20,16 @@ published disk), title, author and copyright with each.
 1. `tools/radio.mjs`: several tunes from a list of stations (`music/stations.txt`), each tune's length (a whole
    number of rounds, at least a minute), the bank-1 include and the bank-0 dial's include, and a model of the
    whole radio (`Radio128`: tune wanted, pause, the hard restart on a change, the length). Check: unit tests.
+   **Done** (tools/radio.test.mjs, 53 tool tests pass; the C64's include byte for byte as before).
 2. `src/radio-player.asm`: the player out of `src/radio.asm`, shared; `BANK1` picks the C128's flags and `rts`.
    Check: build/sleazeburg64.prg byte for byte as before.
 3. `src/bank1.asm` (in c128.asm's file, copied to RAM bank 1 by take, with an NMI vector there): the bridge's
-   other half, `entry`, a player per tune. Check: `make c128`, bank 1 read back in x128.
+   other half, `entry`, a player per tune. take copies it with a loop in common RAM ($0300): `sta $ff02` (preset
+   B, all RAM: reads under $d000), `lda`, `sta $ff03` (C, bank 1), `sta`; then bank 1's $fffa-$ffff to an `rti`,
+   `sta $ff01`. Check: `make c128`, bank 1 read back in x128.
 4. `src/dial.asm`, the C128's `radio` block in bank 0: `irq` (acks the bottom interrupt in place of irq.asm's
-   `lda #1 / sta VIC_IRQ`, 2 MHz, the bridge), `frame` (R next station, N next tune, in a car), `idle` (`RADIO
+   `lda #1 / sta VIC_IRQ`, 2 MHz, applies the keys M, R, N, the flags, the bridge, next tune on an end), `frame`
+   (in a car, keys R/N/M as the browser's: edges into `request`, only irq changes the dial), `idle` (`RADIO
    <STATION>: <TITLE>`, light blue). Check: room.sh -D C128=1 nothing over; `make test-c128`.
 5. New original tunes (about three) and stations; `music/README.md` credits. Check: they compile; recordings.
 6. `tests/e2e/radio128.test.mjs`: the SID every frame against the model in x128, with the keys, on foot, the
@@ -44,24 +48,32 @@ published disk), title, author and copyright with each.
 - The game file is $0801-$ba49 (labels128.txt `file_end`); c128.asm's file may run to $ff00, so about 12K after
   the image is free for what goes to bank 1. labels128.txt has top-level labels only: a nested one c128.asm needs
   is given a top-level name in main.asm.
-- Keys (C64 matrix, read as police.asm `own_switch`, ~838): R row 2 ($fb) bit 1; N row 4 ($ef) bit 7.
+- Keys (C64 matrix, read as police.asm `own_switch`, ~838): R row 2 ($fb) bit 1; N row 4 ($ef) bit 7, M bit 4.
+  tools/radio.mjs `KEY` = {R: $02, M: $10, N: $80} (the two rows' port B ORed).
 - status.asm row 3: `draw_row3` calls `radio.idle` when there is no message; `redraw3 = 1` redraws it next frame;
   `fund`, `spaces` (blank from X to 40), `row3_colour`.
 - VICE's monitor names C128 RAM banks `ram00` and `ram01`; `vice.read(addr, n, 'ram01')` reads bank 1
   (tests/e2e/vice.mjs `banks`, checked: bank 1 at $1c01 is not bank 0's BASIC line).
 - Station names are ours: the browser's (HVSC composers) are not copied. `SID FM` (the chip) is the C64's already.
 - Decisions: one player copy per tune in bank 1 (the C64 player addresses its tables absolutely; zero page is
-  full); a change of tune restarts it with a paused frame (gates off, ADSR 0: a hard restart); RADIO OFF is a
-  station (no M key); each station remembers its tune.
+  full); a change of tune restarts it with a paused frame (gates off, ADSR 0: a hard restart); keys as the
+  browser's: R next station, N next tune, M music on/off (no OFF station); each station remembers its tune; a
+  tune plays the fewest whole rounds that last a minute (`tuneLength`), then the station's next.
+- tools/radio.mjs: `compileRadio(t, {page:false})` for bank 1; `parseStations`, `tuneLength`, `emitBank1` (a
+  `tuneN .block` per tune with `.include "radio-player.asm"`, `start`, `credit`; plays/resets/lengths tables),
+  `emitDial` (first, name_at, title_at, texts in screen codes ending $ff); models `Bank1`, `Dial`, `Radio128`;
+  CLI `--c128 list bank1.inc dial.inc`.
 
 ## Changes
 
 Branch `claude/confident-euler-70sqzi` from main dc89c9d.
-- `tests/e2e/vice.mjs`: `banks()` and `read(start, length, bank)`.
+- `tests/e2e/vice.mjs`: `banks()` and `read(start, length, bank)` (f3fa97f).
+- `tools/radio.mjs`, `tools/radio.test.mjs`: step 1.
 
 ## Verification
 
 - The bank probe (scratch `probe/banks.mjs`): ram00/ram01 differ at $1c01 as they should.
+- `node --test tools/*.test.mjs`: 53 pass. `node tools/radio.mjs music/neon-mile.txt` = build/radio-tune.inc.
 
 ## Dead ends
 
@@ -69,7 +81,8 @@ Branch `claude/confident-euler-70sqzi` from main dc89c9d.
 
 ## Next
 
-Plan step 1: `tools/radio.mjs` for several tunes and its tests.
+Plan step 2: move src/radio.asm's `play` … `put` into src/radio-player.asm (`BANK1 = false` in radio.asm),
+build, `cmp` build/sleazeburg64.prg with the one built before the move (build it first).
 
 ## Subagent files
 
