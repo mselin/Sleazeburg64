@@ -14,7 +14,7 @@ const game = assemble('panel', { defs: { SPAWN: 0, HONK: 0 } });
 const L = game.labels;
 const full = assemble('panel-full');
 const BLACK = 0, WHITE = 1, RED = 2, CYAN = 3, GREEN = 5, YELLOW = 7, LIGHT_RED = 10, DARK_GREY = 11, GREY = 12;
-const LIGHT_GREEN = 13, LIGHT_GREY = 15;
+const LIGHT_GREEN = 13, LIGHT_BLUE = 14, LIGHT_GREY = 15;
 const BAR = 255, BAR_PART = (n) => 247 + n; // a whole character of bar, and one with its left n columns
 const MESSAGE = {
   CAR: 'FIRE: HANDBRAKE. STANDING STILL: GET OUT',
@@ -24,6 +24,7 @@ const MESSAGE = {
 /** How many passes a message is up: 50 frames a second, at least 4 seconds or 0.14 s a character + 1.5. */
 const frames = (text) => Math.max(200, text.length * 7 + 75);
 const NO_JOB = 'NO JOB. FOLLOW THE ARROW TO A "J".';
+const RADIO = 'RADIO SID FM: NEON MILE';
 const fund = (money) => `ELECTION FUND: $${money} / $25000`;
 
 const run = (body, prg = game, options = { honk: false, traffic: { spawn: false } }) =>
@@ -128,7 +129,7 @@ test('the flooded car\'s message: up a second, then a character every 6 frames t
     assert.deepEqual(seen, wanted);
   }));
 
-test('the money, heat, health and ammo as they change: digits, lit stars that flash, the bars and what fire does', () =>
+test('the money, heat, health and ammo as they change: digits, lit stars that flash, the bars and what fire does; the radio in a car, the fund on foot', () =>
   run(async (vice, w) => {
     const before = await missed(vice, L);
     await set(vice, w, { money: [0x34, 0x12, 0x00], ammo: [0x07] }, 'money and ammo');
@@ -182,9 +183,17 @@ test('the money, heat, health and ammo as they change: digits, lit stars that fl
     for (const c of lit) if (runs.length && runs[runs.length - 1].c === c) runs[runs.length - 1].n++; else runs.push({ c, n: 1 });
     assert.ok(runs.length >= 4, 'it flashes');
     for (const r of runs.slice(1, -1)) assert.equal(r.n, 12, 'twelve frames a colour');
-    // The election fund shows the money without leading zeros once the message has gone.
+    // Once the message has gone, in a car the radio (src/radio.asm's idle) in light blue; on foot the election
+    // fund, the money without leading zeros, in dark grey.
     await hold(vice, w, 0, frames(MESSAGE.CAR), 'until the first message has gone');
+    assert.equal((await readPanel(vice))[2], RADIO);
+    assert.deepEqual((await readRows(vice))[2].colours, Array(40).fill(LIGHT_BLUE), 'the radio in light blue');
+    await pass(vice, L, w, JOY.FIRE, 'out of the car');
+    assert.equal(w.player.on, 1);
+    // (The fund comes in the last of these, its colour a frame after.)
+    await hold(vice, w, 0, frames(MESSAGE.FOOT) + 1, 'until its message has gone');
     assert.equal((await readPanel(vice))[2], fund(1234));
+    assert.deepEqual((await readRows(vice))[2].colours, Array(40).fill(DARK_GREY), 'the fund in dark grey');
     await set(vice, w, { money: [0x00, 0x00, 0x00] }, 'no money');
     assert.equal((await readPanel(vice))[2], fund(0), 'and follows the money');
     assert.equal(await missed(vice, L) - before, 0, 'no frame was late');
@@ -205,6 +214,6 @@ test('flat out east with traffic and Big Honk while the first message goes: no f
       if (!changedAt && (await readPanel(vice))[2] !== MESSAGE.CAR) changedAt = frame;
     }
     assert.ok(changedAt > 60, `the message went at full speed (${changedAt} frames in, at ${w.car.vx})`);
-    assert.equal((await readPanel(vice))[2], fund(0));
+    assert.equal((await readPanel(vice))[2], RADIO);
     assert.equal(await missed(vice, F) - before, 0, 'no frame was late');
   }));

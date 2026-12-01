@@ -29,12 +29,16 @@ export const MOST = 1400;
 // they are in the file: as the model's after it is made (Radio's constructor).
 export const VAR_LIST = [
   ['tick', 1], ['shift', 1], ['opos', 3], ['pos', 3], ['trans', 3], ['inst', 3], ['dur', 3], ['left', 3], ['pnote', 3],
-  ['note', 3], ['ins', 3], ['age', 3], ['gate', 3], ['s_flo', 3], ['s_fhi', 3], ['s_ctrl', 3], ['s_ad', 3], ['s_sr', 3],
+  ['ins', 3], ['age', 3], ['gate', 3], ['s_flo', 3], ['s_fhi', 3], ['s_ctrl', 3], ['s_ad', 3], ['s_sr', 3],
 ];
 export const VARS = VAR_LIST.reduce((n, [, size]) => n + size, 0);
 export const PW = 0x800; // every voice's pulse width, the siren's too (src/police.asm), which radio.init sets
 const FIELDS = ['ad', 'sr', 'slide', 'c1', 'c2', 'n1', 'n2']; // (c2 after c1, n2 after n1: the player reads
 // an instrument's second entry INSTS on from its first)
+// A wave entry's note as the player reads it: one more, so that it needs no 1 of its own to put b-6 at the
+// start of the table (tools/tune.mjs's frequency), still seven bits.
+const PLUS1 = new Set(['n1', 'n2']);
+const plus1 = (n) => (n & 0x80) | ((n + 1) & 0x7f);
 
 /**
  * The tune in the radio's bytes: orders and patterns as tools/tune.mjs's compile (but a pattern is found by
@@ -50,7 +54,7 @@ export function compileRadio(tune) {
     if (ins.pw !== PW) throw new Error(`instrument ${ins.name}: the car radio's pulse width is the siren's, $800`);
     if (ins.loop !== null || ins.wave.length > 2) throw new Error(`instrument ${ins.name}: the car radio's waves are one or two entries`);
     const [w1, w2 = w1] = ins.wave;
-    const note = (w) => (w.absolute ? 0x80 | w.note : w.note & 0x7f);
+    const note = (w) => (w.absolute ? 0x80 | w.note : w.note & 0x7f); // (an absolute one is at most TOP_NOTE)
     return { ad: ins.ad, sr: ins.sr, c1: w1.ctrl, n1: note(w1), c2: w2.ctrl, n2: note(w2), slide: ins.slide & 0xff };
   });
   const { ostart, orders, patterns, steps } = sequence(tune, { ownRounds: true });
@@ -65,7 +69,7 @@ export function compileRadio(tune) {
     speed: tune.speed, ostart, orders, pStart, patterns, insts, steps,
     credit: { title: tune.title, author: tune.author, released: tune.released },
   };
-  c.size = ostart.length + orders.length + pStart.length + at + insts.length * FIELDS.length + 2 * TABLE.length;
+  c.size = VOICES + orders.length + pStart.length + at + insts.length * FIELDS.length + 2 * TABLE.length;
   if (c.size + VARS > 256) throw new Error(`the car radio's tune is ${c.size} bytes: with its player's ${VARS} more than its page`);
   return c;
 }
@@ -78,13 +82,13 @@ export function emitRadio(c, source) {
     `; Made by tools/radio.mjs from ${source}: change that, not this.`,
     `${label('SPEED')}= ${c.speed}`,
     `${label('INSTS')}= ${c.insts.length}`,
-    `${label('ostart')}.byte ${c.ostart.join(', ')}`,
     `${label('orders')}`,
     bytes(c.orders),
     `${label('p_start')}.byte ${c.pStart.join(', ')}`,
     `${label('patterns')}`,
     ...c.patterns.map((p) => bytes(p)),
-    ...FIELDS.flatMap((name) => [`${label('i_' + name)}`, bytes(c.insts.map((i) => i[name]))]),
+    ...FIELDS.flatMap((name) => [`${label('i_' + name)}`, bytes(c.insts.map((i) => (PLUS1.has(name) ? plus1(i[name]) : i[name])))]),
+    `${label('voff')}.byte 0, 7, 14 ; each voice's registers (src/radio.asm's put)`,
     `${label('f_lo')}.byte ${TABLE.map((f) => '$' + (f & 255).toString(16).padStart(2, '0')).join(', ')}`,
     `${label('f_hi')}.byte ${TABLE.map((f) => '$' + (f >> 8).toString(16).padStart(2, '0')).join(', ')}`,
     '; The player\'s variables, as they start.',
@@ -123,8 +127,7 @@ export class Radio {
     this.tick = 0;
     const v3 = (x) => new Array(VOICES).fill(x);
     Object.assign(this, {
-      opos: [...c.ostart], pos: v3(0), trans: v3(0), inst: v3(0), dur: v3(0), left: v3(1), pnote: v3(0), note: v3(0),
-      ins: v3(0), age: v3(2), gate: v3(0xfe),
+      opos: [...c.ostart], pos: v3(0), trans: v3(0), inst: v3(0), dur: v3(0), left: v3(1), pnote: v3(0), ins: v3(0), age: v3(2), gate: v3(0xfe),
       s_flo: v3(0), s_fhi: v3(0), s_ctrl: v3(0), s_ad: v3(0), s_sr: v3(0),
     });
     for (let x = 0; x < VOICES; x++) {
@@ -195,7 +198,6 @@ export class Radio {
           continue;
         }
         const i = c.insts[(this.ins[x] = this.inst[x])];
-        this.note[x] = this.pnote[x];
         this.age[x] = 0;
         this.s_ad[x] = i.ad;
         this.s_sr[x] = i.sr;
@@ -222,7 +224,8 @@ export class Radio {
       const [ctrl, n] = this.age[x] ? [i.c2, i.n2] : [i.c1, i.n1];
       this.age[x]++;
       this.s_ctrl[x] = ctrl;
-      const f = frequency(n & 0x80 ? n & 0x7f : (n + this.note[x]) & 0x7f);
+      // The note being played is still pnote: what is read ahead comes in a step's last frame, the third or later.
+      const f = frequency(n & 0x80 ? n & 0x7f : (n + this.pnote[x]) & 0x7f);
       this.s_flo[x] = f & 0xff;
       this.s_fhi[x] = f >> 8;
     }

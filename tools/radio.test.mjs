@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BOTTOM, PW, RESTORE, Radio, SKIP, VARS, compileRadio, emitRadio } from './radio.mjs';
-import { TOP_NOTE, compile, frequency, noteNumber, parseTune } from './tune.mjs';
+import { REST, TOP_NOTE, compile, frequency, noteNumber, parseTune } from './tune.mjs';
 
 const head = 'title T\nauthor A\nreleased 2026 B\n';
 const radio = (body) => compileRadio(parseTune(head + body));
@@ -42,7 +42,7 @@ test('what the car radio will not play is said', () => {
   for (const [body, error] of wrong) assert.throws(() => radio(body), error, body);
   const long = Array.from({ length: 12 }, (_, i) => `pattern q${i}\n  @sq ${'c-4 d-4 '.repeat(8)}\n`).join('');
   assert.throws(() => radio(good + long + 'voice1 ' + Array.from({ length: 12 }, (_, i) => `q${i}`).join(' ') + '\nvoice2 q0\nvoice3 q0\n'),
-    /the car radio's tune is \d+ bytes: with its player's 50 more than its page/);
+    /the car radio's tune is \d+ bytes: with its player's 47 more than its page/);
   assert.throws(() => compile(parseTune(head + good.replace('sq', 'sq slide=-1') + voices)), /instrument sq: slide is for the car radio/);
 });
 
@@ -69,7 +69,7 @@ test('the emitted tune: its tables, and the variables as the model starts them, 
   assert.match(inc, new RegExp(`^pnote +\\.byte ${[48, 48, 48].join(', ')}$`, 'm'));
   const vars = inc.slice(inc.indexOf('; The player')).match(/\.byte [^\n]*/g).map((l) => l.split(',').length);
   assert.equal(vars.reduce((a, b) => a + b), VARS);
-  assert.equal(VARS, 50);
+  assert.equal(VARS, 47);
   assert.ok(c.size + VARS <= 256);
 });
 
@@ -144,7 +144,7 @@ test('NEON MILE: 23 s round, again and again the same, and every frame the model
   const r = new Radio(c), round = 192 * 6, first = [];
   for (let f = 0; f < 2 * round; f++) {
     r.frame();
-    assert.ok(r.note.every((n) => n <= TOP_NOTE) && r.sid.every((b) => b >= 0 && b < 256), `frame ${f + 1}`);
+    assert.ok(r.pnote.every((n) => n === REST || n <= TOP_NOTE) && r.sid.every((b) => b >= 0 && b < 256), `frame ${f + 1}`);
     if (f < round) first.push(r.sid.slice());
     else assert.deepEqual(r.sid, first[f - round], `frame ${f + 1}: as a round before`);
   }

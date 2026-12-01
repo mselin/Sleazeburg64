@@ -12,9 +12,12 @@
 ; after going down, police.asm's downed), and this goes on to main_loop. It plays unless the raster is in the
 ; SKIP lines before the bottom interrupt, below the city's picture (216-249), where it could run into that
 ; interrupt and make the next frame start late; then the tune holds a frame (so it is a little slower in a busy
-; part of the city: about one frame in forty on the long drive). As tools/tune.mjs's player, a step is SPEED frames, and each voice reads one event ahead, in the
-; step's last frame, with a hard restart before a note. An instrument's first wave entry is its note's first
-; frame, the second the rest of it, and from the third frame its frequency's top byte slides.
+; part of the city: about one frame in forty on the long drive). As tools/tune.mjs's player, a step is SPEED
+; frames, and each voice reads one event ahead, in the step's last frame, with a hard restart before a note. An
+; instrument's first wave entry is its note's first frame, the second the rest of it, and from the third frame
+; its frequency's top byte slides.
+;
+; In a car, when the panel has no message, its row 3 says what is playing (idle, from status.asm's draw_row3).
 ;
 ; It shares the SID with the game's sounds, which come first: voice 1 the siren (src/police.asm), voice 2 the
 ; helicopter's chop (src/heli.asm) and voice 3 Big Honk's honk (src/honk.asm). While a sound has its voice the
@@ -40,18 +43,17 @@ init            lda #0                  ; voices 2 and 3's pulse width $0800, fo
                 .section radio_code
 frame           lda VIC_CTRL1           ; raster lines 256-311: the bottom interrupt has been
                 bmi play
-                lda VIC_RASTER
-                cmp #BOTTOM             ; and 250-255
+                lda VIC_RASTER          ; and 0-215, 250-255
+                sec
+                sbc #BOTTOM - SKIP
+                cmp #SKIP
                 bcs play
-                cmp #BOTTOM - SKIP
-                bcc play
                 jmp main_loop           ; too near it: the tune holds
 
 play            ldx #2
                 lda foot.on
                 beq steps
--               lda #$fe                ; on foot: nothing goes on, and the voices are let go
-                sta gate,x
+-               jsr hold                ; on foot: nothing goes on, and the voices are let go
                 dex
                 bpl -
                 jmp output
@@ -66,9 +68,7 @@ new_step        dec left,x              ; the first frame of a step: what was re
                 ldy pnote,x
                 cpy #REST
                 beq gate_set
-                tya                     ; a note
-                sta note,x
-                ldy inst,x
+                ldy inst,x              ; a note (pnote, which stays till the step's last frame: SPEED 3 or more)
                 tya
                 sta ins,x
                 lda i_ad,y
@@ -86,15 +86,50 @@ step_on         dex
 same_step       dec tick
                 bne ages
                 ldx #2                  ; the last frame of a step: read on where an event ends
-read_on         lda left,x
-                cmp #1
+read_on         ldy left,x
+                dey
                 bne read_on_next
-                jsr read_event
-                lda pnote,x
-                cmp #REST
+read_event      ldy pos,x               ; the next event of the pattern: pnote (REST, or the note transposed),
+                inc pos,x               ; dur and inst
+                lda patterns,y
+                cmp #$ff                ; the end of the pattern
+                bne event
+next_pattern    ldy opos,x              ; the next pattern from the voice's list, and any transposition on the way
+                inc opos,x
+                lda orders,y
+                cmp #$ff                ; the list goes round
+                bne +
+                lda orders + 1,y
+                sta opos,x
+                bcs next_pattern        ; (always)
++               cmp #$80
+                bcc +
+                adc #$5f                ; (carry set: $a0 is none)
+                sta trans,x
+                jmp next_pattern
++               tay
+                lda p_start,y
+                sta pos,x
+                bcc read_event          ; (always: carry clear)
+event           cmp #$c0                ; an instrument
+                bcc +
+                and #$1f
+                sta inst,x
+                bcs read_event          ; (always)
++               cmp #$80                ; how long
+                bcc +
+                and #$3f
+                adc #0                  ; (carry set: one more)
+                sta dur,x
+                bcc read_event          ; (always)
++               cmp #REST
+                beq +
+                clc
+                adc trans,x
++               sta pnote,x
+                cmp #REST               ; (a note is at most TOP_NOTE, below it: tools/tune.mjs)
                 beq read_on_next
-                lda #$fe                ; a note next: the hard restart
-                sta gate,x
+                jsr hold                ; a note next: the hard restart
                 lda #0
                 sta s_ad,x
                 sta s_sr,x
@@ -105,13 +140,8 @@ ages            ldx #2                  ; each voice's note: its first frame, it
 each_age        ldy ins,x
                 lda age,x
                 cmp #2
-                bcc +
-                lda s_fhi,x
-                clc
-                adc i_slide,y
-                sta s_fhi,x
-                jmp age_on
-+               inc age,x
+                bcs slide
+                inc age,x
                 lsr a                   ; the second frame: the instrument's second entry
                 tya
                 bcc +
@@ -122,11 +152,9 @@ each_age        ldy ins,x
                 lda i_n1,y
                 bmi +                   ; that note, whatever is played
                 clc
-                adc note,x              ; (seven bits: $74 is -12)
-+               and #$7f
-                clc                     ; its frequency: from the table's octave (b-6 to a#7), halved for each
-                adc #1                  ; octave down
-                ldy #7
+                adc pnote,x             ; (seven bits: $75 is -12)
++               and #$7f                ; its frequency: from the table's octave (b-6 to a#7), halved for each
+                ldy #7                  ; octave down (tools/radio.mjs adds the 1 that puts b-6 first)
 -               cmp #12
                 bcc +
                 sbc #12
@@ -138,13 +166,17 @@ each_age        ldy ins,x
                 sta s_flo,x
                 lda f_hi,y
                 ldy shift
-                beq +
+                beq fhi
 -               lsr a
                 ror s_flo,x
                 dey
                 bne -
-+               sta s_fhi,x
-age_on          dex
+                beq fhi                 ; (always)
+slide           lda s_fhi,x
+                clc
+                adc i_slide,y
+fhi             sta s_fhi,x
+                dex
                 bpl each_age
 
 output          ldx #0                  ; voice 1: the siren's while it is heard
@@ -180,11 +212,11 @@ voice3          inx                     ; voice 3: Big Honk's while he honks
                 lda #honk.VOICE_AD
                 sta SID + 19
                 jsr hold
-                jmp main_loop
+                bne done                ; (always)
 +
 .endif
                 jsr put
-                jmp main_loop
+done            jmp main_loop
 
 hold            lda #$fe                ; voice X's note silent till its next
                 sta gate,x
@@ -204,52 +236,23 @@ put             ldy voff,x              ; voice X as the radio means it: its env
                 sta SID + 4,y
                 rts
 
-; The next event of voice X's pattern, read ahead: pnote (REST, or the note transposed), dur and inst.
-read_event      ldy pos,x
-                inc pos,x
-                lda patterns,y
-                cmp #$ff                ; the end of the pattern
-                bne +
-                jsr next_pattern
-                jmp read_event
-+               cmp #$c0                ; an instrument
-                bcc +
-                and #$1f
-                sta inst,x
-                bcs read_event          ; (always)
-+               cmp #$80                ; how long
-                bcc +
-                and #$3f
-                adc #0                  ; (carry set: one more)
-                sta dur,x
-                bcc read_event          ; (always)
-+               cmp #REST
+; The panel's row 3 with no message (status.asm's draw_row3): on foot the election fund (status.asm), in a car
+; the radio, the station and the tune, in light blue. (The design's line scrolls; this one fits.)
+idle            lda foot.on
                 beq +
-                clc
-                adc trans,x
-+               sta pnote,x
-                rts
-
-; Voice X's next pattern from its list, and any transposition on the way.
-next_pattern    ldy opos,x
-                inc opos,x
-                lda orders,y
-                cmp #$ff                ; the list goes round
-                bne +
-                lda orders + 1,y
-                sta opos,x
-                bcs next_pattern        ; (always)
-+               cmp #$80
-                bcc +
-                adc #$5f                ; (carry set: $a0 is none)
-                sta trans,x
-                jmp next_pattern
-+               tay
-                lda p_start,y
-                sta pos,x
-                rts
-
-voff            .byte 0, 7, 14          ; each voice's registers
+                jmp status.fund
++               lda #LIGHT_BLUE
+                jsr status.row3_colour
+show            ldx #size(station) - 1
+-               lda station,x
+                sta status.PANEL + status.ROW3,x
+                dex
+                bpl -
+                ldx #size(station)
+                jmp status.spaces
+                .enc "screen"
+station         .text "radio sid fm: neon mile"
+                .enc "none"
 
                 .send
 

@@ -31,8 +31,8 @@ voice 3 Big Honk's honk). It must be original, with title, author and copyright 
    keeping the arrow and the S above the band. Full e2e 188/188 after it.
 4. In a car only, and sharing the SID (busy mask, restore, police `quiet` fix; see Established). Check: e2e:
    no radio on foot; a busy voice left to its effect. Status: done (`tests/e2e/radio-game.test.mjs`).
-5. The panel's row 3 `RADIO` line in a car when no message shows (light blue 14, scrolling). Check: a
-   picture test. Status: to do.
+5. The panel's row 3 `RADIO` line in a car when no message shows (light blue 14). Check: e2e
+   `panel.test.mjs` (text and colour in a car, the fund on foot). Status: done (see Established, row 3).
 6. An original tune (`music/*.txt`), credit in `music/README.md`. A VICE recording sent to the owner. Docs:
    ROADMAP, NOTES, HANDOVER. Full `make test`. PR "Closes #172", merged when green. Status: to do.
 
@@ -74,9 +74,16 @@ voice 3 Big Honk's honk). It must be original, with title, author and copyright 
   free voice gets all 7. The radio never writes $d418. On foot the sequencer holds and free voices' gates go
   off; back in a car it resumes. An effect's first frame may use the radio's leftover ADSR: accepted (each
   effect soon gates off and on).
-- The radio as built: code 492 of radio_code's 512 bytes (room.sh: 20 free at main.asm:814); the page at $4400
-  holds the tune (199 bytes) and the 50 bytes of variables, as they start (emitted by `tools/radio.mjs` from the
-  model's constructor, so nothing clears or sets them at start), 7 free. `radio.init` (once_sq) only sets voices
+- The radio as built: code 511 of radio_code's 512 bytes (room.sh: 1 free at main.asm:816); the page at $4400
+  holds the tune (199 bytes), `voff` (3) and the 47 bytes of variables, as they start (emitted by
+  `tools/radio.mjs` from the model's constructor, so nothing clears or sets them at start), 10 free (main.asm:841).
+  Room for row 3 came from: `read_event` and `next_pattern` inlined in `read_on`, the slide falling into `fhi`,
+  `voff` in the page, no `note` variable (pnote stays till the step's last frame: SPEED 3 or more; the octave
+  table's +1 is in i_n1/i_n2, `tools/radio.mjs` PLUS1), no `ostart` table. Most in a frame now 1,261 cycles.
+- Row 3 (`status.asm` draw_row3 -> `radio.idle`, in radio_code: EXTRA_CODE has 0 free): with no message, on foot
+  `status.fund` (dark grey), in a car `RADIO SID FM: NEON MILE` (23 characters: no scrolling needed) in light
+  blue. Every change of `foot.on` that lasts goes through `foot.asm` hint, which says a message, so the line
+  changes only when a message expires (redraw3). `radio.init` (once_sq) only sets voices
   2 and 3's pulse width to $0800; voice 1's is police init's. No instrument has a pulse width of its own.
 - NEON MILE (`music/neon-mile.txt`): E minor, 125 bpm (speed 6), bass voice 1 (a bar, transposed), drums voice
   2 (a bar), lead voice 3 (eight bars of melody, four of rest): a 23.04 s round. Voices go round on their own
@@ -120,6 +127,9 @@ Branch `claude/confident-euler-70sqzi` from main 21cb7e2 (no PR yet).
   the model's (told foot and busy from `foot.on`, `police.wail|tone`, `police.hook`; played or held), every free
   voice's SID registers are what the radio means, $d418 15. Test 1: in a car, out, back in. Test 2: a police car's
   siren on (voice 1 = `police.note_lo/hi/gate[tone]`, 0, 8, 0, $f0) and off (voice 1 silent, then the radio's).
+- Step 5: `src/radio.asm` (idle, the golf above), `src/status.asm` (draw_row3 -> radio.idle; `fund`, `spaces`),
+  `tools/radio.mjs` (no `note`, PLUS1, `voff` emitted, no `ostart`), `tools/radio.test.mjs` (VARS 47),
+  `tests/e2e/radio.test.mjs` (a `status` stub), `tests/e2e/panel.test.mjs` (tests 4 and 5: the radio in a car).
 
 ## Verification
 
@@ -137,6 +147,8 @@ Branch `claude/confident-euler-70sqzi` from main 21cb7e2 (no PR yet).
 - Step 4: `tests/e2e/radio-game.test.mjs` 2/2 (7 s). Three deliberate breaks in `src/radio.asm`, each caught:
   voice 1 not left to the siren (the model check), the radio writing voice 1 over the siren (the SID check), on
   foot gates $ff not $fe (let go). Not yet run: the full `make test` with it.
+- Step 5: `make`, `make c128` OK; tools tests 48/48 (the model equal, frame by frame, to the one before);
+  e2e radio 2/2 (most 1261 cycles), radio-game 2/2, panel 5/5. Not yet run: the full `make test`.
 
 ## Dead ends
 
@@ -147,9 +159,9 @@ Branch `claude/confident-euler-70sqzi` from main 21cb7e2 (no PR yet).
 
 ## Next
 
-Step 5: the panel's row 3 `RADIO` line. Read `src/status.asm` (draw_row3's `idle`, ELECTION FUND in dark grey
-via row3_colour) and the design's words; find room (radio_code 20 free, others 0-12): a short text of at most
-40 characters needs no scrolling, e.g. `RADIO KSLZ: NEON MILE`. Then a picture test of row 3 in a car.
+Step 6: credit NEON MILE in `music/README.md` ("Our own tunes"); a VICE recording of it in a car (scratch) sent
+to the owner; ROADMAP (#172's entry, the arrow's 16 px), NOTES (row 3, the arrow's bottom, the radio's room);
+HANDOVER trimmed; full `make test` and `make test-c128`; PR "Closes #172", merged when green.
 
 ## Subagent files
 

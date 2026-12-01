@@ -141,6 +141,14 @@ honk            .block
 flap            .byte 0
 VOICE_AD        = $${HONK_AD}
                 .bend
+status          .block                  ; (radio.idle's: the panel's row 3, not run here)
+PANEL           = $0400
+ROW3            = 80
+fund
+row3_colour
+spaces          rts
+                .bend
+LIGHT_BLUE      = 14
 
                 .dsection once_sq
                 .dsection radio_code
