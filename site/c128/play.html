@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Play Sleazeburg128 in your browser</title>
+    <meta name="description" content="Sleazeburg128, a top-down crime satire for the Commodore 128, in an emulated C128 in your browser.">
+    <link rel="icon" href="../icon-32.png" sizes="32x32" type="image/png">
+    <link rel="icon" href="../icon-16.png" sizes="16x16" type="image/png">
+    <link rel="apple-touch-icon" href="../icon-180.png">
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; background: #000; color: #ddd; font: 16px/1.5 system-ui, sans-serif; }
+      .screen { width: min(100vw, calc((100vh - 8rem) * 4 / 3)); min-width: 320px; aspect-ratio: 4 / 3; margin: 0 auto; }
+      p { max-width: 48rem; margin: 0.6rem auto; padding: 0 1rem; }
+      a { color: #8cf; }
+      small { color: #999; }
+    </style>
+  </head>
+  <body>
+    <div class="screen"><div id="game"></div></div>
+    <p>Press <b>Start Game</b>, then wait for the title picture: the emulated C128 starts the disk by itself. The cursor keys are the joystick in port 2 and <kbd>X</kbd> is fire. On a phone or tablet there is a pad and buttons on the screen. <a href="./">Back to Sleazeburg128</a>.</p>
+    <p><small>The emulator is <a href="https://github.com/EmulatorJS/EmulatorJS">EmulatorJS</a> 4.2.3 (GPL-3.0) running VICE's Commodore 128 (<a href="https://github.com/libretro/vice-libretro">vice-libretro</a>, GPL-2.0), loaded from EmulatorJS's own site, cdn.emulatorjs.org. It is not hosted here: it comes with the C128's ROMs, which are Commodore's. The game itself, <a href="sleazeburg128.d64">sleazeburg128.d64</a>, is this site's.</small></p>
+    <script>
+      // EmulatorJS's settings (its loader.js reads these globals). The core and its files come from the same
+      // pinned release as the loader; the game from here.
+      window.EJS_player = '#game';
+      window.EJS_core = 'c128';
+      window.EJS_gameName = 'Sleazeburg128';
+      window.EJS_gameUrl = 'sleazeburg128.d64';
+      window.EJS_pathtodata = 'https://cdn.emulatorjs.org/4.2.3/data/';
+    </script>
+    <script src="https://cdn.emulatorjs.org/4.2.3/data/loader.js"></script>
+  </body>
+</html>

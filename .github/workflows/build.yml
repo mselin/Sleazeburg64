@@ -33,7 +33,7 @@ jobs:
       - run: make c128
       - run: make test
       - name: Check the pages' HTML
-        run: npx --yes html-validate@11.21.1 site/index.html site/c128/index.html
+        run: npx --yes html-validate@11.21.1 site/index.html site/c128/index.html site/c128/play.html
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -77,7 +77,7 @@ jobs:
           cp build/sleazeburg64.prg build/sleazeburg64.d64 public/
           cp build/screenshot-autopilot.png public/screenshot.png
           mkdir -p public/c128
-          cp site/c128/index.html build/sleazeburg128.prg build/sleazeburg128.d64 public/c128/
+          cp site/c128/index.html site/c128/play.html build/sleazeburg128.prg build/sleazeburg128.d64 public/c128/
           cp build/screenshot-c128.png public/c128/screenshot.png
       # Named after the run's attempt, so that re-running this job (as the deploy step asks when GitHub Pages fails)
       # deploys its own upload: a run keeps the uploads of every attempt, and two of the same name stop the deploy

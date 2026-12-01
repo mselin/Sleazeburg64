@@ -89,3 +89,33 @@ They follow the KERNAL's public entry points rather than copying it, so programs
    emulator, plus a link to its source, as GPL-3.0 asks), so the page does not depend on someone else's site
    and can be tested in CI by loading it in Playwright's Chromium and comparing a screenshot, as the VICE tests
    do.
+
+## Sleazeburg128
+
+The C128 version (`docs/ROADMAP.md`, "Sleazeburg128") needs a C128 in C128 mode, and VirtualC64 Web is a C64
+only. Looked at on 1 December 2026, the one maintained browser emulator found that runs one is EmulatorJS with
+VICE's `x128` core (`vice_x128`, its system `c128`). Like the C64 core, it has Commodore's ROMs built in, the
+C128's this time, and there are no open ROMs for the C128.
+
+The owner's decision (1 December 2026), between (a) loading EmulatorJS from its own site, (b) hosting a copy here
+(which would publish the ROMs) and (c) no link: **(a)**. So:
+
+- **The page** is `site/c128/play.html`, published at `https://mselin.github.io/Sleazeburg64/c128/play.html` beside
+  the disk. It loads `https://cdn.emulatorjs.org/4.2.3/data/loader.js`, pinned to the 4.2.3 release, and sets
+  `EJS_pathtodata` to that folder, so that the rest of EmulatorJS and the core come from the same release. (Without
+  it the loader takes only its own path, and would look for them on our site.) The game is `sleazeburg128.d64`,
+  from the page's own folder. Nothing else is set: no ads (`EJS_AdUrl`), no netplay (`EJS_gameID`), and no threads,
+  which would need cross-origin isolation. EmulatorJS's update check runs only on localhost.
+- **The core's defaults suit the game** (vice-libretro's `libretro/libretro-core.c`): PAL, a joystick in port 2,
+  the 40-column screen, autostart, and true drive emulation with a 1571. EmulatorJS's keys: the cursor keys are the
+  RetroPad's pad, and X is its B, which the core makes fire. On a touch screen EmulatorJS shows a pad and buttons.
+- **What we serve** is the page and the game. The ROMs come from EmulatorJS's site, as part of its core.
+- **What runs where:** EmulatorJS's code runs in the mselin.github.io origin, which every page there shares, the
+  browser game's `localStorage` settings included. A subresource-integrity hash would cover only the loader, as it
+  loads the rest itself, so the page trusts that site's pinned release.
+- **Tests** (`tools/site.test.mjs`): the page's settings, the pinned release, and that the workflow checks and
+  publishes the page beside the disk it names. `tests/e2e/c128.test.mjs` autostarts the published disk in VICE's
+  x128 to the title picture in C128 mode, as the core autostarts it (with VICE's virtual drive here, as there is no
+  1571 ROM here).
+- **Not checked:** cdn.emulatorjs.org answers 403 from the assistant's environment, and running EmulatorJS in a
+  browser there was refused, so the page has not been run. The owner is to try it once it is live (#200).
