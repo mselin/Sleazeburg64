@@ -434,6 +434,33 @@ Decided: the two Rob Hubbard tunes are used in **test builds**, not in the publi
 - **Not yet heard by anyone.** The emulator test only shows that both tunes produce sound. How they sound,
   and how the sampled drums in the title tune come out on a real 6581, is for me to check on hardware.
 
+### Our own two tunes (#172)
+
+The published C64 version has two tunes of our own and no others (my decision, 29 November 2026): SUNSET DRIVE
+on the title page and NEON MILE on the car radio. Both are text files in `music/`, credited in
+`music/README.md`. Sleazeburg128's radio of several tunes is #176.
+
+- **SUNSET DRIVE**: `tools/tune.mjs` compiles it for `src/player.asm`, which plays it on the title picture
+  before anything is unpacked, so it costs nothing in play.
+- **NEON MILE**: its own smaller player, `src/radio.asm` (511 bytes of code in the city's characters 120-183,
+  freed by keying tile characters by their pixels only; the tune and its 47 bytes of variables in the page at
+  $4400, the old `char_colour`, which play never read). `tools/radio.mjs` compiles it and refuses what that
+  player cannot do (filter, volume, pulse width or sweep, a wave of more than two entries, speed under 3).
+- **When it plays**: at the end of the main loop, in the time a frame has left, unless that is in lines
+  216-249, where its 1,261 cycles at most could run into the bottom interrupt; then the tune holds a frame
+  (about one in forty on the long drive). The late-frame and frame-budget tests pass with it playing.
+- **Sharing the SID**: the siren has voice 1, the helicopter's chop voice 2 and Big Honk voice 3. While one of
+  them sounds the radio puts back only what that sound set up, and its own note there stays silent till its
+  next. The siren's `quiet` used to gate voice 1 off every frame with no heat; it now does so only as the siren
+  stops (`siren_off`). The volume is the siren's 15; the radio never writes it.
+- **The panel**: in a car with no message, row 3 says `RADIO SID FM: NEON MILE` in light blue. The design's line
+  scrolls when too long; this one fits in 23 characters, so it does not.
+- **The paint shop's arrow** found a flaw the radio only exposed: a sprite fetched on line 216 can make the
+  split's black band a pixel late. The arrow and its S now keep 16 pixels in from the bottom (the design's 10
+  elsewhere), above the band, as every other sprite does.
+- **Not yet heard on hardware**: I have a recording from VICE. How it sounds on a real 6581, with the siren
+  over it, is for me to hear.
+
 ## Setting up the environment
 
 ```bash
