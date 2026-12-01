@@ -241,7 +241,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     arrow to it (done): with heat, at the wheel, and the shop not on the screen (12 pixels in from its edges),
     the browser game's `edgeArrow`: a cyan arrow at the edge of the view, one of 16 ways (11.25 and 33.75
     degrees, from 64 × the smaller distance over the bigger), 400 pixels that way kept 10 pixels inside the
-    view, and an S on black 12 pixels back towards the player, kept 1 pixel inside. Worked out once a round
+    view (16 at the bottom, so it ends above the black band: #172), and an S on black 12 pixels back towards the player, kept 1 pixel inside. Worked out once a round
     (every 6 frames) from tables, with no square roots; the way's 11 × 11 picture is copied into the arrow's
     frame only when it changes; nothing is added to a frame with no heat.
   - **Hurt, and wasted** (done, the first part: cars). On foot, a car going faster than 45 pixels a second with
@@ -632,8 +632,18 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     transpositions, instruments with a wave table and a pulse sweep, a hard restart before each note), and
     has a model of the player that `tests/e2e/player.test.mjs` holds it to, every frame, through the tune and
     once round its loop.
-  - **The car radio's tune**: to do. It needs room in play (about 1 KB with the player, and memory in play is
-    full), raster time every frame, and a way to give up a voice while an effect has it.
+  - **The car radio's tune**: done. NEON MILE (`music/neon-mile.txt`), original, a 23 s round, plays while
+    the player is in a car; on foot it stops where it is and lets its voices go, and in a car again it goes on.
+    Its own small player (`src/radio.asm`, with `tools/radio.mjs` compiling the tune and a model of it that
+    `tests/e2e/radio.test.mjs` holds it to every frame, and `radio-game.test.mjs` in the game): no filter, no
+    pulse sweep, every voice's pulse width the siren's. Its code is in the city's characters 120-183 (the tile
+    characters are now keyed by their pixels only, 54 of them), the tune and its variables in the page at $4400
+    (the characters' colours, never read in play). It plays at the end of the main loop, in the time a frame has
+    left, and holds a frame when that ends below the city's picture (lines 216-249), too near the bottom
+    interrupt: at most 1,261 cycles, about 20 lines. A voice the siren, the helicopter or Big Honk has is
+    theirs: the radio puts back only what that sound set up, and its note there is silent till its next. In a
+    car with no message, the panel's last row says `RADIO SID FM: NEON MILE` in light blue (it fits: no
+    scrolling).
 - Loading from disk for anything that does not fit in memory at once.
 - NTSC support, if wanted.
 

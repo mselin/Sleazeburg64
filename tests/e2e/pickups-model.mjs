@@ -16,8 +16,9 @@ export const K = {
   PAINT_X: 304, PAINT_Y: 1192, MARKER: 0x0ec0 / 64, FLASH: [1, 3],
   // The arrow to it (arrow_round, arrow_axes): the view's size; r from which the offset along the smaller
   // distance is 255; bounds by place (the arrow's x, the S's x, the arrow's y, the S's y), as sprite positions;
-  // from the view to the arrow's sprite, by axis; the colour, cyan.
-  VIEW: [304, 161], A_CAP: 53, A_LOW: [36, 31, 59, 54], A_HIGH: [320, 325, 200, 205], A_K: [26, 49], CYAN: 3,
+  // from the view to the arrow's sprite, by axis; the colour, cyan. At the bottom, neither sprite lower than 194:
+  // all 21 of its lines above the black band under the city, as every sprite.
+  VIEW: [304, 161], A_CAP: 53, A_LOW: [36, 31, 59, 54], A_HIGH: [320, 325, 194, 194], A_K: [26, 49], CYAN: 3,
 };
 // 400 r / sqrt(1 + r * r), r = i / 64; and the S's offsets, 12 / sqrt(1 + r * r) by 16 and 12 r / sqrt(1 + r * r), r = i / 32.
 const A_OFF = Array.from({ length: K.A_CAP }, (_, i) => Math.round((400 * i) / 64 / Math.sqrt(1 + (i / 64) ** 2)));

@@ -48,24 +48,22 @@ test('every map byte names a tile that exists, and every tile uses real tile cha
   }
 });
 
-test('every tile character has one colour, and it is a multicolour one', () => {
+test('no two tile characters are alike, and they end before the car radio\'s room at character 120', () => {
   const used = new Set();
   for (const t of new Set(map)) for (let quarter = 0; quarter < 4; quarter++) used.add(tiles[quarter * 256 + t]);
+  const seen = new Map();
   for (const ch of used) {
-    const colour = tiles[1024 + ch];
-    assert.ok(colour >= 8 && colour <= 15, `character ${ch} has colour ${colour}: multicolour needs 8 to 15`);
+    assert.ok(ch < 120, `character ${ch} is in the car radio's room (src/main.asm, tools/assets.mjs)`);
+    const pixels = [...chars.subarray(ch * 8, ch * 8 + 8)].join(',');
+    assert.ok(!seen.has(pixels), `characters ${seen.get(pixels)} and ${ch} are alike`);
+    seen.set(pixels, ch);
   }
 });
 
-test('colour memory can be worked out a tile at a time: a tile\'s characters that show a colour show its colour', () => {
+test('colour memory is worked out a tile at a time: each tile has one colour, a multicolour one', () => {
   for (const t of new Set(map)) {
     const colour = tiles[1536 + t];
     assert.ok(colour >= 8 && colour <= 15, `tile ${t} has colour ${colour}: multicolour needs 8 to 15`);
-    for (let quarter = 0; quarter < 4; quarter++) {
-      const ch = tiles[quarter * 256 + t];
-      const ownColour = [...chars.subarray(ch * 8, ch * 8 + 8)].some((b) => [0, 2, 4, 6].some((s) => ((b >> s) & 3) === 3));
-      if (ownColour) assert.equal(tiles[1024 + ch], colour, `tile ${t}, character ${ch}`);
-    }
   }
 });
 

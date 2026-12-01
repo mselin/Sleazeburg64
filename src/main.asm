@@ -173,6 +173,7 @@ inits           jsr video.init          ; draws the first picture and sets up th
                 jsr people.init
 .endif
                 jsr foot.init
+                jsr radio.init
 .if ITEMS != 0
                 jsr pickups.init        ; after video.init: the window is where it starts
 .if CROWD != 0
@@ -231,8 +232,10 @@ ready           jsr input.read          ; A = which directions are held
                                         ; and published
 .if VIEWER == 0
                 jsr video.ahead         ; and with the time left, some of what the next pass may need
-.endif
+                jmp radio.frame         ; and the car radio, which goes on to main_loop
+.else
                 jmp main_loop
+.endif
 
 ignore          rti
 
@@ -710,6 +713,7 @@ char_of         lda cam_hi,x
                 .include "pickups.asm"
                 .include "police.asm"   ; (its code is with the code copied up: HIGH_CODE)
                 .include "heli.asm"     ; (in pieces, where there is room)
+                .include "radio.asm"    ; (in the city's characters 120-183, and a page of its own)
 .if CROWD != 0
                 .include "gun.asm"
 .endif
@@ -796,6 +800,8 @@ bss_end
 
 ; ---------- data ----------
                 * = $3800
+RADIO_CHAR      = 120                   ; (tools/assets.mjs: RADIO_FIRST_CHAR, HONK_FIRST_CHAR)
+HONK_CHAR       = 184
 .if VIEWER == 0                         ; (in the game, the font's blank characters 27-31 and 59, which no text
 charset         .binary "chars.bin", 0, 27 * 8 ; uses, hold some of the helicopter)
                 .dsection heli_font
@@ -805,7 +811,11 @@ charset         .binary "chars.bin", 0, 27 * 8 ; uses, hold some of the helicopt
                 .dsection heli_font2
                 .cerror * > charset + 60 * 8, "too much in the font's character 59"
                 .fill charset + 60 * 8 - *, 0
-                .binary "chars.bin", 60 * 8
+                .binary "chars.bin", 60 * 8, (RADIO_CHAR - 60) * 8
+                .dsection radio_code    ; the car radio's code, in characters 120-183 (tools/assets.mjs keeps the
+                .cerror * > charset + HONK_CHAR * 8, "the car radio's code runs into Big Honk" ; city's before)
+                .fill charset + HONK_CHAR * 8 - *, 0
+                .binary "chars.bin", HONK_CHAR * 8
 .else
 charset         .binary "chars.bin"     ; font in 0-63, tile characters after
 .endif
@@ -826,7 +836,13 @@ tile_tl         #room 0, 1      ; character for each quarter of a tile ...
 tile_tr         #room 1, 2
 tile_bl         #room 2, 3
 tile_br         #room 3, 4
-char_colour     .binary "tiles.bin", 1024, 256  ; ... the colour of each character
+.if VIEWER == 0                         ; (a page tools/assets.mjs leaves empty: the car radio's tune)
+radio_page      .dsection radio_data
+                .cerror * > radio_page + 256, "too much in the car radio's page"
+                .fill radio_page + 256 - *, 0
+.else
+                .binary "tiles.bin", 1024, 256
+.endif
 tile_kind       #room 5, 5      ; ... what each tile is to a car ...
 tile_colour     #room 6, 6      ; ... and its colour, for colour memory
 ; What waits after the tiles: the map, and the code start copies up and the code it runs once, which video.init

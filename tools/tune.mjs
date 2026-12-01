@@ -23,7 +23,7 @@
 // register in hex (41 pulse, 21 sawtooth, 11 triangle, 81 noise; bit 0, the gate, is taken away while the
 // voice is releasing), note a number of semitones above or below the note played, or =c-7 for that note
 // whatever is played. The last stays, or the list goes round again from a '|' in it. pw is the pulse width
-// (0-$fff), sweep a signed number added to it every frame.
+// (0-$fff), sweep a signed number added to it every frame. (slide is the car radio's: tools/radio.mjs.)
 //
 // A pattern's steps: a note (c-4 is middle C, c#4 the one above; a-4 is 440 Hz), '-' to hold the step
 // before for another step, '.' to rest, '@name' to play the notes after it with that instrument. Every voice
@@ -119,6 +119,7 @@ export function parseTune(text) {
           sr: inRange(number(a.sr ?? '$f0', 'sr'), 0, 255, 'sr'),
           pw: inRange(number(a.pw ?? '$800', 'pw'), 0, 0xfff, 'pw'),
           sweep: inRange(number(a.sweep ?? '0', 'sweep'), -128, 127, 'sweep'),
+          slide: inRange(number(a.slide ?? '0', 'slide'), -128, 127, 'slide'),
           wave,
           loop,
         });
@@ -198,9 +199,9 @@ const length = (pattern) => events(pattern).reduce((n, e) => n + e.steps, 0);
  */
 export function compile(tune) {
   const instruments = [...tune.instruments.values()];
-  if (instruments.length > 32) throw new Error('more than 32 instruments');
   const wctrl = [0, 0xff], wnote = [0x80, 0];
   const insts = instruments.map((ins) => {
+    if (ins.slide) throw new Error(`instrument ${ins.name}: slide is for the car radio`);
     const start = wctrl.length;
     for (const w of ins.wave) {
       wctrl.push(w.ctrl);
@@ -211,6 +212,26 @@ export function compile(tune) {
     return { ad: ins.ad, sr: ins.sr, pwl: ins.pw & 0xff, pwh: ins.pw >> 8, sweep: ins.sweep & 0xff, wave: start };
   });
   if (wctrl.length > 256) throw new Error('the instruments\' waves are longer than 256 frames');
+  const f = tune.filter;
+  return {
+    speed: tune.speed,
+    filter: f ? [f.cutoff & 7, f.cutoff >> 3, (f.res << 4) | f.voices.reduce((b, v) => b | (1 << (v - 1)), 0)] : [0, 0, 0],
+    volume: ((f ? f.mode : 0) << 4) | tune.volume,
+    ...sequence(tune),
+    insts,
+    wctrl,
+    wnote,
+    credit: { title: tune.title, author: tune.author, released: tune.released },
+  };
+}
+
+/**
+ * The tune's patterns and each voice's list of them, in bytes (as compile says), for both players: { ostart,
+ * orders, patterns, steps: { before, after } }. Instruments are numbered as the tune lists them.
+ */
+export function sequence(tune, { ownRounds = false } = {}) {
+  const instruments = [...tune.instruments.values()];
+  if (instruments.length > 32) throw new Error('more than 32 instruments');
   const used = [...new Set(tune.voices.flatMap((v) => v.entries.map((e) => e.pattern)))];
   const patterns = used.map((name) => {
     const pattern = tune.patterns.get(name);
@@ -266,32 +287,22 @@ export function compile(tune) {
     orders.push(0xff, loopAt);
     return { before, after };
   });
-  for (let v = 1; v < VOICES; v++)
-    if (steps[v].before !== steps[0].before || steps[v].after !== steps[0].after)
+  // Each voice goes round on its own with ownRounds (the car radio's), and the longest round is the tune's: the
+  // others must go into it a whole number of times.
+  const after = ownRounds ? Math.max(...steps.map((s) => s.after)) : steps[0].after;
+  for (let v = 0; v < VOICES; v++)
+    if (steps[v].before !== steps[0].before || (ownRounds ? after % steps[v].after : steps[v].after !== after))
       throw new Error(`voice${v + 1} plays ${steps[v].before} + ${steps[v].after} steps, voice1 ${steps[0].before} + ${steps[0].after}`);
   if (orders.length > 256) throw new Error('the voices\' lists are longer than 256 bytes');
-  const f = tune.filter;
-  return {
-    speed: tune.speed,
-    filter: f ? [f.cutoff & 7, f.cutoff >> 3, (f.res << 4) | f.voices.reduce((b, v) => b | (1 << (v - 1)), 0)] : [0, 0, 0],
-    volume: ((f ? f.mode : 0) << 4) | tune.volume,
-    ostart,
-    orders,
-    patterns,
-    insts,
-    wctrl,
-    wnote,
-    steps: steps[0],
-    credit: { title: tune.title, author: tune.author, released: tune.released },
-  };
+  return { ostart, orders, patterns, steps: { before: steps[0].before, after } };
 }
 
-const bytes = (list) => {
+export const bytes = (list) => {
   const lines = [];
   for (let i = 0; i < list.length; i += 16) lines.push('                .byte ' + list.slice(i, i + 16).map((b) => '$' + b.toString(16).padStart(2, '0')).join(', '));
   return lines.join('\n');
 };
-const label = (name) => name.padEnd(16);
+export const label = (name) => name.padEnd(16);
 
 /** The .inc src/player.asm is assembled with: the tune's constants and tables. */
 export function emit(c, source) {

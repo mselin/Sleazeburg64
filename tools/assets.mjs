@@ -11,9 +11,8 @@
 //   3  the character's own colour (one of the first eight C64 colours, set per tile)
 // A city tile is 16x16 screen pixels, so 8x16 of these wide pixels, and is drawn with four characters.
 //
-// Every tile has one colour, and the program works out colour memory a tile at a time from the map. Two
-// tiles of different colours share a character only if it has no pixels of value 3, which is the only value
-// the colour shows in, so every character still shows in the colour it was drawn with.
+// Every tile has one colour, and the program works out colour memory a tile at a time from the map, so a
+// character shows in the colour of the tile it is in: tiles share a character whenever its pixels are the same.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BLD, CITY_CHECKSUM, FOUNT, GRASS, LOT, MW, PB, PLAZA, ROAD, TREE, WALK, WATER, checksum, generate, hash } from './city.mjs';
@@ -26,16 +25,13 @@ const ROOF = { 1: WHITE, 2: RED, 3: CYAN, 4: PURPLE, 6: BLUE, 8: YELLOW, 9: RED,
 
 // ---------- characters ----------
 const chars = []; // each an array of 8 bytes
-const charColours = []; // the colour memory value for each of them
 const charIndex = new Map();
-function charFor(rows, colour) {
+function charFor(rows) {
   const bytes = rows.map((r) => r.reduce((b, v) => (b << 2) | v, 0));
-  const ownColour = rows.some((r) => r.includes(3));
-  const key = bytes.join(',') + (ownColour ? `/${colour}` : '');
+  const key = bytes.join(',');
   if (!charIndex.has(key)) {
     charIndex.set(key, FIRST_TILE_CHAR + chars.length);
     chars.push(bytes);
-    charColours.push(colour | 8); // 8 and up: the character is drawn in multicolour
   }
   return charIndex.get(key);
 }
@@ -46,7 +42,7 @@ const tileIndex = new Map();
 /** Register a tile from a function giving the value (0-3) of each of its 8x16 wide pixels. */
 function tile(colour, at) {
   const quarter = (x0, y0) =>
-    charFor(Array.from({ length: 8 }, (_, y) => Array.from({ length: 4 }, (_, x) => at(x0 + x, y0 + y))), colour);
+    charFor(Array.from({ length: 8 }, (_, y) => Array.from({ length: 4 }, (_, x) => at(x0 + x, y0 + y))));
   const t = { tl: quarter(0, 0), tr: quarter(4, 0), bl: quarter(0, 8), br: quarter(4, 8), col: colour | 8 };
   const key = [t.tl, t.tr, t.bl, t.br, t.col].join(',');
   if (!tileIndex.has(key)) {
@@ -203,9 +199,9 @@ for (let code = 0; code < FIRST_TILE_CHAR; code++) {
 }
 chars.forEach((bytes, n) => charset.set(bytes, (FIRST_TILE_CHAR + n) * 8));
 
-// Four tables of 256 giving each tile's characters, then the colour of each character (font characters are
-// white, so text drawn in the city's character mode would show as two-colour text), then each tile's kind,
-// then each tile's colour, which is what goes into colour memory.
+// Four tables of 256 giving each tile's characters, then a page left empty (it was each character's colour,
+// which nothing reads: the game keeps its car radio there), then each tile's kind, then each tile's colour,
+// which is what goes into colour memory.
 const tileData = new Uint8Array(7 * 256);
 // The program keeps other things in each table by tile after its first TILE_ROOM entries (src/main.asm).
 export const TILE_ROOM = 80;
@@ -216,15 +212,15 @@ tiles.forEach((t, n) => {
   tileData[512 + n] = t.bl;
   tileData[768 + n] = t.br;
 });
-tileData.fill(1, 1024, 1024 + FIRST_TILE_CHAR);
-charColours.forEach((c, n) => (tileData[1024 + FIRST_TILE_CHAR + n] = c));
 tileKinds.forEach((k, n) => (tileData[1280 + n] = k));
 tiles.forEach((t, n) => (tileData[1536 + n] = t.col));
 // The idle graphics the video chip shows between the city and the panel come from the last byte of the
 // character set. It has to be empty, so those lines show the background colour.
 if (FIRST_TILE_CHAR + chars.length > 255) throw new Error('character 255 is needed empty');
-// The characters after the tile characters hold Big Honk's sprite (see below), where the video chip can see it.
-if (FIRST_TILE_CHAR + chars.length > HONK_FIRST_CHAR) throw new Error('the tile characters run into Big Honk');
+// The game keeps its car radio's code in the characters after the tile characters (src/main.asm), then Big
+// Honk's sprite (see below), where the video chip can see it.
+export const RADIO_FIRST_CHAR = 120; // the radio's code from character 120: $3bc0, 512 bytes up to Big Honk
+if (FIRST_TILE_CHAR + chars.length > RADIO_FIRST_CHAR) throw new Error('the tile characters run into the car radio');
 honkFrames().forEach((bytes, n) => charset.set(bytes, HONK_FIRST_CHAR * 8 + n * 64));
 
 // The status panel's bars (src/status.asm), after him: character 247 + n has the bar's left n pixel columns

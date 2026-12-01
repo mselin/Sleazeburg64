@@ -494,13 +494,13 @@ put             sta PANEL,x
 
 ; ---------- row 3 ----------
 
-; The message, scrolled as far as it has; or with none, the election fund.
+; The message, scrolled as far as it has; or with none, in a car the radio (radio.asm), on foot the election fund.
 draw_row3       lda #0
                 sta redraw3
                 lda left
                 ora left + 1
                 bne +
-                jmp idle
+                jmp radio.idle
 +               lda #WHITE
                 jsr row3_colour
                 clc
@@ -516,7 +516,7 @@ from            lda $ffff,x             ; (the address is written above)
                 dex
                 bpl from
                 rts
-idle            lda #DARK_GREY
+fund            lda #DARK_GREY
                 jsr row3_colour
                 ldx #0
 -               lda fund_text,x
@@ -550,7 +550,7 @@ idle            lda #DARK_GREY
                 iny
                 cpy #size(goal_text)
                 bne -
-                lda #' '
+spaces          lda #' '                ; and the rest of the row, from column X
 -               sta PANEL + ROW3,x
                 inx
                 cpx #40

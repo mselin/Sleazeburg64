@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# The car radio's tune (src/radio.asm), for tools/radio.mjs: E minor, Em C D B7, a bar each. The melody over
+# eight bars, then four of bass and drums alone, and round again. All of it fits in one page with the
+# player's variables.
+
+title    NEON MILE
+author   mselin, written with Claude Code
+released 2026 mselin
+speed    6                              # 125 beats a minute
+
+instrument bass  ad=$09 sr=$70 wave=21:12 21:0
+instrument kick  ad=$05 sr=$00 wave=81:=c-6 11:=g-3 slide=-1
+instrument hat   ad=$02 sr=$00 wave=81:=a#7
+instrument snare ad=$06 sr=$00 wave=41:=d-4 81:=c-7 slide=-6
+instrument lead  ad=$0a sr=$89 wave=41:12 41:0
+
+pattern bass                            # a bar on E, transposed for the other chords
+  @bass e-2 - e-3 - e-2 e-2 e-3 - e-2 - e-3 - d-3 - b-2 -
+
+pattern drums
+  @kick c-4 - @hat c-4 - @snare c-4 - @hat c-4 c-4 @kick c-4 - c-4 @hat c-4 @snare c-4 - @hat c-4 -
+
+pattern rest                            # four bars
+  . - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+pattern melodya                         # Em C
+  @lead b-4 - - a-4 g-4 - e-4 - . - e-4 g-4 a-4 - b-4 -
+  c-5 - - - b-4 - g-4 - e-4 - - - - - . -
+
+pattern melodyb                         # D B7
+  @lead a-4 - - f#4 d-4 - f#4 - a-4 - c-5 - b-4 - a-4 -
+  f#4 - - - d#4 - f#4 - b-4 - - - - - - -
+
+pattern melodyc                         # D B7, and back to Em
+  @lead d-5 - c-5 - a-4 - f#4 - a-4 - - - d-5 - e-5 -
+  d#5 - - b-4 f#4 - a-4 - b-4 - - - - - . -
+
+voice1 bass bass-4 bass-2 bass-5
+voice2 drums
+voice3 melodya melodyb melodya melodyc rest
