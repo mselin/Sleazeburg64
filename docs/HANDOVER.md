@@ -69,7 +69,8 @@ tools/assets.mjs (throws if a tile kind is over 4), tests/e2e/police.test.mjs (t
 
 - probelate10 N=600 heat 5 with the arrow: 0 late, radio held 190 (main b18c04c: 17 late, 188).
 - probelook2: survey's rebuild ~446 cycles (was ~576); the cached path ~123.
-- Builds fit, C64 and C128 (scratch room.sh, `-D C128=1`). `make test`: running.
+- Builds fit, C64 and C128 (scratch room.sh, `-D C128=1`). `make test` passes (53 tools, 197 e2e, emulator).
+- probelate6 FROM=50 N=110: 0 late; the busiest colour memory frame publishes at 245 (late at 249).
 - Not tried on real hardware.
 
 ## Dead ends
@@ -81,8 +82,8 @@ tools/assets.mjs (throws if a tile kind is over 4), tests/e2e/police.test.mjs (t
 
 ## Next
 
-When `make test` passes: the busiest colour memory frame's margin (scratch probelate6 FROM=50 N=110) for the PR
-body, commit, push, PR "Closes #196" (body drafted in the scratchpad, pr196.md), merge when green.
+PR "Closes #196" (b8a0c76 and the docs after it), merge when green. Then only the Sleazeburg128 web emulator
+link remains, waiting on the owner's (a)/(b)/(c); remove scratch worktree wt-main.
 
 ## Subagent files
 

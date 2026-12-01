@@ -111,8 +111,8 @@ A briefing for whoever picks this project up next, person or assistant. Written 
       each one's kind in `kinds` (on `car.qx` to `car.t16`, which no caller of it keeps anything in across it):
       about 450 cycles where it was about 580, and a new tile comes every 4 frames flat out east.
     The police test holds every frame of that drive to time again. The margin is small (the busiest colour
-    memory frame about 2 lines from late): the next thing that runs every frame at the wheel has to bring its
-    own time. The radio holding in about a third of the frames flat out is #198.
+    memory frame publishes at line 245, late at 249): the next thing that runs every frame at the wheel has to
+    bring its own time. The radio holding in about a third of the frames flat out is #198.
   - The status panel (`src/status.asm`) writes only what changed, and only in a frame that does not move the
     screen: row 3 about 8 lines, 16 when its colour changes, and row 1 whole about 25, which also waits for a
     frame with no colour memory. The city viewer keeps the old readout (`src/panel.asm`, `src/digits.asm`).
