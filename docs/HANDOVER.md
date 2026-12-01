@@ -22,7 +22,8 @@ published disk), title, author and copyright with each.
    whole radio (`Radio128`: tune wanted, pause, the hard restart on a change, the length). Check: unit tests.
    **Done** (tools/radio.test.mjs, 53 tool tests pass; the C64's include byte for byte as before).
 2. `src/radio-player.asm`: the player out of `src/radio.asm`, shared; `BANK1` picks the C128's flags and `rts`.
-   Check: build/sleazeburg64.prg byte for byte as before.
+   Check: build/sleazeburg64.prg byte for byte as before. **Done** (every prg byte for byte as before: sleazeburg64,
+   sleazeburg128, ingame, music, test-*).
 3. `src/bank1.asm` (in c128.asm's file, copied to RAM bank 1 by take, with an NMI vector there): the bridge's
    other half, `entry`, a player per tune. take copies it with a loop in common RAM ($0300): `sta $ff02` (preset
    B, all RAM: reads under $d000), `lda`, `sta $ff03` (C, bank 1), `sta`; then bank 1's $fffa-$ffff to an `rti`,
@@ -68,7 +69,8 @@ published disk), title, author and copyright with each.
 
 Branch `claude/confident-euler-70sqzi` from main dc89c9d.
 - `tests/e2e/vice.mjs`: `banks()` and `read(start, length, bank)` (f3fa97f).
-- `tools/radio.mjs`, `tools/radio.test.mjs`: step 1.
+- `tools/radio.mjs`, `tools/radio.test.mjs`: step 1 (6525139).
+- `src/radio-player.asm` (new): `play` … `put` out of `src/radio.asm`, which includes it with `BANK1 = false` (96218bc).
 
 ## Verification
 
@@ -81,8 +83,9 @@ Branch `claude/confident-euler-70sqzi` from main dc89c9d.
 
 ## Next
 
-Plan step 2: move src/radio.asm's `play` … `put` into src/radio-player.asm (`BANK1 = false` in radio.asm),
-build, `cmp` build/sleazeburg64.prg with the one built before the move (build it first).
+Plan steps 3 and 4 together (bank1.asm needs main.asm's top-level `RADIO_BRIDGE`, `RADIO_HONK_AD`): src/bank1.asm,
+`MMU_LOAD_C = $ff03` in c64.inc, a first music/stations.txt (neon-mile), the Makefile rule for
+build/radio128-bank1.inc and build/radio128-dial.inc, take's copy loop in c128.asm, src/dial.asm, irq.asm's hook.
 
 ## Subagent files
 
