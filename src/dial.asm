@@ -340,6 +340,63 @@ released_it     lda #1
                 sta released
 again           jmp car.engine          ; (radio_code's go)
 
+; Modern's car alarms: the hazard lights of the car whose alarm sounds (alarm_car), while bank 1 has them lit
+; (src/alarm.asm's hazard, which draws them in HAZARD_FRAME for the way the car faces, and sets HAZARD_LIT).
+; traffic.show's colour for car X (SHADE: water.shade's), and after it, at its place, the lights, over it
+; (sprites.wrap). Y is the car's place in the list, and n is too, or a police car's bar after it (police.lit_hit).
+shade           cpx alarm_car
+                bne plain
+                lda HAZARD_LIT
+                beq plain
+                stx traffic.t0
+                ldx sprites.n
+                lda sprites.u_y,y
+                sta sprites.u_y + 1,x
+                lda sprites.u_xl,y
+                sta sprites.u_xl + 1,x
+                lda sprites.u_xh,y
+                sta sprites.u_xh + 1,x
+                lda #HAZARD_SPRITE
+                sta sprites.u_p + 1,x
+                lda #YELLOW | $40
+                sta sprites.u_c + 1,x
+                inc sprites.n
+                ldx traffic.t0
+plain           jmp water.shade
+; Sprite 0 for the next frame (SHOW_PLAYER: foot.show's), but for the player's car with its lights lit: then the
+; car is listed, as a traffic car, and sprite 0, in front of every other, shows the lights. The frame before may
+; have been the lights: for frames.late, a car's (once out of the car, the player's frame it was made from).
+show            lda NEXT_SP
+                cmp #HAZARD_SPRITE
+                bne +
+                lda #CAR_SPRITE
+                sta NEXT_SP
++               jsr foot.show
+                lda alarm_car
+                cmp #SLOTS
+                bne +
+                lda HAZARD_LIT
+                beq +
+                ldx sprites.n
+                lda NEXT_SY
+                sta sprites.u_y,x
+                lda NEXT_SX
+                sta sprites.u_xl,x
+                lda NEXT_SXH
+                sta sprites.u_xh,x
+                lda NEXT_SP
+                sta sprites.u_p,x
+                lda NEXT_SC
+                sta sprites.u_c,x
+                inc sprites.n
+                lda #HAZARD_SPRITE
+                sta NEXT_SP
+                lda #YELLOW
+                sta NEXT_SC
++               rts
+                .cerror SLOTS <= 6 && 3 + 1 + 2 * SLOTS > MAX_SPRITES, "no room in the list for the helicopter, every car and its bar, and the player's car or an alarmed car's lights"
+                .cerror HAZARD_SPRITE > 255 || (HAZARD_SPRITE >= CAR_SPRITE && HAZARD_SPRITE < CAR_SPRITE + 16), "the hazard lights' frame among the car's"
+
                 .send
 
                 .section top_low        ; (where there is room)

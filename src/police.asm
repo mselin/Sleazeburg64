@@ -2141,8 +2141,9 @@ title_colour    .byte LIGHT_BLUE, RED           ; (hi-res sprites: bit 7 clear)
 ; each of three ways (the bar is the same for a way and its opposite, face and face + 8). A frame is made for
 ; a way a lit car faced with none made (lit_want), at most one a frame and only in a frame with time to spare,
 ; into one the frame on the screen does not show (lit_used); till then the car shows without its bar.
-; traffic.show calls lit_shade in place of water.shade only from a frame with heat (make_lit puts it there):
-; lit_shade puts water.shade back once the heat is 0.
+; traffic.show calls lit_shade in place of water.shade (SHADE: on Sleazeburg128, radio.shade, which lists an
+; alarmed car's hazard lights) only from a frame with heat (make_lit puts it there): lit_shade puts SHADE back
+; once the heat is 0.
                 .section tile_room2     ; (where there is room: main.asm)
 ; traffic.show: car X's colour (A), listed as sprite Y, and its bar as sprite Y + 1 if it is lit and one is
 ; made. X, Y kept.
@@ -2161,7 +2162,7 @@ lit             stx traffic.t0
                 bpl -
                 sta lit_want
                 ldx traffic.t0
-plain           jmp water.shade
+plain           jmp SHADE
 unhook          stx traffic.t0          ; with no heat, every switch off
                 ldx #SLOTS - 1
                 lda #0
@@ -2169,11 +2170,11 @@ unhook          stx traffic.t0          ; with no heat, every switch off
                 dex
                 bpl -
                 ldx traffic.t0
-                lda #<water.shade
+                lda #<SHADE
                 sta traffic.shade_at + 1
-                lda #>water.shade
+                lda #>SHADE
                 sta traffic.shade_at + 2
-                jmp water.shade
+                jmp SHADE
                 .send
                 .section tile_room4     ; (the same)
 lit_hit         lda lit_bit,x
@@ -2194,7 +2195,7 @@ lit_hit         lda lit_bit,x
                 sta sprites.u_c + 1,y
                 inc sprites.n
                 ldx traffic.t0
-                jmp water.shade
+                jmp SHADE
                 .cerror LIGHT_BLUE != (LIGHT_RED | 4), "the lights' colours"
                 .cerror SLOTS <= 6 && 3 + 2 * SLOTS > MAX_SPRITES, "no room in the list for the helicopter (listed first), every car and its bar"
                 .send

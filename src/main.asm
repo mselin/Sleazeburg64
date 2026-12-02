@@ -212,7 +212,7 @@ ready           jsr input.read          ; A = which directions are held
 .if ITEMS != 0
                 jsr pickups.update
 .endif
-                jsr foot.show           ; the car, or the player on foot
+                jsr SHOW_PLAYER         ; the car, or the player on foot (foot.show)
                 jsr traffic.show
 .if WITH_HONK
                 jsr honk.show           ; after the traffic, which leaves him where a sprite can start
@@ -771,8 +771,19 @@ BRAKES_KIND_AT  = 5 * 256               ; (tile_kind's table in tiles.bin: #room
 ALARM_CAR       = radio.alarm_car       ; (for bank1.asm's sounds, src/alarm.asm: all in the common RAM)
 ALARM_COP       = radio.car_cop
 ALARM_PLAYER_AT = player_at
+ALARM_ANGLE     = car.angle + 1         ; (and its hazard lights: which way the alarmed car faces)
+ALARM_T_FACE    = traffic.face
+SHOW_PLAYER     = radio.show            ; sprite 0, and the player's alarmed car's hazard lights (src/dial.asm)
+SHADE           = radio.shade           ; a car's colour, and an alarmed car's hazard lights listed after it
+NEXT_SX         = frame.next_sx         ; (sprite 0 next frame, for radio.show: radio has a frame of its own)
+NEXT_SXH        = frame.next_sxh
+NEXT_SY         = frame.next_sy
+NEXT_SP         = frame.next_sp
+NEXT_SC         = frame.next_sc
 .else
                 .include "radio.asm"    ; (in the city's characters 120-183, and a page of its own)
+SHOW_PLAYER     = foot.show             ; sprite 0: the car, or the player on foot
+SHADE           = water.shade           ; a car's colour (traffic.show; police.lit_shade)
 .endif
 .if CROWD != 0
                 .include "gun.asm"
@@ -862,6 +873,11 @@ bss_end
                 * = $3800
 RADIO_CHAR      = 120                   ; (tools/assets.mjs: RADIO_FIRST_CHAR, HONK_FIRST_CHAR)
 HONK_CHAR       = 184
+.if C128 != 0                           ; Sleazeburg128: an alarmed car's hazard lights, a sprite frame just before
+HAZARD_FRAME    = charset + HONK_CHAR * 8 - 64 ; Big Honk's characters, in the room the city never shows; bank 1
+HAZARD_SPRITE   = (HAZARD_FRAME & $3fff) / 64 ; draws it for the alarmed car's direction (src/alarm.asm's hazard)
+HAZARD_LIT      = HAZARD_FRAME + 63     ; and its last byte, which the video chip does not show: 1 while lit
+.endif
 .if VIEWER == 0                         ; (in the game, the font's blank characters 27-31 and 59, which no text
 charset         .binary "chars.bin", 0, 27 * 8 ; uses, hold some of the helicopter)
                 .dsection heli_font
@@ -873,7 +889,11 @@ charset         .binary "chars.bin", 0, 27 * 8 ; uses, hold some of the helicopt
                 .fill charset + 60 * 8 - *, 0
                 .binary "chars.bin", 60 * 8, (RADIO_CHAR - 60) * 8
                 .dsection radio_code    ; the car radio's code, in characters 120-183 (tools/assets.mjs keeps the
-                .cerror * > charset + HONK_CHAR * 8, "the car radio's code runs into Big Honk" ; city's before)
+.if C128 != 0                           ; city's before)
+                .cerror * > HAZARD_FRAME, "the car radio's code runs into the hazard lights' frame"
+                .fill HAZARD_FRAME + 64 - *, 0
+.endif
+                .cerror * > charset + HONK_CHAR * 8, "the car radio's code runs into Big Honk"
                 .fill charset + HONK_CHAR * 8 - *, 0
                 .binary "chars.bin", HONK_CHAR * 8
 .else

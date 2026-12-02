@@ -41,7 +41,7 @@ export const SPRITE_MULTI = [BLACK, YELLOW];
 
 const ASMFLAGS = ['--cbm-prg', '--ascii', '--quiet', '-Wall', '-Wno-implied-reg'];
 
-if (!existsSync(join(ROOT, 'build/player-all.bin'))) execFileSync(process.execPath, ['tools/assets.mjs', 'build'], { cwd: ROOT });
+if (!['player-all.bin', 'hazard.bin'].every((f) => existsSync(join(ROOT, 'build', f)))) execFileSync(process.execPath, ['tools/assets.mjs', 'build'], { cwd: ROOT });
 export const assets = {
   chars: readFileSync(join(ROOT, 'build/chars.bin')),
   tiles: readFileSync(join(ROOT, 'build/tiles.bin')),
@@ -69,6 +69,7 @@ assets.people = readFileSync(join(ROOT, 'build/people.bin')); // the passers-by'
 assets.pickups = readFileSync(join(ROOT, 'build/pickups.bin')); // the five pickups
 assets.skaters = readFileSync(join(ROOT, 'build/skaters.bin')); // the riders, skaters: four ways, then lying
 assets.scooters = readFileSync(join(ROOT, 'build/scooters.bin')); // modern's, scooter riders (Sleazeburg128)
+assets.hazard = readFileSync(join(ROOT, 'build/hazard.bin')); // modern's hazard lights on an alarmed car (Sleazeburg128): 8 ways
 assets.riders = assets.skaters; // the riders' frames as the program has them (people-model.mjs, setRiders)
 const marker = readFileSync(join(ROOT, 'build/marker.bin'));
 assets.marker = marker.subarray(0, 64); // the paint shop's marker, a P

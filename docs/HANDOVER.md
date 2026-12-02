@@ -26,10 +26,11 @@ One pull request per stage, each merged when green.
 4. a) The sounds: car alarms, lane assist's chime, braking's beeps, through the radio's voice 3 in bank 1
    (src/alarm.asm), and bank 1 carried packed. **Merged: #211**; the ear check is #212.
    b-i) Room in bank 0: the radio's dial (keys applied, next tune, row 3's words) moves into bank 1, so a
-   sprite frame for the hazard lights fits at $3d80. **Done, PR open** ("Part of #175").
+   sprite frame for the hazard lights fits at $3d80. **Merged: #213.**
    b-ii) Hazard lights on an alarmed car (design.md: "With each high note its hazard lights flash: 3 × 3 city
-   pixels in yellow (7), at its four corners"). Not started.
-5. GAGGLE cameras at crossings. Not started.
+   pixels in yellow (7), at its four corners"). **Done on the branch, PR to open.** Check: assist128's hazard
+   test passes, `make test-c128` all green (27), the C64 prg byte-identical to $S/base.
+5. GAGGLE cameras at crossings (design.md "GAGGLE cameras", ~752-785). Not started; design under Next.
 6. Docs: ROADMAP, NOTES (mention #205, #207); close #175. Not started.
 
 ## Established
@@ -42,14 +43,9 @@ One pull request per stage, each merged when green.
   BOTTOM_IRQ = radio.bottom on Sleazeburg128 (src/dial.asm: `lda #1; sta VIC_CLOCK; jmp FRAME_BOTTOM`), the
   plain `bottom` on the C64. dial.asm's `irq` then calls `bridge` (bank 0 `sta MMU_LOAD_C`; bank 1 at +3
   `jsr entry; sta MMU_LOAD_A`; bank 0 at +9 `rts`). One fresh bottom IRQ per main-loop pass.
-- Since 4b-i the bridge (radio.bridge $3c5a, BANK1_AT $3c5d) passes A = the keys pressed since the last pass
-  (dial.KEY_R/M/N) | KEY_ROW (idle asked for row 3's words), X = the flags (F_PAUSED on foot, siren, heli,
-  honk); bank 1 returns A = 1 if the music is off (bank 0's `off`, for idle). bank1.asm's `dial` block: `turn`
-  (the keys, before the tune), `after` (next tune when one ends; `row` if asked), at the end of entry, after
-  assist and sounds, so the look's GUARD_LINE timing is unchanged. `row` writes nothing if a message is up
-  (STATUS_LEFT ≠ 0) and sets status.redraw3 if on foot or off. The words come in the bottom IRQ after idle
-  asks, the colour one pass later still (row3_colour). radio128.test reads the dial from bank 1 and waits for
-  radio.draw == 0 before it checks the row.
+- Since 4b-i the bridge (radio.bridge $3c5a, BANK1_AT $3c5d) passes A = the keys pressed (dial.KEY_R/M/N) |
+  KEY_ROW (idle asked for row 3's words), X = the flags; bank 1 returns A = 1 if the music is off. bank1.asm's
+  `dial`: `turn` (the keys, before the tune), `after` (next tune; `row` if asked) at the end of entry.
 - Modern ⟺ zp `$ff` (RIDER_COL) == 13 (SCOOTER); classic 15.
 - Common RAM in use: `$073e-$0747` the assist bytes (hold, flip, fast, assist[6], car_assist); the braking bytes
   are 7 in dial.asm's top_low, $fecd-$fed3 (way_on, brake_by, latch, released, tell, speed_lo, look_dir). zp is
@@ -75,10 +71,18 @@ One pull request per stage, each merged when green.
 - 64tass: `<`/`>` take the whole expression after them: `#>qs_lo + 1` is `>(qs_lo + 1)`. Write `#>(x + 256)`.
   (C64 code relies on it in car.asm and title.asm: leave those.) A list can't go on to a new line; far branches
   are an inverted branch + jmp (stayN).
-- Bank-0 free space after 4b-i: radio_code ends $3d44 (park's `jmp foot.park`), free to $3dbf (charset +
-  HONK_CHAR*8): a sprite frame at $3d80-$3dbf, pointer 246, for the hazard lights. radio_data ($4400) ends $4472.
-- An idea for bank 1 writing bank-0 RAM: from $4000-$bfff, `lda #$0f; sta $d506` (16K common at both ends),
-  write $0000-$3fff, `lda #$0e; sta $d506`.
+- The hazard lights (4b-ii): tools/assets.mjs hazardFrame(k) makes build/hazard.bin (8 faces x 64; a face 8-15
+  is the same turned round). Bank 1's alarm.asm `hazard` (after sounds.frame, every frame) lit = modern && left
+  && hi; face = (ALARM_ANGLE+8)>>4 for the player's car, else traffic.face,x; &7. It draws HAZARD_FRAME ($3d80,
+  pointer 246, bank 0) and HAZARD_LIT ($3dbf, its byte 63) by RCR $0f from code at $4000-$bfff, then RCR $0e.
+  Bank 0 (dial.asm radio_data) reads them the next pass: `shade` (SHADE, from traffic.shade_at and police)
+  lists the lights after the alarmed car (YELLOW|$40, its x/y); `show` (SHOW_PLAYER) for the player's car
+  lists the car as traffic and makes sprite 0 the lights (yellow), and swaps a HAZARD_SPRITE NEXT_SP back to
+  CAR_SPRITE before foot.show. A high note is 12 frames, a low 13: 24 lit frames in any 50.
+- Models: Sound.hazard() in assist-model.mjs (drawn, lit; frameLit = the IRQ's, used by the next pass's list);
+  play.mjs pass() takes the list's lights from frameLit before the step, `zeroHazard` for sprite 0; sprites()
+  gives the lights hazardBitmap(sound.drawn). Traffic.show(cam, hazard) lists them after the alarmed slot.
+- Free bank-0 RAM after 4b-ii: radio_code to ~$3d7f is in use; radio_data ($4400) has the shade/show code.
 - Bank 1 is carried packed (stage 4a). tools/build-c128.sh assembles twice: unpacked, then tools/pack.mjs
   packs BANK1_AT..bank1_top (from the labels, decimal or hex) to build/sleazeburg128-bank1.bin, then again
   with `-D BANK1_PACKED=1 -D BANK1_PACK_FILE=...`, and diffs the two label files (bar bank1_end, BANK1_PA*,
@@ -99,29 +103,24 @@ One pull request per stage, each merged when green.
 
 ## Changes
 
-- Sleazeburg64: stages 1, 2, 3a, 3b, 4a merged (#204, #206, #208, #210, #211). Branch
-  `claude/confident-euler-70sqzi` from main d9386e8: 4b-i (src/dial.asm, src/bank1.asm, tools/radio.mjs's
-  emitDial without TUNES, radio128.test, NOTES' bridge). Issues: #205 (get-out late frame), #207 (3a), #212
-  (the sounds' ear check).
+- Sleazeburg64: stages 1, 2, 3a, 3b, 4a, 4b-i merged (#204, #206, #208, #210, #211, #213). Branch
+  `claude/confident-euler-70sqzi` from main d9c4f00: 4b-ii, the hazard lights (PR to open). Issues: #205
+  (get-out late frame), #207 (3a), #212 (the sounds' ear check).
 - Web (the owner's "c128 sleazeburg web display proportions are wrong"): **merged #209** (d8a6f82). The core draws
   the 40-column screen at 2 pixels per C64 pixel but reports the one-pixel shape; site/c128/play.html's EJS_ready
   wraps EJS_GameManager's getRetroArchCfg to add RetroArch's 4:3. Unverified in a browser; asked on #200.
 
 ## Verification
 
-- Stage 3b, the look's time: test 10's drive traced ($S/tr, scratch): all 436 looks give the same found/what as
-  the model, none gives up; the latest ended at line 296.6, its last guard check at ~293.8.
-- assist128 test 7 (a person ahead) caught the 64tass `>` bug in `q_at` (bases one page low, so no person found);
-  fixed, and the traced run of test 7 passes. Test 10's drive had no person in the lane, so it missed it.
-- Stage 4a, the packed walls: `make test-c128` 23/23 (1m48s) with the new test that bank 1's cells match car.box
-  for all 196x196 cells; the decoded walls_rle is byte-identical to the old wall_bits; the C64 prg identical.
-- Stage 4a, the sounds: `make test-c128` 26/26 in 2m02s (assist128 13/13, with the chime's and the beeps' registers
-  frame by frame, and two alarm tests: its notes and gate frames, the radio held, its level at 100-295 px,
-  its word at frame 351, its end at 1000 frames, the police car's word, its end when the car floods).
-  `make` + cmp: the C64 prg is byte-identical to $S/base.
-- Stage 3a: 3000-frame drive: busiest pass publishes 223 lines after the bottom interrupt, 0 late frames.
-- Stage 4b-i: `make c128` builds (prg 56246 bytes, bank 1's 12348 bytes packed to 9823); the C64 prg identical to
-  $S/base; `node --test "tools/*.test.mjs"` 63/63; `make test-c128` 26/26 in 2m16s.
+- Earlier stages (3a, 3b, 4a, 4b-i): each merged with `make test-c128` all green (26/26 at 4b-i, 2m16s) and the
+  C64 prg byte-identical to $S/base; 3b's look traced (436 looks as the model, none gives up, latest end at
+  line 296.6); 3a's 3000-frame drive 0 late frames; 4a's packed walls match car.box for all 196x196 cells.
+- Stage 4b-ii: `node --test "tools/*.test.mjs"` 64/64; `make` + cmp: the C64 prg identical to $S/base; the new
+  assist128 hazard test passes alone (the player's car: 50 frames, 24 lit, sprite 0 and the list, every frame's
+  picture against the model; a car left, face 9: listed after it, its frame; the alarm ended: no lights);
+  `make test-c128` 27/27 in 2m28s.
+- Unverified by eye: how the lights look; the player's car on a multiplexed sprite in front of or behind
+  others with each note; a crowded line dropping it.
 - Unverified: a real C128D (keyboard read, timing, the braking's feel); the play page in a browser (#200).
 
 ## Dead ends
@@ -141,10 +140,16 @@ One pull request per stage, each merged when green.
 
 ## Next
 
-Merge 4b-i's PR when green. Then 4b-ii: the hazard
-lights' frame at $3d80 (pointer 246), drawn by bank 1; squares at the car's rotated corners (render.js ±8,
-±3.5); 8 faces (the pattern is 180° symmetric). Remove worktrees $S/base, $S/main128, $S/webfix and $S/headsrc
-at the end of #175.
+Ship 4b-ii (commit, push, PR "Part of #175: hazard lights on an alarmed car", merge when green). Then stage 5,
+the GAGGLE cameras (design.md ~752-785; js/cams.js, CAM in js/config.js; read-only in /home/user/gta-c64): 17
+crossings where 3*avenue + 2*street is a multiple of 5, at the first pavement/plaza corner round from the
+south-east, 22 px each way; modern only. Its C64 note: a table of 17 places and a character or two each; what a
+camera sees as a list of the characters it watches, worked out ahead. Pieces: the places table (a tools/*.mjs
+and a unit test), the look (pole, camera, red light timing), sight (90 px, buildings/trees block, water not),
+crime x1.5 and the next police car at once, reckless driving (crime 2: >125 road, >60 pavement, 4 s per
+camera), watching holds the heat, CAM_SEEN words every 6 s, tampering (car >15 into it; the warble alarm
+3 s, crime 4, CAM_TAMPER), dark (CAM_DOWN), back up after 120 s off screen. Likely several PRs. Then stage 6
+docs. Remove worktrees $S/base, $S/main128, $S/webfix and $S/headsrc at the end of #175.
 
 ## Subagent files
 

@@ -2,7 +2,7 @@
 // A model of the traffic (src/traffic.asm) and of how the sprite multiplexer (src/sprites.asm) shows it,
 // worked out again here so the tests can hold the program to it frame by frame. The rules are the
 // program's: see the comments there for why they are what they are.
-import { CAR_SPRITE, MAP_PIXELS, barBitmap } from './game.mjs';
+import { CAR_SPRITE, MAP_PIXELS, assets, barBitmap } from './game.mjs';
 
 export const T = {
   ACCEL: 4, BRAKE: 11, CRUISE_MIN: 120, SLOW: 8, HELD: 175, GHOST: 80, AHEAD_MIN: 4, AHEAD_MAX: 36, SIDE: 8, P_AHEAD: 26, P_SIDE: 9,
@@ -22,6 +22,13 @@ export const shade = (c) => (!c.sink || c.sink <= SINK.AWASH ? c.col : c.sink <=
 /** A lit police car's bar's colours, and the sprites its three frames of the bar alone are made in (police.lit_pointer). */
 export const LIGHT_RED = 10, LIGHT_BLUE = 14;
 export const LIT_SPRITES = [0x0800 / 64, 0x0f80 / 64, 0x0fc0 / 64];
+/**
+ * Sleazeburg128's car alarms on modern: the alarmed car's hazard lights (src/alarm.asm's hazard draws them,
+ * src/dial.asm's shade and show list them), the sprite frame HAZARD_FRAME (main.asm) and its pointer, their
+ * colour; and the frame for a car facing `face` (0-15: the same for face and face + 8), as tools/assets.mjs draws it.
+ */
+export const HAZARD = { FRAME: 0x3d80, SPRITE: 246, YELLOW: 7 };
+export const hazardBitmap = (face) => assets.hazard.subarray((face & 7) * 64, (face & 7) * 64 + 63);
 /** The lowest a car's sprite can be listed (traffic.LOWEST): all of it above the black band under the city. */
 export const LOWEST = 160;
 
@@ -408,11 +415,14 @@ export class Traffic {
     this.spawnWait = T.SPAWN_GAP;
   }
 
-  /** The sprites listed for the next frame, in the order the program lists them, and the next one to start from. */
-  show(cam) {
+  /**
+   * The sprites listed for the next frame, in the order the program lists them, and the next one to start from.
+   * `hazard`: the alarmed car's hazard lights lit (HAZARD_LIT, Sleazeburg128's), listed after it (radio.shade).
+   */
+  show(cam, hazard = 0) {
     const list = [];
     for (let k = 0; k < this.n; k++) {
-      const c = this.cars[(this.rot + k) % this.n];
+      const slot = (this.rot + k) % this.n, c = this.cars[slot];
       if (!c.on) continue;
       const t = w16(c.py - (cam.y - 10)), u = w16(c.px - (cam.x - 11));
       if (t > LOWEST || u > 326) continue;
@@ -431,6 +441,8 @@ export class Traffic {
           list.push({ y: s.y, x: s.x, pointer: LIT_SPRITES[k], bitmap: barBitmap(c.face), colour: (l.blink & 8 ? LIGHT_BLUE : LIGHT_RED) | OVER });
         }
       }
+      // (Its bitmap is the frame bank 1 has drawn when it is shown: World.sprites.)
+      if (hazard && slot === this.alarmCar) list.push({ y: s.y, x: s.x, pointer: HAZARD.SPRITE, colour: HAZARD.YELLOW | OVER });
     }
     this.rot = (this.rot + 1) % this.n;
     return list;

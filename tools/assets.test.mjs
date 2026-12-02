@@ -19,6 +19,7 @@ const playerAll = readFileSync(join(dir, 'player-all.bin'));
 const skaters = readFileSync(join(dir, 'skaters.bin'));
 const scooters = readFileSync(join(dir, 'scooters.bin'));
 const bar = readFileSync(join(dir, 'bar.bin'));
+const hazard = readFileSync(join(dir, 'hazard.bin'));
 
 test('the city is the same one as in the browser game', () => {
   const city = generate();
@@ -150,6 +151,41 @@ test('a lit police car\'s light bar: its own frame, across the car\'s middle, in
     assert.ok(n >= 15 && n <= 36, `direction ${k}: a bar's worth of pixels (${n})`);
     assert.ok(left > 0 && right > 0, `direction ${k}: across the car, from side to side (${left}, ${right})`);
   }
+});
+
+test('an alarmed car\'s hazard lights: four 3 x 3 squares at its corners, on the car, the same for k and k + 8', () => {
+  assert.equal(hazard.length, 8 * 64, 'eight directions: the other eight are the same');
+  const pixel = (k, i, j) => (hazard[(k & 7) * 64 + j * 3 + (i >> 3)] >> (7 - (i & 7))) & 1;
+  for (let k = 0; k < 16; k++) {
+    const a = (k * Math.PI) / 8, body = car.subarray(k * 64, k * 64 + 63);
+    let n = 0;
+    const corners = [0, 0, 0, 0];
+    for (let j = 0; j < 21; j++)
+      for (let i = 0; i < 24; i++) {
+        if (!pixel(k, i, j)) continue;
+        n++;
+        // Each pixel is in a square centred within half a pixel of a corner (along ±8, across ±3.5), so at most
+        // 1.5 from it each way.
+        const near = [[8, 3.5], [8, -3.5], [-8, 3.5], [-8, -3.5]].findIndex(([u, v]) =>
+          Math.abs(i - 12 - (u * Math.cos(a) - v * Math.sin(a))) <= 1.5 + 1e-9 &&
+          Math.abs(j - 10 - (u * Math.sin(a) + v * Math.cos(a))) <= 1.5 + 1e-9);
+        assert.ok(near >= 0, `direction ${k}: pixel ${i},${j} is at a corner`);
+        corners[near]++;
+        // (Facing straight along a side, a square's outer column may be just off the car's rounded corner.)
+      }
+    assert.equal(n, 36, `direction ${k}: four squares of nine pixels`);
+    assert.deepEqual(corners, [9, 9, 9, 9], `direction ${k}: one square at each corner`);
+    let on = 0;
+    for (let j = 0; j < 21; j++) for (let i = 0; i < 24; i++) if (pixel(k, i, j) && body[j * 3 + (i >> 3)] & (0x80 >> (i & 7))) on++;
+    assert.ok(on >= 20, `direction ${k}: mostly over the car (${on} of 36)`);
+  }
+  // Facing east and facing south are the same picture turned a quarter turn about the centre, pixel (12, 10).
+  for (let j = 0; j < 21; j++)
+    for (let i = 0; i < 24; i++) {
+      const si = 12 - (j - 10), sj = 10 + (i - 12);
+      if (si >= 0 && si < 24 && sj >= 0 && sj < 21) assert.equal(pixel(4, si, sj), pixel(0, i, j), `pixel ${i},${j}`);
+    }
+  for (let k = 0; k < 8; k++) assert.equal(hazard[k * 64 + 63], 0, 'the 64th byte of each sprite is unused');
 });
 
 test('Big Honk: eight multicolour frames after the tile characters, outlined in black, in his colours', () => {
