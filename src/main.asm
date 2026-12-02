@@ -767,6 +767,9 @@ BRAKES_P_YH     = people.yh
 BRAKES_P_STALL  = people.stall
 BRAKES_CROWD    = CROWD
 BRAKES_KIND_AT  = 5 * 256               ; (tile_kind's table in tiles.bin: #room 5)
+ALARM_CAR       = radio.alarm_car       ; (for bank1.asm's sounds, src/alarm.asm: all in the common RAM)
+ALARM_COP       = radio.car_cop
+ALARM_PLAYER_AT = player_at
 .else
                 .include "radio.asm"    ; (in the city's characters 120-183, and a page of its own)
 .endif

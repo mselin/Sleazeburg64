@@ -24,9 +24,9 @@ One pull request per stage, each merged when green.
 3. a) The main loop at 2 MHz in the border (#207). **Merged: #208.** b) Emergency braking in bank 1 (the look,
    src/brakes.asm; dial.asm's brake and latch; the models; six braking tests). **Merged: #210.**
 4. a) The sounds: car alarms, lane assist's chime, braking's beeps, through the radio's voice 3 in bank 1
-   (src/alarm.asm). **In progress**: the room made (wall_bits packed, test "the walls the look sees"). Done when `make test-c128` passes with new assist128 tests (the alarm's
-   registers, its level by distance, its status line, its end; the chime; the beeps) and the C64 prg is
-   byte-identical to $S/base. b) Hazard lights on an alarmed car. Not started.
+   (src/alarm.asm), and bank 1 carried packed. **Done, PR open** ("Part of #175"): `make test-c128` passes
+   with the new assist128 tests and the C64 prg is byte-identical to $S/base. An ear-check issue for the owner.
+   b) Hazard lights on an alarmed car. Not started.
 5. GAGGLE cameras at crossings. Not started.
 6. Docs: ROADMAP, NOTES (mention #205, #207); close #175. Not started.
 
@@ -75,9 +75,14 @@ One pull request per stage, each merged when green.
   (C64 code relies on it in car.asm and title.asm: leave those.) A list can't go on to a new line; far branches
   are an inverted branch + jmp (stayN).
 - Bank-0 free space: radio_code ends ~$3cf3 (~205 free before $3dbf); radio_page ends ~$447d (~130 free).
-  The C128 prg was full (bank1_end $fe98, 104 bytes before `.cerror * > $ff00`): stage 4a packs brakes'
-  wall_bits (1274 bytes, read only by init's cells) with RLE (`walls_rle`, 498 bytes, a 64tass `.while`
-  encoder; init unpacks it to `.virtual` wall_bits $b400-$b8f9), so bank1_end is $fbc6 (~570 free).
+- Bank 1 is carried packed (stage 4a). tools/build-c128.sh assembles twice: unpacked, then tools/pack.mjs
+  packs BANK1_AT..bank1_top (from the labels, decimal or hex) to build/sleazeburg128-bank1.bin, then again
+  with `-D BANK1_PACKED=1 -D BANK1_PACK_FILE=...`, and diffs the two label files (bar bank1_end, BANK1_PA*,
+  PACK_BANK1) so nothing moved. c128.asm's to_bank1 copies the packed bytes to PACK_BANK1 = $d000 -
+  BANK1_PAGES*256 in bank 1 and unpacks them to BANK1_AT. Now: BANK1_AT 15505, bank1_top 27535, 38 pages
+  ($aa00), 9497 bytes packed, bank1_end $f66f (~2190 free before $ff00), the prg 55920 bytes. brakes'
+  wall_bits are RLE'd too (`walls_rle`, unpacked by init to `.virtual` $b400-$b8f9). c128.test's test 2
+  checks the unpacked bank 1 against the unpacked build.
 - Status lines (src/status.asm): say(X) copies to msg_buf ($4050, bank 0); modern's lines are all ≤ 40
   characters, so bank 1 can write PANEL+ROW3 itself and point `text` at it with most=0.
 - Stage 4a's design (src/alarm.asm, bank 1, per fresh frame on modern, in assist.frame after steer, before say;
@@ -88,8 +93,12 @@ One pull request per stage, each merged when green.
   - the alarm: 1000 frames (20 s), notes of 12 frames (0.25 s), high 1250 Hz then low 850 Hz, pulse; each note
     a restart frame, 11 on, the low note's last frame off. The distance from player_at to the car: d = 0 in it;
     else quarter squares q(|dx|)+q(|dy|) (bank 1's q_lo/q_hi), heard if < 20306 (d < 285), level 15 - k (k the
-    thresholds 100(k+1)^2 it reaches). Not heard: the radio has the voice for that note. Its status line at
-    frame 350 if d < 300: the cop's for a police car, else one of five by rnd.
+    thresholds 100(k+1)^2 it reaches; rate table [4,4,4,4,4,5,5,5,6,7,8,8,9,9,10,0]). Not heard: the radio
+    has the voice for that note. Its status line at frame 350 if near (sum < 22500, d < 300), at the next cue
+    with no message up: the cop's for a police car, else one of five by rnd (CHANCES 43,86,128,171,214).
+  - the chime (LANE): 988 Hz then 784 Hz triangle, 17 frames; the beeps (BRAKE): three 1760 Hz pulse beeps
+    of a frame, 16 frames. tests/e2e/assist-model.mjs's Sound models all three; pass() compares voice 3
+    ($d40e-$d414) with the program whenever the model knows it.
   - the alarm's car: common bytes in dial.asm's top_low: alarm_car ($ff none, SLOTS the player's car, else a
     slot) and car_cop (police.stolen on getting in: not common). It ends when its slot is off, flooded (sink),
     or no longer stopped (assist & $3f != 1), or at 1000 frames. One alarm at a time.
@@ -112,7 +121,10 @@ One pull request per stage, each merged when green.
   fixed, and the traced run of test 7 passes. Test 10's drive had no person in the lane, so it missed it.
 - Stage 4a, the packed walls: `make test-c128` 23/23 (1m48s) with the new test that bank 1's cells match car.box
   for all 196x196 cells; the decoded walls_rle is byte-identical to the old wall_bits; the C64 prg identical.
-- `make test-c128` after the fix: 22/22 (1m50s). `make` + cmp: the C64 prg is byte-identical to $S/base.
+- Stage 4a, the sounds: `make test-c128` 26/26 in 2m02s (assist128 13/13, with the chime's and the beeps' registers
+  frame by frame, and two alarm tests: its notes and gate frames, the radio held, its level at 100-295 px,
+  its word at frame 351, its end at 1000 frames, the police car's word, its end when the car floods).
+  `make` + cmp: the C64 prg is byte-identical to $S/base.
 - Stage 3a: 3000-frame drive: busiest pass publishes 223 lines after the bottom interrupt, 0 late frames.
 - Unverified: a real C128D (keyboard read, timing, the braking's feel); the play page in a browser (#200).
 
@@ -125,14 +137,14 @@ One pull request per stage, each merged when green.
 - In play, `title_page.difficulty` is gone (unpacked over); read RIDER_COL. `L['people.RIDER_COL']` is
   undefined (a constant), so tests name the address (`RIDER_COL = 0xff`).
 - `$01bc-$01bf` is not free: police's `rd` (src/police.asm:750-753).
+- 64tass `/` of integers is integer division: alarm.asm's pitch() needs `16777216.0` (else the SID low byte
+  is off by one against the model's).
+- More bank-1 room by shuffling tables: packing bank 1 whole (build-c128.sh) is what made room.
 
 ## Next
 
-Stage 4a: write src/alarm.asm (included from bank1.asm, called by assist.frame before say), the voice-3 yield in
-src/radio-player.asm (`.if BANK1`), dial.asm's alarm_car/car_cop and got/park, main.asm's game.* symbols,
-assist.asm's say by tables with the six alarm lines; the models (assist-model.mjs, foot's got/park) and the
-assist128 tests. Then PR "Part of #175", merged when green; an ear-check issue for the owner. Remove worktrees
-$S/base, $S/main128, $S/webfix and $S/headsrc at the end of #175.
+Merge stage 4a's PR when green, then stage 4b: hazard lights on an alarmed car (the browser game's
+specs/design.md, car alarms). Remove worktrees $S/base, $S/main128, $S/webfix and $S/headsrc at the end of #175.
 
 ## Subagent files
 

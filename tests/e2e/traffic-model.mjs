@@ -80,6 +80,8 @@ export class Traffic {
     this.modern = modern;
     this.assist = Array(this.n).fill(0);
     this.mine = 0xff;
+    this.alarmCar = 0xff; // (Sleazeburg128: radio.alarm_car, the car whose alarm sounds: n the player's; and car_cop)
+    this.carCop = 0;
     this.rnd = new Rnd();
     this.tick = 0;
     this.turns = 0;

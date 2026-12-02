@@ -204,6 +204,13 @@ voice3          inx                     ; voice 3: Big Honk's while he honks
                 bne done                ; (always)
 +
 .endif
+.if BANK1
+                lda sounds.busy         ; and the alarm's, lane assist's or braking's (src/alarm.asm) while
+                beq +                   ; they have it
+                jsr hold
+                bne done                ; (always)
++
+.endif
                 jsr put
 .if BANK1
 done            rts
