@@ -22,14 +22,14 @@ One pull request per stage, each merged when green.
 1. The setting and the riders. **Merged: #204 (5b2ed48), CI green on 0c8d1ca.**
 2. The bank-1 call path, then anti-theft and lane assist from a08bfa9 (its assist.test.mjs, adapted).
    Check: `tests/e2e/assist128.test.mjs` in `make test-c128`; no late frames at the wheel; C64 prg
-   byte-identical to main's. **In progress: the code builds (C64 prg byte-identical); models and test next.**
+   byte-identical to main's. **assist128 green (4/4), `make test-c128` 15/15; PR open.**
 3. Emergency braking. 4. Car alarms (sound through the radio's IRQ path). 5. GAGGLE cameras. Not started.
 6. Docs: ROADMAP, NOTES; close #175. Not started.
 
 ## Established
 
 - Bank 1: src/bank1.asm at BANK1_AT = game.RADIO_BRIDGE+3; c128.asm copies it at COMMON_AT=$0300, sets MMU
-  presets A=$3e B=$3f C=$7e and RCR $d506=$04 (1K common). The radio's bottom-IRQ hook (src/dial.asm `irq`)
+  presets A=$3e B=$3f C=$7e and RCR $d506=$05 (4K common). The radio's bottom-IRQ hook (src/dial.asm `irq`)
   runs at 2 MHz and calls `bridge` (bank 0 `sta MMU_LOAD_C`; bank 1 at +3 `jsr entry; sta MMU_LOAD_A`; bank 0
   at +9 `rts`). One fresh bottom IRQ per main-loop pass, between the commit and the next `input.read`.
 - Modern ⟺ zp `$ff` (RIDER_COL) == 13 (SCOOTER); classic 15.
@@ -45,11 +45,14 @@ One pull request per stage, each merged when green.
   rolls the assist on modern (police always armed, else rnd<51; steps 17+r/16+r/32; lane if not police and
   rnd<51). traffic.rnd = 16-bit xorshift on seed (src/traffic.asm:154).
 - Frame time at the wheel: about 4 raster lines spare; per-frame work goes in bank 1 at 2 MHz.
+- A get-out pass straight after a screen swap can be late on Sleazeburg128, on main's classic too (5b2ed48, the
+  3000-frame drive's frame 1831: publish at line 325 of 312). Not the assist (late with assist.frame patched
+  to rts as well). Filed as #205; the traffic test leaves out only get-out passes and logs them.
 
 ## Design for stage 2 (decided, revised)
 
-- RCR $d506=$05 (4K common), `.cerror BANK1_AT < $1000`. ASSISTS at $073e (common, zeroed in radio.init, which
-  runs after video.init): hold, flip, fast, assist x SLOTS (traffic slots), car_assist = assist+SLOTS; ends < PANEL.
+- RCR $d506=$05 (4K common), `.cerror BANK1_AT < $1000`. The bytes in `.virtual panel_end + 2` (src/dial.asm,
+  zeroed in radio.init, after video.init): hold, flip, fast, assist x SLOTS (traffic slots), car_assist.
 - Bank-1 assist runs at the end of the radio's bank-1 `entry` (keeps A = ended) when frame.fresh=1 and modern.
 - Anti-theft: car.asm:321 `jsr engine` -> C128 `jsr radio.engine`: writes fast = car.fwd+1 (car.update ran);
   if car_assist&$7f==1, thr = (fwd > BRAKING ? $ff : 0) (old a_stop exactly); `jmp car.engine`.
@@ -70,15 +73,26 @@ One pull request per stage, each merged when green.
 
 ## Changes
 
-- Sleazeburg64, branch `claude/confident-euler-70sqzi` at origin/main 5b2ed48, uncommitted: c128.asm RCR $05;
-  dial.asm ASSISTS bytes, init zeroing, drive/engine/fit/got/park; main.asm ASSIST_*/STATUS_* exports; C128
-  swaps in foot.asm (drive, park, got: its `+` label moved before the `.if`, 64tass will not find an anonymous
-  label inside one), traffic.asm (fit), car.asm (engine); new src/assist.asm (bank 1: roll, count, steer, say),
-  included by bank1.asm and called at the end of tunes.entry; Makefile deps.
+- Sleazeburg64, branch `claude/confident-euler-70sqzi` on origin/main 5b2ed48: 4ddfc2d (pushed) c128.asm RCR
+  $05; dial.asm ASSISTS bytes, init zeroing, drive/engine/fit/got/park; main.asm ASSIST_*/STATUS_* exports; C128
+  swaps in foot.asm (drive, park, got), traffic.asm (fit), car.asm (engine); new src/assist.asm (bank 1: roll,
+  count, steer, say), called at the end of tunes.entry; Makefile deps.
+- Uncommitted: models (car-model hold/flip/fast and the stop; traffic-model `modern`, `assist[]`; foot-model
+  take/park copy; new assist-model.mjs; play.mjs World option `assist` = F labels, pass() compares
+  readAssist/assistState); new tests/e2e/assist128.test.mjs; Makefile test-c128 runs it.
+- Issue #205 filed (the get-out late frame).
 
 ## Verification
 
-- Stage 2: `make c128` builds; `make` C64 prg and unpacked prg byte-identical to $S/base (main's). No tests yet.
+- Stage 2: `make c128` builds; `make` C64 prg and unpacked prg byte-identical to $S/base (main's).
+  assist128: anti-theft and clean-car tests pass in x128 (models agree every pass, no late frames). Lane test
+  failed: the swerve put the car against a building at (501,229) (model agrees); now put back at its start
+  facing east after the swerve (putCar; that pass not counted late). Traffic test: roll stats pass, models
+  agree; one late frame, the get-out at 1831 (#205), counted per pass with get-outs left out and logged.
+  Re-run: all 4 pass (log: `late getting out (#205): frames 1831`). After the bank1.asm reflow, `make c128 &&
+  make`: C64 prg and unpacked byte-identical to $S/base again. `make test-c128`: 15/15 pass.
+- A/B ($S/ab-debug, ab2, ab3 in a main worktree): late at 1831 in modern+assist (line 13), assist rts (11),
+  classic branch (12), classic main (11). Busiest pass at the wheel: 304 with assist, 299 without.
 - Stage 1: CI green on 0c8d1ca, merged as #204.
 - Unverified (stage 1, in its PR): real C128D keyboard read and timing; the look of the alternating row.
 
@@ -92,10 +106,8 @@ One pull request per stage, each merged when green.
 
 ## Next
 
-Models: car-model (hold/flip on the stick, the stop in engine, fast), traffic-model (modern markers $7e/$7f),
-foot-model (take copies the slot's assist, skips hint's say for a stopped car; park copies back), new
-tests/e2e/assist-model.mjs mirroring src/assist.asm (seed $28,$c1), World option and pass() comparisons; then
-tests/e2e/assist128.test.mjs (old tests in $S/old-assist.test.mjs) in `make test-c128` and its comment.
+Wait for the stage-2 PR's CI, merge when green, unsubscribe, reset the branch on origin/main. Then stage 3, emergency braking. Remove worktrees $S/base and $S/main128 before
+finishing.
 
 ## Subagent files
 

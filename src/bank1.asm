@@ -4,10 +4,10 @@
 ; copies it there at the start, to the address it is assembled for (.logical), and bank 1's NMI and IRQ vectors
 ; to an rti (nothing): no interrupt comes while it runs (it runs in the bottom interrupt), but RESTORE may.
 ;
-; The bridge: src/dial.asm's irq has A = the tune wanted, X = the flags, and calls bridge, whose
-; `sta MMU_LOAD_C` puts RAM bank 1 everywhere but I/O and the common bottom 4K (the game's variables there). The next
-; byte the processor reads is bank 1's, at bridge + 3: here, `jsr entry`, then `sta MMU_LOAD_A`, which puts
-; bank 0 back, and the processor goes on in bank 0, at bridge + 9, its rts. A = 1 if the tune has ended, else 0.
+; The bridge: src/dial.asm's irq has A = the tune wanted, X = the flags, and calls bridge, whose `sta MMU_LOAD_C`
+; puts RAM bank 1 everywhere but I/O and the common bottom 4K (the game's variables there). The next byte the
+; processor reads is bank 1's, at bridge + 3: here, `jsr entry`, then `sta MMU_LOAD_A`, which puts bank 0 back,
+; and the processor goes on in bank 0, at bridge + 9, its rts. A = 1 if the tune has ended, else 0.
 ;
 ; The flags: bit 0 (PAUSED) the tune held: the player on foot, the music off; then a voice for each of the
 ; game's sounds that has one, as the C64's radio reads them from the game: SIREN (voice 1), HELI (voice 2),
