@@ -507,8 +507,8 @@ Done in its first form on 1 December 2026, in VICE's x128 only.
   game's: R the next station, N the next tune, M music off and on (there is no OFF station). Each station
   remembers its tune. A tune plays the fewest whole rounds that last a minute (`tuneLength`), then the
   station's next. A change of tune is a hard restart: a paused frame with the gates off and ADSR 0.
-- **Where it lives**: `src/bank1.asm`, in RAM bank 1 from `$3c58` (`BANK1_AT`). It holds one copy of the
-  player per tune, as the player addresses its tables absolutely. The player is `src/radio-player.asm`,
+- **Where it lives**: `src/bank1.asm`, in RAM bank 1 from `BANK1_AT` (3 bytes into the bridge). It holds one
+  copy of the player per tune, as the player addresses its tables absolutely. The player is `src/radio-player.asm`,
   shared with the C64's `src/radio.asm`: `BANK1` picks the C128's flags and `rts`.
   - At start, `c128.asm`'s `take` copies bank 1's part with `to_bank1`, a loop in common RAM at `$0300`: it
     reads in preset B, all RAM (so it reads under `$d000`), and writes in preset C, bank 1. It points bank
@@ -516,11 +516,14 @@ Done in its first form on 1 December 2026, in VICE's x128 only.
   - `c128.asm`'s file now runs past `$d000`, and must end by `$ff00`.
 - **The bridge**, `src/dial.asm`'s `radio`, in bank 0:
   - `irq` is called from the bottom interrupt in place of its `lda #1 / sta VIC_IRQ`: 3 bytes for 5, as the
-    C128's main code had 0 free. It acknowledges the interrupt, sets 2 MHz, applies the keys and the
-    flags, goes into bank 1 with `sta $ff03`, comes back with `sta $ff01`, and moves to the next tune when
-    one ends.
-  - `frame`, in a car, turns presses of R, N and M into `request`. Only `irq` changes the dial.
-  - `idle` writes the panel's row 3: `RADIO <STATION>: <TITLE>` in light blue.
+    C128's main code had 0 free. It acknowledges the interrupt, gathers the flags and the keys pressed, goes
+    into bank 1 with `sta $ff03` and comes back with `sta $ff01`.
+  - `frame`, in a car, turns presses of R, N and M into `request`.
+  - `idle` sets the panel's row 3 light blue and asks bank 1 for its words (`draw`).
+- **The dial** is bank 1's (`bank1.asm`'s `dial`, since #175's hazard lights needed the room in bank 0): it
+  applies the keys, moves to the next tune when one ends, and, asked, writes `RADIO <STATION>: <TITLE>` into
+  the panel's row 3 (common RAM), after the tune and the driver assistance. It says whether the music is off
+  for `idle`.
 - **No zero page**: the players' variables are in bank 1.
 - **Interrupts while bank 1 is in**: the bottom interrupt never runs `cli`, so no IRQ comes then. An NMI
   (RESTORE) returns at once.

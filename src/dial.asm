@@ -1,7 +1,8 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; Sleazeburg128's car radio, the part in RAM bank 0 (src/main.asm includes it in place of src/radio.asm when
-; C128 is 1): the dial, its keys and what the panel says. The tunes and their players are in RAM bank 1
-; (src/bank1.asm), and tools/radio.mjs has a model of the two together (Radio128) that the tests hold them to.
+; C128 is 1): its keys, its interrupts and the colour of what the panel says. The dial, the tunes and their
+; players, and the panel's text, are in RAM bank 1 (src/bank1.asm), and tools/radio.mjs has a model of the two
+; together (Radio128) that the tests hold them to.
 ;
 ; Stations of several tunes each (music/stations.txt), as the browser game's radio: in a car, R tunes to the
 ; next station, N to the station's next tune, M turns the music off and on again. Each station remembers its
@@ -12,8 +13,8 @@
 ;
 ; It plays in the bottom interrupt (src/irq.asm's bottom, which calls irq in place of its own ack), in the
 ; border below the panel, at 2 MHz from the interrupt's start: the video chip reads nothing there, and the C128
-; can go at twice the speed (VIC_CLOCK). frame, at the end of the main loop, reads the keys; irq turns the dial
-; with what was pressed, then plays a frame of the tune in bank 1 through the bridge. No zero page.
+; can go at twice the speed (VIC_CLOCK). frame, at the end of the main loop, reads the keys; irq hands what was
+; pressed to bank 1 through the bridge, which turns the dial with it and plays a frame of the tune. No zero page.
 ;
 ; The main loop goes on at 2 MHz from there, through the border to line TOP_LINE, where top goes back to 1 MHz
 ; before the city's first bad line can come and hands on to the interrupt sprites.show_frame chose (#207).
@@ -22,6 +23,7 @@ radio           .block
 KEY_R           = $02                   ; (tools/radio.mjs KEY: port B, rows 2 and 4 together)
 KEY_M           = $10
 KEY_N           = $80
+KEY_ROW         = $01                   ; (with them: idle's, for bank 1 to draw row 3)
 F_PAUSED        = 1                     ; the flags src/bank1.asm reads (tools/radio.mjs PAUSED, BUSY; F_: 64tass
 F_SIREN         = 2                     ; has no case, and honk is the goose)
 F_HELI          = 4
@@ -70,35 +72,8 @@ irq             lda #<top               ; the next interrupt is top's, which han
                 sta VIC_RASTER
                 lda #1
                 sta VIC_IRQ             ; (an interrupt due while this runs is late, not lost)
-                lda request             ; what was pressed (frame): M, then R, then N
-                beq flags
-                ldx #0
-                stx request
-                pha
-                and #KEY_M
-                beq +
-                lda off                 ; M: the music off, or on again
-                eor #1
-                sta off
-+               pla
-                pha
-                and #KEY_R
-                beq no_r
-                ldx station             ; R: the next station (round to the first), and its tune
-                inx
-                cpx #STATIONS
-                bcc +
-                ldx #0
-+               stx station
-                lda now,x
-                sta tune
-no_r            pla
-                bpl +                   ; (N is bit 7)
-                jsr next_tune           ; N: the station's next tune
-+               jsr redraw
-flags           ldx #0                  ; the flags (X): held on foot or with the music off ...
+                ldx #0                  ; the flags (X): held on foot (bank 1 holds it with the music off too) ...
                 lda foot.on
-                ora off
                 beq +
                 ldx #F_PAUSED
 +               lda police.wail         ; ... and a voice for each of the game's sounds heard (src/radio-player.asm)
@@ -122,12 +97,14 @@ flags           ldx #0                  ; the flags (X): held on foot or with th
                 tax
 +
 .endif
-                lda tune
+                lda request             ; what was pressed since (frame), and row 3 if idle wants it (A)
+                ora draw
+                ldy #0
+                sty request
+                sty draw
                 jsr bridge
-                lsr a
-                bcc +
-                jsr next_tune           ; it has ended
-+               rts                     ; (still at 2 MHz: the main loop goes on at it to top)
+                sta off                 ; (bank 1's, for idle)
+                rts                     ; (still at 2 MHz: the main loop goes on at it to top)
 
 ; Line TOP_LINE, in the border above the city: 1 MHz again for the picture, then on to the interrupt
 ; sprites.show_frame chose for after the bottom one (the multiplexer's or the split's), whose address and line it
@@ -155,30 +132,17 @@ next_line       = * - 1
 +               pla                     ; (as it came in)
                 jmp ($fffe)
 
-; A frame of tune A in RAM bank 1, with the flags X: A = 1 if its length is out, else 0 (src/bank1.asm).
+; A frame of the radio in RAM bank 1 (src/bank1.asm), with A the keys pressed (KEY_*) and KEY_ROW, and X the
+; flags: A = 1 if the music is off, else 0.
 bridge          sta MMU_LOAD_C          ; RAM bank 1: the processor reads on there, `jsr entry` and `sta MMU_LOAD_A`
-station         .byte 0                 ; (these six bytes bank 0's own: never run) the station
-tune            .byte 0                 ; the tune it plays (of all, in music/stations.txt's order)
-off             .byte 0                 ; 1: the music off (M)
+off             .byte 0                 ; (these six bytes bank 0's own: never run) 1: the music off (M; bank 1's)
 keys            .byte 0                 ; KEY_*: down when frame last read them
-request         .byte 0                 ; and pressed since irq last turned the dial
+request         .byte 0                 ; and pressed since irq last handed them to bank 1
 row4            .byte 0                 ; (frame's)
+draw            .byte 0                 ; KEY_ROW: idle's, for the next bottom interrupt
+                .byte 0                 ; (free)
                 .cerror * - bridge != 9, "bank 1's bridge returns to bank 0 at bridge + 9"
                 rts                     ; (back in bank 0)
-
-; The station's next tune, round to its first.
-next_tune       ldx station
-                ldy now,x
-                iny
-                tya
-                cmp first + 1,x
-                bcc +
-                lda first,x
-+               sta now,x
-                sta tune
-redraw          lda #1                  ; row 3 again (status.asm), if it shows the radio
-                sta status.redraw3
-                rts
 
 ; The end of the main loop (and of police.asm's downed): in a car, the keys pressed since it last looked.
 frame           lda foot.on
@@ -210,30 +174,17 @@ frame           lda foot.on
 done            jmp main_loop
 
 ; The panel's row 3 with no message (status.asm's draw_row3): on foot or with the music off the election fund
-; (status.asm), else RADIO, the station and what it plays, in light blue.
+; (status.asm), else RADIO, the station and what it plays, in light blue: bank 1 has the words, and writes them
+; in the next bottom interrupt (src/bank1.asm's dial.row), its colour a frame after them as status.asm's are.
 idle            lda foot.on
                 ora off
                 beq +
                 jmp status.fund
 +               lda #LIGHT_BLUE
                 jsr status.row3_colour
-                ldx station
-                ldy name_at,x
-                ldx #0
-                jsr text
-                ldy tune
-                lda title_at,y
-                tay
-                jsr text
-                jmp status.spaces       ; (the rest of the row)
-text            lda texts,y             ; texts from Y to its $ff at column X on
-                cmp #$ff
-                beq +
-                sta status.PANEL + status.ROW3,x
-                inx
-                iny
-                bne text
-+               rts
+                lda #KEY_ROW
+                sta draw
+                rts
 
 ; Modern's driver assistance (the design's "Cursed driver assistance"): anti-theft, which stops the car for
 ; good after a while, and lane assist, which now and then takes the wheel. These are the game's half; the rest
@@ -328,10 +279,6 @@ park            lda alarm_car
 +               lda car_assist
                 sta assist,x
                 jmp foot.park
-                .send
-
-                .section radio_data
-                .include "radio128-dial.inc" ; (with now, each station's tune)
                 .send
 
                 .section radio_data     ; (where there is room)

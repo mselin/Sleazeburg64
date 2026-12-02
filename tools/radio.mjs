@@ -284,7 +284,7 @@ export class Radio {
 //
 // Out: the tunes, each with its own copy of the player (src/radio-player.asm, which addresses a tune's tables
 // and variables absolutely), for src/bank1.asm in RAM bank 1; and the names and titles the panel shows, for
-// src/dial.asm in bank 0. Bank1 and Dial are models of the two, which the tests hold them to.
+// its dial. Bank1 and Dial are models of the two, which the tests hold them to.
 
 export const MINUTE = 3000; // frames: a tune plays a whole number of its rounds, and at least this long
 export const KEY = { R: 0x02, M: 0x10, N: 0x80 }; // the keys' bits as src/dial.asm reads them (port B)
@@ -337,7 +337,7 @@ export function tuneLength(c) {
   return steps * c.speed;
 }
 
-/** What the panel's row 3 says while a tune plays (src/dial.asm's idle). */
+/** What the panel's row 3 says while a tune plays (src/bank1.asm's dial.row, which src/dial.asm's idle asks for). */
 export const panelText = (station, tune) => `RADIO ${station.name}: ${tune.c.credit.title.toUpperCase()}`;
 
 // The text as the screen shows it: the font's characters where the C64's screen codes have them.
@@ -388,7 +388,7 @@ export function emitBank1(stations, source) {
   return lines.join('\n');
 }
 
-/** The .inc src/dial.asm is assembled with: the stations, their tunes and what the panel says of them. */
+/** The .inc src/bank1.asm's dial is assembled with: the stations, their tunes and what the panel says of them. */
 export function emitDial(stations, source) {
   const tunes = stations.flatMap((st) => st.tunes);
   const first = [];
@@ -410,7 +410,6 @@ export function emitDial(stations, source) {
     `; Sleazeburg128's radio: its stations and what the panel says. Made by tools/radio.mjs from ${source}: change`,
     '; that, not this.',
     `${label('STATIONS')}= ${stations.length}`,
-    `${label('TUNES')}= ${tunes.length}`,
     `${label('first')}.byte ${[...first, tunes.length].join(', ')} ; each station's first tune, and TUNES`,
     `${label('now')}.byte ${first.join(', ')} ; each station's tune, as it starts: its first`,
     `${label('name_at')}.byte ${nameAt.join(', ')} ; where each station's line starts in texts`,
@@ -462,7 +461,7 @@ export class Bank1 {
 }
 
 /**
- * src/dial.asm's choice: the station, each station's tune, the music on or off. The keys pressed (KEY) are
+ * src/bank1.asm's dial: the station, each station's tune, the music on or off. The keys pressed (KEY) are
  * dealt with in the bottom interrupt, M then R then N; then the flags, and a tune that has ended goes on to
  * the station's next (round to its first).
  */
