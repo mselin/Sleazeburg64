@@ -28,9 +28,10 @@ export const CAM_CHARS = [118, 119];
 export const RED_MULTI = 2 | 8; // the cameras' tiles' colour: red, multicolour
 /**
  * A camera character's looks, as bank 1 keeps them (build/cams128.bin, 16 bytes each: kind A's character, then
- * B's): none, the pavement's (classic, where a game on modern may have left a camera drawn), unlit and lit.
+ * B's): none, the pavement's (classic, where a game on modern may have left a camera drawn), unlit, lit, and
+ * down (knocked out of order: the pole lying, the camera at its end, as the browser game draws a dead camera).
  */
-export const CAM_LOOKS = ['none', 'unlit', 'lit'];
+export const CAM_LOOKS = ['none', 'unlit', 'lit', 'down'];
 
 /** Where the cameras stand, in city pixels, as the browser game's camSpots(). */
 export function camSpots(map) {
@@ -64,11 +65,17 @@ const pack = (rows) => rows.map((r) => r.reduce((b, v) => (b << 2) | v, 0));
  * The character of a camera of `kind`, `look` (CAM_LOOKS) over the pavement character `under` (8 bytes): for
  * none, the pavement's; else the camera 3 pixels wide in rows 0-2, black (2), with the light at its front, the
  * right, in rows 1-2 (the tile's colour, 3, when lit, else black), and the pole under the camera's middle, rows
- * 3-7, dark grey (0, the background). Kind B's is a pixel further left.
+ * 3-7, dark grey (0, the background). Kind B's is a pixel further left. Down: the pole lying in row 6, three
+ * pixels from the left (kind A) or the right (B), and the camera at its end, a pixel wide in rows 5-7.
  */
 export function camGlyph(kind, look, under) {
   if (look === 'none') return Array.from(under);
   const rows = unpack(under), at = kind ? -1 : 0;
+  if (look === 'down') {
+    for (let x = 0; x < 3; x++) rows[6][kind ? 3 - x : x] = 0;
+    for (let y = 5; y < 8; y++) rows[y][kind ? 0 : 3] = 2;
+    return pack(rows);
+  }
   for (let y = 0; y < 3; y++) for (let x = 1; x <= 3; x++) rows[y][x + at] = 2;
   for (let y = 1; y < 3; y++) rows[y][3 + at] = look === 'lit' ? 3 : 2;
   for (let y = 3; y < 8; y++) rows[y][2 + at] = 0;

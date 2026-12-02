@@ -172,10 +172,11 @@ frame           lda foot.on
                 ora request
                 sta request
                 plp
-done            lda status.CAM_CRIME    ; (a GAGGLE camera's: src/cams.asm)
-                beq +
+done            lda status.CAM_CRIME    ; a GAGGLE camera's crime (src/cams.asm), which calls the next police car at
+                beq +                   ; once, as each does in the browser (its hurry; status.asm's boost, too)
                 ldx #0                  ; (bank 1 writes another only once this is 0 again)
                 stx status.CAM_CRIME
+                stx police.chase_wait
                 jsr status.add_heat
 +               jmp main_loop
 

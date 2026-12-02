@@ -3,14 +3,15 @@
 ; RAM bank 1 (src/bank1.asm includes it): what they see, and how they look. tests/e2e/cams-model.mjs is the model
 ; of it that the tests hold it to.
 ;
-; Each stands on a tile of its own whose top-left (kind A) or top-right (kind B) character, 118 or 119, holds
-; the pavement (tools/cams.mjs, which says where they stand and why so). frame, every frame at the end of
-; tunes.entry, draws a camera into each kind's character: on modern, black on a dark grey pole, its light lit for
-; 34 frames in each 100 (the browser game's floor(clock * 1.5) % 3 = 0), or for 50 frames after a report
-; flashing (floor(clock * 8) & 1: lit in frames 7-12 and 19-24 of each 25); on classic, the pavement alone again.
-; Every camera of a kind looks the same, flashing too: none comes within a screen of another of its kind, so the
-; one on screen is the one that reported. The characters, and bank 0's bytes below, are in its RAM below $4000,
-; which RCR_16K brings in for a moment; this code and its bytes are above it, in bank 1's as ever.
+; Each stands on a tile of its own whose top-left (kind A) or top-right (kind B) character, 118 or 119, holds the
+; pavement (tools/cams.mjs, which says where they stand and why so). frame, every frame at the end of tunes.entry,
+; counts each camera's alarm and time down and draws a camera into each kind's character: on modern, black on a
+; dark grey pole, its light lit for 34 frames in each 100 (the browser game's floor(clock * 1.5) % 3 = 0), or for
+; 50 frames after a report flashing (floor(clock * 8) & 1: lit in frames 7-12 and 19-24 of each 25); on classic,
+; the pavement alone again. Every camera of a kind looks the same, flashing too: none comes within a screen of
+; another of its kind, so the one on screen is the one that reported. The characters, and bank 0's bytes below, are
+; in its RAM below $4000, which RCR_16K brings in for a moment; this code and its bytes are above it, in bank 1's
+; as ever.
 ;
 ; watch, after a pass of the main loop on modern (src/assist.asm's frame, before its count, while src/dial.asm's
 ; fast still has car.fwd's high byte):
@@ -23,10 +24,22 @@
 ;   its 9 seconds; not when its low byte is 0, as the main loop may be in the middle of counting it down);
 ; - reckless driving: in a car a camera sees, faster than 125 pixels a second, or 60 on the pavement, is a crime
 ;   of 2, which each camera reports once in 4 seconds: CAM_CRIME, for src/dial.asm's done to add (boosted, as it
-;   is seen), once it has added the last. The speed is |car.fwd|, not the browser's with the slide in it;
+;   is seen) and call the next police car at once, once it has added the last. The speed is |car.fwd|, not the
+;   browser's with the slide in it;
 ; - reports (CAM_SAW): that camera's kind flashes for a second and says one of the six CAM_SEEN lines in turn
 ;   (src/assist.asm's MSG_CAM), at most once in 6 seconds, and not when something was said since (status.asm's
-;   said128: the browser says its line first and a rise in heat after it), nor over braking's words.
+;   said128: the browser says its line first and a rise in heat after it), nor over braking's words;
+; - tampering (upkeep, the browser's tamper): ramming a camera, in a car faster than 15 pixels a second (|car.fwd|
+;   again) with its foot in the car's body or 1.5 pixels from it (the browser's sedan, 20 x 11, whatever the car;
+;   by quarter squares, sounds.add_q), or shooting it, a bullet of the player's within 6 pixels of the point 5 up
+;   from its foot (looked for once a pass, as a bullet flies 4.8 pixels a frame; one spent on a passer-by first
+;   is gone), spends the bullet and sets off its alarm: 3 seconds of beeps every 0.15 seconds (8 frames, then 7),
+;   1700 and 1300 Hz in turn (sounds.warble, as loud as the player is near), a crime of 4 that calls the next
+;   police car at once (CAM_CRIME again), and one of three lines (that a report of it
+;   would have said: the browser's is said over at once, and starts the 6 seconds before another). Then it is
+;   down for two minutes, with one of four lines, and back up once 40 pixels off screen. Alarmed or down, it sees
+;   nothing; on screen, its kind's character is its own look: lit with each high beep, unlit with each low, or
+;   down. A line of lane assist's or anti-theft's in the same pass is said over the camera's.
 
 cams            .block
 RIDERS          = assist.RIDERS
@@ -50,7 +63,8 @@ LIT_FOR         = 34                    ; ... of which it is lit for the first 3
 BEAT            = 25                    ; flashing: lit in frames 7-12 and 19-24 of each 25
 NONE_AT         = 0                     ; looks' offsets: the pavement's (classic) ...
 UNLIT_AT        = 16                    ; ... the camera unlit ...
-LIT_AT          = 32                    ; ... and lit (tools/cams.mjs's CAM_LOOKS) ...
+LIT_AT          = 32                    ; ... lit ...
+DOWN_AT         = 48                    ; ... and down (tools/cams.mjs's CAM_LOOKS) ...
 KIND_B          = 8                     ; ... kind B's character 8 on
 PAVEMENT        = 4                     ; GROUND: pavement or plaza (tools/assets.mjs's KIND_OF)
 SPEEDING        = 640                   ; car.fwd, in 1/256 pixel a frame: 125 pixels a second (CAM.speeding) ...
@@ -64,6 +78,36 @@ CAMS            = 17
 CELLS           = 24                    ; a camera's table: 24 x 24 cells of 8 pixels, a bit each
 SIDE            = CELLS * 8
 TABLE           = CELLS * CELLS / 8
+CS              = game.CAMS_CS          ; the player's car's direction: cosine and sine, 256 for 1 (zero page)
+SN              = game.CAMS_SN
+CAM_LO          = game.CAMS_CAM_LO      ; the window's top left in the city: [0] across, [1] down (zero page)
+CAM_HI          = game.CAMS_CAM_HI
+VIEW_W          = game.VIEW_W           ; and its size in pixels
+VIEW_H          = game.VIEW_H
+BULLETS         = game.CAMS_BULLETS     ; the bullets (src/gun.asm): whose, in the common RAM ...
+GUN_OWN         = game.CAMS_GUN_OWN
+GUN_TICKS       = game.CAMS_GUN_TICKS   ; ... and the rest bank 0's, below $4000
+GUN_XL          = game.CAMS_GUN_XL
+GUN_XH          = game.CAMS_GUN_XH
+GUN_YL          = game.CAMS_GUN_YL
+GUN_YH          = game.CAMS_GUN_YH
+MSG_TAMPER      = assist.MSG_TAMPER     ; three lines as one is tampered with ...
+MSG_DOWN        = assist.MSG_DOWN       ; ... and four as it goes down
+KNOCK           = 77                    ; |car.fwd| to ram one: over 15 pixels a second (CAM.knock), 76.8
+NEAR            = 13                    ; the car's body and 1.5 reach no further than this from its middle ...
+BODY_U          = 2944                  ; ... and along it 11.5 pixels, across it 7, in 1/256 pixel (the
+BODY_V          = 1792                  ;     browser's sedan, 20 x 11, and inCar's 1.5 to spare)
+SHOT            = 5                     ; a bullet within 6 of the point 5 up from a camera's foot (CAM.hit)
+TAMPERING       = 4 * 2                 ; the crime, in half points (CAM.tamper)
+WAIL            = 3 * 50                ; frames of alarm (CAM.alarm), beeping every 0.15 seconds: ...
+BEAT_LO         = 7                     ; ... 8 frames after a high beep, 7 after a low (CAM.beat)
+FIX             = 120 * 50              ; frames down (CAM.fix), and then until 40 pixels off screen
+DX_AT           = 0                     ; vals: the camera from the car's middle, x and y, ...
+DY_AT           = 2
+CS_AT           = 4                     ; ... the car's cosine and sine ...
+SN_AT           = 6
+NCS_AT          = 8                     ; ... and their negatives, 16 bits each
+NSN_AT          = 10
 
 ; Each frame: the clock, the countdowns and the looks on modern; on classic the pavement, and nobody sees.
 frame           lda RIDERS
@@ -92,19 +136,53 @@ on_modern       ldx clock               ; its light's clock a frame on
                 bcc +
                 ldx #0
 +               stx clock
-                ldx #CAMS - 1           ; the countdowns
--               lda saw_wait,x
-                beq +
-                dec saw_wait,x
-+               dex
-                bpl -
                 lda line_wait
                 bne +
                 lda line_wait + 1
                 beq ++
                 dec line_wait + 1
 +               dec line_wait
-+               ldx #1                  ; X: the kind
++               ldx #CAMS - 1           ; each camera's countdowns: reckless driving's again, ...
+each_cam        lda saw_wait,x
+                beq +
+                dec saw_wait,x
++               lda down_hi,x           ; ... down (to 1: then up once off screen, watch's) ...
+                bne count_down
+                lda down_lo,x
+                beq wailing
+                cmp #1
+                beq counted
+count_down      lda down_lo,x
+                bne +
+                dec down_hi,x
++               dec down_lo,x
+                jmp counted
+wailing         lda alarm,x             ; ... and its alarm, then down for two minutes with a line (of four, by
+                beq counted             ; the clock) ...
+                dec alarm,x
+                bne beating
+                lda #<FIX
+                sta down_lo,x
+                lda #>FIX
+                sta down_hi,x
+                lda clock
+                and #3
+                clc
+                adc #MSG_DOWN
+                sta to_say
+                bne counted             ; (always)
+beating         dec beat_left,x         ; ... beeping, high then low
+                bne counted
+                lda hi,x
+                eor #1
+                sta hi,x
+                clc
+                adc #BEAT_LO
+                sta beat_left,x
+                jsr beep
+counted         dex
+                bpl each_cam
+                ldx #1                  ; X: the kind
 each_kind       ldy #UNLIT_AT           ; lit for the first 34 frames of 100 ...
                 lda clock
                 cmp #LIT_FOR
@@ -126,13 +204,30 @@ each_kind       ldy #UNLIT_AT           ; lit for the first 34 frames of 100 ...
                 cmp #13
                 bcs steady
 lit             ldy #LIT_AT
-steady          jsr show
+steady          lda view,x              ; its camera on screen, alarmed or down: its own look
+                bmi +
+                stx kind
+                sty kept
+                tax
+                ldy #DOWN_AT
+                lda down_lo,x
+                ora down_hi,x
+                bne own
+                ldy kept
+                lda alarm,x
+                beq own
+                ldy #UNLIT_AT           ; (lit with each high beep)
+                lda hi,x
+                beq own
+                ldy #LIT_AT
+own             ldx kind
++               jsr show
                 dex
                 bpl each_kind
                 rts
 
-; Kind X's character (0 A, 1 B) as the look at Y in looks (NONE_AT, UNLIT_AT, LIT_AT), if it is not already. X
-; kept.
+; Kind X's character (0 A, 1 B) as the look at Y in looks (NONE_AT, UNLIT_AT, LIT_AT, DOWN_AT), if it is not
+; already. X kept.
 show            tya
                 cmp shown,x
                 beq shown_rts
@@ -162,8 +257,13 @@ draw            lda looks,y
 shown_rts       rts
 
 ; After a pass of the main loop, on modern.
-watch           ldx #CAMS - 1           ; sight: the camera whose table has the player's cell
-look            lda PLAYER_AT
+watch           jsr upkeep
+                ldx #CAMS - 1           ; sight: the camera whose table has the player's cell
+look            lda alarm,x             ; (not one alarmed or down)
+                ora down_lo,x
+                ora down_hi,x
+                bne next
+                lda PLAYER_AT
                 sec
                 sbc ox_lo,x
                 sta dx
@@ -218,7 +318,20 @@ cell_at         lda $ffff,y
                 and mask
                 beq next
 seen            stx now                 ; X: the camera that sees the player, $ff none
+                lda tampered            ; one tampered with as another sees: the report, whose line the browser
+                beq +                   ; says the tamper's over, starts the 6 seconds before another
+                lda #0
+                sta tampered
                 txa
+                bmi +
+                lda line_wait
+                ora line_wait + 1
+                bne +
+                lda #<SAY_GAP
+                sta line_wait
+                lda #>SAY_GAP
+                sta line_wait + 1
++               txa
                 bmi watched
                 lda HEAT                ; watching: with heat on them, it does not cool ...
                 beq watched
@@ -250,17 +363,8 @@ watched         lda #0                  ; reckless driving where it is seen
                 lda #>(ON_PAVEMENT + 1)
                 sty limit
                 sta limit + 1
-+               lda FAST
-                bpl +
-                lda #0
-                sec
-                sbc SPEED_LO
-                tay
-                lda #0
-                sbc FAST
-                jmp ++
-+               ldy SPEED_LO
-+               cpy limit
++               jsr speed
+                cpy limit
                 sbc limit + 1
                 bcc window
                 inc caught
@@ -271,10 +375,16 @@ window          lda #RCR_16K            ; bank 0's bytes: who sees, ...
                 ldy SAW                 ; ... which saw a crime (Y), ...
                 lda #$ff
                 sta SAW
-                lda caught               ; ... and the crime, once bank 0 has added the last (else next frame)
+                lda CRIME               ; ... and a crime, once bank 0 has added the last (else next pass): a
+                bne busy                ; camera's tampered with first, ...
+                lda pending
+                beq +
+                sta CRIME
+                lda #0
+                sta pending
+                beq busy                ; (always)
++               lda caught              ; ... then reckless driving
                 beq shut
-                lda CRIME
-                bne busy
                 lda #RECKLESS
                 sta CRIME
                 bne shut                ; (always)
@@ -313,12 +423,369 @@ shut            lda #RCR_8K
                 clc
                 adc #assist.MSG_CAM
                 sta assist.msg
-stepped         ldx line                ; the next line in turn, each pass
+stepped         lda to_say              ; a camera's alarm or its going down: its line, once nothing else is said
+                beq +
+                ldy assist.msg
+                bne +
+                sta assist.msg
+                sty to_say
++               ldx line                ; the next line in turn, each pass
                 inx
                 cpx #LINES
                 bcc +
                 ldx #0
 +               stx line
+                rts
+
+; |car.fwd|: Y its low byte, A its high.
+speed           lda FAST
+                bpl +
+                lda #0
+                sec
+                sbc SPEED_LO
+                tay
+                lda #0
+                sbc FAST
+                rts
++               ldy SPEED_LO
+                rts
+
+; Before sight, each pass: which camera of each kind is on screen (view, for frame's looks), one down back up
+; once its two minutes are over and it is 40 pixels off screen, and one rammed or shot.
+upkeep          lda #$ff
+                sta view
+                sta view + 1
+                ldy #3                  ; the window's left and top edges, 8 and 39 pixels out (within's)
+-               tya
+                and #1
+                tax
+                lda CAM_LO,x
+                sec
+                sbc margins,y
+                sta left_lo,y
+                lda CAM_HI,x
+                sbc #0
+                sta left_hi,y
+                dey
+                bpl -
+                lda #0                  ; in a car that has run since the last pass, fast enough to ram one: ...
+                sta driving
+                lda FOOT
+                bne in_flight
+                lda FAST
+                cmp #$80
+                beq in_flight
+                jsr speed
+                cpy #<KNOCK
+                sbc #>KNOCK
+                bcc in_flight
+                inc driving
+                ldx #2                  ; ... its middle less 13 either way, its cosine and sine, and theirs less
+-               lda PLAYER_AT,x
+                sec
+                sbc #NEAR
+                sta corner,x
+                lda PLAYER_AT + 1,x
+                sbc #0
+                sta corner + 1,x
+                lda CS,x
+                sta vals + CS_AT,x
+                lda CS + 1,x
+                sta vals + CS_AT + 1,x
+                lda #0
+                sec
+                sbc CS,x
+                sta vals + NCS_AT,x
+                lda #0
+                sbc CS + 1,x
+                sta vals + NCS_AT + 1,x
+                dex
+                dex
+                bpl -
+in_flight       lda #0                  ; the player's bullets in flight (bank 0's): x less 5, and y
+                sta flying
+                lda #RCR_16K
+                sta MMU_RCR
+                ldx #BULLETS - 1
+-               lda GUN_TICKS,x
+                beq +
+                lda GUN_OWN,x
+                bne +
+                ldy flying
+                txa
+                sta shot_who,y
+                lda GUN_XL,x
+                sec
+                sbc #SHOT
+                sta shot_xl,y
+                lda GUN_XH,x
+                sbc #0
+                sta shot_xh,y
+                lda GUN_YL,x
+                sta shot_yl,y
+                lda GUN_YH,x
+                sta shot_yh,y
+                inc flying
++               dex
+                bpl -
+                lda #RCR_8K
+                sta MMU_RCR
+                ldx #CAMS - 1
+each_up         ldy #0                  ; on screen, 8 pixels to spare: its kind's character shows it
+                jsr within
+                bcs off_screen
+                lda x_lo,x              ; (kind B's in the right half of its tile)
+                and #KIND_B
+                beq +
+                iny
++               txa
+                sta view,y
+off_screen      lda down_lo,x           ; down: back up once its two minutes are over (1) and 40 off screen
+                ora down_hi,x
+                beq working
+                lda down_hi,x
+                bne next_up
+                lda down_lo,x
+                cmp #1
+                bne next_up
+                ldy #2
+                jsr within
+                bcc next_up
+                lda #0
+                sta down_lo,x
+                beq next_up             ; (always)
+working         lda alarm,x             ; working, and not alarmed already: rammed or shot
+                bne next_up
+                jsr hit
+                bcs next_up
+                jsr tamper
+next_up         dex
+                bpl each_up
+                rts
+
+; C clear if camera X is within the window and a margin, by Y: 0 for 8 pixels, 2 for 39. X and Y kept.
+within          lda x_lo,x
+                sec
+                sbc left_lo,y
+                sta t
+                lda x_hi,x
+                sbc left_hi,y
+                sta t + 1
+                lda t
+                cmp size_lo,y
+                lda t + 1
+                sbc size_hi,y
+                bcs +
+                lda y_lo,x
+                sec
+                sbc left_lo + 1,y
+                sta t
+                lda y_hi,x
+                sbc left_hi + 1,y
+                sta t + 1
+                lda t
+                cmp size_lo + 1,y
+                lda t + 1
+                sbc size_hi + 1,y
++               rts
+
+; C clear if camera X is rammed by the car (inCar's 1.5 from its body) or shot by a bullet of the player's,
+; which is then spent. X kept.
+hit             stx at
+                lda driving
+                beq shots
+                lda x_lo,x              ; rammed: within 13 of the car's middle either way, ...
+                sec
+                sbc corner
+                tay
+                lda x_hi,x
+                sbc corner + 1
+                bne shots
+                cpy #2 * NEAR + 1
+                bcs shots
+                tya
+                sec
+                sbc #NEAR
+                sta vals + DX_AT
+                lda #0
+                sbc #0
+                sta vals + DX_AT + 1
+                lda y_lo,x
+                sec
+                sbc corner + 2
+                tay
+                lda y_hi,x
+                sbc corner + 3
+                bne shots
+                cpy #2 * NEAR + 1
+                bcs shots
+                tya
+                sec
+                sbc #NEAR
+                sta vals + DY_AT
+                lda #0
+                sbc #0
+                sta vals + DY_AT + 1
+                ldy #0                  ; ... and in its body along it and across it
+                jsr body
+                bcs shots
+                ldy #8
+                jsr body
+                ldx at
+                bcc hit_rts
+shots           ldx at                  ; shot: a bullet within 6 of the point 5 up from its foot
+                ldy flying
+next_shot       dey
+                bmi missed
+                lda x_lo,x              ; across: the camera from the bullet less 5, 0-10 ...
+                sec
+                sbc shot_xl,y
+                sta t
+                lda x_hi,x
+                sbc shot_xh,y
+                bne next_shot
+                lda t
+                cmp #11
+                bcs next_shot
+                lda y_lo,x              ; ... and down, from the bullet: 0-10 ...
+                sec
+                sbc shot_yl,y
+                sta t + 1
+                lda y_hi,x
+                sbc shot_yh,y
+                bne next_shot
+                lda t + 1
+                cmp #11
+                bcs next_shot
+                tax                     ; ... and in the circle (each row's least across and how many)
+                lda t
+                sec
+                sbc base,x
+                cmp span,x
+                ldx at
+                bcs next_shot
+                lda #$80                ; that bullet spent: here, ...
+                sta shot_xh,y
+                lda shot_who,y
+                tay
+                lda #RCR_16K            ; ... and bank 0's
+                sta MMU_RCR
+                lda #0
+                sta GUN_TICKS,y
+                lda #RCR_8K
+                sta MMU_RCR
+                clc
+                rts
+missed          sec
+hit_rts         rts
+
+; C clear if |u| (Y 0: dx * cs + dy * sn, along the car) or |v| (Y 8: dy * cs - dx * sn, across it), in 1/256
+; pixel, is within the body: by quarter squares, a * c = q(a + c) - q(a - c), the pairs from Y on in pairs.
+body            sty step
+                jsr two_q
+                lda sounds.sum
+                sta plus
+                lda sounds.sum + 1
+                sta plus + 1
+                jsr two_q
+                lda plus
+                sec
+                sbc sounds.sum
+                tax
+                lda plus + 1
+                sbc sounds.sum + 1
+                bcs +                   ; (|the difference|: C clear)
+                eor #$ff
+                tay
+                txa
+                eor #$ff
+                adc #1
+                tax
+                tya
+                adc #0
++               sta d + 1
+                stx d
+                lda step                ; (8 or 16 by now)
+                lsr a
+                lsr a
+                lsr a
+                tay
+                lda d
+                cmp body_lo - 1,y
+                lda d + 1
+                sbc body_hi - 1,y
+                rts
+
+; sounds.sum = q(the next pair's sum) + q(the pair after's).
+two_q           lda #0
+                sta sounds.sum
+                sta sounds.sum + 1
+                jsr one_q
+one_q           ldy step                ; (never far: |a + c| <= 269)
+                ldx pairs,y
+                lda pairs + 1,y
+                tay
+                clc
+                lda vals,x
+                adc vals,y
+                sta sounds.dlo
+                lda vals + 1,x
+                adc vals + 1,y
+                inc step
+                inc step
+                jmp sounds.add_q
+
+; Camera X tampered with (the browser's tamper): its alarm, the crime (for CAM_CRIME, which calls the next police
+; car at once), and one of the three lines. X kept.
+tamper          lda #WAIL
+                sta alarm,x
+                lda #1                  ; (the first beep, high, the next frame)
+                sta beat_left,x
+                lda #0
+                sta hi,x
+                lda pending             ; (no more than 127, which boost can add half again to)
+                clc
+                adc #TAMPERING
+                bpl +
+                lda #$7f
++               sta pending
+                lda line
+                cmp #3
+                bcc +
+                sbc #3
++               clc
+                adc #MSG_TAMPER
+                sta to_say
+                sta tampered
+                rts
+
+; Camera X's beep, high or low (hi), as loud as the player is near. X kept.
+beep            stx at
+                lda #0
+                sta sounds.sum
+                sta sounds.sum + 1
+                lda x_lo,x
+                sec
+                sbc PLAYER_AT
+                sta sounds.dlo
+                lda x_hi,x
+                sbc PLAYER_AT + 1
+                jsr sounds.add_q
+                bcs beeped
+                lda y_lo,x
+                sec
+                sbc PLAYER_AT + 2
+                sta sounds.dlo
+                lda y_hi,x
+                sbc PLAYER_AT + 3
+                jsr sounds.add_q
+                bcs beeped
+                jsr sounds.loudness
+                beq beeped
+                ldy at
+                ldx hi,y
+                jsr sounds.warble
+beeped          ldx at
                 rts
 
 ; Its bytes (cams-model.mjs reads them from shown on, in this order).
@@ -329,6 +796,15 @@ line_wait       .word 0                 ; frames before another line
 line            .byte 0                 ; the line it says next (0-5)
 told            .byte $ff               ; what CAM_SEES has: the camera that sees the player, $ff none
 saw_wait        .fill CAMS, 0           ; each camera's frames before it reports reckless driving again
+alarm           .fill CAMS, 0           ; each camera's frames of alarm left, ...
+beat_left       .fill CAMS, 0           ; ... frames to its next beep ...
+hi              .fill CAMS, 0           ; ... and whether the last was high (1)
+down_lo         .fill CAMS, 0           ; each camera's frames down left (1: then until off screen), 0 working
+down_hi         .fill CAMS, 0
+view            .byte $ff, $ff          ; each kind's camera on screen (upkeep's), $ff none
+pending         .byte 0                 ; tampering's crime for CAM_CRIME
+to_say          .byte 0                 ; a line to say once nothing else is, 0 none
+tampered        .byte 0                 ; one was tampered with this pass (seen's)
 now             .byte $ff               ; (watch's)
 caught          .byte 0                 ; reckless driving seen this pass
 limit           .word 0
@@ -339,6 +815,33 @@ mask            .byte 0
 which           .byte 0                 ; (show's)
 bytes           .byte 0
 masks           .byte $80, $40, $20, $10, 8, 4, 2, 1
+at              .byte 0                 ; (beep's and hit's)
+kind            .byte 0                 ; (frame's)
+kept            .byte 0
+driving         .byte 0                 ; (upkeep's)
+corner          .word 0, 0              ; the car's middle less 13, x and y
+flying          .byte 0                 ; the bullets in flight, ...
+shot_who        .fill BULLETS, 0        ; ... which each is in src/gun.asm's, ...
+shot_xl         .fill BULLETS, 0        ; ... its x less 5 ...
+shot_xh         .fill BULLETS, 0
+shot_yl         .fill BULLETS, 0        ; ... and y
+shot_yh         .fill BULLETS, 0
+t               .word 0                 ; (within's and hit's)
+d               .word 0                 ; (body's)
+plus            .word 0
+step            .byte 0
+vals            .fill 12, 0             ; (at DX_AT ... NSN_AT)
+pairs           .byte DX_AT, CS_AT, DY_AT, SN_AT, DX_AT, NCS_AT, DY_AT, NSN_AT ; u: + dx cs + dy sn, - ...
+                .byte DY_AT, CS_AT, DX_AT, NSN_AT, DY_AT, NCS_AT, DX_AT, SN_AT ; v: + dy cs - dx sn, - ...
+body_lo         .byte <(BODY_U + 1), <(BODY_V + 1)
+body_hi         .byte >(BODY_U + 1), >(BODY_V + 1)
+base            .byte 2, 1, 0, 0, 0, 0, 0, 0, 0, 1, 2 ; the circle of 6: each row's least across ...
+span            .byte 7, 9, 11, 11, 11, 11, 11, 11, 11, 9, 7 ; ... and how many
+left_lo         .fill 4, 0              ; the window's left and top, 8 pixels out, then 39
+left_hi         .fill 4, 0
+size_lo         .byte <(VIEW_W + 16), <(VIEW_H + 16), <(VIEW_W + 79), <(VIEW_H + 79)
+size_hi         .byte >(VIEW_W + 16), >(VIEW_H + 16), >(VIEW_W + 79), >(VIEW_H + 79)
+margins         .byte 8, 8, 39, 39
 tab_lo
                 .for i in range(CAMS)
                 .byte <(tables + i * TABLE)
@@ -348,22 +851,32 @@ tab_hi
                 .byte >(tables + i * TABLE)
                 .next
 looks           .binary "cams128.bin"   ; tools/cams.mjs
-                .cerror * - looks != 3 * 16, "three looks of two characters"
+                .cerror * - looks != 4 * 16, "four looks of two characters"
 sight           .binary "cams128-sight.bin" ; (tools/cams.mjs's camSight: eight lists, then the tables)
                 .cerror * - sight != CAMS * (8 + TABLE), "a camera's place and table for each of 17"
 x_lo            = sight
+x_hi            = sight + CAMS
+y_lo            = sight + 2 * CAMS
+y_hi            = sight + 3 * CAMS
 ox_lo           = sight + 4 * CAMS
 ox_hi           = sight + 5 * CAMS
 oy_lo           = sight + 6 * CAMS
 oy_hi           = sight + 7 * CAMS
 tables          = sight + 8 * CAMS
-in_bank1        = (frame, show, draw, shown_rts, window, shut + 4, shown, bytes, looks, looks + 47)
-                .for where in in_bank1
+in_bank1        = (frame, show, draw, shown_rts, window, shut + 4, upkeep, hit, tamper, beep, beeped + 3, shown)
+in_bank1_2      = (bytes, looks, looks + 63, alarm, shot_who, vals, margins + 3)
+                .for where in in_bank1 .. in_bank1_2
                 .cerror where < $4000 || where >= $c000, format("the cameras' $%04x is not in bank 1's", where)
                 .next
                 .cerror GLYPHS + 16 > $4000 || GLYPHS < $2000, "the cameras' characters are out of RCR_16K's reach"
                 .cerror CRIME >= $4000 || SEES >= $4000 || SAW >= $4000, "bank 0's camera bytes out of RCR_16K's"
+                .for where in (GUN_TICKS, GUN_XL, GUN_XH, GUN_YL, GUN_YH)
+                .cerror where + BULLETS > $4000, "the bullets out of RCR_16K's reach"
+                .next
                 .for where in (FAST, SPEED_LO, GROUND, PLAYER_AT, PLAYER_AT + 3, HEAT, COOL, COOL + 1, FOOT)
+                .cerror !assist.common(where), format("the cameras use $%04x, outside the common RAM", where)
+                .next
+                .for where in (CS, SN + 1, CAM_LO, CAM_LO + 1, CAM_HI, CAM_HI + 1, GUN_OWN, GUN_OWN + BULLETS - 1)
                 .cerror !assist.common(where), format("the cameras use $%04x, outside the common RAM", where)
                 .next
                 .bend

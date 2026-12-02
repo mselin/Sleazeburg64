@@ -29,10 +29,17 @@ One pull request per stage, each merged when green.
    src/cams.asm draws them on modern, lit while its clock (0-99) is below 34.
    b) Sight, reports (x1.5, the next police car at once, CAM_SEEN every 6 s, flash 1 s), reckless driving
    (crime 2: >125 road, >60 pavement, 4 s per camera), watching holds the heat. **Merged #221.**
-   b') Room for 5c: bank 1 packed with tools/bitpack.mjs (bits for counts and flags). **Tested, PR open**:
-   done when merged.
-   c) Tampering (car >15 into it, a bullet), the warble alarm 3 s, crime 4, CAM_TAMPER, dark (CAM_DOWN), back
-   up 120 s later off screen. Not started.
+   b') Room for 5c: bank 1 packed with tools/bitpack.mjs (bits for counts and flags). **Merged #222.**
+   c) Tampering, alarm, dark, back up (js/cams.js updCams/tamper, js/items.js bullets). **In progress.** Steps,
+   each checked by the unit tests or a cams128 e2e test: (1) tools/cams.mjs 'down' look (pole lying, camera at
+   its end), cams128.bin 64 bytes; (2) assist.asm SAID_TAMPER (3) and SAID_DOWN (4) after SAID_CAM; (3)
+   alarm.asm `warble` (1700/1300 Hz, a RAM script after BEEPS, not over a chime or beeps); (4) cams.asm per
+   camera alarm (150 frames, beat 8/7), down (FIX 6000 frames), view[2], tamper by a car (not on foot, |fwd|
+   >= 77, the camera point in the body box) or the player's bullet (|dx|,|dy| < 6 at cam.y-5; spent); crime 4
+   through CAM_CRIME; lines; back up off screen (margin 40); down/alarmed don't see; (5) dial.asm done: every
+   CAM_CRIME calls the next police car at once (chase_wait = 0). **(1)-(5) done, build.** (6) cams-model,
+   assist-model, play.mjs (late frames interleave sound, hazard, cams); (7) e2e: bullet, car, alarm then down,
+   back up, dead camera blind; (8) C64 prg identical, all tests.
 6. Docs: ROADMAP, NOTES (#205, #207, #212, #215, the cameras' eye check); close #175. Not started.
 
 ## Established
@@ -104,8 +111,8 @@ One pull request per stage, each merged when green.
 ## Changes
 
 - Sleazeburg64: stages 1, 2, 3a, 3b, 4a, 4b-i, 4b-ii merged (#204, #206, #208, #210, #211, #213, #216).
-  5a merged #217 (29fc623), 5b #221 (4f51bb5). Branch `claude/confident-euler-70sqzi`: 5b' (tools/bitpack.mjs,
-  its test, c128.asm's bank1_unpack, build-c128.sh, Makefile, tests/e2e/game.mjs, c128.test). Issues: #205 (get-out
+  5a merged #217 (29fc623), 5b #221 (4f51bb5), 5b' #222 (6ee1310). Branch `claude/confident-euler-70sqzi`:
+  5c in progress (steps 1-5 committed, not yet a pull request). Issues: #205 (get-out
   late frame), #207 (3a), #212 (the sounds' ear check), #215 (hazard lights' eye check), #218 (cameras' eye).
 - Web (the owner's "c128 sleazeburg web display proportions are wrong"): **merged #209** (d8a6f82). The core draws
   the 40-column screen at 2 pixels per C64 pixel but reports the one-pixel shape; site/c128/play.html's EJS_ready
@@ -140,11 +147,14 @@ One pull request per stage, each merged when green.
 
 ## Next
 
-Merge the 5b' PR ("Part of #175: pack bank 1 tighter") when green. Then 5c:
-tampering (a car >15 into a camera, or a bullet), the warble alarm 3 s, crime 4 through CAM_CRIME, the hurry,
-CAM_TAMPER lines, dark (CAM_DOWN), back up 120 s later off screen; a dead or alarmed camera sees nothing.
-2934 bytes of bank 1 are free below $ff00. Then stage 6; remove worktrees $S/base, $S/main128,
-$S/webfix and $S/headsrc.
+5c step (6): tests/e2e/cams-model.mjs follows the new cams.asm exactly: readCams takes the bytes after saw_wait
+(alarm, beat_left, hi, down_lo, down_hi [17 each], view[2], pending, to_say, tampered); frame counts each camera
+(down 16-bit, alarm -> down with to_say = (clock & 3) + MSG_DOWN, beat -> hi ^= 1, beat_left = hi + 7, beep);
+the looks by view (down, unlit, lit); upkeep (view, back up off screen, hit by car or bullet, tamper); seen's
+tampered; window's pending; stepped's to_say; dial.done hurries every CAM_CRIME. assist-model's Sound: warble
+(CAM_BEEP script) and loudness. Then (7), (8), docs, commit, PR. Room: bank1_end after 5c's code, prg 56165 bytes;
+radio_code and radio_data in bank 0 are full (dial.done's hurry fitted only as a plain stx). Then stage 6;
+remove worktrees $S/base, $S/main128, $S/webfix and $S/headsrc.
 
 ## Subagent files
 

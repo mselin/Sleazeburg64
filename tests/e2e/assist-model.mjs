@@ -19,10 +19,12 @@ export const ASSIST = {
 
 /**
  * What it says (assist.MSG_*), by the name the tests use: the car alarm's six words from 6, the last a police car's,
- * then the GAGGLE cameras' six lines from 12 (cams-model.mjs).
+ * then the GAGGLE cameras' six lines from 12 (cams-model.mjs), their three on being tampered with from 18, and
+ * their four as they go dark from 21.
  */
 export const SAID = [null, 'THEFT', 'NO', 'LANE', 'BRAKE', 'LIFT', 'BWEEP', 'WAILS', 'ANTHEM', 'NO ONE', '1987', 'EXPECT',
-  'CAM 3,000', 'CAM COPS', 'CAM SMILE', 'CAM SIDE', 'CAM SOLD', 'CAM 64'];
+  'CAM 3,000', 'CAM COPS', 'CAM SMILE', 'CAM SIDE', 'CAM SOLD', 'CAM 64',
+  'CAM HELP', 'CAM LOGGED', 'CAM CLOUD', 'CAM PRIVACY', 'CAM PIGEON', 'CAM 404', 'CAM GEESE'];
 
 /** The SID's frequency register for `hz` on a PAL machine. */
 export const pitch = (hz) => Math.round((hz * 16777216) / 985248);

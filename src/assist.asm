@@ -43,7 +43,9 @@ MSG_BRAKE       = 4
 MSG_LIFT        = 5
 MSG_ALARM       = 6                     ; the car alarm's word (src/alarm.asm): six, ...
 MSG_COP         = 11                    ; ... the last a stolen police car's
-MSG_CAM         = 12                    ; a GAGGLE camera's report (src/cams.asm): six
+MSG_CAM         = 12                    ; a GAGGLE camera's report (src/cams.asm): six, ...
+MSG_TAMPER      = 18                    ; ... its alarm on being tampered with: three, ...
+MSG_DOWN        = 21                    ; ... and as it goes dark: four
 common          .function loc           ; in the 8K at the bottom or the top that both banks see (src/c128.asm)
                 .endf loc < $2000 || loc >= $e000
 SHARED          = (HOLD, FLIP, FAST, AT, CAR, TICK, FOOT, FRESH, RIDERS, game.STATUS_TEXT, game.STATUS_TEXT + 1)
@@ -285,9 +287,14 @@ SAID_THEN       = ("cursed lane assist took over", "emergency braking engaged", 
 SAID_ALARM      = ("bweep bweep. nobody looks up.", "the car alarm wails. nobody cares.", "car alarm: sleazeburg's city anthem")
 SAID_ALARM2     = ("the alarm reports you to no one", "car alarms: ignored since 1987", "car alarm: what did you expect?")
 SAID_CAM        = ("gaggle cam: shared with 3,000 agencies", "gaggle cam saw that. so did the cops.", "gaggle cam: smile. this is evidence.", "gaggle cam: your good side, reported", "gaggle cam: crime logged. and sold.", "gaggle cam: trending at precinct 64")
-MESSAGES        = SAID_FIRST .. SAID_THEN .. SAID_ALARM .. SAID_ALARM2 .. SAID_CAM ; (64tass: a list on one line)
-                .cerror len(MESSAGES) - len(SAID_CAM) != MSG_COP, "a text for each message"
-                .cerror len(SAID_CAM) != cams.LINES || MSG_CAM != MSG_COP + 1, "the cameras' six lines last"
+SAID_TAMPER     = ("gaggle cam: tampering detected. help!", "gaggle cam: this incident is logged!", "gaggle cam: you cannot delete the cloud")
+SAID_DOWN       = ("gaggle cam offline. privacy, briefly.", "gaggle cam down. a pigeon applauds.", "gaggle cam: 404 crime not found", "gaggle cam down. the geese approve.")
+SAID_CAMS       = SAID_CAM .. SAID_TAMPER .. SAID_DOWN
+MESSAGES        = SAID_FIRST .. SAID_THEN .. SAID_ALARM .. SAID_ALARM2 .. SAID_CAMS ; (64tass: a list on one line)
+                .cerror len(MESSAGES) - len(SAID_CAMS) != MSG_COP, "a text for each message"
+                .cerror len(SAID_CAM) != cams.LINES || MSG_CAM != MSG_COP + 1, "the cameras' six lines next"
+                .cerror MSG_TAMPER != MSG_CAM + len(SAID_CAM) || MSG_DOWN != MSG_TAMPER + len(SAID_TAMPER), "and theirs"
+                .cerror len(SAID_TAMPER) != 3 || len(SAID_DOWN) != 4, "the cameras' three and four lines (src/cams.asm)"
 frames_of       .function m             ; status.asm's: 50 * max(4, 0.14 * its length + 1.5), and 1
                 .endf (len(m) * 7 + 75 > 200 ? len(m) * 7 + 75 : 200) + 1
 left_lo

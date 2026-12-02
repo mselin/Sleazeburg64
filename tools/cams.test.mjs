@@ -82,7 +82,7 @@ test('the cameras\' characters hold the pavement, and only Sleazeburg128\'s do',
   });
 });
 
-test('a camera is black on a dark grey pole, its light red when lit, over the pavement', () => {
+test('a camera is black on a dark grey pole, its light red when lit, lying when down, over the pavement', () => {
   assert.equal(looks.length, CAM_LOOKS.length * 16);
   for (const k of [0, 1]) {
     const under = chars128.subarray(CAM_CHARS[k] * 8, CAM_CHARS[k] * 8 + 8);
@@ -101,6 +101,15 @@ test('a camera is black on a dark grey pole, its light red when lit, over the pa
           if (x < 1 + at || x > 3 + at) assert.equal(px[y][x], was[y][x], `${name}, kind ${k}: the pavement at ${x},${y}`);
       assert.deepEqual([...look(name)], camGlyph(k, name, under));
     }
+    // Down: the pole lying in row 6 from the side away from the camera, the camera a pixel wide in rows 5-7 at
+    // the other side (the right for kind A, the left for B); the rest the pavement.
+    const down = pixels(look('down')), end = k ? 0 : 3;
+    for (let y = 0; y < 8; y++)
+      for (let x = 0; x < 4; x++) {
+        const want = x === end && y >= 5 ? 2 : y === 6 ? 0 : was[y][x];
+        assert.equal(down[y][x], want, `down, kind ${k}, at ${x},${y}`);
+      }
+    assert.deepEqual([...look('down')], camGlyph(k, 'down', under));
     assert.ok(pixels(under).every((r) => r.every((v) => v !== 2 && v !== 3)), 'nothing black or red in the pavement');
   }
 });
