@@ -598,8 +598,11 @@ Done on 2 December 2026, in VICE's x128 only, in eleven pull requests (#204, #20
 - **Where the cameras differ from the browser game** (`src/cams.asm`'s header): speed is the car's forward
   speed, without the slide; ramming takes the sedan's box whatever the car; a bullet is looked for once a pass,
   and one spent on a passer-by first is gone; the tampering line is said at once, over the others.
-- **A new game after jail keeps the city** (#219), and on Sleazeburg128 that includes the cameras' alarms and
-  downs. The browser game's new game places them afresh. A fresh city should reset them too.
+- **A new game after jail puts the cameras back up** (#223, with #219's fresh city): every camera up and working,
+  none flashing, a line free at once, as the browser game's new game places them afresh; the cameras' clock goes
+  on, as the browser's does. `police.jail_io` stores $ff at CAMS_FRESH ($07ff, the never-shown last byte of the
+  helicopter's fifth frame, in the common RAM); bank 1's next entry sees it before the driver assistance and calls
+  `cams.renew`, which clears it.
 - **Still to check**: by ear, the alarm, the chime, the beeps and the cameras' warble (#212); by eye, the hazard
   lights (#215) and the cameras, up, flashing and down (#218); the late frame getting out just after a screen
   swap, on classic too (#205); all of it on the C128D.

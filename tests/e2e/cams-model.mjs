@@ -252,6 +252,16 @@ export class Cams {
     this.least = 0;
     return halves;
   }
+  /**
+   * cams.renew: a new game in a fresh city after jail (play.mjs's freshCity; bank 1's next entry), as the
+   * browser's placeCams: every camera up and working, none flashing, a line free at once. The clock and the line
+   * go on.
+   */
+  renew() {
+    Object.assign(this, { flashing: [0, 0], lineWait: 0, view: [0xff, 0xff] });
+    Object.assign(this, { pending: 0, toSay: 0, tampered: 0, troubles: [] });
+    for (const k of ['sawWait', 'alarm', 'beatLeft', 'hi', 'down']) this[k].fill(0);
+  }
   /** status.asm's said128: something said over what boost left for bank 1 to say. */
   said() {
     if (this.saw !== 0xff) this.saw |= CAMS.SAID;

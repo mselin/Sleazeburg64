@@ -1518,6 +1518,9 @@ jail_io         jsr busted_io
 -               sta traffic.on,x
                 dex
                 bpl -
+.if C128 != 0
+                stx CAMS_FRESH          ; ($ff) and on Sleazeburg128, bank 1 puts the cameras up again (cams.renew)
+.endif
                 jmp fresh_city
 ; Back from the pause (downed, the gate): busted, at the police station; wasted, full health, and the
 ; hospital's bill of $500, at the hospital, or with less than the bill, at the police station, the hospital

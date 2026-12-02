@@ -24,7 +24,8 @@ All done, one pull request per stage, each merged when green.
 5. GAGGLE cameras: places and look (#217); sight, reports, reckless driving, the heat held (#221); bank 1
    packed by tools/bitpack.mjs (#222); tampering, the alarm, down and back up (#223).
 6. Docs (ROADMAP's #175 entry, NOTES' "Sleazeburg128's modern difficulty"), this file, CI's time limit; closes
-   #175: in #223 as well, since an Actions outage held 5c's run.
+   #175: in #223 as well, since an Actions outage held 5c's run. Then main's #224 (#219's fresh city after jail)
+   merged in, and with it the cameras put back up for the new game (`cams.renew`), as the browser does.
 
 ## Established
 
@@ -39,16 +40,20 @@ handy for the next task on top of that:
   tables from (* + 255) & $ff00; `.cerror bank1_top > brakes.d_cols`).
 - The bridge passes A = keys | KEY_ROW, X = the flags; bank 1 returns A = 1 if the music is off. dial.asm's
   `irq` calls it once a main-loop pass from the bottom interrupt (line 250), which sets 2 MHz.
-- Common RAM in use: $073e-$0747 (assist bytes), $fecd-$fed3 (braking), CAM_SEES $3d78, CAM_SAW $3d79,
-  CAM_CRIME $3d7a, HAZARD_FRAME $3d80 and HAZARD_LIT $3dbf. zp is full; pages 2 and 3 are used.
-  `$01bc-$01bf` is police's `rd`.
+- Common RAM in use: $073e-$0747 (assist bytes), $fecd-$fed3 (braking), CAM_SEES, CAM_SAW and CAM_CRIME
+  ($3d7b-$3d7d in the release build; some test builds differ: name them), HAZARD_FRAME $3d80, HAZARD_LIT
+  $3dbf, CAMS_FRESH $07ff (the helicopter's fifth frame's last byte: jail_io sets it, bank 1's entry calls
+  cams.renew). zp is full; pages 2 and 3 are used.
+  `$01bc-$01bf` is police's `rd`. The I/O-area code ends at $d5f7, 9 bytes below IO_MORE ($d600).
 - Packing: build-c128.sh and tests/e2e/game.mjs assemble twice (unpacked, then `-D BANK1_PACKED=1`) and diff
-  the labels; both must pack alike. 17441 → 10066 bytes, 40 pages, bank1_end $f8e1 (must stay below $ff00).
+  the labels; both must pack alike. 17479 → 10083 bytes, bank1_end $f8f2 (must stay below $ff00).
   c128.asm's to_bank1 is 188 bytes (≤ 255). Braking's quarter squares at brakes.LOW = $2000, under the code.
 - Time: GUARD_LINE 296 is the main-loop budget (don't raise it). The cameras' watch is 4-8 lines (probe of 1500
   passes of assist128 test 11, 0 late). Not probed: a camera alarmed or down on a busy drive.
 - The title page in a test, classic: run to `title_page.frame_up`, then fire (cams128.test.mjs's run()).
   Modern: D for one got_keys read (riders128). The player at STAND (230,262) is seen by camera 2.
+- `assertPicture` stops at `frame.bottom`, partway into the next pass: `pass` once more before putting anything
+  anywhere (the jail test's first try put the player on foot mid-pass, and the passers-by's `half` differed).
 - 64tass: `<`/`>` take the whole expression after them (`#>(x + 256)`); `/` of integers is integer division;
   case-insensitive (`ROW`/`row`, `again`/`AGAIN`); a list can't wrap; lines ≤ 115 characters; `--vice-labels`
   gives scoped labels.
@@ -56,16 +61,19 @@ handy for the next task on top of that:
 ## Changes
 
 - Sleazeburg64, #175: #204, #206, #208, #210, #211, #213, #216, #217, #221, #222 merged; #223 (stages 5c and
-  6, branch `claude/confident-euler-70sqzi`) closes #175. The C64 prg is unchanged throughout.
+  6, branch `claude/confident-euler-70sqzi`) closes #175, with main's #224 merged in and the cameras put back
+  up in its fresh city (police.asm's jail_io, cams.asm's renew, bank1.asm; the model's renew, play.mjs's
+  freshCity; cams128's "a new game after jail" test). The C64 prg is unchanged throughout.
 - CI: the build job's limit is 25 minutes (was 15). main's run for 6ee1310 was cancelled at 15 on a slow
-  runner; a run is about 11.
+  runner; a run is 9-16 minutes.
 - Web (the owner's "c128 sleazeburg web display proportions are wrong"): #209 merged (d8a6f82): play.html's
   EJS_ready wraps getRetroArchCfg to add RetroArch's 4:3. Unverified in a browser; asked on #200.
 
 ## Verification
 
-- Every stage: make and make c128 RC 0, the C64 prg byte-identical to main's, tools' unit tests green,
-  `make test-c128` green (36/36 at 5c, 2m29s), and CI green before merging.
+- Every stage: make and make c128 RC 0, the C64 prg byte-identical to main's, tools' unit tests green (78),
+  `make test-c128` green (37/37 with the jail test, 2m27s), and CI green before merging.
+- The jail test fails with jail_io's flag taken out (at "fire: a new game": bank 1's bytes against the model's).
 - #223's CI: a run started by hand on 0ecc3b6 went green (build in 9 minutes, under the new limit of 25).
 - c128.test's test 2: bank 1 after the 6502 unpacker equals the unpacked build.
 - Unverified: by ear the sounds and the cameras' warble (#212); by eye the hazard lights (#215) and the
@@ -87,7 +95,6 @@ handy for the next task on top of that:
 ## Next
 
 Candidate tasks; ask the owner which:
-- #219's fresh city after jail, the cameras' alarms and downs included (the browser places them afresh).
 - #205: a get-out pass just after a screen swap can be late, on classic too.
 - The owner's checks: #212 (ear), #215 and #218 (eye), the C128D, #200 (the play page's shape in a browser).
 - #198 and the rest of `docs/ROADMAP.md`.

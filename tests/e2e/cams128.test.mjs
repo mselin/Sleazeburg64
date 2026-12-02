@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
 import { MAP_PIXELS, MAP_SIZE, ROWS, assemble, assets, assets128, frontScreen, pictureMismatches, readPanel, screenMismatches, withProgram } from './game.mjs';
-import { World, assertPicture, missed, pass, putCar, putOnFoot } from './play.mjs';
+import { BUSTED, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { CAMS, CAM_AT, camSeeing } from './cams-model.mjs';
 import { SOUND } from './assist-model.mjs';
 import { H, putHeat } from './heat-model.mjs';
@@ -339,6 +339,48 @@ test('modern: a camera down comes back up once its time is over and it is off sc
     assert.equal(w.cams.sees, SEER, 'it sees again');
     assert.equal(w.cams.shown[0], w.cams.clock < CAMS.LIT_FOR ? CAMS.LIT : CAMS.UNLIT, 'and looks as it did');
     await drawn(vice, w, 'drawn as it was');
+  }));
+
+test('modern: a new game after jail puts every camera back up, as the browser places them afresh', () =>
+  run(true, async (vice, w) => {
+    // The camera that sees STAND down for a while; another alarmed, and down after it (with its beeps and line).
+    const OTHER = SEER ? 0 : 1, THIRD = SEER > 1 ? 1 : 2;
+    await setCam(vice, w, 'down', SEER, 5000);
+    await setCam(vice, w, 'alarm', OTHER, 10);
+    // Busted with no money (police.test.mjs's copNear): jail, the game over.
+    w.money = 0;
+    await vice.write(L['status.money'], [0, 0, 0]);
+    await putOnFoot(vice, L, w, 200, 24, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `put there, ${i} frames`);
+    const cop = await putTrafficCar(vice, L, w, 0, { x: 230, y: 24, dir: 2, cruise: 0, col: 1 });
+    cop.cop = 1;
+    await vice.write(L['police.cop'], [1]);
+    await putHeat(vice, L, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
+    let i = 0;
+    while (w.downKind !== 'jail' && i < 400) await pass(vice, L, w, 0, `the officer comes, ${++i} frames`);
+    assert.equal(w.downKind, 'jail', `busted, and jail (${i} frames)`);
+    for (i = 1; i <= BUSTED.DOWN + 10; i++) await pass(vice, L, w, 0, `in jail, ${i} frames`);
+    assert.equal((await vice.read(L['police.paused'], 1))[0], 1, 'waiting for fire');
+    assert.deepEqual(w.cams.troubles, [SEER, OTHER], 'two down');
+    assert.ok(w.cams.down[SEER] > 0 && w.cams.down[OTHER] > 1 && !w.cams.alarm[OTHER], 'down, after the alarm');
+    // A report's wait on a third, and the wait for another line.
+    await vice.write(F['cams.saw_wait'] + THIRD, [150], 'ram01');
+    w.cams.sawWait[THIRD] = 150;
+    await vice.write(F['cams.line_wait'], [1000 & 255, 1000 >> 8], 'ram01');
+    w.cams.lineWait = 1000;
+    // Fire: a new game, every camera up and working (pass compares bank 1's bytes with the model's).
+    await pass(vice, L, w, JOY.FIRE, 'fire: a new game');
+    assert.equal(w.downKind, null, 'a new game');
+    for (const k of ['alarm', 'down', 'sawWait']) assert.ok(w.cams[k].every((n) => n === 0), `no ${k}`);
+    assert.deepEqual(w.cams.troubles, [], 'none down');
+    assert.ok(w.cams.lineWait <= CAMS.SAY_GAP, 'a line free (unless one sees the player now)');
+    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `the new game, ${i} frames`);
+    await assertPicture(vice, L, w, 'the new game, at the police station');
+    await pass(vice, L, w, 0, 'the new game, after the picture'); // (assertPicture stops partway into a pass)
+    await putOnFoot(vice, L, w, STAND.x, STAND.y, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `at the camera, ${i} frames`);
+    assert.equal(w.cams.sees, SEER, 'it sees again');
+    await drawn(vice, w, 'drawn up');
   }));
 
 test('modern: a car driven into a camera fast enough tampers with it, once', () =>

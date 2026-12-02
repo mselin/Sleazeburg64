@@ -512,7 +512,8 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   start, as the browser game does: no traffic and no one about (they come as ever), no car left, nothing
   dropped, and the pickups placed again in the order start places them (`police.jail_io`, `fresh_city`,
   `pickups.place_all`). The C64 has no jobs, so there is nothing to set up for them. The room came from the
-  packed copy's home and shared code (`docs/NOTES.md`, the fresh city).
+  packed copy's home and shared code (`docs/NOTES.md`, the fresh city). On Sleazeburg128 the GAGGLE cameras
+  are put back up too (#223, `cams.renew`).
 - Title screen, game-over and victory pictures.
   - **Changed in the browser game** (mselin/gta-c64#58): the title screen shows its text page for 10 seconds,
     then a sunset picture for 8, in turn: the owner's artwork with the SLEAZEBURG 64 logo, made C64-like, 320 ×

@@ -40,6 +40,10 @@
 ;   down for two minutes, with one of four lines, and back up once 40 pixels off screen. Alarmed or down, it sees
 ;   nothing; on screen, its kind's character is its own look: lit with each high beep, unlit with each low, or
 ;   down. A line of lane assist's or anti-theft's in the same pass is said over the camera's.
+;
+; renew, for a new game in a fresh city after jail (src/police.asm's jail_io sets FRESH, in the common RAM, and
+; src/bank1.asm calls this at its next entry, before the rest): every camera up and working, as the browser's new
+; game places them afresh.
 
 cams            .block
 RIDERS          = assist.RIDERS
@@ -52,6 +56,7 @@ PLAYER_AT       = game.CAMS_PLAYER_AT   ; x, then y
 HEAT            = game.CAMS_HEAT
 COOL            = game.CAMS_COOL
 COOL_FRAMES     = game.CAMS_COOL_FRAMES
+FRESH           = game.CAMS_FRESH       ; set by a new game after jail, for renew (common RAM)
 SEES            = game.CAMS_SEES        ; bank 0's, below $4000 (src/status.asm)
 SAW             = game.CAMS_SAW
 CRIME           = game.CAMS_CRIME
@@ -762,6 +767,27 @@ not_in          inx
                 bne each_col
                 rts
 
+; A new game in a fresh city after jail (src/police.asm's jail_io sets FRESH; bank1.asm calls this before the rest
+; of the next pass's work): every camera up and working, none flashing, a line free to say at once (the browser's
+; placeCams and camSaid -99, mkCam's alarm 0, dead false, flash 0, saw -99). The clock and the line go on, as the
+; browser's G.clock does.
+renew           lda #0
+                sta FRESH
+                ldx #troubled - saw_wait ; each camera's report wait, alarm, beat, beep and time down; then view,
+-               sta saw_wait,x          ; pending (no tampering's crime carried over), to_say, tampered, troubled
+                dex
+                bpl -
+                ldx #line_wait + 1 - flashing ; each kind's flashing, and the wait for another line
+-               sta flashing,x
+                dex
+                bpl -
+                lda #$ff                ; no camera of either kind on screen alarmed or down
+                sta view
+                sta view + 1
+                rts
+                .cerror troubled - saw_wait > 127 || line_wait != flashing + 2, "renew's bytes not as it clears"
+                .cerror down_hi + CAMS != view || alarm != saw_wait + CAMS, "renew's bytes not in a row"
+
 ; C clear if camera X is within the window and a margin, by Y: 0 for 8 pixels, 2 for 39. X and Y kept.
 within          lda x_lo,x
                 sec
@@ -1099,7 +1125,7 @@ oy_lo           = sight + 6 * CAMS
 oy_hi           = sight + 7 * CAMS
 tables          = sight + 8 * CAMS
 in_bank1        = (frame, show, draw, shown_rts, window, shut + 4, upkeep, upset, in_view, edges, tile, widen)
-in_bank1_1      = (init, hit, tamper, beep, beeped + 3, shown, troubles, tile_y + CAMS - 1)
+in_bank1_1      = (init, renew, hit, tamper, beep, beeped + 3, shown, troubles, tile_y + CAMS - 1)
 in_bank1_2      = (bytes, looks, looks + 63, alarm, shot_who, vals, ends + 1, col_last, col_cams + COLS + 33)
                 .for where in in_bank1 .. in_bank1_1 .. in_bank1_2
                 .cerror where < $4000 || where >= $c000, format("the cameras' $%04x is not in bank 1's", where)
@@ -1109,7 +1135,7 @@ in_bank1_2      = (bytes, looks, looks + 63, alarm, shot_who, vals, ends + 1, co
                 .for where in (GUN_TICKS, GUN_XL, GUN_XH, GUN_YL, GUN_YH)
                 .cerror where + BULLETS > $4000, "the bullets out of RCR_16K's reach"
                 .next
-                .for where in (FAST, SPEED_LO, GROUND, PLAYER_AT, PLAYER_AT + 3, HEAT, COOL, COOL + 1, FOOT)
+                .for where in (FAST, SPEED_LO, GROUND, PLAYER_AT, PLAYER_AT + 3, HEAT, COOL, COOL + 1, FOOT, FRESH)
                 .cerror !assist.common(where), format("the cameras use $%04x, outside the common RAM", where)
                 .next
                 .for where in (CS, SN + 1, CAM_LO, CAM_LO + 1, CAM_HI, CAM_HI + 1, GUN_OWN, GUN_OWN + BULLETS - 1)
