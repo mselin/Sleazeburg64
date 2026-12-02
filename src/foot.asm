@@ -165,7 +165,11 @@ where           lda on
                 lda car.pos_y + 2
                 sta player_at + 3
                 rts
-+               lda pos + 1
++               jsr at_foot
+                jmp police.hits         ; (on foot: a car may hit them)
+                .section car_more       ; (where there is room: waiting.asm)
+; Where the player is on foot to player_at (where, and police.station_at).
+at_foot         lda pos + 1
                 sta player_at
                 lda pos + 2
                 sta player_at + 1
@@ -173,7 +177,8 @@ where           lda on
                 sta player_at + 2
                 lda pos + 5
                 sta player_at + 3
-                jmp police.hits         ; (on foot: a car may hit them)
+                rts
+                .send
 
 ; A frame on foot.
 walk            lda pos + 1             ; in the water?

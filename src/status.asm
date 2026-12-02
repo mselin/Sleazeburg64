@@ -373,14 +373,12 @@ heat_a
                 sta points
                 bcc +
                 inc points + 1
-+               lda points + 1          ; no more than 2 * 230
-                cmp #>(2 * 230)
-                bcc ++
-                bne +
-                lda points
-                cmp #<(2 * 230) + 1
-                bcc ++
-+               lda #<(2 * 230)
++               lda points              ; no more than 2 * 230
+                cmp #<(2 * 230 + 1)
+                lda points + 1
+                sbc #>(2 * 230 + 1)
+                bcc +
+                lda #<(2 * 230)
                 sta points
                 lda #>(2 * 230)
                 sta points + 1
