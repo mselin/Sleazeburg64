@@ -136,13 +136,18 @@ build/cams128-sight.bin (8 lists of 17: x, y, origin x, y as words lo/hi; then 1
 row*3 + (col>>3), mask $80>>(col&7)), unit tests (57f2bc4). 2. Bank 0 under `.if C128 != 0`: status.heat_a
 `jsr boost` ($3d52; common vars CAM_SEES $3d78 ($ff none), CAM_SAW $3d79 (bit 6: a line said since),
 CAM_CRIME $3d7a (bank 1 writes it only when 0; dial.done adds it), cam_flat, cam_least); said128 ($44e9);
-police add_flat (top-ups unboosted), jack_heat sets cam_least, pave_io says before its crime. C64 prg identical.
-3. Bank 1 cams.asm per fresh frame, modern: sight (first camera whose table holds player_at's cell; CAM_SEES by
-RCR $0f on a change, $ff on classic); watching (heat>0, seen, cool lo<>0: cool = 450); reckless (in a car,
-speed copied before assist.count resets FAST: >640, or ground 4 and >307; 200 frames per camera; CAM_CRIME = 4
-if 0); CAM_SAW<>$ff: flash 50 frames, a CAM_SEEN line (0-5 counter) if 300 frames since and bit 6 clear, then
-$ff; per kind the on-screen camera's look (flashing: lit in clock mod 25 7-12, 19-24).
-4. cams-model.mjs and e2e tests (sight, x1.5, hurry, line, flash, reckless, watching, top-ups); `make
+police add_flat (top-ups unboosted), jack_heat sets cam_least, pave_io says before its crime (ec9338f).
+3. Bank 1 src/cams.asm (its header says how): `watch` from assist.frame after brakes.frame, before count
+(sight by the tables, first camera; watching; reckless by |car.fwd| from FAST/SPEED_LO; the RCR_16K window
+writes SEES (+ `told` shadow), reads and clears SAW, CRIME = 4 if 0; then flash 50 per kind, a line if
+line_wait (300) is 0, bit 6 clear and assist.msg 0; `line` steps 0-5 each pass); `frame` every frame
+(classic: SEES $ff once, pavement; modern: clock, saw_wait[17]/line_wait countdowns, per-kind look by `show`,
+flashing lit at clock mod 25 in 7-12, 19-24). main.asm exports CAMS_SEES/SAW/CRIME/HEAT/COOL/COOL_FRAMES/
+PLAYER_AT/GROUND. Bank 1 now 45 pages packed, bank1_end $fdcc (308 bytes to $ff00: 5c will need room).
+4. Next: cams-model.mjs (bytes from cams.shown: shown[2], clock, flashing[2], line_wait, line, told,
+saw_wait[17]); the World's order per pass: pass (crimes boosted by cams.told), assist.step (brakes, watch,
+count...), cams.frame x (late+1) -- watch runs in the fresh frame's IRQ before its frame; heat-model add with
+the boost; cams128 e2e tests (sight, x1.5, hurry, line, flash, reckless, watching, top-ups); `make
 test-c128` green; PR, merge. Then 5c, stage 6. Remove worktrees $S/base, $S/main128, $S/webfix, $S/headsrc.
 
 ## Subagent files
