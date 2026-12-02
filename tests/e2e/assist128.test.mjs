@@ -4,8 +4,11 @@
 // Anti-theft: every police car has it, and one car in five else; 10 to 25 seconds after the player takes one it
 // stops the car for good, with its message, and getting back in, the immobiliser says no. Lane assist: one car in
 // five that is not a police car; driven forward fast enough, every 5 to 15 seconds it takes the wheel for 40
-// frames, with its message. The real program in x128, the models held to it frame by frame (play.mjs; assist-
-// model.mjs, with car-model.mjs, traffic-model.mjs and foot-model.mjs). On classic there is none: c128.test.mjs.
+// frames, with its message. Emergency braking: one car in four that is not a police car; driven at something it
+// sees in time, a person or a car (always seen if moving, two times in three if not) or a wall, it brakes to a stop
+// short of it, with its message, and the gas held that way does nothing till let go of. The real program in x128,
+// the models held to it frame by frame (play.mjs; assist-model.mjs and brakes-model.mjs, with car-model.mjs,
+// traffic-model.mjs and foot-model.mjs). On classic there is none: c128.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -13,12 +16,19 @@ import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
 import { assemble, readPanel, withProgram } from './game.mjs';
 import { World, missed, pass, putCar, putTrafficCar } from './play.mjs';
-import { P, setRiders } from './people-model.mjs';
+import { P, putPerson, setRiders } from './people-model.mjs';
+import { Rnd } from './traffic-model.mjs';
+import { B } from './brakes-model.mjs';
 import { C } from './car-model.mjs';
 import { readPng, title128 } from '../../tools/picture.mjs';
 
 const THEFT = 'ANTI-THEFT ENGAGED: ENGINE IMMOBILISED', NO = 'THE IMMOBILISER SAYS NO', LANE = 'CURSED LANE ASSIST TOOK OVER';
+const BRAKE = 'EMERGENCY BRAKING ENGAGED', LIFT = 'LIFT OFF THE GAS, THEN PRESS AGAIN';
 const HINT_CAR = 'FIRE: HANDBRAKE. STANDING STILL: GET OUT';
+const NORTH = 192 << 8, SOUTH = 64 << 8; // the car's angles, facing up and down the map
+// assist.seed for the looks at something standing: the next two see it (33 and 89, below B.STILL), or the next
+// does not (129).
+const SEEN = [0x80, 0x01], UNSEEN = [0x01, 0x00];
 
 // The title picture as the build makes it (Makefile), for the title page the game starts with.
 writeFileSync(join(ROOT, 'build/title128.bin'),
@@ -71,6 +81,53 @@ async function putLeftCar(vice, L, w, i, at, assist) {
 }
 /** The forward speed of the player's car, along the way it faces west. */
 const westward = (w) => -w.car.vx;
+/** The player's car's driver assistance `assist`, and bank 1's random numbers from `seed`, in the program and models. */
+async function fit(vice, L, F, w, assist, seed) {
+  await vice.write(L['radio.assist'] + w.traffic.n, [assist]);
+  w.car.assist = assist;
+  await vice.write(F['assist.seed'], seed, 'ram01');
+  w.assist.rnd = new Rnd(...seed);
+}
+/** The player's car put standing at (x, y) facing `angle`, and that pass (a whole new screen: may be late). */
+async function putAt(vice, L, w, x, y, angle) {
+  await putCar(vice, L, w, x, y, angle);
+  await pass(vice, L, w, 0, `put at ${x}, ${y}`);
+}
+/**
+ * Drive with `bits` held until emergency braking engages (at most `most` frames), then on through the braking to
+ * the stop, the speed the way it goes (`speed`: w => the speed) never rising and never turning back as a crash
+ * would; at the stop, latched that way. What it braked for, and the frames it took.
+ */
+async function brakeTo(vice, L, w, bits, speed, way, most = 150) {
+  let frame = 0;
+  while (!w.car.wayOn && frame++ < most) await pass(vice, L, w, bits, `driving to it, ${frame}`);
+  assert.equal(w.car.wayOn, way, `emergency braking engaged, ${frame} frames in`);
+  assert.equal(w.assist.said, 'BRAKE');
+  const { what, moving } = w.assist.brakes, from = speed(w);
+  assert.ok(from >= (way === 1 ? B.AHEAD : B.BACK), `going fast enough to look (${from})`);
+  let braking = 0;
+  for (frame = 1; w.car.wayOn && frame <= 200; frame++) {
+    const was = speed(w);
+    await pass(vice, L, w, bits, `braking, ${frame}`);
+    if (frame === 1) assert.equal(await hint(vice), BRAKE, 'its message');
+    assert.ok(speed(w) >= 0 && speed(w) <= was, `slowing, never turned back (${was} to ${speed(w)})`);
+    if (w.car.brakeBy) braking++;
+  }
+  assert.equal(w.car.wayOn, 0, 'braked to a stop');
+  assert.ok(braking > 5, `it braked (${braking} frames)`);
+  assert.deepEqual([w.car.latch, w.car.released], [way, 0], 'latched the way it went');
+  return { what, moving, from, frames: frame };
+}
+/** Hold `bits` the way it latched: it does not go, and says to lift off the gas. */
+async function latched(vice, L, w, bits) {
+  const at = [w.car.x, w.car.y];
+  await hold(vice, L, w, bits, 30, 'the gas held after it');
+  assert.equal(w.assist.said, 'LIFT');
+  assert.equal(await hint(vice), LIFT, 'lift off the gas, then press again');
+  assert.deepEqual([w.car.x, w.car.y], at, 'it did not go');
+  assert.ok(w.car.latch, 'still latched');
+}
+const ahead = (w) => -w.car.vy, astern = (w) => -w.car.vy; // forward facing north; backwards facing south
 
 test('anti-theft: the car stops for good at its last step, braking, never backing; the throttle does nothing, and getting back in the immobiliser says no', () =>
   run(quiet, false, async (vice, w, L) => {
@@ -187,7 +244,7 @@ test('lane assist: driven fast, it takes the wheel for 40 frames with its messag
     assert.equal(lateBefore + (await missed(vice, L) - resumed), 0, 'no frame was late');
   }));
 
-test('the traffic on modern: every police car has anti-theft, and about one car in five else, 17 to 39 steps; lane assist in about one car in five, never a police car', () =>
+test('the traffic on modern: every police car has anti-theft, and about one car in five else, 17 to 39 steps; lane assist in about one car in five and emergency braking in one in four, never a police car', () =>
   run(busy, true, async (vice, w, L) => {
     const seen = new Map(); // each car that came, by the frame it came, with its driver assistance
     let seed = 1987, bits = 0;
@@ -203,14 +260,129 @@ test('the traffic on modern: every police car has anti-theft, and about one car 
       if (await missed(vice, L) !== before) late.push(`${frame}${!wasOn && w.player.on ? ' (getting out)' : ''}`);
     }
     const cars = [...seen.values()];
-    const armed = cars.filter((c) => c.assist & 0x7f), police = cars.filter((c) => c.police), others = cars.filter((c) => !c.police);
+    const armed = cars.filter((c) => c.assist & 0x3f), police = cars.filter((c) => c.police), others = cars.filter((c) => !c.police);
     assert.ok(cars.length >= 20, `enough cars came (${cars.length})`);
-    for (const c of armed) assert.ok((c.assist & 0x7f) >= 17 && (c.assist & 0x7f) <= 39, `10-25 seconds (${c.assist & 0x7f} steps)`);
-    for (const c of police) assert.ok(c.assist & 0x7f, 'every police car has it');
+    for (const c of armed) assert.ok((c.assist & 0x3f) >= 17 && (c.assist & 0x3f) <= 39, `10-25 seconds (${c.assist & 0x3f} steps)`);
+    for (const c of police) assert.ok(c.assist & 0x3f, 'every police car has it');
     for (const c of police) assert.ok(!(c.assist & 0x80), 'no police car has lane assist');
-    const share = others.filter((c) => c.assist & 0x7f).length / others.length;
+    const share = others.filter((c) => c.assist & 0x3f).length / others.length;
     assert.ok(share > 0 && share < 0.5, `some other cars have it, not most (${armed.length} of ${cars.length}, ${police.length} police)`);
     const lane = others.filter((c) => c.assist & 0x80).length / others.length;
     assert.ok(lane > 0 && lane < 0.5, `some other cars have lane assist, not most (${lane.toFixed(2)})`);
+    for (const c of police) assert.ok(!(c.assist & 0x40), 'no police car has emergency braking');
+    const aeb = others.filter((c) => c.assist & 0x40).length / others.length;
+    assert.ok(aeb > 0 && aeb < 0.5, `some other cars have emergency braking, not most (${aeb.toFixed(2)})`);
     assert.deepEqual(late, [], 'no frame was late');
+  }));
+
+test('emergency braking: driven at the edge of the city, it sees it, brakes to a stop short of it with its message, and the gas held then does nothing; let go of and pressed again it goes, and brakes again; getting out ends it', () =>
+  run(quiet, false, async (vice, w, L, F) => {
+    await putAt(vice, L, w, 200, 200, NORTH);
+    const before = await missed(vice, L);
+    await fit(vice, L, F, w, 0x40, SEEN);
+    const first = await brakeTo(vice, L, w, JOY.UP, ahead, 1);
+    assert.deepEqual([first.what, first.moving], [0xff, 0], 'a wall');
+    assert.ok(w.car.y >> 8 > 10, `short of it (${w.car.y >> 8})`);
+    await latched(vice, L, w, JOY.UP);
+    // Down: the other way, so the gas is let go of; then up again goes, and it brakes again.
+    await hold(vice, L, w, JOY.DOWN, 20, 'backing');
+    assert.deepEqual([w.car.latch, w.car.released], [1, 1], 'let go of');
+    assert.ok(w.car.vy > 0, 'backing');
+    await hold(vice, L, w, 0, 40, 'rolling to a stop');
+    await pass(vice, L, w, JOY.UP, 'up again');
+    assert.equal(w.car.latch, 0, 'pressed again');
+    assert.ok(w.car.vy < 0, 'it goes');
+    const again = await brakeTo(vice, L, w, JOY.UP, ahead, 1);
+    assert.equal(again.what, 0xff, 'the wall again');
+    await press(vice, L, w, 'getting out');
+    assert.equal(w.player.on, 1, 'out');
+    assert.deepEqual(['wayOn', 'brakeBy', 'latch', 'released', 'tell'].map((k) => w.car[k]), [0, 0, 0, 0, 0], 'all over');
+    assert.equal(await missed(vice, L) - before, 0, 'no frame was late');
+  }));
+
+test('emergency braking backing: reversed at the edge of the city it brakes to a stop short of it, and down held then does nothing', () =>
+  run(quiet, false, async (vice, w, L, F) => {
+    await putAt(vice, L, w, 200, 60, SOUTH);
+    const before = await missed(vice, L);
+    await fit(vice, L, F, w, 0x40, SEEN);
+    const { what } = await brakeTo(vice, L, w, JOY.DOWN, astern, 0xff);
+    assert.equal(what, 0xff, 'a wall');
+    await latched(vice, L, w, JOY.DOWN);
+    assert.equal(await missed(vice, L) - before, 0, 'no frame was late');
+  }));
+
+test('emergency braking for a person walking ahead: always seen, braked for till the car stops behind them, never run over', () =>
+  run(quiet, false, async (vice, w, L, F) => {
+    await putAt(vice, L, w, 200, 400, NORTH);
+    const before = await missed(vice, L);
+    const p = await putPerson(vice, L, w.people, 0, { x: 196, y: 200, way: 0, spd: 90, wait: 0 });
+    await fit(vice, L, F, w, 0x40, UNSEEN); // (seen all the same: walking)
+    const { what, moving } = await brakeTo(vice, L, w, JOY.UP, ahead, 1, 120);
+    assert.deepEqual([what, moving], [1, 1], 'them, walking');
+    assert.ok(p.on && !p.down, 'not run over');
+    assert.ok(p.py < (w.car.y >> 8) - 10, `stopped behind them (${w.car.y >> 8}, ${p.py})`);
+    await latched(vice, L, w, JOY.UP);
+    assert.equal(await missed(vice, L) - before, 0, 'no frame was late');
+  }));
+
+test('emergency braking for a car: one standing in the way, seen, and one driving ahead, braked for till the car stops behind it', () =>
+  run(quiet, false, async (vice, w, L, F) => {
+    await putAt(vice, L, w, 200, 400, NORTH);
+    let before = await missed(vice, L);
+    const parked = await putTrafficCar(vice, L, w, 1, { x: 202, y: 250, dir: 3, cruise: 0, col: 3, wreck: 1 });
+    await fit(vice, L, F, w, 0x40, SEEN);
+    const standing = await brakeTo(vice, L, w, JOY.UP, ahead, 1);
+    assert.deepEqual([standing.what, standing.moving], [0x11, 0], 'the car in place 1, standing');
+    assert.ok((w.car.y >> 8) - parked.py > 20, `short of it (${w.car.y >> 8}, ${parked.py})`);
+    await latched(vice, L, w, JOY.UP);
+    let late = await missed(vice, L) - before;
+    // The other lane, a car driving ahead at its cruising speed.
+    await putAt(vice, L, w, 216, 420, NORTH);
+    before = await missed(vice, L);
+    const going = await putTrafficCar(vice, L, w, 2, { x: 216, y: 330, dir: 3, cruise: 40 });
+    await fit(vice, L, F, w, 0x40, UNSEEN); // (seen all the same: going)
+    const driving = await brakeTo(vice, L, w, JOY.UP, ahead, 1);
+    assert.deepEqual([driving.what, driving.moving], [0x12, 1], 'the car in place 2, going');
+    assert.ok((w.car.y >> 8) - going.py > 20, `behind it (${w.car.y >> 8}, ${going.py})`);
+    late += await missed(vice, L) - before;
+    assert.equal(late, 0, 'no frame was late');
+  }));
+
+test('no emergency braking for a wall it did not see, nor in a car without it: those drive into it', () =>
+  run(quiet, false, async (vice, w, L, F) => {
+    // (Lane assist only first: brakes.seen is still 0 from the start there, as emergency braking never looks.)
+    for (const [assist, seed, what] of [[0x80, SEEN, 'lane assist only'], [0x40, UNSEEN, 'not seen']]) {
+      await putAt(vice, L, w, 200, 200, NORTH);
+      await fit(vice, L, F, w, assist, seed);
+      let crashed = false, looked = false;
+      for (let frame = 1; frame <= 110; frame++) {
+        const was = w.car.vy;
+        await pass(vice, L, w, JOY.UP, `${what}: driving at it, ${frame}`);
+        assert.equal(w.car.wayOn, 0, `${what}: no braking`);
+        if (w.assist.brakes.seen === 0xff) looked = true;
+        if (was < 0 && w.car.vy > 0) crashed = true;
+      }
+      assert.equal(looked, assist === 0x40, `${what}: looked at it, or not`);
+      assert.equal(w.assist.brakes.sees, 0, `${what}: not seen`);
+      assert.ok(crashed, `${what}: into the wall`);
+      assert.equal(w.assist.said, null, `${what}: nothing said`);
+    }
+  }));
+
+test('driven about in traffic with emergency braking: the program and models agree, the look always in time, no frame late', () =>
+  run(busy, true, async (vice, w, L, F) => {
+    await fit(vice, L, F, w, 0x40, SEEN);
+    let seed = 64, bits = 0, braked = 0;
+    const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) >>> 16;
+    const before = await missed(vice, L);
+    for (let frame = 1; frame <= 1500; frame++) {
+      if (frame % 12 === 1) bits = [JOY.UP, JOY.UP, JOY.UP | JOY.LEFT, JOY.UP | JOY.RIGHT, JOY.DOWN, 0, JOY.UP, JOY.UP][random() & 7];
+      const was = w.car.wayOn;
+      await pass(vice, L, w, bits, `after ${frame} frames`);
+      if (w.car.wayOn && !was) braked++;
+    }
+    assert.equal(w.player.on, 0, 'still at the wheel');
+    assert.ok(braked >= 2, `it braked (${braked} times)`);
+    assert.equal(w.assist.brakes.aborts, 0, 'no look ran out of time');
+    assert.equal(await missed(vice, L) - before, 0, 'no frame was late');
   }));

@@ -19,7 +19,8 @@
 ;   loop in common RAM (COMMON_AT);
 ; - copies the rest of itself to COPY_AT, above all of it, and from there the game down to $0801, where it
 ;   starts it as Sleazeburg 64's BASIC line would. It reads in preset B, all RAM, as the game's end in this file
-;   runs past $d000, then puts preset A back.
+;   runs past $d000; then, in preset C, it has RAM bank 1 make emergency braking's tables (src/brakes.asm's
+;   init, which reads the game's car.sine), and puts preset A back.
 ;
 ; The file must end before $ff00: what is loaded to $ff00-$ff04 goes to the MMU.
 
@@ -87,6 +88,8 @@ to              sta GAME_HOME,x
                 inc to + 2
                 dey
                 bne -
+                sta MMU_LOAD_C          ; RAM bank 1, with I/O: emergency braking's tables, made from the game's
+                jsr brakes.init         ; (car.sine and its axes, in the common bottom, where it now is)
                 sta MMU_LOAD_A          ; I/O at $d000 again, as the game starts
                 jmp game.start
                 .endlogical

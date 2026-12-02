@@ -226,14 +226,15 @@ text            lda texts,y             ; texts from Y to its $ff at column X on
 ; good after a while, and lane assist, which now and then takes the wheel. These are the game's half; the rest
 ; is bank 1's (src/assist.asm), once a frame after the main loop's pass, at 2 MHz, which rolls each new car's,
 ; counts them down while the player drives, takes the wheel and says so in the panel. They share these bytes,
-; in the 4K at the bottom that both banks see (src/c128.asm), in the panel's screen where it is never shown.
+; in the common 8K at the bottom that both banks see (src/c128.asm), in the panel's screen where it is never
+; shown.
                 .virtual panel_end + 2  ; (after police.asm's rk, where video.init fills with spaces: init)
 hold            .byte ?                 ; lane assist's hands on the wheel: the stick's LEFT and RIGHT held ...
 flip            .byte ?                 ; ... and the one of them let go again: LEFT | RIGHT, then one: drive
 fast            .byte ?                 ; car.fwd + 1 if car.update has run since bank 1 last looked, else $80
 assist          .fill SLOTS             ; each traffic car's: 0 none; $7e, $7f (a police car) for bank 1 to roll;
-                                        ; else 1 stopped for good, or the 32-frame steps until it is, and bit 7
-                                        ; lane assist
+                                        ; else 1 stopped for good, or the 32-frame steps until it is (bits 0-5),
+                                        ; bit 6 emergency braking and bit 7 lane assist
 car_assist      .byte ?                 ; and the player's car's (assist, the car taken: got, park)
 assists_end
                 .endv
@@ -245,16 +246,22 @@ drive           ora hold
                 eor flip
                 jmp car.update
 
-; car.update's engine (C128), its forward speed worked out: that, for lane assist, and anti-theft's stop. A car
-; it has stopped has a throttle that does nothing, and down held while it goes forward faster than BRAKING:
-; it brakes to a stop and never backs away.
-engine          lda car.fwd + 1
+; car.update's engine (C128), its forward speed worked out: that, for lane assist and emergency braking (bank
+; 1's src/brakes.asm, which looks the way the car goes from it), and anti-theft's stop, emergency braking's and
+; its latch's. A car anti-theft has stopped has a throttle that does nothing, and down held while it goes forward
+; faster than BRAKING: it brakes to a stop and never backs away.
+engine          lda car.fwd
+                sta speed_lo
+                lda car.angle + 1
+                sta look_dir
+                lda car.fwd + 1
                 sta fast
                 lda car_assist
-                and #$7f
+                and #$3f
                 cmp #1
-                bne go
-                lda #0
+                beq immobile
+                jmp emergency           ; (in radio_data)
+immobile        lda #0
                 sta car.thr
                 lda car.fwd + 1
                 bmi go
@@ -284,7 +291,7 @@ fit             jsr police.new_car
 ; has stopped, whose message bank 1 shows (foot.hint's other half here).
 got             lda assist,x
                 sta car_assist
-                and #$7f
+                and #$3f
                 cmp #1
                 beq +
                 jmp foot.hint
@@ -300,5 +307,77 @@ park            lda car_assist
 
                 .section radio_data
                 .include "radio128-dial.inc" ; (with now, each station's tune)
+                .send
+
+                .section radio_data     ; (where there is room)
+; Emergency braking (bank 1 has found something in the way and works out how hard): the forward speed less the
+; brake, towards 0 and not past it, whatever the stick says; the drag as with the throttle the way that brakes
+; (car.engine's drag: no coasting's). With no brake left, a crawl, the throttle off: the last rolls out.
+emergency       lda way_on
+                beq latched
+                ldx brake_by
+                bne +
+                stx car.thr
+                beq again
++               ldx way_on              ; the throttle against the way it goes
+                bmi brake_back
+                lda #$ff
+                sta car.thr
+                sec                     ; forward: nf = fwd - brake, at least 0
+                lda car.fwd
+                sbc brake_by
+                sta car.nf
+                lda car.fwd + 1
+                sbc #0
+                sta car.nf + 1
+                bpl drag
+                bmi stopped
+brake_back      lda #1
+                sta car.thr
+                clc                     ; backwards: nf = fwd + brake, at most 0
+                lda car.fwd
+                adc brake_by
+                sta car.nf
+                lda car.fwd + 1
+                adc #0
+                sta car.nf + 1
+                bmi drag
+stopped         lda #0
+                sta car.nf
+                sta car.nf + 1
+drag            jmp car.drag
+; Stopped by it: the gas the way it stopped does nothing until it is let go of and pressed again (bank 1 says
+; so, once: tell); the other way works at once.
+latched         lda latch
+                beq again
+                lda car.thr
+                beq released_it         ; let go ...
+                eor latch
+                bne released_it         ; ... or the other way
+                lda released
+                beq +
+                lda #0                  ; pressed again
+                sta latch
+                beq again
++               lda #1                  ; held on from the stop
+                sta tell
+                lda #0
+                sta car.thr
+                beq again
+released_it     lda #1
+                sta released
+again           jmp car.engine          ; (radio_code's go)
+
+                .send
+
+                .section top_low        ; (where there is room)
+; Bytes bank 1 and the game share, in the common top 8K (src/c128.asm): 0 at start, as the image has them.
+way_on          .byte 0                 ; emergency braking: 1 forward, $ff reversing, 0 off (bank 1's)
+brake_by        .byte 0                 ; how hard: nf less this a frame (bank 1's)
+latch           .byte 0                 ; after it: the way it stopped, its gas off (both banks')
+released        .byte 0                 ; 1: and that gas let go of since (both banks')
+tell            .byte 0                 ; 1: and held on, for bank 1 to say to let go of (the game's)
+speed_lo        .byte 0                 ; car.fwd, low byte (fast is its high byte), and the direction it was
+look_dir        .byte 0                 ; worked out for (car.angle + 1)
                 .send
                 .bend

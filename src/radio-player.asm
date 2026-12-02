@@ -114,9 +114,16 @@ each_age        ldy ins,x
                 bmi +                   ; that note, whatever is played
                 clc
                 adc pnote,x             ; (seven bits: $75 is -12)
-+               and #$7f                ; its frequency: from the table's octave (b-6 to a#7), halved for each
-                ldy #7                  ; octave down (tools/radio.mjs adds the 1 that puts b-6 first)
--               cmp #12
++               and #$7f                ; its frequency:
+.if BANK1
+                tay                     ; Sleazeburg128's from a table of every note (tools/radio.mjs's
+                lda n_lo,y              ; NOTE_FREQS), in one go
+                sta s_flo,x
+                lda n_hi,y
+                jmp fhi
+.else
+                ldy #7                  ; from the table's octave (b-6 to a#7), halved for each octave down
+-               cmp #12                 ; (tools/radio.mjs adds the 1 that puts b-6 first)
                 bcc +
                 sbc #12
                 dey
@@ -133,6 +140,7 @@ each_age        ldy ins,x
                 dey
                 bne -
                 beq fhi                 ; (always)
+.endif
 slide           lda s_fhi,x
                 clc
                 adc i_slide,y

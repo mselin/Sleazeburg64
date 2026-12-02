@@ -99,6 +99,17 @@ const playerTables = () => [
   `${label('f_hi')}.byte ${TABLE.map((f) => '$' + (f >> 8).toString(16).padStart(2, '0')).join(', ')}`,
 ];
 
+/**
+ * Sleazeburg128's: the frequency of every note the player works out (seven bits: tools/tune.mjs's note and the 1
+ * radio.mjs adds), so that its player in bank 1 reads it in one go instead of halving the top octave's (#175: the
+ * time it takes at the start of a note).
+ */
+export const NOTE_FREQS = Array.from({ length: 128 }, (_, a) => frequency((a + 127) & 0x7f));
+const noteTables = () => [
+  `${label('n_lo')}.byte ${NOTE_FREQS.map((f) => hex(f & 255)).join(', ')}`,
+  `${label('n_hi')}.byte ${NOTE_FREQS.map((f) => hex(f >> 8)).join(', ')}`,
+];
+
 /** The player's variables as they start (as the model's are when it is made), each a byte or one a voice. */
 function variables(c) {
   const start = new Radio(c);
@@ -345,6 +356,7 @@ export function emitBank1(stations, source) {
     `${label('TUNES')}= ${tunes.length}`,
     `${label('VARS')}= ${VARS}                  ; the bytes of a tune's player's variables, from tick`,
     ...playerTables(),
+    ...noteTables(),
   ];
   tunes.forEach((t, i) => {
     const vars = variables(t.c);

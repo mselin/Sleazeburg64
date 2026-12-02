@@ -84,3 +84,4 @@ ended           .byte 0
                 .bend
 
                 .include "assist.asm"
+                .include "brakes.asm"
