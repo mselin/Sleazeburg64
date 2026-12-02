@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // A model of Sleazeburg128's driver assistance on modern (the design's "Cursed driver assistance"), bank 1's half
 // (src/assist.asm, and src/brakes.asm's emergency braking: brakes-model.mjs), for the end-to-end tests to hold the
-// program to. The game's half is in the other models: the car's (car-model.mjs: assist, hold, flip, fast, and
-// emergency braking's bytes; radio.engine and radio.drive), each traffic place's
-// (traffic-model.mjs: assist; radio.fit) and what getting in and out does with it (foot-model.mjs: radio.got,
-// radio.park). play.mjs's World runs it after each pass, as the bottom interrupt runs bank 1's after the frame
-// the pass made, on modern only.
+// program to, and its sounds (src/alarm.asm: Sound). The game's half is in the other models: the car's
+// (car-model.mjs: assist, hold, flip, fast, and emergency braking's bytes; radio.engine and radio.drive), each
+// traffic place's (traffic-model.mjs: assist; radio.fit) and what getting in and out does with it (foot-model.mjs:
+// radio.got, radio.park, with the alarm's car). play.mjs's World runs it after each pass, as the bottom interrupt
+// runs bank 1's after the frame the pass made, on modern only; and the sounds every frame, the late ones too.
 import { JOY } from './vice.mjs';
 import { Rnd } from './traffic-model.mjs';
 import { Brakes } from './brakes-model.mjs';
@@ -16,8 +16,140 @@ export const ASSIST = {
   SWERVING: 40, // the frames lane assist holds the wheel
 };
 
-/** What it says (assist.MSG_*), by the name the tests use. */
-export const SAID = [null, 'THEFT', 'NO', 'LANE', 'BRAKE', 'LIFT'];
+/** What it says (assist.MSG_*), by the name the tests use: the car alarm's six words from 6, the last a police car's. */
+export const SAID = [null, 'THEFT', 'NO', 'LANE', 'BRAKE', 'LIFT', 'BWEEP', 'WAILS', 'ANTHEM', 'NO ONE', '1987', 'EXPECT'];
+
+/** The SID's frequency register for `hz` on a PAL machine. */
+export const pitch = (hz) => Math.round((hz * 16777216) / 985248);
+const stage = (n, hz, ad, sr, ctrl) => [n, pitch(hz) & 255, pitch(hz) >> 8, ad, sr, ctrl];
+const TRI = 0x10, PULSE = 0x40;
+
+/** src/alarm.asm's numbers. */
+export const SOUND = {
+  FRAMES: 1000, // the alarm's 20 seconds ...
+  SAYS_AT: 650, // ... and the frames left when it has its word (7 seconds in)
+  LIMITS: [...Array.from({ length: 14 }, (_, j) => 100 * (j + 1) ** 2), 20306], // steps of 20 pixels in quarter squares, then hearing (285)
+  RATE_BY: [4, 4, 4, 4, 4, 5, 5, 5, 6, 7, 8, 8, 9, 9, 10, 0], // the attack rate, by the steps past
+  SAY_NEAR: 22500, // its word nearer than 300 pixels
+  RELEASE: 6,
+  CHANCES: [43, 86, 128, 171, 214], // one of six words: rnd below the first, ... at or past the last
+  MSG_ALARM: 6,
+  HIGH: pitch(1250),
+  LOW: pitch(850),
+  // the scripts: the alarm's note (as it is now), lane assist's chime, braking's beeps; a step each 6 bytes
+  CHIME: [stage(2, 988, 0, 0, TRI), stage(1, 988, 0x33, 0xf3, TRI | 1), stage(4, 988, 0x33, 0xf3, TRI), stage(1, 784, 0x34, 0xf4, TRI | 1), stage(9, 784, 0x34, 0xf4, TRI)],
+  BEEPS: [stage(2, 1760, 0, 0, PULSE), ...[4, 3, 4].flatMap((n) => [stage(1, 1760, 0x22, 0x92, PULSE | 1), stage(n, 1760, 0x22, 0x92, PULSE)])],
+};
+SOUND.CHIME_AT = 6;
+SOUND.BEEPS_AT = SOUND.CHIME_AT + 6 * (SOUND.CHIME.length + 1);
+const SCRIPTS = [stage(0, 0, 0, 0, PULSE), ...SOUND.CHIME, stage(0, 0, 0, 0, 0), ...SOUND.BEEPS, stage(0, 0, 0, 0, 0)].flat();
+
+/**
+ * The sounds on modern (src/alarm.asm), on the SID's voice 3: the car alarm anti-theft sets off, lane assist's
+ * chime and braking's beeps. `voice` is what they last wrote there (frequency low, high, attack and decay, sustain
+ * and release, control register), or null when the radio or Big Honk may have written since.
+ */
+export class Sound {
+  constructor() {
+    Object.assign(this, { left: 0, beat: 0, hi: 0, noteRate: 0, rate: 0, near: 0, owned: 0, cueAt: 0, cueLeft: 0, busy: 0, cop: 0, due: 0, mute: 0, held: 0 });
+    this.scripts = [...SCRIPTS];
+    this.voice = null;
+  }
+  /** sounds.cue: in assist.frame, before it says what it has to (`a`, assist's msg); `w` the World. */
+  cue(w, a) {
+    const t = w.traffic, SLOTS = t.n;
+    if (a.msg === 1) { // anti-theft has stopped the player's car: its alarm, from a high note
+      Object.assign(this, { left: SOUND.FRAMES, beat: 0, hi: 0, due: 0, cop: t.carCop });
+      t.alarmCar = SLOTS;
+    } else if (a.msg === 3 || a.msg === 4) Object.assign(this, { cueAt: a.msg === 3 ? SOUND.CHIME_AT : SOUND.BEEPS_AT, cueLeft: 0 });
+    if (!this.left) {
+      t.alarmCar = 0xff;
+      return;
+    }
+    const x = t.alarmCar;
+    if (x === SLOTS) [this.rate, this.near] = [SOUND.RATE_BY[0], 1]; // the player in it
+    else {
+      const c = t.cars[x];
+      if (!c.on || c.sink || (t.assist[x] & 0x3f) !== ASSIST.STOPPED) { // gone, flooded or another car: it ends
+        this.left = 0;
+        t.alarmCar = 0xff;
+        return;
+      }
+      const [px, py] = w.playerAt, q = (d) => {
+        const m = d & 0x8000 ? 0x10000 - d : d;
+        return m >= 512 ? null : (m * m) >> 2;
+      };
+      const qx = q((c.px - px) & 0xffff), qy = q((c.py - py) & 0xffff), sum = qx === null || qy === null ? null : qx + qy;
+      if (sum === null || sum > 0xffff) [this.rate, this.near] = [0, 0]; // 512 pixels or more across or down
+      else {
+        this.rate = SOUND.RATE_BY[SOUND.LIMITS.filter((l) => sum >= l).length];
+        this.near = sum < SOUND.SAY_NEAR ? 1 : 0;
+      }
+    }
+    if (this.due && !a.msg) { // 7 seconds in: its word, when assist has nothing else to say
+      this.due = 0;
+      if (this.near) {
+        let k = 5;
+        if (!this.cop) {
+          const r = a.rnd.next();
+          k = SOUND.CHANCES.findIndex((c) => r < c);
+          if (k < 0) k = 5;
+        }
+        a.msg = SOUND.MSG_ALARM + k;
+      }
+    }
+  }
+  /** sounds.frame: every frame on modern, after the radio has played (`mute` Big Honk's flag, the radio's HONK). */
+  frame(mute = 0) {
+    if (!this.busy || mute) this.voice = null; // (the radio, or Big Honk, has had voice 3)
+    Object.assign(this, { mute, busy: 0 });
+    if (this.cueAt) { // a chime or beeps: a step of them
+      let on = true;
+      if (!this.cueLeft) {
+        const n = this.scripts[this.cueAt];
+        if (!n) [this.cueAt, on] = [0, false];
+        else {
+          this.cueLeft = n;
+          if (!mute) this.put(this.cueAt);
+          this.cueAt += 6;
+        }
+      }
+      if (on) Object.assign(this, { cueLeft: this.cueLeft - 1, busy: 1, owned: 0 });
+    }
+    if (!this.left) return;
+    this.held = mute | this.cueAt;
+    if (this.held) this.owned = 0;
+    const note = this.scripts;
+    if (!this.beat) { // a new note, high and low in turn: the hard restart first
+      this.hi ^= 1;
+      const p = this.hi ? SOUND.HIGH : SOUND.LOW;
+      note.splice(1, 5, p & 255, p >> 8, 0, 0, 0x40);
+      this.owned = 0;
+      this.noteRate = this.rate;
+      if (this.noteRate && !this.held) {
+        this.put(0);
+        this.owned = 1;
+      }
+    } else if (this.owned && this.beat === 2) { // its gate on
+      note.splice(3, 3, (this.noteRate << 4) & 255, 0xf0 | Math.max(this.noteRate, SOUND.RELEASE), 0x41);
+      this.put(0);
+    } else if (this.owned && this.beat === 3) { // and off after a frame
+      note[5] = 0x40;
+      this.put(0);
+    }
+    if (this.noteRate) this.busy = 1;
+    if (++this.beat === (this.hi ^ 13)) this.beat = 0;
+    if (--this.left === SOUND.SAYS_AT) this.due = 1;
+  }
+  put(y) {
+    this.voice = this.scripts.slice(y + 1, y + 6);
+  }
+  /** Bank 1's bytes, as readAssist reads them (sounds.left to held, and the alarm's note). */
+  get state() {
+    const k = ['beat', 'hi', 'noteRate', 'rate', 'near', 'owned', 'cueAt', 'cueLeft', 'busy', 'cop', 'due', 'mute', 'held'];
+    return { bytes: [this.left & 255, this.left >> 8, ...k.map((n) => this[n] & 255)], note: this.scripts.slice(0, 6) };
+  }
+}
 
 export class Assist {
   constructor() {
@@ -25,16 +157,24 @@ export class Assist {
     // assist.wait, swerve, pull (negative left, positive right), was_on, msg, ticked; and what it said last.
     Object.assign(this, { wait: 0, swerve: 0, pull: 0, wasOn: 0, msg: 0, ticked: 0, said: null });
     this.brakes = new Brakes();
+    this.sound = new Sound();
   }
-  /** assist.frame: after a pass of World `w`'s. */
-  step(w) {
+  /**
+   * The bottom interrupts after a pass of World `w`'s: `late` frames shown again (the pass was not done in time:
+   * only the sounds' frame), then the fresh one: assist.frame, then the sounds'.
+   */
+  step(w, late = 0) {
+    const mute = w.honk?.flap ? 8 : 0; // (the radio's HONK)
+    for (let i = 0; i < late; i++) this.sound.frame(mute);
     this.roll(w.traffic);
     this.brakes.frame(w, this);
     this.count(w.player, w.car, w.traffic.tick);
     const pull = this.pull;
     w.car.hold = pull ? JOY.LEFT | JOY.RIGHT : 0; // (steer: both held, then the one let go)
     w.car.flip = !pull ? 0 : pull & 0x80 ? JOY.RIGHT : JOY.LEFT;
+    this.sound.cue(w, this);
     if (this.msg) [this.said, this.msg] = [SAID[this.msg], 0]; // (say)
+    this.sound.frame(mute);
   }
   /**
    * Each new car's: every police car has anti-theft, one in five else; lane assist one in five not police, and
@@ -88,24 +228,29 @@ export class Assist {
   }
   /** Bank 1's bytes, as readAssist reads them. */
   get state() {
-    const { rnd, wait, swerve, pull, wasOn, ticked, brakes } = this;
-    return { seed: [rnd.lo, rnd.hi], wait, swerve, pull, wasOn, ticked, brakes: brakes.state };
+    const { rnd, wait, swerve, pull, wasOn, ticked, brakes, sound } = this;
+    return { seed: [rnd.lo, rnd.hi], wait, swerve, pull, wasOn, ticked, brakes: brakes.state, sounds: sound.state };
   }
 }
 
 /**
  * The driver assistance's bytes in the program: the game's in the common RAM (radio.hold to car_assist, and
- * radio.way_on to look_dir, src/dial.asm; L the game's labels) and bank 1's (F the labels of the whole program,
- * src/c128.asm), emergency braking's from brakes.way to reach.
+ * radio.way_on to look_dir, and alarm_car and car_cop, src/dial.asm; L the game's labels) and bank 1's (F the
+ * labels of the whole program, src/c128.asm), emergency braking's from brakes.way to reach, and the sounds'. With
+ * `voice`, the SID's voice 3 too: its frequency, attack and decay, sustain and release, and control register.
  */
-export async function readAssist(vice, L, F, n) {
+export async function readAssist(vice, L, F, n, voice = false) {
   const b = await vice.read(L['radio.hold'], 3), places = await vice.read(L['radio.assist'], n + 1);
   const seed = await vice.read(F['assist.seed'], 2, 'ram01'), v = await vice.read(F['assist.wait'], 6, 'ram01');
   const brakes = await vice.read(F['brakes.way'], 18, 'ram01'), e = await vice.read(L['radio.way_on'], 7);
+  const alarm = await vice.read(L['radio.alarm_car'], 2);
+  const sounds = await vice.read(F['sounds.left'], 15, 'ram01'), note = await vice.read(F['sounds.note'], 6, 'ram01');
+  const sid = voice ? await vice.read(0xd400 + 14, 7) : null;
   return {
-    car: { hold: b[0], flip: b[1], fast: b[2], assist: places[n], braking: [...e] },
+    car: { hold: b[0], flip: b[1], fast: b[2], assist: places[n], braking: [...e], alarmCar: alarm[0], carCop: alarm[1] },
     places: [...places.subarray(0, n)],
-    bank1: { seed: [...seed], wait: v[0], swerve: v[1], pull: v[2], wasOn: v[3], ticked: v[5], brakes: [...brakes] },
+    bank1: { seed: [...seed], wait: v[0], swerve: v[1], pull: v[2], wasOn: v[3], ticked: v[5], brakes: [...brakes], sounds: { bytes: [...sounds], note: [...note] } },
+    ...(voice ? { voice: [sid[0], sid[1], sid[5], sid[6], sid[4]] } : {}),
   };
 }
 
@@ -114,7 +259,9 @@ export const assistState = (w) => ({
   car: {
     hold: w.car.hold, flip: w.car.flip, fast: w.car.fast, assist: w.car.assist,
     braking: ['wayOn', 'brakeBy', 'latch', 'released', 'tell', 'speedLo', 'lookDir'].map((k) => w.car[k]),
+    alarmCar: w.traffic.alarmCar, carCop: w.traffic.carCop,
   },
   places: [...w.traffic.assist],
   bank1: w.assist.state,
+  ...(w.assist.sound.voice ? { voice: w.assist.sound.voice } : {}),
 });

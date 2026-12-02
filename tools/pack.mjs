@@ -9,8 +9,9 @@
 //            the token say how far back, low byte first;
 //   $ff      the end.
 //
-// Usage: node tools/pack.mjs <program.prg> <labels.txt> <packed.bin>
-//   packs the program's bytes from city_map up to program_end, as the labels file (64tass -l) gives them.
+// Usage: node tools/pack.mjs <program.prg> <labels.txt> <packed.bin> [<from> <to>]
+//   packs the program's bytes from city_map up to program_end, as the labels file (64tass -l) gives them; or
+//   from the label <from> up to <to> (Sleazeburg128's RAM bank 1: BANK1_AT and bank1_top, src/c128.asm).
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const MIN = 3, MAX = 129, FAR = 0xffff;
@@ -76,12 +77,12 @@ export function unpack(packed) {
   }
 }
 
-/** The labels a 64tass labels file (-l) gives, by name. */
+/** The labels a 64tass labels file (-l) gives, by name: addresses in hex, and what is worked out in decimal. */
 export function readLabelFile(path) {
   const labels = {};
   for (const line of readFileSync(path, 'utf8').split('\n')) {
-    const m = line.match(/^([A-Za-z_][\w.]*)\s*=\s*\$([0-9a-fA-F]+)/);
-    if (m) labels[m[1]] = parseInt(m[2], 16);
+    const m = line.match(/^([A-Za-z_][\w.]*)\s*=\s*(?:\$([0-9a-fA-F]+)|(\d+))\s*$/);
+    if (m) labels[m[1]] = m[2] !== undefined ? parseInt(m[2], 16) : Number(m[3]);
   }
   return labels;
 }
@@ -93,13 +94,13 @@ export function region(prg, from, to) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [prgPath, labelPath, outPath] = process.argv.slice(2);
+  const [prgPath, labelPath, outPath, from = 'city_map', to = 'program_end'] = process.argv.slice(2);
   const labels = readLabelFile(labelPath);
-  if (labels.city_map === undefined || labels.program_end === undefined) throw new Error(`${labelPath}: no city_map or program_end`);
-  const bytes = region(readFileSync(prgPath), labels.city_map, labels.program_end);
+  if (labels[from] === undefined || labels[to] === undefined) throw new Error(`${labelPath}: no ${from} or ${to}`);
+  const bytes = region(readFileSync(prgPath), labels[from], labels[to]);
   const packed = pack(bytes);
   const back = unpack(packed);
   if (back.length !== bytes.length || back.some((b, k) => b !== bytes[k])) throw new Error('packing does not unpack to the same bytes');
   writeFileSync(outPath, packed);
-  console.log(`pack: ${bytes.length} bytes from $${labels.city_map.toString(16)} to ${packed.length}`);
+  console.log(`pack: ${bytes.length} bytes from $${labels[from].toString(16)} to ${packed.length}`);
 }

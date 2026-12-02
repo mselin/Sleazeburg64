@@ -155,10 +155,13 @@ export class World {
     if (this.heat.level < 3) this.heat.add(H.LEVELS[3] - this.heat.points);
     for (const c of this.traffic.cars) if (unit(c)) respond(c);
   }
-  /** One pass of the main loop with the joystick held as given. */
-  step(bits) {
+  /**
+   * One pass of the main loop with the joystick held as given; on modern, `late` the frames shown again while it
+   * ran (frame.missed), whose bottom interrupts play the sounds (assist-model.mjs).
+   */
+  step(bits, late = 0) {
     this.pass(bits);
-    this.assist?.step(this);
+    this.assist?.step(this, late);
   }
   pass(bits) {
     if (this.paused && --this.paused) return; // (busted or wasted: the pause, everything still)
@@ -170,6 +173,7 @@ export class World {
     const busy = this.cam.busy; // this pass works out colour memory if the last one swapped the screens
     this.people.knife = this.pickups?.knife ?? 0;
     this.player.step(bits, this.traffic, busy, this.people);
+    this.playerAt = this.at; // (player_at: foot.update's last)
     if (this.player.on) this.hits();
     this.cam.follow(this.player.px, this.player.py);
     this.traffic.step(this.player.px, this.player.py, this.cam, busy);
@@ -512,11 +516,16 @@ export class World {
   }
 }
 
-/** A pass in the models and in the program, and check they agree about everything. */
+/**
+ * A pass in the models and in the program, and check they agree about everything. (On modern, the models' pass
+ * after the program's, which says how many frames it was late.)
+ */
 export async function pass(vice, L, w, bits, what) {
-  w.step(bits);
+  const was = w.assist ? await missed(vice, L) : 0;
+  if (!w.assist) w.step(bits);
   await vice.joystick(bits);
   await vice.runTo(L.ready);
+  if (w.assist) w.step(bits, (await missed(vice, L)) - was);
   assert.deepEqual(await readPlayer(vice, L), w.player.state, `the player ${what}`);
   assert.deepEqual(await readCar(vice, L), carState(w.car), `the player's car ${what}`);
   assert.deepEqual(await camera(vice, L), [w.cam.x, w.cam.y], `the window ${what}`);
@@ -527,7 +536,10 @@ export async function pass(vice, L, w, bits, what) {
   assert.deepEqual(await readHeat(vice, L), w.heat.state, `the heat ${what}`);
   assert.deepEqual(await readLit(vice, L, w.traffic), litState(w.traffic), `the police cars' lights ${what}`);
   if (L['heli.d'] !== undefined) assert.deepEqual(await readHeli(vice, L, w.heli), w.heli.state, `the helicopter ${what}`);
-  if (w.assist) assert.deepEqual(await readAssist(vice, L, w.assist.F, w.traffic.n), assistState(w), `the driver assistance ${what}`);
+  if (w.assist) {
+    const want = assistState(w);
+    assert.deepEqual(await readAssist(vice, L, w.assist.F, w.traffic.n, !!want.voice), want, `the driver assistance ${what}`);
+  }
 }
 
 /**

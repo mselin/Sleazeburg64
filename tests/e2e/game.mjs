@@ -140,6 +140,18 @@ export function assemble(name, { source = 'src/main.asm', defs = {}, include = [
     for (const [key, value] of Object.entries(before))
       if (!/^(packed_|PACK|file_end)/.test(key) && labels[key] !== value) throw new Error(`${name}: ${key} moved when packed`);
   }
+  // Sleazeburg128's program file the same way (tools/build-c128.sh): once with RAM bank 1's part alone, where it
+  // runs, then again carrying it packed. `unpacked` is the first: RAM bank 1's part at BANK1_AT to bank1_top.
+  if (source === 'src/c128.asm' && !('BANK1_PACKED' in defs)) {
+    unpacked = readFileSync(join(ROOT, prg));
+    const packFile = `${name.split('/').pop()}.bank1.bin`;
+    writeFileSync(join(ROOT, OUT, dirname(name), packFile), pack(region(unpacked, labels.BANK1_AT, labels.bank1_top)));
+    run(['-I', join(OUT, dirname(name)), '-D', 'BANK1_PACKED=1', '-D', `BANK1_PACK_FILE="${packFile}"`]);
+    const before = labels;
+    labels = { ...readLabels(join(ROOT, labelFile)), ...readLabels(join(ROOT, viceLabelFile)) };
+    for (const [key, value] of Object.entries(before))
+      if (!/^(bank1_end|BANK1_PA|PACK_BANK1)/.test(key) && labels[key] !== value) throw new Error(`${name}: ${key} moved when packed`);
+  }
   return { prg, labelFile, labels, bytes: readFileSync(join(ROOT, prg)), unpacked };
 }
 

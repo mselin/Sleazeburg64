@@ -108,9 +108,9 @@ test-music: music
 $(C128_GAME): $(SOURCES) $(ASSETS) $(C128_PIC) $(SONG) $(RADIO) $(RADIO128) tools/pack.mjs tools/build-game.sh
 	tools/build-game.sh $@ build/labels128.txt -D TITLE=1 -D C128=1 $(DEFS)
 
-$(C128_PRG): src/c128.asm src/bank1.asm src/assist.asm src/brakes.asm src/radio-player.asm src/c64.inc \
-		$(C128_GAME) $(RADIO128) build/map.bin build/tiles.bin
-	$(ASM) $(ASMFLAGS) -o $@ src/c128.asm
+$(C128_PRG): src/c128.asm src/bank1.asm src/assist.asm src/alarm.asm src/brakes.asm src/radio-player.asm src/c64.inc \
+		$(C128_GAME) $(RADIO128) build/map.bin build/tiles.bin tools/pack.mjs tools/build-c128.sh
+	tools/build-c128.sh $@ build/sleazeburg128-labels.txt
 	@ls -l $@
 
 $(C128_DISK): $(C128_PRG)

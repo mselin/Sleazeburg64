@@ -15,11 +15,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
 import { assemble, readPanel, withProgram } from './game.mjs';
-import { World, missed, pass, putCar, putTrafficCar } from './play.mjs';
+import { World, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { P, putPerson, setRiders } from './people-model.mjs';
 import { Rnd } from './traffic-model.mjs';
+import { SOUND, pitch } from './assist-model.mjs';
 import { B } from './brakes-model.mjs';
-import { C } from './car-model.mjs';
+import { C, box } from './car-model.mjs';
 import { readPng, title128 } from '../../tools/picture.mjs';
 
 const THEFT = 'ANTI-THEFT ENGAGED: ENGINE IMMOBILISED', NO = 'THE IMMOBILISER SAYS NO', LANE = 'CURSED LANE ASSIST TOOK OVER';
@@ -46,6 +47,18 @@ const busy = build('assist128-traffic', {});
 const CIA1_PORT_B = 0xdc01, CIA1_DDR_B = 0xdc03, D_ROW = 0x04; // D: the keyboard's column 2 (port A), row 2 (port B)
 const RIDER_COL = 0xff; // people.RIDER_COL: modern's riders' colour (a constant: not in the labels)
 const hint = async (vice) => (await readPanel(vice))[2];
+/** The SID's voice 3 as the program left it: frequency, control register, attack and decay, sustain and release. */
+async function voice3(vice) {
+  const s = await vice.read(0xd40e, 7);
+  return { f: s[0] | (s[1] << 8), ctrl: s[4], ad: s[5], sr: s[6] };
+}
+/** The frames of `heard` (voice3's, a pass each) with the gate on, as [frequency, control, attack and decay, sustain and release]. */
+const gates = (heard) => heard.filter((v) => v.ctrl & 1).map((v) => [v.f, v.ctrl, v.ad, v.sr]);
+// The alarm's words, and the police car's (src/assist.asm).
+const ALARM_SAID = {
+  BWEEP: 'BWEEP BWEEP. NOBODY LOOKS UP.', WAILS: 'THE CAR ALARM WAILS. NOBODY CARES.', ANTHEM: "CAR ALARM: SLEAZEBURG'S CITY ANTHEM",
+  'NO ONE': 'THE ALARM REPORTS YOU TO NO ONE', 1987: 'CAR ALARMS: IGNORED SINCE 1987', EXPECT: 'CAR ALARM: WHAT DID YOU EXPECT?',
+};
 
 /** Run `body` on a game set to modern on the title page (D, then fire: as riders128.test.mjs), with its models. */
 const run = ({ L, F, prg }, spawn, body) =>
@@ -106,9 +119,11 @@ async function brakeTo(vice, L, w, bits, speed, way, most = 150) {
   const { what, moving } = w.assist.brakes, from = speed(w);
   assert.ok(from >= (way === 1 ? B.AHEAD : B.BACK), `going fast enough to look (${from})`);
   let braking = 0;
+  const heard = [await voice3(vice)];
   for (frame = 1; w.car.wayOn && frame <= 200; frame++) {
     const was = speed(w);
     await pass(vice, L, w, bits, `braking, ${frame}`);
+    if (heard.length < 16) heard.push(await voice3(vice));
     if (frame === 1) assert.equal(await hint(vice), BRAKE, 'its message');
     assert.ok(speed(w) >= 0 && speed(w) <= was, `slowing, never turned back (${was} to ${speed(w)})`);
     if (w.car.brakeBy) braking++;
@@ -116,7 +131,7 @@ async function brakeTo(vice, L, w, bits, speed, way, most = 150) {
   assert.equal(w.car.wayOn, 0, 'braked to a stop');
   assert.ok(braking > 5, `it braked (${braking} frames)`);
   assert.deepEqual([w.car.latch, w.car.released], [way, 0], 'latched the way it went');
-  return { what, moving, from, frames: frame };
+  return { what, moving, from, frames: frame, heard };
 }
 /** Hold `bits` the way it latched: it does not go, and says to lift off the gas. */
 async function latched(vice, L, w, bits) {
@@ -215,12 +230,19 @@ test('lane assist: driven fast, it takes the wheel for 40 frames with its messag
     assert.equal(w.assist.said, 'LANE');
     assert.ok(w.car.vx >= 256, `going at 256 or more (${w.car.vx})`);
     assert.ok(w.assist.pull, 'one way or the other');
+    const heard = [await voice3(vice)];
     await pass(vice, L, w, JOY.UP | JOY.RIGHT, 'right held');
+    heard.push(await voice3(vice));
     assert.equal(await hint(vice), LANE, 'its message');
     const angle = w.car.angle;
     for (frame = 1; w.assist.swerve; frame++) {
       await pass(vice, L, w, JOY.UP | (frame & 16 ? JOY.LEFT : JOY.RIGHT), `the stick fighting it, ${frame}`);
+      if (heard.length < 17) heard.push(await voice3(vice));
     }
+    // Its chime on voice 3, the radio held for it: two triangle notes falling, 988 Hz then 784 Hz, in 17 frames.
+    assert.deepEqual(gates(heard), [[pitch(988), 0x11, 0x33, 0xf3], [pitch(784), 0x11, 0x34, 0xf4]], 'the chime');
+    assert.deepEqual(heard.map((v) => v.ctrl & 1).join(''), '00100001000000000', 'the second note 5 frames after the first');
+    assert.ok(heard.every((v) => v.f === pitch(988) || v.f === pitch(784)), 'nothing else on voice 3 meanwhile');
     assert.equal(frame, 40, 'it held the wheel for 40 frames');
     assert.equal(w.assist.pull, 0, 'and let go');
     assert.notEqual(w.car.angle, angle, 'the car turned');
@@ -275,6 +297,24 @@ test('the traffic on modern: every police car has anti-theft, and about one car 
     assert.deepEqual(late, [], 'no frame was late');
   }));
 
+test('the walls the look sees: unpacked in bank 1 at the start, every cell of the city as car.box finds it', () =>
+  run(quiet, false, async (vice, w, L, F) => {
+    // brakes.init unpacks the tiles' walls (walls_rle) and makes the cells from them: bit Qx & 7 of byte Qy of page
+    // Qx / 8 set if the box with its top left corner anywhere in the 8-pixel cell Qx, Qy touches a wall or the edge.
+    const across = 2 * 98, cells = await vice.read(F['brakes.cells'], Math.ceil(across / 8) * 256, 'ram01');
+    let walls = 0;
+    for (let qy = 0; qy < across; qy++) {
+      for (let qx = 0; qx < across; qx++) {
+        const got = (cells[(qx >> 3) * 256 + qy] >> (qx & 7)) & 1;
+        const meant = box(8 * qx + 4, 8 * qy + 4);
+        assert.equal(box(8 * qx + 11, 8 * qy + 11), meant, `the same across cell ${qx}, ${qy}`);
+        assert.equal(got, +meant, `cell ${qx}, ${qy}`);
+        walls += got;
+      }
+    }
+    assert.ok(walls > 1000 && walls < across * across - 1000, `walls and streets both (${walls})`);
+  }));
+
 test('emergency braking: driven at the edge of the city, it sees it, brakes to a stop short of it with its message, and the gas held then does nothing; let go of and pressed again it goes, and brakes again; getting out ends it', () =>
   run(quiet, false, async (vice, w, L, F) => {
     await putAt(vice, L, w, 200, 200, NORTH);
@@ -282,6 +322,12 @@ test('emergency braking: driven at the edge of the city, it sees it, brakes to a
     await fit(vice, L, F, w, 0x40, SEEN);
     const first = await brakeTo(vice, L, w, JOY.UP, ahead, 1);
     assert.deepEqual([first.what, first.moving], [0xff, 0], 'a wall');
+    // Its beeps on voice 3, the radio held for them: three short pulses at 1760 Hz, in the 16 frames from then.
+    const beep = [pitch(1760), 0x41, 0x22, 0x92];
+    assert.equal(first.heard.length, 16, 'heard for 16 frames');
+    assert.deepEqual(gates(first.heard), [beep, beep, beep], 'three beeps');
+    assert.ok(first.heard.every((v) => v.f === pitch(1760)), 'nothing else on voice 3 meanwhile');
+    assert.deepEqual(first.heard.map((v) => v.ctrl & 1).join(''), '0010000100010000', 'each a frame, 4 and 3 frames apart');
     assert.ok(w.car.y >> 8 > 10, `short of it (${w.car.y >> 8})`);
     await latched(vice, L, w, JOY.UP);
     // Down: the other way, so the gas is let go of; then up again goes, and it brakes again.
@@ -385,4 +431,106 @@ test('driven about in traffic with emergency braking: the program and models agr
     assert.ok(braked >= 2, `it braked (${braked} times)`);
     assert.equal(w.assist.brakes.aborts, 0, 'no look ran out of time');
     assert.equal(await missed(vice, L) - before, 0, 'no frame was late');
+  }));
+
+test('the car alarm: anti-theft stopping the car sets it off on voice 3, the radio held for it, high and low notes in turn; quieter further off, and not heard from 285 pixels; its word 7 seconds in, near it; and its end at 20 seconds', () =>
+  run(quiet, false, async (vice, w, L, F) => {
+    const { HIGH, LOW } = SOUND;
+    await putAt(vice, L, w, 200, 440, NORTH);
+    await fit(vice, L, F, w, 2, SEEN);
+    const before = await missed(vice, L);
+    let frame = 0;
+    while (w.car.assist > 1 && frame++ < 40) await pass(vice, L, w, 0, `sitting in it, ${frame}`);
+    assert.equal(w.car.assist, 1, `stopped for good, ${frame} frames in`);
+    assert.equal(w.assist.said, 'THEFT');
+    assert.deepEqual([w.traffic.alarmCar, w.traffic.carCop], [w.traffic.n, 0], "the player's car's alarm, not a police car's");
+    // In it, every note at its loudest (an attack rate of 4), the radio held: nothing else on voice 3.
+    const heard = [await voice3(vice)];
+    for (frame = 2; frame <= 61; frame++) {
+      await pass(vice, L, w, 0, `the alarm going, frame ${frame}`);
+      heard.push(await voice3(vice));
+    }
+    assert.ok(heard.every((v) => v.f === HIGH || v.f === LOW), 'nothing but the alarm on voice 3');
+    assert.deepEqual(gates(heard), [HIGH, LOW, HIGH, LOW, HIGH].map((f) => [f, 0x41, 0x40, 0xf6]), 'high and low in turn');
+    assert.deepEqual(heard.flatMap((v, i) => (v.ctrl & 1 ? [i + 1] : [])), [3, 15, 28, 40, 53], 'a note each 12 frames, then 13');
+    assert.equal(await missed(vice, L) - before, 0, 'no frame was late');
+    // Out of it, the alarm stays with the car; 350 frames in, the player near it, its word in the status line.
+    await press(vice, L, w, 'getting out');
+    assert.equal(w.player.on, 1, 'out');
+    assert.equal(w.traffic.alarmCar, w.traffic.mine, 'the alarm with the car left');
+    assert.equal(w.assist.sound.rate, 4, 'beside it, as loud');
+    while (!(w.assist.said in ALARM_SAID) && SOUND.FRAMES - w.assist.sound.left < 400) await pass(vice, L, w, 0, 'standing by it');
+    assert.ok(w.assist.said in ALARM_SAID, `its word (${w.assist.said})`);
+    assert.equal(SOUND.FRAMES - w.assist.sound.left, 351, 'the frame after the 350th');
+    await pass(vice, L, w, 0, 'standing by it');
+    assert.equal(await hint(vice), ALARM_SAID[w.assist.said], 'its word');
+    // Further off, quieter: the attack rate slower by steps of 20 pixels; from 285 pixels it is not heard, and the
+    // radio has voice 3 for its notes.
+    const car = w.traffic.cars[w.traffic.mine];
+    for (const [d, rate] of [[100, 5], [200, 8], [270, 9], [280, 10], [295, 0]]) {
+      await putOnFoot(vice, L, w, car.px, car.py - d);
+      await hold(vice, L, w, 0, 2, `${d} pixels north of it`);
+      assert.equal(w.assist.sound.rate, rate, `${d} pixels off`);
+      for (let i = 0; w.assist.sound.beat && i < 13; i++) await pass(vice, L, w, 0, `${d} pixels off, to the next note`);
+      const from = await missed(vice, L), heard = [], busy = [];
+      for (let i = 1; i <= 25; i++) {
+        await pass(vice, L, w, 0, `${d} pixels off, ${i}`);
+        heard.push(await voice3(vice));
+        busy.push(w.assist.sound.busy);
+      }
+      assert.equal(await missed(vice, L) - from, 0, `no frame was late, ${d} pixels off`);
+      const notes = gates(heard).filter(([f]) => f === HIGH || f === LOW);
+      if (rate) {
+        const its = [rate << 4, 0xf0 | Math.max(rate, 6)];
+        assert.deepEqual(notes.map(([f, , ad, sr]) => [ad, sr]), [its, its], `two notes at an attack rate of ${rate}, ${d} pixels off`);
+        assert.ok(heard.every((v) => v.f === HIGH || v.f === LOW) && busy.every((b) => b), `the radio held, ${d} pixels off`);
+      } else {
+        assert.deepEqual(notes, [], `no alarm note, ${d} pixels off`);
+        assert.ok(busy.every((b) => !b), `the radio's voice 3, ${d} pixels off`);
+      }
+    }
+    // Back in it, as loud as at first; at 20 seconds it ends, and the radio has voice 3 back.
+    await putOnFoot(vice, L, w, car.px, car.py - 12);
+    await hold(vice, L, w, 0, 2, 'beside it again');
+    await press(vice, L, w, 'getting back in');
+    assert.equal(w.player.on, 0, 'in');
+    assert.deepEqual([w.traffic.alarmCar, w.assist.sound.rate], [w.traffic.n, 4], "the player's car's alarm again, at its loudest");
+    for (frame = 0; w.assist.sound.left && frame < SOUND.FRAMES; frame++) await pass(vice, L, w, 0, `to its end, ${frame}`);
+    assert.equal(w.assist.sound.left, 0, 'its 20 seconds over');
+    await pass(vice, L, w, 0, 'after it');
+    assert.deepEqual([w.traffic.alarmCar, w.assist.sound.busy], [0xff, 0], 'no alarm, the radio has voice 3');
+  }));
+
+test("a stolen police car's alarm has its own word; a car alarm ends when its car floods", () =>
+  run(quiet, false, async (vice, w, L) => {
+    await press(vice, L, w, 'getting out');
+    await hold(vice, L, w, JOY.LEFT, 60, 'west, away from their own car');
+    const { px, py } = w.player;
+    // A police car left standing, facing west, two steps from stopping.
+    const cop = await putTrafficCar(vice, L, w, 1, { x: px - 9, y: py - 8, dir: 2, cruise: 0, col: 1, wreck: 1 });
+    cop.patrol = 1;
+    await vice.write(L['police.patrol'] + 1, [1]);
+    await vice.write(L['radio.assist'] + 1, [2]);
+    w.traffic.assist[1] = 2;
+    await press(vice, L, w, 'getting in');
+    assert.equal(w.player.on, 0, 'in');
+    assert.equal(w.traffic.carCop, 1, 'a police car');
+    let frame = 0;
+    while (w.car.assist > 1 && frame++ < 40) await pass(vice, L, w, 0, `sitting in it, ${frame}`);
+    assert.equal(w.assist.said, 'THEFT');
+    assert.equal(w.traffic.alarmCar, w.traffic.n, "the player's car's alarm");
+    for (frame = 1; w.assist.said === 'THEFT' && frame <= 400; frame++) await pass(vice, L, w, 0, `the alarm going, ${frame}`);
+    assert.equal(w.assist.said, 'EXPECT', "the police car's word");
+    await pass(vice, L, w, 0, 'the alarm going');
+    assert.equal(await hint(vice), ALARM_SAID.EXPECT, 'its word');
+    await press(vice, L, w, 'getting out');
+    assert.equal(w.player.on, 1, 'out');
+    const i = w.traffic.mine;
+    assert.equal(w.traffic.alarmCar, i, 'the alarm with the car left');
+    assert.ok(w.assist.sound.busy, 'sounding');
+    // Flooded, as src/water.asm marks a car the water takes: its alarm ends, and the radio has voice 3 back.
+    await vice.write(L['traffic.sink'] + i, [1]);
+    w.traffic.cars[i].sink = 1;
+    await pass(vice, L, w, 0, 'flooded');
+    assert.deepEqual([w.traffic.alarmCar, w.assist.sound.left, w.assist.sound.busy], [0xff, 0, 0], 'the alarm over');
   }));

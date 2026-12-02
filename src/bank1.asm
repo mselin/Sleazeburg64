@@ -70,7 +70,8 @@ play_it         ldx playing
                 lda plays_hi,x
                 sta call_play + 2
 call_play       jsr $ffff               ; (the tune's player)
-                jsr assist.frame        ; and modern's driver assistance (src/assist.asm)
+                jsr assist.frame        ; and modern's driver assistance (src/assist.asm) ...
+                jsr sounds.frame        ; ... and its sounds and car alarms (src/alarm.asm)
                 lda ended
                 rts
 
@@ -84,4 +85,5 @@ ended           .byte 0
                 .bend
 
                 .include "assist.asm"
+                .include "alarm.asm"
                 .include "brakes.asm"

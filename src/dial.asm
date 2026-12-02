@@ -46,6 +46,12 @@ init            lda #0                  ; voices 2 and 3's pulse width $0800, fo
                 rts
                 .send
 
+                .section car_extra      ; (past the MMU's registers, where top_low has no room: waiting.asm)
+; Bytes bank 1 and the game share, in the common top 8K (src/c128.asm), as the image has them at start.
+alarm_car       .byte $ff               ; the car whose alarm sounds: $ff none, SLOTS the player's, else its slot
+car_cop         .byte 0                 ; 1: the player's car is a police car (police.stolen, got: for bank 1)
+                .send
+
                 .section radio_code
 ; The bottom interrupt's start (irq.asm's BOTTOM_IRQ): 2 MHz at once, as the border, to raster line 311 and on
 ; from 0, has no picture; then irq.asm's bottom, which calls irq.
@@ -295,8 +301,15 @@ fit             jsr police.new_car
                 rts
 
 ; take_io's end (C128): the car's driver assistance comes with it, and the panel's hint, but for a car anti-theft
-; has stopped, whose message bank 1 shows (foot.hint's other half here).
-got             lda assist,x
+; has stopped, whose message bank 1 shows (foot.hint's other half here). A car whose alarm sounds is the player's
+; now (alarm_car), and whether it is a police car goes to bank 1 (car_cop).
+got             lda police.stolen
+                sta car_cop
+                cpx alarm_car
+                bne +
+                lda #SLOTS
+                sta alarm_car
++               lda assist,x
                 sta car_assist
                 and #$3f
                 cmp #1
@@ -306,8 +319,13 @@ got             lda assist,x
                 sta status.car_shown
                 rts
 
-; out_here's park (C128): the car left keeps its driver assistance as far as it has counted. A = 0 after.
-park            lda car_assist
+; out_here's park (C128): the car left keeps its driver assistance as far as it has counted, and its alarm if it
+; sounds. A = 0 after.
+park            lda alarm_car
+                cmp #SLOTS
+                bne +
+                stx alarm_car
++               lda car_assist
                 sta assist,x
                 jmp foot.park
                 .send
@@ -378,7 +396,7 @@ again           jmp car.engine          ; (radio_code's go)
                 .send
 
                 .section top_low        ; (where there is room)
-; Bytes bank 1 and the game share, in the common top 8K (src/c128.asm): 0 at start, as the image has them.
+; Bytes bank 1 and the game share, in the common top 8K (src/c128.asm), as the image has them at start.
 way_on          .byte 0                 ; emergency braking: 1 forward, $ff reversing, 0 off (bank 1's)
 brake_by        .byte 0                 ; how hard: nf less this a frame (bank 1's)
 latch           .byte 0                 ; after it: the way it stopped, its gas off (both banks')

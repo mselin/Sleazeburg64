@@ -40,6 +40,8 @@ MSG_NO          = 2
 MSG_LANE        = 3
 MSG_BRAKE       = 4
 MSG_LIFT        = 5
+MSG_ALARM       = 6                     ; the car alarm's word (src/alarm.asm): six, ...
+MSG_COP         = 11                    ; ... the last a stolen police car's
 common          .function loc           ; in the 8K at the bottom or the top that both banks see (src/c128.asm)
                 .endf loc < $2000 || loc >= $e000
 SHARED          = (HOLD, FLIP, FAST, AT, CAR, TICK, FOOT, FRESH, RIDERS, game.STATUS_TEXT, game.STATUS_TEXT + 1)
@@ -60,6 +62,7 @@ frame           lda FRESH               ; after a pass of the main loop, not a f
                 jsr brakes.frame        ; (before count, which marks car.update's run looked at: src/brakes.asm)
                 jsr count
                 jsr steer
+                jsr sounds.cue          ; (what it is to say starts a sound: src/alarm.asm)
                 jmp say
 
 ; Each new car's.
@@ -220,15 +223,23 @@ say             ldy msg
                 sta game.STATUS_LEFT
                 lda left_hi - 1,y
                 sta game.STATUS_LEFT + 1
-                ldx text_at - 1,y       ; the text, in row 3 at once ...
-                ldy #0
--               lda texts,x
-                sta game.STATUS_ROW3,y
+                lda text_lo - 1,y       ; the text, in row 3 at once ...
+                sta text_at + 1
+                lda text_hi - 1,y
+                sta text_at + 2
+                ldx #0
+text_at         lda $ffff,x
+                beq +
+                sta game.STATUS_ROW3,x
                 inx
-                iny
-                cpy #40
-                bne -
-                lda #<game.STATUS_ROW3  ; ... and the row is where status.asm draws it from again if it does
+                bne text_at              ; (always: at most 40)
++               lda #$20                ; (the rest of the row blank)
+-               cpx #40
+                beq +
+                sta game.STATUS_ROW3,x
+                inx
+                bne -                   ; (always)
++               lda #<game.STATUS_ROW3  ; ... and the row is where status.asm draws it from again if it does
                 sta game.STATUS_TEXT
                 lda #>game.STATUS_ROW3
                 sta game.STATUS_TEXT + 1
@@ -268,7 +279,10 @@ steps           .byte 0                 ; (roll's)
 
 SAID_FIRST      = ("anti-theft engaged: engine immobilised", "the immobiliser says no")
 SAID_THEN       = ("cursed lane assist took over", "emergency braking engaged", "lift off the gas, then press again")
-MESSAGES        = SAID_FIRST .. SAID_THEN    ; (64tass: a list on one line)
+SAID_ALARM      = ("bweep bweep. nobody looks up.", "the car alarm wails. nobody cares.", "car alarm: sleazeburg's city anthem")
+SAID_ALARM2     = ("the alarm reports you to no one", "car alarms: ignored since 1987", "car alarm: what did you expect?")
+MESSAGES        = SAID_FIRST .. SAID_THEN .. SAID_ALARM .. SAID_ALARM2 ; (64tass: a list on one line)
+                .cerror len(MESSAGES) != MSG_COP, "a text for each message"
 frames_of       .function m             ; status.asm's: 50 * max(4, 0.14 * its length + 1.5), and 1
                 .endf (len(m) * 7 + 75 > 200 ? len(m) * 7 + 75 : 200) + 1
 left_lo
@@ -279,13 +293,23 @@ left_hi
                 .for m in MESSAGES
                 .byte >frames_of(m)
                 .next
-text_at         .byte 0, 40, 80, 120, 160
                 .enc "screen"
-texts           .text format("%-40s", MESSAGES[0])
-                .text format("%-40s", MESSAGES[1])
-                .text format("%-40s", MESSAGES[2])
-                .text format("%-40s", MESSAGES[3])
-                .text format("%-40s", MESSAGES[4])
+o               := 0
+text_lo
+                .for m in MESSAGES
+                .byte <(texts + o)
+o               := o + len(m) + 1
+                .next
+o               := 0
+text_hi
+                .for m in MESSAGES
+                .byte >(texts + o)
+o               := o + len(m) + 1
+                .next
+texts
+                .for m in MESSAGES
+                .null m
+                .next
                 .enc "none"
                 .for m in MESSAGES
                 .cerror len(m) > 40, "a message that would have to scroll"

@@ -15,8 +15,9 @@
 ;   RESTORE's NMI finds the game's rti (main.asm's ignore, in the common bottom);
 ; - $01 = $34: colour memory bank 0 for the processor and the video chip both, and RAM, not the character ROM,
 ;   where the video chip would see it at $1000 and $9000 (in C128 mode $01 maps no memory: the MMU does);
-; - copies the car radio's tunes and players (src/bank1.asm, after the game in this file) to RAM bank 1, with a
-;   loop in common RAM (COMMON_AT);
+; - puts RAM bank 1's code and tunes (src/bank1.asm, after the game in this file) in RAM bank 1, from common RAM
+;   (COMMON_AT): the file carries them packed (tools/pack.mjs: tools/build-c128.sh assembles this file twice, the
+;   second time with BANK1_PACKED), so it copies them to the top of RAM bank 1 under I/O and unpacks them;
 ; - copies the rest of itself to COPY_AT, above all of it, and from there the game down to $0801, where it
 ;   starts it as Sleazeburg 64's BASIC line would. It reads in preset B, all RAM, as the game's end in this file
 ;   runs past $d000; then, in preset C, it has RAM bank 1 make emergency braking's tables (src/brakes.asm's
@@ -30,6 +31,8 @@
                 .weak                   ; (the Makefile's; the tests give their own)
 GAME_FILE       = "sleazeburg128-game.prg" ; the game, built with C128=1
 GAME_LABELS     = "labels128.txt"       ; and its labels (tools/build-game.sh writes them)
+BANK1_PACKED    = 0                     ; 1: RAM bank 1's part carried packed, from BANK1_PACK_FILE
+BANK1_PACK_FILE = "sleazeburg128-bank1.bin" ; (tools/build-c128.sh: what tools/pack.mjs made of the build without)
                 .endweak
 game            .block                  ; the game's labels
                 .include GAME_LABELS
@@ -62,11 +65,11 @@ take            sei
                 sta MMU_RCR
                 lda #$34
                 sta CPU_PORT
-                ldx #to_bank1_end - to_bank1 - 1
--               lda to_bank1,x
-                sta COMMON_AT,x
+                ldx #to_bank1_end - to_bank1 ; (counted down to 0: more than 128 bytes)
+-               lda to_bank1 - 1,x
+                sta COMMON_AT - 1,x
                 dex
-                bpl -
+                bne -
                 jsr COMMON_AT            ; the car radio to RAM bank 1
                 ldx #mover_end - mover
 -               lda mover - 1,x
@@ -96,37 +99,117 @@ to              sta GAME_HOME,x
 mover_end
 
 to_bank1        .logical COMMON_AT
-                ldy #BANK1_PAGES        ; whole pages: what is copied past bank1.asm's end is left over from here
+                ldy #BANK1_PAGES        ; whole pages: what is copied past the packed end is left over from here
                 ldx #0
 -               sta MMU_LOAD_B          ; RAM bank 0 everywhere, no I/O: the file goes on past $d000
 bank1_from      lda bank1_image,x
                 sta MMU_LOAD_C          ; RAM bank 1, with I/O
-bank1_to        sta BANK1_AT,x
+bank1_to        sta PACK_BANK1,x
                 inx
                 bne -
                 inc bank1_from + 2
                 inc bank1_to + 2
                 dey
                 bne -
-                sta MMU_LOAD_A          ; RAM bank 0 again
+; Unpack it, still in RAM bank 1, from PACK_BANK1 to BANK1_AT (tools/pack.mjs says how; src/main.asm's unpack is
+; the same, but the game is not in place yet). Zero page is RAM bank 0's (common), and nothing uses it yet.
+bank1_unpack    .block
+src             = $f8
+dst             = $fa
+ref             = $fc
+                lda #<PACK_BANK1
+                sta src
+                lda #>PACK_BANK1
+                sta src + 1
+                lda #<BANK1_AT
+                sta dst
+                lda #>BANK1_AT
+                sta dst + 1
+                ldy #0
+next            jsr get
+                cmp #$ff
+                beq done
+                cmp #$80
+                bcs match
+                tax                     ; n + 1 bytes as they are
+                inx
+-               jsr get
+                jsr put
+                dex
+                bne -
+                beq next
+match           sbc #$80 - 3            ; (C is set) n - $80 + 3 bytes from earlier
+                tax
+                jsr get
+                sta ref
+                jsr get
+                sta ref + 1
+                sec
+                lda dst
+                sbc ref
+                sta ref
+                lda dst + 1
+                sbc ref + 1
+                sta ref + 1
+-               lda (ref),y
+                jsr put
+                inc ref
+                bne +
+                inc ref + 1
++               dex
+                bne -
+                beq next
+done            sta MMU_LOAD_A          ; RAM bank 0 again
                 rts
+get             lda (src),y
+                inc src
+                bne +
+                inc src + 1
++               rts
+put             sta (dst),y
+                inc dst
+                bne +
+                inc dst + 1
++               rts
+                .bend
                 .endlogical
 to_bank1_end
 
+; RAM bank 1's part: the car radio, driver assistance and the sounds, carried packed after the game, the same
+; size as it is in RAM bank 1 (where to_bank1 unpacks it). The build that is packed (BANK1_PACKED = 0, never
+; run) carries RAM bank 1's part alone, as it runs and where it runs, for tools/pack.mjs: everything else has
+; the same address in both, but there the game takes no room, as all of it would not fit in 64K.
+.if BANK1_PACKED == 0
+                .virtual
+image           .binary GAME_FILE, 2
+image_end
+                .endv
+bank1_image     = image_end
+                * = BANK1_AT
+                .include "bank1.asm"
+bank1_top
+bank1_end       = bank1_image + bank1_top - BANK1_AT ; (where it would end, carried as it runs)
+.else
 image           .binary GAME_FILE, 2 ; (less its load address)
 image_end
-PAGES           = (image_end - image + 255) / 256
-
-bank1_image     .logical BANK1_AT       ; the car radio in RAM bank 1
+bank1_image     .binary BANK1_PACK_FILE
+                .virtual BANK1_AT       ; (where everything will be, but nothing in the file)
                 .include "bank1.asm"
-                .endlogical
+bank1_top
+                .endv
 bank1_end
+.endif
+PAGES           = (image_end - image + 255) / 256
 BANK1_PAGES     = (bank1_end - bank1_image + 255) / 256
+PACK_BANK1      = $d000 - BANK1_PAGES * 256 ; where to_bank1 copies the packed part, in RAM bank 1, to unpack it
 
-                .cerror * > $ff00, "the file runs into the MMU's registers"
+.if BANK1_PACKED != 0
+                .cerror * > $ff00, format("%d over: ", * - $ff00) .. "the file runs into the MMU's registers"
+                .cerror bank1_top > PACK_BANK1, "what is unpacked in RAM bank 1 runs into the packed copy"
+                .cerror PACK_BANK1 < BANK1_AT, "the packed copy in RAM bank 1 runs into its start"
+.endif
                 .cerror image + PAGES * 256 > COPY_AT, "the game is copied from where the mover is"
                 .cerror game.file_end - GAME_HOME != image_end - image, "the game file is not the game"
-                .cerror to_bank1_end - to_bank1 > 256, "the copy to bank 1 is more than COMMON_AT's page"
-                .cerror BANK1_AT + BANK1_PAGES * 256 > $d000, "the copy to bank 1 runs into I/O"
+                .cerror to_bank1_end - to_bank1 > 255, "the copy to bank 1 is more than take can copy to COMMON_AT"
                 .cerror BANK1_AT < $2000, "bank 1 starts under the common RAM"
                 .cerror game.ignore >= $2000 || game.ignore < $1000, "RESTORE's rti is not in the common RAM"

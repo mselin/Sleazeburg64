@@ -115,7 +115,9 @@ export class Player {
     Object.assign(car, { x: c.x, y: c.y, angle: c.face << 12, vx: c.dir & 1 ? 0 : v, vy: c.dir & 1 ? v : 0, colour: c.col, spin: 0 });
     traffic.cars[i] = new TrafficCar({ on: 0 });
     if (traffic.mine === i) traffic.mine = 0xff;
-    car.assist = traffic.assist[i]; // (its driver assistance comes with it: radio.got)
+    car.assist = traffic.assist[i]; // (its driver assistance comes with it, and its alarm: radio.got)
+    traffic.carCop = traffic.stolen;
+    if (traffic.alarmCar === i) traffic.alarmCar = traffic.n;
     this.on = 0;
   }
   /** Where the player would stand getting out of the car: [x, y] in pixels, or null if there is nowhere. */
@@ -153,7 +155,8 @@ export class Player {
     // no heat, and the siren quiet then (police.left_car); and getting out ends its being stolen.)
     const cop = traffic.stolen ?? 0, heat = this.heat?.level ?? 0;
     traffic.cars[slot] = new TrafficCar({ x: car.x, y: car.y, dir: ((k + 2) >> 2) & 3, sp: 0, cruise: 0, face: k, col: car.colour, wreck: 1 + cop, sink, cop, lit: cop && heat ? traffic.mineOn : 0 });
-    traffic.assist[slot] = car.assist; // (and stays with it, as far as it has counted: radio.park)
+    traffic.assist[slot] = car.assist; // (and stays with it, as far as it has counted, and its alarm: radio.park)
+    if (traffic.alarmCar === traffic.n) traffic.alarmCar = slot;
     if (cop && !heat) traffic.wail = traffic.tone = 0;
     traffic.stolen = 0;
     traffic.mine = slot;
