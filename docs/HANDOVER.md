@@ -28,8 +28,8 @@ One pull request per stage, each merged when green.
    map128/tiles128/chars128.bin (tiles 78/79, chars 118/119) and cams128.bin (the looks); bank 1's
    src/cams.asm draws them on modern, lit while its clock (0-99) is below 34.
    b) Sight, reports (x1.5, the next police car at once, CAM_SEEN every 6 s, flash 1 s), reckless driving
-   (crime 2: >125 road, >60 pavement, 4 s per camera), watching holds the heat. **In progress**: steps 1-2
-   done, 3 next (Next).
+   (crime 2: >125 road, >60 pavement, 4 s per camera), watching holds the heat. **Done on the branch, PR
+   next**: 1 the sight tables, 2 bank 0's boost, 3 bank 1's watch, 4 the models and e2e tests.
    c) Tampering (car >15 into it, a bullet), the warble alarm 3 s, crime 4, CAM_TAMPER, dark (CAM_DOWN), back
    up 120 s later off screen. Not started.
 6. Docs: ROADMAP, NOTES (#205, #207, #212, #215, the cameras' eye check); close #175. Not started.
@@ -88,11 +88,21 @@ One pull request per stage, each merged when green.
   `title_page.frame_up`, then fire (cams128.test.mjs's run()). Modern: D for one got_keys read (riders128).
 - The cameras' model (tests/e2e/cams-model.mjs) takes the clock from the program at the first pass (it runs
   on the title page, which the models don't follow), then steps it each frame; play.mjs's World({cams}).
+- 5b's bytes: build/cams128-sight.bin (tools/cams.mjs: 8 lists of 17, x, y, origin x, y as lo/hi; 17 tables of
+  72 bytes, 24x24 cells of 8 px, bit at row*3 + (col>>3), mask $80>>(col&7)). Bank 0 (`.if C128 != 0`):
+  status.heat_a `jsr boost`, common CAM_SEES $3d78 ($ff none), CAM_SAW $3d79 (bit 6 a line said since),
+  CAM_CRIME $3d7a (bank 1 writes it only when 0; dial.done adds it), cam_flat, cam_least; said128; police
+  add_flat unboosted. Bank 1 src/cams.asm (its header says how): `watch` in assist.frame after brakes.frame,
+  before count; `frame` every bottom IRQ. Now 45 pages packed, bank1_end $fdcc: 308 bytes to $ff00.
+- The World's order per pass (play.mjs step): the program's pass, cams.done (bank 1's crime, boosted), late
+  cams.frames, assist.step (brakes, cams.watch, count, ...) or, cams-only modern, watch then car.fast = $80,
+  then the fresh cams.frame. The player at STAND (230,262) is seen by camera 2, not 0: tests find it by place.
 
 ## Changes
 
 - Sleazeburg64: stages 1, 2, 3a, 3b, 4a, 4b-i, 4b-ii merged (#204, #206, #208, #210, #211, #213, #216).
-  5a merged #217 (29fc623). Branch `claude/confident-euler-70sqzi` at main 29fc623: 5b. Issues: #205 (get-out
+  5a merged #217 (29fc623). Branch `claude/confident-euler-70sqzi`: 5b (57f2bc4, ec9338f, f063512, then the
+  tests). Issues: #205 (get-out
   late frame), #207 (3a), #212 (the sounds' ear check), #215 (hazard lights' eye check), #218 (cameras' eye).
 - Web (the owner's "c128 sleazeburg web display proportions are wrong"): **merged #209** (d8a6f82). The core draws
   the 40-column screen at 2 pixels per C64 pixel but reports the one-pixel shape; site/c128/play.html's EJS_ready
@@ -108,6 +118,7 @@ One pull request per stage, each merged when green.
   spot's character and colour; 100 frames on modern, clock, look and glyphs each frame, 34 lit, none late, the
   picture lit and unlit; classic: the clock still, a lit camera put back, the picture the C64's);
   `make test-c128` 30/30 in 2m23s.
+- Stage 5b: cams128.test.mjs 5/5 alone (sight by place, the clock and looks, classic, watching holds the heat, reckless driving: x1.5, the hurry, kind A flashing, a line on the panel, once in 4 s); `make test-c128` running.
 - Unverified by eye: the cameras' look (build/screenshot-c128-cam.png, a CI artifact; zoomed here: head, light
   and pole where meant); the hazard lights (#215); the sounds by ear (#212).
 - Unverified: a real C128D (keyboard read, timing, the braking's feel); the play page in a browser (#200).
@@ -131,24 +142,11 @@ One pull request per stage, each merged when green.
 
 ## Next
 
-5b. Done: 1. tools/cams.mjs sight tables (24x24 cells of 8 px per camera from sees(): d<=90, wall every 4 px),
-build/cams128-sight.bin (8 lists of 17: x, y, origin x, y as words lo/hi; then 17 tables of 72 bytes; bit at
-row*3 + (col>>3), mask $80>>(col&7)), unit tests (57f2bc4). 2. Bank 0 under `.if C128 != 0`: status.heat_a
-`jsr boost` ($3d52; common vars CAM_SEES $3d78 ($ff none), CAM_SAW $3d79 (bit 6: a line said since),
-CAM_CRIME $3d7a (bank 1 writes it only when 0; dial.done adds it), cam_flat, cam_least); said128 ($44e9);
-police add_flat (top-ups unboosted), jack_heat sets cam_least, pave_io says before its crime (ec9338f).
-3. Bank 1 src/cams.asm (its header says how): `watch` from assist.frame after brakes.frame, before count
-(sight by the tables, first camera; watching; reckless by |car.fwd| from FAST/SPEED_LO; the RCR_16K window
-writes SEES (+ `told` shadow), reads and clears SAW, CRIME = 4 if 0; then flash 50 per kind, a line if
-line_wait (300) is 0, bit 6 clear and assist.msg 0; `line` steps 0-5 each pass); `frame` every frame
-(classic: SEES $ff once, pavement; modern: clock, saw_wait[17]/line_wait countdowns, per-kind look by `show`,
-flashing lit at clock mod 25 in 7-12, 19-24). main.asm exports CAMS_SEES/SAW/CRIME/HEAT/COOL/COOL_FRAMES/
-PLAYER_AT/GROUND. Bank 1 now 45 pages packed, bank1_end $fdcc (308 bytes to $ff00: 5c will need room).
-4. Next: cams-model.mjs (bytes from cams.shown: shown[2], clock, flashing[2], line_wait, line, told,
-saw_wait[17]); the World's order per pass: pass (crimes boosted by cams.told), assist.step (brakes, watch,
-count...), cams.frame x (late+1) -- watch runs in the fresh frame's IRQ before its frame; heat-model add with
-the boost; cams128 e2e tests (sight, x1.5, hurry, line, flash, reckless, watching, top-ups); `make
-test-c128` green; PR, merge. Then 5c, stage 6. Remove worktrees $S/base, $S/main128, $S/webfix, $S/headsrc.
+Open the 5b PR ("Part of #175: GAGGLE cameras' sight, reports, reckless driving"), merge when green. Then 5c:
+tampering (a car >15 into a camera, or a bullet), the warble alarm 3 s, crime 4 through CAM_CRIME, the hurry,
+CAM_TAMPER lines, dark (CAM_DOWN), back up 120 s later off screen; a dead or alarmed camera sees nothing.
+Only 308 bytes of bank 1 are left below $ff00. Then stage 6; remove worktrees $S/base, $S/main128,
+$S/webfix and $S/headsrc.
 
 ## Subagent files
 

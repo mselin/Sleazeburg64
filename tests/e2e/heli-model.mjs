@@ -124,7 +124,8 @@ export class Heli {
       { y: t + 20, x: u + 8, colour: ROTOR_COLOUR, bitmap: FRAMES[(w.pickups.clock >> 1) & 1] },
       ...(heat ? [{ y: t + 34, x: u + 8, colour: HELI.COLOUR, bitmap: RING }] : []),
     ];
-    if (heat) this.said = 1; // (heli.tell: the panel says so the first time)
+    if (heat && !this.said) w.heat.cams?.said(); // (heli.tell: the panel says so the first time)
+    if (heat) this.said = 1;
   }
   /** heli.gone (and police.calm). */
   gone() {

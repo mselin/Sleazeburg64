@@ -109,8 +109,12 @@ export class Player {
     traffic.mineOn = (c.lit ?? 0) & 1; // (its switch, the player's now, no longer answering a call: police.take_cop)
     // Taken from its driver (heat-model.mjs): 4, or a police car's 16, and that police car's heat straight up to 2 in
     // the one rise, if it was below (mselin/gta-c64#126).
+    // (On Sleazeburg128, 16 for a camera to boost, and level 2's start at least, boosted or not: jack128.)
     const h = this.heat;
-    if (c.cruise && h) h.add(traffic.stolen ? (h.level < 2 ? Math.max(2 * 16, H.LEVELS[2] - h.points) : 2 * 16) : 2 * 4);
+    if (c.cruise && h?.cams) {
+      if (traffic.stolen && h.level < 2) h.cams.least = (H.LEVELS[2] - h.points) & 255;
+      h.add(traffic.stolen ? 2 * 16 : 2 * 4);
+    } else if (c.cruise && h) h.add(traffic.stolen ? (h.level < 2 ? Math.max(2 * 16, H.LEVELS[2] - h.points) : 2 * 16) : 2 * 4);
     const v = (c.dir & 2 ? -c.sp * 2 : c.sp * 2) || 0; // (never -0)
     Object.assign(car, { x: c.x, y: c.y, angle: c.face << 12, vx: c.dir & 1 ? 0 : v, vy: c.dir & 1 ? v : 0, colour: c.col, spin: 0 });
     traffic.cars[i] = new TrafficCar({ on: 0 });
@@ -119,6 +123,7 @@ export class Player {
     traffic.carCop = traffic.stolen;
     if (traffic.alarmCar === i) traffic.alarmCar = traffic.n;
     this.on = 0;
+    if (((car.assist ?? 0) & 0x3f) !== 1) h?.cams?.said(); // (foot.hint's line, unless anti-theft's says no)
   }
   /** Where the player would stand getting out of the car: [x, y] in pixels, or null if there is nowhere. */
   spot() {
@@ -161,6 +166,7 @@ export class Player {
     traffic.stolen = 0;
     traffic.mine = slot;
     car.vx = car.vy = 0;
+    this.heat?.cams?.said(); // (foot.hint)
   }
   /** Which of the 50 frames (tools/assets.mjs) the player on foot is drawn with: `tick` is the traffic's, after its step. */
   frame(tick) {
