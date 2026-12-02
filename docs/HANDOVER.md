@@ -28,8 +28,9 @@ One pull request per stage, each merged when green.
    map128/tiles128/chars128.bin (tiles 78/79, chars 118/119) and cams128.bin (the looks); bank 1's
    src/cams.asm draws them on modern, lit while its clock (0-99) is below 34.
    b) Sight, reports (x1.5, the next police car at once, CAM_SEEN every 6 s, flash 1 s), reckless driving
-   (crime 2: >125 road, >60 pavement, 4 s per camera), watching holds the heat. **Done on the branch, PR
-   next**: 1 the sight tables, 2 bank 0's boost, 3 bank 1's watch, 4 the models and e2e tests.
+   (crime 2: >125 road, >60 pavement, 4 s per camera), watching holds the heat. **Merged #221.**
+   b') Room for 5c: bank 1 packed with tools/bitpack.mjs (bits for counts and flags). **Tested, PR open**:
+   done when merged.
    c) Tampering (car >15 into it, a bullet), the warble alarm 3 s, crime 4, CAM_TAMPER, dark (CAM_DOWN), back
    up 120 s later off screen. Not started.
 6. Docs: ROADMAP, NOTES (#205, #207, #212, #215, the cameras' eye check); close #175. Not started.
@@ -64,12 +65,14 @@ One pull request per stage, each merged when green.
   are an inverted branch + jmp (stayN).
 - The hazard lights (4b-ii; src/alarm.asm `hazard`, dial.asm's shade/show): bank 1 draws HAZARD_FRAME ($3d80,
   pointer 246) and HAZARD_LIT ($3dbf) by RCR $0f; bank 0 lists them the next pass (assist-model.mjs's Sound).
-- Bank 1 is carried packed (stage 4a). tools/build-c128.sh assembles twice: unpacked, then tools/pack.mjs
-  packs BANK1_AT..bank1_top (from the labels, decimal or hex) to build/sleazeburg128-bank1.bin, then again
-  with `-D BANK1_PACKED=1 -D BANK1_PACK_FILE=...`, and diffs the two label files (bar bank1_end, BANK1_PA*,
-  PACK_BANK1) so nothing moved. c128.asm's to_bank1 copies the packed bytes to PACK_BANK1 = $d000 -
-  BANK1_PAGES*256 in bank 1 and unpacks them to BANK1_AT. Now (5a): BANK1_AT $3c5d, 13115 bytes packed to
-  10190, bank1_end $f924 (must stay below $ff00), the prg 56613 bytes. brakes'
+- Bank 1 is carried packed. tools/build-c128.sh assembles twice: unpacked, then tools/bitpack.mjs (5b': my
+  own bit-coded LZ, its header says how; tools/pack.mjs stays for the C64) packs BANK1_AT..bank1_top to
+  build/sleazeburg128-bank1.bin, then again with `-D BANK1_PACKED=1 -D BANK1_PACK_FILE=...`, and diffs the two
+  label files (bar bank1_end, BANK1_PA*, PACK_BANK1) so nothing moved. c128.asm's to_bank1 (188 bytes, ≤ 255)
+  copies the packed bytes to PACK_BANK1 = $d000 - BANK1_PAGES*256 in bank 1 and bank1_unpack unpacks them to
+  BANK1_AT. tests/e2e/game.mjs builds the tests' programs the same way, and must pack alike (it had pack.mjs:
+  every C128 test then hung at the title page). Now: 15293 bytes packed to 8702 (11382 with pack.mjs), 34 pages, bank1_end $f38a (must stay
+  below $ff00: 2934 bytes free), the prg 55179 bytes. brakes'
   wall_bits are RLE'd too (`walls_rle`, unpacked by init into its `.virtual` tables). c128.test's test 2
   checks the unpacked bank 1 against the unpacked build.
 - The look's time (brakes): GUARD_LINE 296 is the main-loop budget (don't raise it); src/brakes.asm says how.
@@ -93,7 +96,7 @@ One pull request per stage, each merged when green.
   status.heat_a `jsr boost`, common CAM_SEES $3d78 ($ff none), CAM_SAW $3d79 (bit 6 a line said since),
   CAM_CRIME $3d7a (bank 1 writes it only when 0; dial.done adds it), cam_flat, cam_least; said128; police
   add_flat unboosted. Bank 1 src/cams.asm (its header says how): `watch` in assist.frame after brakes.frame,
-  before count; `frame` every bottom IRQ. Now 45 pages packed, bank1_end $fdcc: 308 bytes to $ff00.
+  before count; `frame` every bottom IRQ.
 - The World's order per pass (play.mjs step): the program's pass, cams.done (bank 1's crime, boosted), late
   cams.frames, assist.step (brakes, cams.watch, count, ...) or, cams-only modern, watch then car.fast = $80,
   then the fresh cams.frame. The player at STAND (230,262) is seen by camera 2, not 0: tests find it by place.
@@ -101,8 +104,8 @@ One pull request per stage, each merged when green.
 ## Changes
 
 - Sleazeburg64: stages 1, 2, 3a, 3b, 4a, 4b-i, 4b-ii merged (#204, #206, #208, #210, #211, #213, #216).
-  5a merged #217 (29fc623). Branch `claude/confident-euler-70sqzi`: 5b (57f2bc4, ec9338f, f063512, then the
-  tests). Issues: #205 (get-out
+  5a merged #217 (29fc623), 5b #221 (4f51bb5). Branch `claude/confident-euler-70sqzi`: 5b' (tools/bitpack.mjs,
+  its test, c128.asm's bank1_unpack, build-c128.sh, Makefile, tests/e2e/game.mjs, c128.test). Issues: #205 (get-out
   late frame), #207 (3a), #212 (the sounds' ear check), #215 (hazard lights' eye check), #218 (cameras' eye).
 - Web (the owner's "c128 sleazeburg web display proportions are wrong"): **merged #209** (d8a6f82). The core draws
   the 40-column screen at 2 pixels per C64 pixel but reports the one-pixel shape; site/c128/play.html's EJS_ready
@@ -110,14 +113,11 @@ One pull request per stage, each merged when green.
 
 ## Verification
 
-- Earlier stages: each merged with `make test-c128` all green (27/27 at 4b-ii, 2m28s) and the C64 prg
-  byte-identical to $S/base; 3b's look traced (436 looks as the model, none gives up, latest end at line
-  296.6); 3a's 3000-frame drive 0 late frames; 4a's packed walls match car.box for all 196x196 cells.
-- Stage 5a (#217): tools 70/70; the C64 prg identical; cams128 3/3 (the spot, 100 frames of clock and looks
-  on modern, none late; classic as the C64); `make test-c128` 30/30 in 2m23s.
-- Stage 5b: cams128.test.mjs 5/5 (sight by place; watching holds the heat; reckless driving: x1.5, the
-  hurry, kind A flashing, a line on the panel, once in 4 s); `make test-c128` 32/32 in 2m30s; tools 74/74;
-  `make` + cmp: the C64 prg identical to $S/base; Sleazeburg128's prg 57805 bytes.
+- Stages 1-5b: each merged with `make test-c128` all green (32/32 at 5b, 2m30s) and the C64 prg
+  byte-identical to $S/base; 3b's look traced (latest end at line 296.6); 4a's packed walls match car.box.
+- Stage 5b': tools 77/77 (bitpack round trips, exact streams, smaller than pack.mjs on code-like bytes); make
+  and make c128 RC 0; the C64 prg identical. `make test-c128` 32/32 in 2m23s (c128.test's test 2: VICE's
+  bank 1 after the 6502 unpacker equals the unpacked build).
 - Unverified by eye: the cameras' look (build/screenshot-c128-cam.png, a CI artifact; zoomed here: head, light
   and pole where meant); the hazard lights (#215); the sounds by ear (#212).
 - Unverified: a real C128D (keyboard read, timing, the braking's feel); the play page in a browser (#200).
@@ -136,15 +136,14 @@ One pull request per stage, each merged when green.
   `--labels` gives only top-level labels, `--vice-labels` scoped ones too (`al e0 .heli:d`).
 - cams.asm after brakes.asm: braking's init wrote its tables over the cameras' looks (the glyphs read as a
   quarter-squares ramp); the release build hid it by page alignment. Hence the order and the guard.
-
 - More bank-1 room by shuffling tables: packing bank 1 whole (build-c128.sh) is what made room.
 
 ## Next
 
-Open the 5b PR ("Part of #175: GAGGLE cameras' sight, reports, reckless driving"), merge when green. Then 5c:
+Merge the 5b' PR ("Part of #175: pack bank 1 tighter") when green. Then 5c:
 tampering (a car >15 into a camera, or a bullet), the warble alarm 3 s, crime 4 through CAM_CRIME, the hurry,
 CAM_TAMPER lines, dark (CAM_DOWN), back up 120 s later off screen; a dead or alarmed camera sees nothing.
-Only 308 bytes of bank 1 are left below $ff00. Then stage 6; remove worktrees $S/base, $S/main128,
+2934 bytes of bank 1 are free below $ff00. Then stage 6; remove worktrees $S/base, $S/main128,
 $S/webfix and $S/headsrc.
 
 ## Subagent files
