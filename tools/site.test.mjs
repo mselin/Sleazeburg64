@@ -38,6 +38,35 @@ test('the play page asks EmulatorJS for nothing more: no ads, no netplay, no thr
   }
 });
 
+test('the play page has RetroArch show the picture at 4:3, from the settings file EmulatorJS writes', () => {
+  // The page's own script, run against a stand-in for EmulatorJS 4.2.3's GameManager (data/src/GameManager.js),
+  // whose constructor writes getRetroArchCfg()'s text to retroarch.cfg as Start starts the core. Its loader
+  // calls EJS_ready once the Start button is up.
+  const [own] = [...play.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const window = {};
+  class GameManager {
+    constructor(EJS) {
+      this.EJS = EJS;
+    }
+    getRetroArchCfg() {
+      return `video_smooth = false\nsavefile_directory = "${this.EJS.saves}"\n`;
+    }
+  }
+  window.EJS_GameManager = GameManager;
+  new Function('window', own)(window);
+  assert.equal(typeof window.EJS_ready, 'function', 'it waits for EmulatorJS');
+  const cfg = () => new GameManager({ saves: '/data/saves' }).getRetroArchCfg();
+  assert.equal(cfg(), 'video_smooth = false\nsavefile_directory = "/data/saves"\n', 'nothing till then');
+  window.EJS_ready();
+  window.EJS_ready();
+  const lines = cfg().split('\n');
+  assert.deepEqual(lines.slice(0, 2), ['video_smooth = false', 'savefile_directory = "/data/saves"'], "EmulatorJS's own, as they were");
+  // (RetroArch's enum aspect_ratio: ASPECT_RATIO_4_3 is 0; auto would take the core's shape again.)
+  assert.equal(lines.filter((l) => l === 'aspect_ratio_index = "0"').length, 1, '4:3, once');
+  assert.equal(lines.filter((l) => l === 'video_aspect_ratio_auto = "false"').length, 1, "not the core's");
+  assert.equal(lines.at(-1), '', 'the file ends with a new line');
+});
+
 test("the workflow publishes the play page beside the disk it names, and checks its HTML", () => {
   const files = copied('public/c128/');
   assert.ok(files.includes('site/c128/play.html'), 'the page');
