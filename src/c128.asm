@@ -9,12 +9,14 @@
 ; - takes the machine: interrupts off, then RAM bank 0 everywhere with I/O at $d000 ($ff00 = $3e, the C64's
 ;   $35), and the MMU's presets that the game's io_in and all_ram (c64.inc) load with one write: A = $3e,
 ;   B = $3f (all RAM, the C64's $34), C = $7e (RAM bank 1 with I/O, for later);
-; - the bottom 4K common RAM, where RAM bank 1's code reads and writes the game's variables, and the video chip
-;   in RAM bank 0 ($d506 = $05);
+; - 8K of common RAM at the bottom and 8K at the top, where RAM bank 1's code reads and writes the game's
+;   variables and reads its tables, and the video chip in RAM bank 0 ($d506 = $0e). So RAM bank 1's NMI, reset
+;   and IRQ vectors are RAM bank 0's: no interrupt comes while bank 1 runs (it runs in the bottom interrupt), and
+;   RESTORE's NMI finds the game's rti (main.asm's ignore, in the common bottom);
 ; - $01 = $34: colour memory bank 0 for the processor and the video chip both, and RAM, not the character ROM,
 ;   where the video chip would see it at $1000 and $9000 (in C128 mode $01 maps no memory: the MMU does);
 ; - copies the car radio's tunes and players (src/bank1.asm, after the game in this file) to RAM bank 1, with a
-;   loop in common RAM (COMMON_AT), and bank 1's NMI and IRQ vectors to an rti;
+;   loop in common RAM (COMMON_AT);
 ; - copies the rest of itself to COPY_AT, above all of it, and from there the game down to $0801, where it
 ;   starts it as Sleazeburg 64's BASIC line would. It reads in preset B, all RAM, as the game's end in this file
 ;   runs past $d000, then puts preset A back.
@@ -55,7 +57,7 @@ take            sei
                 sta MMU_PCRB
                 lda #$7e
                 sta MMU_PCRC
-                lda #$05
+                lda #$0e                ; 8K common at the bottom and the top, the video chip in RAM bank 0
                 sta MMU_RCR
                 lda #$34
                 sta CPU_PORT
@@ -103,14 +105,8 @@ bank1_to        sta BANK1_AT,x
                 inc bank1_to + 2
                 dey
                 bne -
-                ldx #5
--               lda vectors,x           ; (in common RAM: the same in both banks)
-                sta $fffa,x             ; bank 1's NMI, reset and IRQ vectors
-                dex
-                bpl -
                 sta MMU_LOAD_A          ; RAM bank 0 again
                 rts
-vectors         .word tunes.nothing, tunes.nothing, tunes.nothing
                 .endlogical
 to_bank1_end
 
@@ -129,4 +125,5 @@ BANK1_PAGES     = (bank1_end - bank1_image + 255) / 256
                 .cerror game.file_end - GAME_HOME != image_end - image, "the game file is not the game"
                 .cerror to_bank1_end - to_bank1 > 256, "the copy to bank 1 is more than COMMON_AT's page"
                 .cerror BANK1_AT + BANK1_PAGES * 256 > $d000, "the copy to bank 1 runs into I/O"
-                .cerror BANK1_AT < $1000, "bank 1 starts under the common RAM"
+                .cerror BANK1_AT < $2000, "bank 1 starts under the common RAM"
+                .cerror game.ignore >= $2000 || game.ignore < $1000, "RESTORE's rti is not in the common RAM"
