@@ -1645,10 +1645,23 @@ come_back2      lda #>input.read
                 sta ready + 2
                 jsr gate_back
                 jmp input.read
+                .send
 ; The two halves of every gate but the fast one (io_gate, main.asm): the caller has pushed the flags.
+io_open_code    .segment                ; (a macro whose labels are police's own)
 io_open         sei
                 #all_ram
                 rts
+                .endm
+.if C128 != 0
+                .section low_code
+                #io_open_code
+                .send
+.else
+                .section tile_room2     ; (where there is room: main.asm; low_code has none in the autopilot build)
+                #io_open_code
+                .send
+.endif
+                .section low_code
 io_close        #io_in
                 plp
                 rts

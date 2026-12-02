@@ -197,7 +197,10 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     bit 7 set, bit 6 too on the last line). The end of the pause (`police.come_back`) is in two pieces: the
     first in `low_code` here but in `extra_late` in Sleazeburg128, whose `low_code` has no room, as the C64's
     packed copy had 1 byte too few for it in `extra_late`. Left: the packed copy a few bytes (28370 unpacked, of
-    28416), the texts 3, `low_code` about 1, `MORE_CODE` none, the font's spare room none.
+    28416), the texts 3, `MORE_CODE` none, the font's spare room none. The autopilot build's `input.read` is 10
+    bytes longer, so it ran 9 into `PEOPLE_FRAMES`: on the C64, `gun.own`, `who` and `high` went to `tile_room5`
+    and `police.io_open` to `tile_room2` (both now full), which leaves `low_code` 12 bytes, 2 in the autopilot
+    build.
   - Officer down (28 November 2026, #8) needed about 150 bytes where there were few, so the inits that start
     runs once moved into three places written only later: the police cars' frames at `COP_FRAMES` (`$0f80`,
     128 bytes, written only once a lit car's frame is made there: `status.init`, `people.init` and `gun.init`,
