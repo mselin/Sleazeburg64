@@ -10,7 +10,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
 import { assemble, readPanel, withProgram } from './game.mjs';
-import { World, pass } from './play.mjs';
+import { World, pass, putCar, putTrafficCar } from './play.mjs';
+import { putPerson } from './people-model.mjs';
 import { HEIGHT, LINE_ROW, PALETTE, WIDTH, readPng, title128, writePng } from '../../tools/picture.mjs';
 
 // The picture as the build makes it (Makefile): 128 on the plaque, classic's line on top, laid out for
@@ -27,6 +28,8 @@ const FIRST = 51, LEFT = 24; // the screen's first line and pixel (vice.mjs's di
 const MMU_CR = 0xff00, MMU_MCR = 0xd505;
 const BITMAP = 0xc000, PIC_SCREEN = 0xe000; // the title picture's (src/title-page.asm)
 const CIA1_PORT_B = 0xdc01, CIA1_DDR_B = 0xdc03, D_ROW = 0x04; // D: the keyboard's column 2 (port A), row 2 (port B)
+const VIC_CLOCK = 0xd030; // the C128's 2 MHz, bit 0
+const TOP_LINE = 40, BAD_LINE = 48; // radio.TOP_LINE (src/dial.asm); the city's first bad line can be on 48
 const RIDER_COL = 0xff; // people.RIDER_COL: the riders' colour, zero page
 const SKATER = 15, SCOOTER = 13, SKATE_SPEED = 235, SCOOT_SPEED = 255; // src/people.asm
 const LINE_TIME = 20, CREDIT_TIME = 16; // blinks of 25 frames: 10 and 8 seconds
@@ -209,4 +212,55 @@ test('Sleazeburg128\'s title page: D turns CLASSIC and MODERN, its line on the t
     assert.equal((await vice.read(RIDER_COL))[0], SCOOTER, "the riders' colour");
     assert.equal((await vice.read(L['people.rider_spd']))[0], SCOOT_SPEED, 'and speed');
     assert.deepEqual(await vice.read(L.RIDER_FRAMES, 5 * 64), scooters(), 'and frames');
+  }, { machine: 'c128' }));
+
+
+// Sleazeburg128's two speeds (#207): 2 MHz in the border, for the main loop as well as the bottom interrupt, and
+// 1 MHz while the video chip draws the city and the panel, from radio.top on line 40, before the city's first bad
+// line can come, to the bottom interrupt on line 250. Driving, then standing among parked cars and people put one
+// under another down the screen, more than the seven sprites, so that the multiplexer's interrupt comes after top.
+test('Sleazeburg128 runs at 2 MHz in the border, the main loop too, and at 1 MHz from line 40 to the bottom interrupt', () =>
+  withProgram(file.prg, async (vice) => {
+    await vice.runTo(L['title_page.frame_up']); // fire seen let go (src/title-page.asm), so a press starts
+    await vice.joystick(JOY.FIRE);
+    await vice.runTo(L.ready);
+    const w = new World();
+    await pass(vice, L, w, 0, 'first');
+    const clock = async () => (await vice.read(VIC_CLOCK))[0] & 1, line = async () => (await vice.registers()).LIN;
+    let muxes = 0, latest = 0;
+    const frame = async (bits, what) => {
+      await vice.joystick(bits);
+      await vice.runTo(L['radio.top']);
+      const top = await line();
+      latest = Math.max(latest, top);
+      assert.equal(await clock(), 1, `2 MHz to top, ${what}`);
+      assert.ok(top >= TOP_LINE && top < BAD_LINE - 2, `top on line ${top}, before the city's first bad line can come, ${what}`);
+      await vice.runTo(L['radio.next_line'] + 4); // (past its last write: VIC_CLOCK, the next interrupt's vector and line)
+      const next = (await vice.read(0xfffe, 2)).readUInt16LE(0);
+      assert.ok(next === L['sprites.mux'] || next === L['frame.split'], `then the multiplexer's or the split's, ${what}`);
+      assert.equal(await clock(), 0, `1 MHz from top, ${what}`);
+      if (next === L['sprites.mux']) {
+        await vice.runTo(L['sprites.mux']);
+        assert.equal(await clock(), 0, `1 MHz at the multiplexer's interrupt, on line ${await line()}, ${what}`);
+        muxes++;
+      }
+      for (const at of ['frame.split', 'frame.panel_irq', 'frame.bottom']) {
+        await vice.runTo(L[at]);
+        assert.equal(await clock(), 0, `1 MHz at ${at}, ${what}`);
+      }
+      await vice.runTo(L['frame.shown']);
+      const end = await line();
+      assert.ok(end >= 250 || end < TOP_LINE, `the bottom interrupt ends in the border, on line ${end}, ${what}`);
+      assert.equal(await clock(), 1, `and leaves the main loop 2 MHz, ${what}`);
+    };
+    for (let i = 1; i <= 150; i++) await frame(i < 60 ? JOY.UP : i < 100 ? JOY.UP | JOY.RIGHT : JOY.UP | JOY.LEFT, `driving, frame ${i}`);
+    await putCar(vice, L, w, 296, 208);
+    for (let i = 0; i < 9; i++) {
+      const at = { x: i & 1 ? 360 : 230, y: 136 + 16 * i };
+      if (i < 5) await putTrafficCar(vice, L, w, i, { ...at, dir: 0, cruise: 0, col: 3, wreck: 1 });
+      else await putPerson(vice, L, w.people, i - 5, { ...at, way: 1, spd: 0, col: 4, wait: 255 });
+    }
+    for (let i = 1; i <= 50; i++) await frame(0, `among the crowd, frame ${i}`);
+    assert.ok(muxes >= 40, `the multiplexer's interrupt after top in ${muxes} frames`);
+    console.log(`top on line ${latest} at the latest; the multiplexer's interrupt after it in ${muxes} frames`);
   }, { machine: 'c128' }));

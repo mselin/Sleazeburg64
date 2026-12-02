@@ -24,6 +24,15 @@ MAX_SPRITES     = 16                    ; things that can be listed in a frame
 FREE            = 22                    ; lines from a sprite's y to when its hardware sprite is free again
 LATE_LINES      = 2                     ; lines a reuse's writes can take
 LAST_WRITE      = 210                   ; the last line a reuse can be written in
+.if C128 != 0
+IRQ_LO          = radio.next_lo         ; Sleazeburg128: the interrupt after the bottom one goes by radio.top, on
+IRQ_HI          = radio.next_hi         ; line 40, which goes back to 1 MHz and hands on to it (src/dial.asm)
+IRQ_LINE        = radio.next_line
+.else
+IRQ_LO          = $fffe
+IRQ_HI          = $ffff
+IRQ_LINE        = VIC_RASTER
+.endif
 
 sprites         .block
 
@@ -254,18 +263,18 @@ show_frame      bcc +                   ; a new frame: its plan is shown, and th
                 inx
                 bne -
 split_next      lda #<frame.split
-                sta $fffe
+                sta IRQ_LO
                 lda #>frame.split
-                sta $ffff
+                sta IRQ_HI
                 lda #SPLIT_LINE
-                sta VIC_RASTER
+                sta IRQ_LINE
                 rts
 mux_next        stx at
-                sta VIC_RASTER
+                sta IRQ_LINE
                 lda #<mux
-                sta $fffe
+                sta IRQ_LO
                 lda #>mux
-                sta $ffff
+                sta IRQ_HI
                 rts
 
 ; Put entry X of the plan shown into its hardware sprite.
