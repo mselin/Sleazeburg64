@@ -28,7 +28,8 @@ One pull request per stage, each merged when green.
    map128/tiles128/chars128.bin (tiles 78/79, chars 118/119) and cams128.bin (the looks); bank 1's
    src/cams.asm draws them on modern, lit while its clock (0-99) is below 34.
    b) Sight, reports (x1.5, the next police car at once, CAM_SEEN every 6 s, flash 1 s), reckless driving
-   (crime 2: >125 road, >60 pavement, 4 s per camera), watching holds the heat. **In progress** (Next).
+   (crime 2: >125 road, >60 pavement, 4 s per camera), watching holds the heat. **In progress**: steps 1-2
+   done, 3 next (Next).
    c) Tampering (car >15 into it, a bullet), the warble alarm 3 s, crime 4, CAM_TAMPER, dark (CAM_DOWN), back
    up 120 s later off screen. Not started.
 6. Docs: ROADMAP, NOTES (#205, #207, #212, #215, the cameras' eye check); close #175. Not started.
@@ -58,17 +59,11 @@ One pull request per stage, each merged when green.
 - Emergency braking (bank 1, src/brakes.asm, its header and brakes-model.mjs say how): per fresh frame, modern,
   in a car, bit 6; people, walls (a bank-1 bitmap) and cars ahead; brake applied by bank 0 (dial.asm engine),
   then the latch (lift off the gas, press again). Reset on foot.
-- The look's time: at 2 MHz, 126 CPU cycles a line (VICE LIN/CYC count 63 VIC cycles). It gives up at
-  GUARD_LINE 296 (the main-loop budget: don't raise it), checked before each try and each probe, so a look can
-  end ~3 lines past it. Tries start on lines ~263-276 (after sprites.show_frame and the radio player). All the
-  speed-ups are exact (brakes-model.mjs is unchanged by them); src/brakes.asm's comments say how (per-direction
-  tables, walls by cell, `prune`, the bisect, people by quarter squares).
 - 64tass: `<`/`>` take the whole expression after them: `#>qs_lo + 1` is `>(qs_lo + 1)`. Write `#>(x + 256)`.
   (C64 code relies on it in car.asm and title.asm: leave those.) A list can't go on to a new line; far branches
   are an inverted branch + jmp (stayN).
 - The hazard lights (4b-ii; src/alarm.asm `hazard`, dial.asm's shade/show): bank 1 draws HAZARD_FRAME ($3d80,
   pointer 246) and HAZARD_LIT ($3dbf) by RCR $0f; bank 0 lists them the next pass (assist-model.mjs's Sound).
-- Free bank-0 RAM after 4b-ii: radio_code to ~$3d7f is in use; radio_data ($4400) has the shade/show code.
 - Bank 1 is carried packed (stage 4a). tools/build-c128.sh assembles twice: unpacked, then tools/pack.mjs
   packs BANK1_AT..bank1_top (from the labels, decimal or hex) to build/sleazeburg128-bank1.bin, then again
   with `-D BANK1_PACKED=1 -D BANK1_PACK_FILE=...`, and diffs the two label files (bar bank1_end, BANK1_PA*,
@@ -77,6 +72,7 @@ One pull request per stage, each merged when green.
   10190, bank1_end $f924 (must stay below $ff00), the prg 56613 bytes. brakes'
   wall_bits are RLE'd too (`walls_rle`, unpacked by init into its `.virtual` tables). c128.test's test 2
   checks the unpacked bank 1 against the unpacked build.
+- The look's time (brakes): GUARD_LINE 296 is the main-loop budget (don't raise it); src/brakes.asm says how.
 - Status lines (src/status.asm): say(X) copies to msg_buf ($4050, bank 0); modern's lines are all ≤ 40
   characters, so bank 1 can write PANEL+ROW3 itself and point `text` at it with most=0.
 - Stage 4a (merged #211; src/alarm.asm's header has the details): bank 1, per fresh frame on modern, in
@@ -135,22 +131,19 @@ One pull request per stage, each merged when green.
 
 ## Next
 
-5b, designed (browser: js/cams.js; a crime the camera sees x1.5, hurry = police.chase_wait 0; the sidewalk line
-said before its crime; top-ups (police.asm:929 officer_down, :1036 cruiser) unboosted). Room: io_late 3 bytes;
-bank-0 gaps $3d45-$3d7f (59), $44ec-$44ff (20), $3735-$3747 (19). Common: status heat/points/cool $eb9e-$eba2,
-player_at $0400, cam_lo/hi zp $02-$05 (window top-left), car.ground $7f (4 = pavement/plaza), foot.on $56c.
-1. tools/cams.mjs: per camera a 24x24-cell (8 px) sight table from sees() (d<=90, wall every 4 px), unit tests.
-2. Bank 0 (`.if C128 != 0`): `jsr boost` at status.heat_a: if cam_flat, clear it; else if CAM_SEES (common,
-   $ff none) valid: CAM_SAW = it, A += A/2 rounded up, chase_wait = 0, CAM_MARK = 1; then A = max(A,
-   cam_least), cam_least = 0. say's `jmp said` -> said128 (CAM_MARK = 0). take_io: jack128 (cam_least = the
-   gap to 2 if heat < 2, A = 32). add_flat for the top-ups. pave_io: say first, then heat_a. A per-pass hook:
-   CAM_CRIME (from bank 1) -> add_heat. C64 prg identical.
-3. Bank 1 cams.asm per fresh frame, modern: sight (first camera whose table holds player_at's cell); watching
-   (heat>0 and seen: cool = 450); reckless (in a car, |fwd|>640 or ground 4 and >307, 200 frames per camera,
-   CAM_CRIME = 4); on CAM_SAW: flash 50 frames, a CAM_SEEN line if 300 frames since the last and CAM_MARK
-   still 1; per kind, the on-screen camera's look (flashing: lit in clock mod 25 7-12, 19-24).
+5b. Done: 1. tools/cams.mjs sight tables (24x24 cells of 8 px per camera from sees(): d<=90, wall every 4 px),
+build/cams128-sight.bin (8 lists of 17: x, y, origin x, y as words lo/hi; then 17 tables of 72 bytes; bit at
+row*3 + (col>>3), mask $80>>(col&7)), unit tests (57f2bc4). 2. Bank 0 under `.if C128 != 0`: status.heat_a
+`jsr boost` ($3d52; common vars CAM_SEES $3d78 ($ff none), CAM_SAW $3d79 (bit 6: a line said since),
+CAM_CRIME $3d7a (bank 1 writes it only when 0; dial.done adds it), cam_flat, cam_least); said128 ($44e9);
+police add_flat (top-ups unboosted), jack_heat sets cam_least, pave_io says before its crime. C64 prg identical.
+3. Bank 1 cams.asm per fresh frame, modern: sight (first camera whose table holds player_at's cell; CAM_SEES by
+RCR $0f on a change, $ff on classic); watching (heat>0, seen, cool lo<>0: cool = 450); reckless (in a car,
+speed copied before assist.count resets FAST: >640, or ground 4 and >307; 200 frames per camera; CAM_CRIME = 4
+if 0); CAM_SAW<>$ff: flash 50 frames, a CAM_SEEN line (0-5 counter) if 300 frames since and bit 6 clear, then
+$ff; per kind the on-screen camera's look (flashing: lit in clock mod 25 7-12, 19-24).
 4. cams-model.mjs and e2e tests (sight, x1.5, hurry, line, flash, reckless, watching, top-ups); `make
-   test-c128` green. Then 5c, stage 6. Remove worktrees $S/base, $S/main128, $S/webfix, $S/headsrc at the end.
+test-c128` green; PR, merge. Then 5c, stage 6. Remove worktrees $S/base, $S/main128, $S/webfix, $S/headsrc.
 
 ## Subagent files
 

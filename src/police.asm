@@ -926,7 +926,11 @@ seen            lda status.heat         ; at least 3, with the 28 added already 
                 sec                     ; (below 3, the points are less than a page)
                 lda status.level_lo + 3
                 sbc status.points
+.if C128 != 0
+                jsr add_flat            ; (Sleazeburg128: not boosted by a camera, as the 28 may have been)
+.else
                 jsr status.add_heat
+.endif
 +               jsr all_units
                 ldx #status.MSG_DOWN    ; (said over what the rise said)
                 jsr status.say
@@ -1033,7 +1037,11 @@ cruiser         lda stolen
                 sec
                 lda status.level_lo + 2
                 sbc status.points
+.if C128 != 0
+                jsr add_flat            ; (Sleazeburg128: no crime, so no camera's boost)
+.else
                 jsr status.add_heat
+.endif
                 ldx #status.MSG_CRUISER
                 jmp status.say
 +               rts
@@ -1110,18 +1118,30 @@ no_officer      rts
 
                 .section io_late        ; (under the I/O area too: main.asm)
 ; The heat for a police car taken from its officer (foot.take_io, through the gate): 16, and with heat below 2,
-; enough for 2 in the one rise (mselin/gta-c64#126). In A.
+; enough for 2 in the one rise (mselin/gta-c64#126). In A. On Sleazeburg128, 16 for heat_a to boost if a camera
+; sees it, and the least it adds, boosted or not, in cam_least (status.asm's boost).
 jack_heat       lda status.heat
                 cmp #2
-                bcs +
+                bcs jack_16
                 sec                     ; (below 2, the points are less than a page)
                 lda status.level_lo + 2
                 sbc status.points
+.if C128 != 0
+                sta status.cam_least
+.else
                 cmp #2 * 16
-                bcs ++
-+               lda #2 * 16
-+               rts
+                bcs jack_more
+.endif
+jack_16         lda #2 * 16
+jack_more       rts
                 .send
+.if C128 != 0
+; A top-up to a level (officer_down's, cruiser's): flat, with no camera's boost (status.asm's boost).
+                .section radio_data     ; (where there is room: main.asm)
+add_flat        inc status.cam_flat
+                jmp status.add_heat
+                .send
+.endif
 
                 .section police_extra   ; (where there is room: waiting.asm)
 gate_shoot      #io_gate shoot_io       ; (a gate, as those in low_more)
@@ -1382,9 +1402,20 @@ aimed           ldx bullet
                 rts
 bullet          .byte 0
 ; Driving on the pavement where the police see it (pave_look, the gate): 4 heat, and one of the police's four
-; lines, unless the heat goes up a level, whose own announcement is the line then.
+; lines, unless the heat goes up a level, whose own announcement is the line then. On Sleazeburg128 the line
+; first, then the crime, as the browser has it (js/heat.js): a GAGGLE camera's line, or the rise's, says over it.
 pave_io         lda #PAVE_AGAIN
                 sta pave_wait
+.if C128 != 0
+                jsr people.rnd
+                and #3
+                clc
+                adc #status.MSG_PAVE
+                tax
+                jsr status.say
+                lda #2 * 4
+                jmp status.heat_a
+.else
                 lda status.heat
                 pha
                 lda #2 * 4
@@ -1399,6 +1430,7 @@ pave_io         lda #PAVE_AGAIN
                 tax
                 jmp status.say
 +               rts
+.endif
 ; The paint shop (paint_look, the gate): with $200 or more, $200 less, no heat, and a new colour, at random,
 ; unless the car is a police car; else nothing but the line that says so.
 paint_io        lda #PAINT_AGAIN

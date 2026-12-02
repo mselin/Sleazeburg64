@@ -144,7 +144,8 @@ draw            .byte 0                 ; KEY_ROW: idle's, for the next bottom i
                 .cerror * - bridge != 9, "bank 1's bridge returns to bank 0 at bridge + 9"
                 rts                     ; (back in bank 0)
 
-; The end of the main loop (and of police.asm's downed): in a car, the keys pressed since it last looked.
+; The end of the main loop (and of police.asm's downed): in a car, the keys pressed since it last looked; then
+; a crime of bank 1's, if any.
 frame           lda foot.on
                 bne done
                 php
@@ -171,7 +172,12 @@ frame           lda foot.on
                 ora request
                 sta request
                 plp
-done            jmp main_loop
+done            lda status.CAM_CRIME    ; (a GAGGLE camera's: src/cams.asm)
+                beq +
+                ldx #0                  ; (bank 1 writes another only once this is 0 again)
+                stx status.CAM_CRIME
+                jsr status.add_heat
++               jmp main_loop
 
 ; The panel's row 3 with no message (status.asm's draw_row3): on foot or with the music off the election fund
 ; (status.asm), else RADIO, the station and what it plays, in light blue: bank 1 has the words, and writes them
