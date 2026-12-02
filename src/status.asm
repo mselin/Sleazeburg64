@@ -130,7 +130,15 @@ row2_text       .text format("%-40s", 'no job. follow the arrow to a "j".')
                 .send
 
 ; Show message X in row 3, from the next frame that has the time.
-say             lda msg_lo,x            ; its text, copied out from under the I/O area (where it waits) to msg_buf
+                .section say_more       ; (where there is room: waiting.asm)
+say             lda #' '                ; the row blank first: the texts are not padded to its width
+                ldy #39
+-               sta msg_buf,y
+                dey
+                bpl -
+                jmp said
+                .send
+said            lda msg_lo,x            ; its text, copied out from under the I/O area (where it waits) to msg_buf
                 sta copy + 1
                 lda msg_hi,x
                 sta copy + 2
@@ -187,9 +195,10 @@ update          lda left
                 bne timed
                 lda #SCROLL_FRAMES
                 sta scroll_wait
-                lda offset
-                cmp most
-                bcs timed               ; at its end
+                lda most
+                bmi timed               ; (shorter than the row)
+                cmp offset
+                beq timed               ; at its end
                 inc offset
                 lda #1
                 sta redraw3
@@ -586,7 +595,9 @@ row1_colours    .byte ROW1_INKS
 weapon_text     .text "  fist", " knife"
 weapon_ink      .byte [LIGHT_RED] x 6, [LIGHT_GREY] x 6
 fund_text       .text "election fund: $"
+                .section radio_data     ; (where there is room: main.asm)
 goal_text       .text " / $25000"
+                .send
 
 ; The messages: each padded to at least 40 characters, how far it can scroll, and how long it stays.
 MSG_CAR         = 0
@@ -607,38 +618,38 @@ MSG_BACKUP      = 21                    ; an officer on foot radios for backup (
 MSG_HELI        = 22                    ; the police helicopter, in view (heli.tell)
 MESSAGES        = ("fire: handbrake. standing still: get out", "stand by a car and press fire to get in", "the car is gone. swim for it. the warranty does not cover this.", "a stern letter is being drafted", "police dispatched. eventually.", "shoot first, paperwork never", "overtime has been approved", "the homeowners association has been notified", 'busted. your weapons are now evidence', "the cops know that cruiser. they do not know you.", "st. invoice hospital: ambulance ride (out of network)", "ambulance ride billed. the police kept your weapons", "officer: that is a sidewalk, not a shortcut.", "police: sidewalks are for pedestrians and parking tickets.", "the cops saw that. the pavement is not a lane.", "driving on the sidewalk. in front of the police. bold.", "paint & pray: new colour, same sins. -$200", "paint & pray: no cash, no absolution.", "radio: officer down. all units, all of them.", "siren on. traffic laws are now more of a suggestion.", "siren off. back to being a regular criminal.", "radio: foot pursuit. requesting backup.", "police helicopter overhead. smile, you are on the evening news.")
                 .send                   ; (the messages: in the room the tables by tile leave, main.asm)
-                .section io_more        ; (two of the texts, where there is room under the I/O area: main.asm)
-m0              .text format("%-40s", MESSAGES[0])
-m1              .text format("%-40s", MESSAGES[1])
+                .section io_more        ; (one of the texts, where there is room under the I/O area: main.asm)
+m6              .text MESSAGES[6]
                 .send
-                .section io_text        ; (the texts, under the I/O area: say copies one out; main.asm)
-m3              .text format("%-40s", MESSAGES[3])
-m2              .text format("%-40s", MESSAGES[2])
-m5              .text format("%-40s", MESSAGES[5])
-m6              .text format("%-40s", MESSAGES[6])
-m7              .text format("%-40s", MESSAGES[7])
-m8              .text format("%-40s", MESSAGES[8])
-m9              .text format("%-40s", MESSAGES[9])
-m12             .text format("%-40s", MESSAGES[12])
-m13             .text format("%-40s", MESSAGES[13])
-m14             .text format("%-40s", MESSAGES[14])
-m15             .text format("%-40s", MESSAGES[15])
-m16             .text format("%-40s", MESSAGES[16])
-m17             .text format("%-40s", MESSAGES[17])
-m10             .text format("%-40s", MESSAGES[10])
-m11             .text format("%-40s", MESSAGES[11])
-m22             .text format("%-40s", MESSAGES[22])
+                .section io_text        ; (the rest, under the I/O area: say copies one out; main.asm)
+m0              .text MESSAGES[0]
+m1              .text MESSAGES[1]
+m3              .text MESSAGES[3]
+m2              .text MESSAGES[2]
+m5              .text MESSAGES[5]
+m7              .text MESSAGES[7]
+m8              .text MESSAGES[8]
+m9              .text MESSAGES[9]
+m12             .text MESSAGES[12]
+m13             .text MESSAGES[13]
+m14             .text MESSAGES[14]
+m15             .text MESSAGES[15]
+m16             .text MESSAGES[16]
+m17             .text MESSAGES[17]
+m10             .text MESSAGES[10]
+m11             .text MESSAGES[11]
+m22             .text MESSAGES[22]
                 .send
                 .section top_low        ; (one more, where there is room: say reads any of them with all RAM in)
-m18             .text format("%-40s", MESSAGES[18])
+m18             .text MESSAGES[18]
                 .send
                 .section status         ; (two more, in EXTRA_CODE, read the same way)
-m19             .text format("%-40s", MESSAGES[19])
-m20             .text format("%-40s", MESSAGES[20])
-m21             .text format("%-40s", MESSAGES[21])
+m19             .text MESSAGES[19]
+m20             .text MESSAGES[20]
+m21             .text MESSAGES[21]
                 .send
                 .section heli_font      ; (one more, in the font's blank characters 27-31: main.asm)
-m4              .text format("%-40s", MESSAGES[4])
+m4              .text MESSAGES[4]
                 .send
                 .section status
 MSG_AT          = (m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22)
@@ -650,8 +661,8 @@ msg_most        .byte most_of(MESSAGES[0]), most_of(MESSAGES[1]), most_of(MESSAG
                 .byte most_of(MESSAGES[12]), most_of(MESSAGES[13]), most_of(MESSAGES[14]), most_of(MESSAGES[15])
                 .byte most_of(MESSAGES[16]), most_of(MESSAGES[17]), most_of(MESSAGES[18]), most_of(MESSAGES[19])
                 .byte most_of(MESSAGES[20]), most_of(MESSAGES[21]), most_of(MESSAGES[22])
-most_of         .function m
-                .endf len(m) > 40 ? len(m) - 40 : 0
+most_of         .function m             ; (less than 0, for one shorter than the row: nothing to scroll)
+                .endf (len(m) - 40) & $ff
 frames_of       .function m             ; 50 * max(4, 0.14 * its length + 1.5), and 1 for the frame it is said
                 .endf (len(m) * 7 + 75 > 200 ? len(m) * 7 + 75 : 200) + 1     ; in, which counts it down too
 MSG_FRAMES      = (frames_of(MESSAGES[0]), frames_of(MESSAGES[1]), frames_of(MESSAGES[2]), frames_of(MESSAGES[3]), frames_of(MESSAGES[4]), frames_of(MESSAGES[5]), frames_of(MESSAGES[6]), frames_of(MESSAGES[7]), frames_of(MESSAGES[8]), frames_of(MESSAGES[9]), frames_of(MESSAGES[10]), frames_of(MESSAGES[11]), frames_of(MESSAGES[12]), frames_of(MESSAGES[13]), frames_of(MESSAGES[14]), frames_of(MESSAGES[15]), frames_of(MESSAGES[16]), frames_of(MESSAGES[17]), frames_of(MESSAGES[18]), frames_of(MESSAGES[19]), frames_of(MESSAGES[20]), frames_of(MESSAGES[21]), frames_of(MESSAGES[22]))

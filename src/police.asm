@@ -95,9 +95,10 @@ BAND_ROWS       = 5                     ; ... this many: the title's sprites ove
 TITLE_Y         = 50 + BAND * 8 + 1     ; their top (as sprite registers have it)
 R_BUSTED        = 0                     ; the reasons under the banner's title, by what happened
 R_BOXED         = 1
-R_WINDOW        = 2
+R_JAIL          = 2                     ; (the jail ending's lines: down_kind 2 too, down_io)
 R_CAR           = 3
 R_SHOT          = 4
+R_WINDOW        = 5
 SHOT_HURT       = 11                    ; ... and a shot that hits takes this much health
 STATION_X       = (6 * 12 + 7) * 16     ; the police station: where the browser game has it (its COPS)
 STATION_Y       = (2 * 12 + 2) * 16 + 8
@@ -507,7 +508,6 @@ close           tax
 +               sec
                 rts
 
-down_heat       .byte 0                 ; the heat when the player went down, for the fine
 reach           .byte 0                 ; close: how near
 span            .byte 0
 how_slow            .byte 0                 ; slower: how slow
@@ -1451,29 +1451,37 @@ join_io         ldx looked
                 lda #COP_CRUISE
                 sta traffic.cruise,x
                 rts
-; Busted (busted, the gate).
-; Busted.
-busted_io       ldx down_heat           ; the fine, by the heat at the arrest
-                sed
+; Carry clear with less than the hospital's bill.
+cant_pay        lda status.money + 1
+                cmp #>BILL
+                lda status.money + 2    ; (and set with any thousands: + $ff)
+                adc #$ff
+                rts
+pay             sed
                 sec
-                lda status.money
-                sbc fine_lo,x
-                sta status.money
                 lda status.money + 1
-                sbc fine_hi,x
+                sbc #>BILL
                 sta status.money + 1
                 lda status.money + 2
                 sbc #0
                 sta status.money + 2
                 cld
-                bcs +                   ; less than the fine: all of it (no game over yet)
-                ldx #2
-                lda #0
--               sta status.money,x
-                dex
-                bpl -
-+
-                lda foot.on             ; (on foot already: straight to the station)
+billed          ldy #9
+                ldx said
+                jmp put_at
+; Back from the pause (downed, the gate): busted, at the police station; wasted, full health, and the
+; hospital's bill of $500, at the hospital, or with less than the bill, at the police station, the hospital
+; having handed them to the police; and in jail, after fire, a new game: full health, at the police station (the
+; money, the weapons and the heat are gone already: down_io).
+back_io         lda down_kind
+                beq busted_io
+                ldx #100
+                stx status.hp
+                lsr
+                bcc busted_io           ; (jail)
+                jsr cant_pay
+                bcs pay
+busted_io       lda foot.on             ; (on foot already: straight to the station)
                 bne station_at
                 ldx #SLOTS - 1          ; out of the car, as getting out does, where it is, into a free place
 -               lda traffic.on,x
@@ -1561,72 +1569,82 @@ calm            lda #0
 +               dex
                 bpl -
                 jmp heli.gone           ; and the helicopter
-; Wasted (wasted, the gate): the police take the weapons if they are about; the police and the heat go; full
-; health; the hospital bills up to $500; and the player is at the hospital, the window there.
-; Going down (go_down, the gate), busted or wasted: the police take the weapons (busted, always; wasted, with
-; the police about, a patrol car near, or shot by an officer); the police and the heat go; and the banner.
-down_io         lda status.heat         ; (the heat for the fine, before calm takes it)
-                sta down_heat
-                ldx #status.MSG_WASTED
+; Going down (go_down, the gate), busted or wasted. Busted, or wasted with less than the hospital's bill: the
+; fine, by the heat; with less than that, jail, with no money (down_kind 2: the game is over). The police take the
+; weapons (busted, always; wasted, with the police about, a patrol car near, or shot by an officer); the police
+; and the heat go; and the banner.
+down_io         ldx #status.MSG_WASTED
                 lda down_kind
-                beq +
+                beq fined
                 jsr cant_pay            ; (wasted with less than the bill: as busted)
-                bcc +
+                bcc fined
                 lda around
                 ora patrol_near
                 ora shot
-                beq ++
-+               lda #0
-                sta status.ammo
-                sta status.knife
-                ldx #status.MSG_SEIZED
-+               stx said
-                jsr calm
-                jmp make_banner
-; Back from the pause (downed, the gate): wasted (busted_io for busted): full health, the hospital's bill of
-; $500, at the hospital; with less than the bill, the hospital hands them to the police: busted_io.
-back_io         lda down_kind
-                beq +
-                lda #100
-                sta status.hp
-                jsr cant_pay
-                bcs pay
-+               jmp busted_io
-; The fine by the heat, 0 to 5, in binary-coded decimal: $100, $100, $250, $500, $750, $1000.
-fine_lo         .byte $00, $00, $50, $00, $50, $00
-fine_hi         .byte $01, $01, $02, $05, $07, $10
-; Carry clear with less than the hospital's bill.
-cant_pay        lda status.money + 2
-                bne +
-                lda status.money + 1
-                cmp #>BILL
-                rts
-+               sec
-                rts
-pay             sed
+                beq said_it
+                bne seized
+fined           ldx status.heat         ; (before calm takes it)
+                sed
                 sec
+                lda status.money
+                sbc fine_lo,x
+                sta status.money
                 lda status.money + 1
-                sbc #>BILL
+                sbc fine_hi,x
                 sta status.money + 1
                 lda status.money + 2
                 sbc #0
                 sta status.money + 2
                 cld
-billed          ldy #9
-                ldx said
-                jmp put_at
-
+                bcs seized
+                ldx #R_JAIL             ; less than the fine: jail (downed waits for fire), and no money
+                stx down_reason
+                stx down_kind
+                lda #0
+-               sta status.money,x
+                dex
+                bpl -
+seized          lda #0
+                sta status.ammo
+                sta status.knife
+                ldx #status.MSG_SEIZED
+said_it         stx said
+                jsr calm
+                jmp make_banner
+; The fine by the heat, 0 to 5, in binary-coded decimal: $100, $100, $250, $500, $750, $1000.
+fine_lo         .byte $00, $00, $50, $00, $50, $00
+fine_hi         .byte $01, $01, $02, $05, $07, $10
                 .send
 
                 .section extra_late     ; (where there is room: waiting.asm)
 ; The gates to what runs from under the I/O area (seat_officer, busted_io).
 gate_officer    #io_gate seat_officer
                 .send
+; The end of the pause (downed): ready as it was (jsr input.read), back (back_io), and on with the frame as ever,
+; from ready (input.read returns there). In two pieces, where there is room: the first in extra_late in
+; Sleazeburg128, whose low_code has none, and in low_code here, as the C64's packed copy has none to spare.
+.if C128 != 0
+                .section extra_late
+come_back       lda #<input.read
+                sta ready + 1
+                jmp come_back2
+                .send
+.else
+                .section low_code
+come_back       lda #<input.read
+                sta ready + 1
+                jmp come_back2
+                .send
+.endif
                 .section police_high    ; (the same)
 gate_down       #io_gate down_io
+gate_back       #io_gate back_io
                 .send
                 .section low_code       ; (where there is room: main.asm)
-gate_back       #io_gate back_io
+come_back2      lda #>input.read
+                sta ready + 2
+                jsr gate_back
+                jmp input.read
 ; The two halves of every gate but the fast one (io_gate, main.asm): the caller has pushed the flags.
 io_open         sei
                 #all_ram
@@ -1824,13 +1842,12 @@ busted          ldx #0
                 beq go_down
 wasted          ldx #1
 ; Going down: what goes now (down_io: the weapons, the police, the heat; the banner), the siren off, and then
-; DOWN_TIME frames with everything still (downed, which ready jumps to meanwhile), the banner over it all.
+; DOWN_TIME frames with everything still (downed, which ready calls meanwhile), the banner over it all; in jail,
+; till fire.
 go_down         sta down_reason
                 stx down_kind
                 jsr gate_down
-                lda #$4c                ; (ready: jmp downed, for the pause)
-                sta ready
-                lda #<downed
+                lda #<downed            ; (ready: jsr downed, for the pause)
                 sta ready + 1
                 lda #>downed
                 sta ready + 2
@@ -1844,21 +1861,25 @@ go_down         sta down_reason
                 jmp quiet
                 .send
                 .section tile_room3     ; (where there is room: main.asm)
-; A frame of the pause: only the banner's sprites, the picture still; at the end, back (back_io), and on with the
-; frame as ever.
+; A frame of the pause (from ready): only the banner's sprites, the picture still; at the end, back (come_back),
+; and on with the frame as ever. In jail (down_kind 2), the end waits for fire: a new game.
 downed          dec paused
                 bne +
-                lda #$20                ; (ready as it was: jsr input.read)
-                sta ready
-                lda #<input.read
-                sta ready + 1
-                lda #>input.read
-                sta ready + 2
-                jsr gate_back
+                lda down_kind
+                lsr
+                beq back
                 jsr input.read
-                jmp ready + 3
-+               ldx #0
--               stx sprites.sp          ; (spare)
+                and #JOY_FIRE
+                bne back
+                inc paused
+                bne +
+back            jmp come_back
++               pla                     ; (not back to ready)
+                pla
+                ldx banner_n            ; (none in jail)
+                beq planned
+-               dex
+                stx sprites.sp          ; (spare)
                 txa                     ; its x: 24 a sprite along
                 asl
                 asl
@@ -1875,8 +1896,7 @@ downed          dec paused
                 sta sprites.sy
                 lda banner_colour
                 sta sprites.sc
-                txa
-                clc
+                txa                     ; (no carry: adc #0 above)
                 adc banner_sprite
                 sta sprites.sp
                 txa
@@ -1884,16 +1904,14 @@ downed          dec paused
                 jsr sprites.add
                 pla
                 tax
-                inx
-                cpx banner_n
                 bne -
-                jsr sprites.plan
+planned         jsr sprites.plan
                 jsr video.follow        ; (and published)
                 jmp radio.frame         ; (the car radio plays on, and goes on to main_loop)
 paused          .byte 0                 ; frames of the pause left; 0: playing
                 .send
                 .section bss            ; (set by go_down and make_banner before they are read)
-down_kind       .byte ?                 ; 0 busted, 1 wasted
+down_kind       .byte ?                 ; 0 busted, 1 wasted, 2 jail (busted with less than the fine)
 down_reason     .byte ?                 ; R_...
 banner_x        .byte ?                 ; the title: its left edge (sprite x) ...
 banner_n        .byte ?                 ; ... how many sprites ...
@@ -1905,9 +1923,43 @@ banner_colour   .byte ?                 ; ... and their colour
 ; The banner (down_io): the title, BUSTED in light blue or FLATLINED in red, in letters twice the font's size,
 ; made into sprites 24 pixels wide in the screen not shown (nothing scrolls in the pause: video.ahead does not
 ; run), centred; and across the screen shown, the band: its rows blank, the reason in the middle ones.
-make_banner     ldx down_kind
+text_at         = video.mp_loop         ; (a zero page word only start uses: free once it has run)
+make_banner     ldx video.front         ; the band, across the screen shown: blank, and its lines in it
+                lda screens,x
+                clc
+                adc #>(BAND * 40 - 1)
+                sta band_at + 2
+                sta line_at + 2
+                .cerror (>(BAND * 40 - 1)) != (>(BAND * 40)), "make_banner's band needs one high byte"
+                ldx #BAND_ROWS * 40
+                lda #' '
+band_at         sta BAND * 40 - 1,x     ; (on the screen: the high byte is written above)
+                dex
+                bne band_at
+                ldx down_reason         ; the lines (lines, below)
+                lda reasons_lo,x
+                sta text_at
+                lda reasons_hi,x
+                sta text_at + 1
+                ldy #0
+each_line       lda (text_at),y         ; where in the band ...
+                tax
+                iny
+each_char       lda (text_at),y         ; ... and its characters
+                and #$3f
+line_at         sta BAND * 40,x         ; (the same)
+                inx
+                lda (text_at),y
+                iny
+                asl
+                bcc each_char           ; (bit 7: the line's last)
+                bpl each_line           ; (bit 6: the last line)
+                ldx down_kind           ; the title (none in jail)
                 lda title_n,x
                 sta banner_n
+                bne +
+                rts
++
                 lda title_x,x
                 sta banner_x
                 lda title_colour,x
@@ -1978,30 +2030,6 @@ each_bit        asl glyph_bits
                 inx
                 cpx letters
                 bne each_letter
-                ldx video.front         ; the band, across the screen shown: blank, and the reason in it
-                lda screens,x
-                clc
-                adc #>(BAND * 40 - 1)
-                sta band_at + 2
-                lda screens,x
-                clc
-                adc #>((BAND + 3) * 40)
-                sta line_at + 2
-                ldx #BAND_ROWS * 40
-                lda #' '
-band_at         sta BAND * 40 - 1,x     ; (on the screen: the high byte is written above)
-                dex
-                bne band_at
-                ldx down_reason
-                lda reasons_lo,x
-                sta reason + 1
-                lda reasons_hi,x
-                sta reason + 2
-                ldx #39
-reason          lda $ffff,x
-line_at         sta (BAND + 3) * 40,x   ; (the same)
-                dex
-                bpl reason
                 rts
 ; Pixels dot_x and dot_x + 1 of row dot_y of the title's sprites set.
 plot2           jsr plot
@@ -2061,25 +2089,35 @@ byte_of         .byte 0
 plot_lo         .byte 0
 plot_hi         .byte 0
                 .enc "screen"
-title_busted    .text "busted"
-title_flat      .text "flatlined"
-title_lo        .byte <title_busted, <title_flat
+title_flat      .text "flatlined"               ; (BUSTED: the jail's first line, r2)
+title_n         .byte 4, 6, 0                   ; sprites: 16 pixels a letter, 24 a sprite (none in jail)
+; A line of the band: row in it, the text centred; its last character with bit 7 set, and bit 6 too for the
+; last line (\last).
+line            .macro row, t, last=$80
+                .byte \row * 40 + (40 - len(\t)) / 2
+                .text \t[:-1]
+                .byte \t[-1] | \last
+                .endm
+r0              #line 3, "you have the right to remain broke", $c0
+r1              #line 3, "boxed in. like your career prospects.", $c0
+r2              #line 0, "busted and broke"     ; (the jail ending: the browser game's endings.js)
+title_busted    = r2 + 1                        ; ("busted")
+                #line 2, "no money. no bail. no lawyer."
+                #line 3, "the system works. for somebody."
+                #line 4, "fire: new game", $c0
+r3              #line 3, "a pedestrian. in this economy?", $c0
+r4              #line 3, "resisting arrest. allegedly.", $c0
+r5              #line 3, "please step out of the stolen vehicle", $c0
+reasons_lo      .byte <(r0, r1, r2, r3, r4, r5)
+reasons_hi      .byte >(r0, r1, r2, r3, r4, r5)
+                .enc "none"
+                .send
+                .section heli_font      ; (the rest of the title's, where there is room: main.asm; make_banner
+title_lo        .byte <title_busted, <title_flat        ; reads them with all RAM in)
 title_hi        .byte >title_busted, >title_flat
 title_len       .byte 6, 9
-title_n         .byte 4, 6                      ; sprites: 16 pixels a letter, 24 a sprite
 title_x         .byte 24 + (320 - 6 * 16) / 2, 24 + (320 - 9 * 16) / 2
 title_colour    .byte LIGHT_BLUE, RED           ; (hi-res sprites: bit 7 clear)
-centred         .function t
-                .endf (" " x ((40 - len(t)) / 2)) .. t .. (" " x (40 - len(t) - (40 - len(t)) / 2))
-REASONS         = ("you have the right to remain broke", "boxed in. like your career prospects.", "please step out of the stolen vehicle", "a pedestrian. in this economy?", "resisting arrest. allegedly.")
-r0              .text centred(REASONS[0])
-r1              .text centred(REASONS[1])
-r2              .text centred(REASONS[2])
-r3              .text centred(REASONS[3])
-r4              .text centred(REASONS[4])
-reasons_lo      .byte <(r0, r1, r2, r3, r4)
-reasons_hi      .byte >(r0, r1, r2, r3, r4)
-                .enc "none"
                 .send
 
 ; A lit police car (the design's "Lights and siren"): one chasing while there is heat, or any with an officer at

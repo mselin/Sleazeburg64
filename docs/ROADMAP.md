@@ -201,7 +201,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     by the heat at the arrest (#190); the car is left where it is; the player is on foot at the police station
     (where the browser game has it), with the message BUSTED. YOUR WEAPONS ARE NOW EVIDENCE (it cannot say how
     much was taken: the panel's messages are fixed). The frame it happens in draws the screen afresh and is late.
-    With no game over yet, busted with less than the fine takes all the money and changes nothing more. **Officers on foot** (done): a police car and the player
+    Busted with less than the fine, the game is over: the jail ending (#194, below). **Officers on foot** (done): a police car and the player
     both slower than 30 pixels a second within 36 pixels either way, an officer gets out beside it (12 pixels to
     its side, the middle of that tile), up to four on foot, and the car is left empty. They are passers-by's
     places, in light blue at 47 pixels a second (the browser game's pace: the design does not give it, mselin/gta-c64#108); with
@@ -412,8 +412,8 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     flatlined short of it is a bust, fined by the heat as above. In the design's
     [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), under
     "Wasted or busted".
-    **On the C64** (mselin/Sleazeburg64#190): done, by the same table. With no game over yet, busted with less
-    than the fine takes all the money and play goes on.
+    **On the C64** (mselin/Sleazeburg64#190): done, by the same table, taken as the player goes down; with less
+    than the fine, the jail ending (mselin/Sleazeburg64#194).
 - Fighting on foot, by the design's
   [Fighting on foot](https://github.com/mselin/gta-c64/blob/main/specs/design.md#fighting-on-foot): fire uses
   the gun while there is ammo, then the knife if the player has one, otherwise fists. A punch knocks someone
@@ -495,13 +495,18 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   pixels a second, and the part of a bar that is not filled is dark grey only in whole characters, as a
   character has one colour. Nothing changes the money, health or ammo yet (heat, above): what does sets
   `status.changed`, and row 1 is drawn again. The jobs (#9) fill row 2.
-- **The jail ending** (#194): busted with less than the fine for the heat at the arrest, the game is over,
-  BUSTED AND BROKE, as in the browser game (the design's
+- **The jail ending** (#194, done): busted with less than the fine for the heat at the arrest, the game is
+  over, BUSTED AND BROKE, as in the browser game (the design's
   [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police), "Wasted
   or busted"). Wasted short of the hospital's $500 bill goes as a bust, so it ends the same way. With exactly the
-  fine, the player pays it all and plays on. Until then (#190), less than the fine takes all the money and play
-  goes on. The screen: BUSTED AND BROKE, `NO MONEY. NO BAIL. NO LAWYER.`, `THE SYSTEM WORKS. FOR SOMEBODY.`, and
-  a new game from it; its behind-bars picture is #11 (below), and a text-only screen will do before that.
+  fine, the player pays it all and plays on. The fine is taken as the player goes down (`police.down_io`), and
+  with less than it the money goes to $0 and `police.down_kind` is 2. The screen is text only, in the band
+  (`police.BAND`, rows 9-13) with no title sprites: `BUSTED AND BROKE`, `NO MONEY. NO BAIL. NO LAWYER.`,
+  `THE SYSTEM WORKS. FOR SOMEBODY.` and `FIRE: NEW GAME`. After the pause (`police.downed`) it waits for fire,
+  then a new game: $0, full health, no weapons, no heat, on foot at the police station with the BUSTED line
+  (`busted_io`, `station_at`). Where the C64 differs: the city goes on as it was (the traffic, the people, the
+  pickups and the jobs are not set up afresh), as there is no room to start it again; the behind-bars picture
+  is #11 (below).
 - Title screen, game-over and victory pictures.
   - **Changed in the browser game** (mselin/gta-c64#58): the title screen shows its text page for 10 seconds,
     then a sunset picture for 8, in turn: the owner's artwork with the SLEAZEBURG 64 logo, made C64-like, 320 ×
@@ -588,10 +593,10 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
 - **Flatlined without the hospital's bill is a bust** (#141, the browser game's mselin/gta-c64#118 and
   mselin/gta-c64#120). Wasted with less than $500 (`police.cant_pay`), the police take the weapons as they go
   down (`down_io`), and coming back (`back_io`) the player has full health and goes as busted (`busted_io`): the
-  fine by the heat (#190), out of the car if in one, at the police station. The banner still says FLATLINED. Where the
+  fine by the heat (#190, taken going down), out of the car if in one, at the police station. The banner still says FLATLINED. Where the
   C64 differs: the panel says only the forfeiture line, `BUSTED. YOUR WEAPONS ARE NOW EVIDENCE` (no room for
-  the design's `CAN'T PAY ST. INVOICE? THE POLICE CAN.` before it), and with less than the fine the game goes
-  on with no money, as for any bust here (no jail ending yet).
+  the design's `CAN'T PAY ST. INVOICE? THE POLICE CAN.` before it). With less than the fine, the jail ending
+  (#194), the banner then being the jail's.
 - **Backup** (#139, the browser game's mselin/gta-c64#138 and mselin/gta-c64#139). An officer on foot chasing
   the player (`police.on_foot`, so not down, heat above 0, within `FOOT_NOTICE`) calls `police.backup`: if
   `police.backup_wait` is 0 it sends up to `BACKUP_CARS` (2) police cars on patrol with their officer (not
