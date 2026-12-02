@@ -6,14 +6,17 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MW, NB, PB, PLAZA, WALK, generate } from './city.mjs';
-import { CAM_CHARS, CAM_CORNER, CAM_EVERY, CAM_LOOKS, CAM_TILES, RED_MULTI, camGlyph, camKind, camSpots, camTileAt } from './cams.mjs';
+import { BLD, FOUNT, GRASS, LOT, MW, NB, PB, PLAZA, ROAD, TREE, WALK, WATER, generate } from './city.mjs';
+import {
+  CAM_CHARS, CAM_CORNER, CAM_EVERY, CAM_LOOKS, CAM_SEE, CAM_TILES, RED_MULTI, SIGHT_BYTES, SIGHT_CELL, SIGHT_CELLS,
+  camGlyph, camKind, camSees, camSpots, camTileAt, camWallAt, sightAt, sightSays, sightTable,
+} from './cams.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'sleazeburg-cams-'));
 execFileSync(process.execPath, [new URL('./assets.mjs', import.meta.url).pathname, dir]);
 const read = (name) => readFileSync(join(dir, name));
 const [chars, tiles, map] = ['chars.bin', 'tiles.bin', 'map.bin'].map(read);
-const [chars128, tiles128, map128, looks] = ['chars128.bin', 'tiles128.bin', 'map128.bin', 'cams128.bin'].map(read);
+const [chars128, tiles128, map128, looks, sight] = ['chars128.bin', 'tiles128.bin', 'map128.bin', 'cams128.bin', 'cams128-sight.bin'].map(read);
 const types = generate().map;
 const spots = camSpots(types);
 const walk = map[2 * MW + 5]; // (a pavement tile: tools/assets.test.mjs)
@@ -100,4 +103,76 @@ test('a camera is black on a dark grey pole, its light red when lit, over the pa
     }
     assert.ok(pixels(under).every((r) => r.every((v) => v !== 2 && v !== 3)), 'nothing black or red in the pavement');
   }
+});
+
+test('a camera\'s view is stopped by buildings, trees and the edge of the world, not by water', () => {
+  const one = (t) => new Uint8Array(MW * MW).fill(t);
+  for (const t of [BLD, TREE]) assert.equal(camWallAt(one(t), 100, 100), true, `tile ${t}`);
+  for (const t of [ROAD, WALK, GRASS, WATER, LOT, PLAZA, FOUNT]) assert.equal(camWallAt(one(t), 100, 100), false, `tile ${t}`);
+  const road = one(ROAD);
+  for (const [x, y] of [[-1, 5], [5, -1], [MW * 16, 5], [5, MW * 16]]) assert.equal(camWallAt(road, x, y), true, `${x},${y}`);
+  assert.equal(camWallAt(road, MW * 16 - 1, MW * 16 - 1), false);
+  // Out to CAM_SEE and no further; a building's tile between hides what is behind it, but not what is before it.
+  const cam = { x: 400, y: 400 };
+  assert.equal(camSees(road, cam, 400 + CAM_SEE, 400), true);
+  assert.equal(camSees(road, cam, 401 + CAM_SEE, 400), false);
+  assert.equal(camSees(road, cam, 400 + 63, 400 + 63), true, '89 away');
+  assert.equal(camSees(road, cam, 400 + 64, 400 + 64), false, '90.5 away');
+  const wall = Uint8Array.from(road);
+  wall[(400 >> 4) * MW + (448 >> 4)] = BLD; // x 448-463
+  assert.equal(camSees(wall, cam, 440, 400), true);
+  assert.equal(camSees(wall, cam, 470, 400), false);
+  assert.equal(camSees(wall, cam, 400, 470), true, 'not in the way');
+});
+
+test('a camera\'s table holds what it sees from each cell\'s middle, and all it sees', () => {
+  assert.equal(SIGHT_BYTES, 72);
+  spots.forEach((spot) => {
+    const table = sightTable(types, spot), at = sightAt(spot);
+    assert.equal(at.x & (SIGHT_CELL - 1), 0);
+    assert.equal(at.y & (SIGHT_CELL - 1), 0);
+    for (let r = 0; r < SIGHT_CELLS; r++)
+      for (let c = 0; c < SIGHT_CELLS; c++) {
+        const x = at.x + c * SIGHT_CELL, y = at.y + r * SIGHT_CELL, sees = camSees(types, spot, x + 4, y + 4);
+        assert.equal(((table[r * 3 + Math.floor(c / 8)] << (c % 8)) & 128) !== 0, sees, `${spot.x},${spot.y}: cell ${c},${r}`);
+        for (const [u, v] of [[0, 0], [7, 0], [0, 7], [7, 7], [3, 5]]) assert.equal(sightSays(table, spot, x + u, y + v), sees);
+      }
+    // Everything it sees within the table: the table reaches past CAM_SEE each way.
+    assert.ok(at.x <= spot.x - CAM_SEE && at.x + SIGHT_CELLS * SIGHT_CELL > spot.x + CAM_SEE, `${spot.x}`);
+    assert.ok(at.y <= spot.y - CAM_SEE && at.y + SIGHT_CELLS * SIGHT_CELL > spot.y + CAM_SEE, `${spot.y}`);
+    assert.equal(sightSays(table, spot, at.x - 1, spot.y), false);
+    assert.equal(sightSays(table, spot, spot.x, at.y + SIGHT_CELLS * SIGHT_CELL), false);
+  });
+});
+
+test('to the pixel, the tables say what the cameras see nearly everywhere, and only one camera sees a place', () => {
+  // By cells of 8 pixels, a table is a little out at the edges of what a camera sees: here, how much, over every
+  // whole pixel within 100 of a camera.
+  let all = 0, agree = 0;
+  spots.forEach((spot) => {
+    const table = sightTable(types, spot);
+    for (let y = spot.y - 100; y <= spot.y + 100; y++)
+      for (let x = spot.x - 100; x <= spot.x + 100; x++, all++) if (camSees(types, spot, x, y) === sightSays(table, spot, x, y)) agree++;
+  });
+  assert.ok(agree / all > 0.975, `${((100 * agree) / all).toFixed(2)}% the same`);
+  // A table's cells reach no further than CAM_SEE and half a cell's diagonal from its camera; the cameras stand
+  // further apart than twice that, so the first that sees the player (js/cams.js's seenBy) is the only one.
+  for (const a of spots)
+    for (const b of spots)
+      if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 2 * (CAM_SEE + Math.SQRT2 * SIGHT_CELL / 2), `${a.x},${a.y} and ${b.x},${b.y}`);
+});
+
+test('bank 1 has the cameras\' places, their tables\' and the tables, in camSpots\' order', () => {
+  const n = spots.length;
+  assert.equal(sight.length, 8 * n + n * SIGHT_BYTES);
+  const word = (k, i) => sight[2 * k * n + i] | (sight[(2 * k + 1) * n + i] << 8);
+  const signed = (v) => (v >= 32768 ? v - 65536 : v);
+  spots.forEach((spot, i) => {
+    assert.equal(word(0, i), spot.x);
+    assert.equal(word(1, i), spot.y);
+    assert.equal(signed(word(2, i)), sightAt(spot).x);
+    assert.equal(signed(word(3, i)), sightAt(spot).y);
+    assert.deepEqual(sight.subarray(8 * n + i * SIGHT_BYTES, 8 * n + (i + 1) * SIGHT_BYTES), Buffer.from(sightTable(types, spot)));
+  });
+  assert.ok(spots.some((s) => sightAt(s).x < 0), 'a table off the map\'s left, kept as two\'s complement');
 });

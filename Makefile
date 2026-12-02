@@ -28,7 +28,8 @@ PRG       = build/sleazeburg64.prg
 MUSIC_PRG = build/sleazeburg64-music.prg
 INGAME_PRG = build/sleazeburg64-ingame.prg
 ASSETS    = build/chars.bin build/tiles.bin build/map.bin build/bar.bin build/hazard.bin \
-            build/chars128.bin build/tiles128.bin build/map128.bin build/cams128.bin
+            build/chars128.bin build/tiles128.bin build/map128.bin build/cams128.bin \
+            build/cams128-sight.bin
 TITLE_PIC = build/title.bin
 DISK      = build/sleazeburg64.d64
 C128_PRG  = build/sleazeburg128.prg
@@ -111,7 +112,7 @@ $(C128_GAME): $(SOURCES) $(ASSETS) $(C128_PIC) $(SONG) $(RADIO) $(RADIO128) tool
 
 $(C128_PRG): src/c128.asm src/bank1.asm src/assist.asm src/alarm.asm src/brakes.asm src/cams.asm src/radio-player.asm \
 		src/c64.inc $(C128_GAME) $(RADIO128) build/map128.bin build/tiles128.bin build/hazard.bin build/cams128.bin \
-		tools/pack.mjs tools/build-c128.sh
+		build/cams128-sight.bin tools/pack.mjs tools/build-c128.sh
 	tools/build-c128.sh $@ build/sleazeburg128-labels.txt
 	@ls -l $@
 
