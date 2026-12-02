@@ -17,6 +17,7 @@ const player = readFileSync(join(dir, 'player.bin'));
 const playerMade = readFileSync(join(dir, 'player-made.bin'));
 const playerAll = readFileSync(join(dir, 'player-all.bin'));
 const skaters = readFileSync(join(dir, 'skaters.bin'));
+const scooters = readFileSync(join(dir, 'scooters.bin'));
 const bar = readFileSync(join(dir, 'bar.bin'));
 
 test('the city is the same one as in the browser game', () => {
@@ -85,8 +86,9 @@ test('every tile has the kind its ground has in the city: buildings and trees ar
   for (let i = 0; i < map.length; i++) assert.equal(tiles[1280 + map[i]], kindOf[city.map[i]] ?? 0, `tile ${i % MW},${Math.floor(i / MW)}`);
 });
 
-test('the skaters (the riders): side on across a board along the way they go, then lying beside it', () => {
-  assert.equal(skaters.length, 5 * 64, 'four ways and lying');
+test('the skaters (classic\'s riders): side on across a board along the way they go, then lying beside it', () => {
+  assert.equal(skaters.length, 5 * 64, 'four ways and lying, as the scooter riders');
+  assert.equal(scooters.length, 5 * 64, 'Sleazeburg128 swaps them in place for modern');
   const px = (f, m, r) => (skaters[f * 64 + r * 3 + (m >> 2)] >> (6 - 2 * (m & 3))) & 3; // multicolour pixel m of row r
   const box = (f) => {
     let w = 0, h = 0;
@@ -102,6 +104,7 @@ test('the skaters (the riders): side on across a board along the way they go, th
   }
   // Going west is going east turned half round: the face is to the right of the way they go, either way.
   for (let r = 0; r < 20; r++) for (let m = 0; m < 12; m++) assert.equal(px(2, 11 - m, 19 - r), px(0, m, r), `pixel ${m},${r}`);
+  for (let f = 0; f < 5; f++) assert.ok(!skaters.subarray(f * 64, f * 64 + 63).equals(scooters.subarray(f * 64, f * 64 + 63)), `frame ${f} is not the scooter rider's`);
 });
 
 test('the car looks the same turned a quarter turn: its 16 directions are one shape rotated', () => {

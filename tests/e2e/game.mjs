@@ -68,6 +68,8 @@ assets.playerMade = readFileSync(join(ROOT, 'build/player-made.bin')); // for ea
 assets.people = readFileSync(join(ROOT, 'build/people.bin')); // the passers-by's 20 frames
 assets.pickups = readFileSync(join(ROOT, 'build/pickups.bin')); // the five pickups
 assets.skaters = readFileSync(join(ROOT, 'build/skaters.bin')); // the riders, skaters: four ways, then lying
+assets.scooters = readFileSync(join(ROOT, 'build/scooters.bin')); // modern's, scooter riders (Sleazeburg128)
+assets.riders = assets.skaters; // the riders' frames as the program has them (people-model.mjs, setRiders)
 const marker = readFileSync(join(ROOT, 'build/marker.bin'));
 assets.marker = marker.subarray(0, 64); // the paint shop's marker, a P
 assets.sign = marker.subarray(64, 128); // the S beside the arrow to it
@@ -81,7 +83,7 @@ export function arrowFrame(k) {
   return f;
 }
 export const PICKUP_SPRITE = 0x0c40 / 64;
-export const RIDER_SPRITE = 0x0d80 / 64; // the riders, skaters: four ways, then lying
+export const RIDER_SPRITE = 0x0d80 / 64; // the riders, skaters or scooter riders: four ways, then lying
 export const MARKER_SPRITE = 0x0ec0 / 64; // the paint shop's marker
 export const SIGN_SPRITE = 0x0f00 / 64; // the S beside the arrow
 export const ARROW_SPRITE = 0x0f40 / 64; // the arrow, its way copied in (after the S)
@@ -94,7 +96,7 @@ export const PEOPLE_SPRITE = 0x2000 / 64;
 export function spriteData(pointer) {
   if (pointer === MARKER_SPRITE) return assets.marker.subarray(0, 63);
   if (pointer === SIGN_SPRITE) return assets.sign.subarray(0, 63);
-  if (pointer >= RIDER_SPRITE && pointer < RIDER_SPRITE + 5) return assets.skaters.subarray((pointer - RIDER_SPRITE) * 64, (pointer - RIDER_SPRITE) * 64 + 63);
+  if (pointer >= RIDER_SPRITE && pointer < RIDER_SPRITE + 5) return assets.riders.subarray((pointer - RIDER_SPRITE) * 64, (pointer - RIDER_SPRITE) * 64 + 63);
   if (pointer === BULLET_SPRITE) return assets.bullet;
   if (pointer >= HONK_SPRITE) return assets.chars.subarray(pointer * 64 - CHARSET, pointer * 64 - CHARSET + 63);
   if (pointer >= PEOPLE_SPRITE) return assets.people.subarray((pointer - PEOPLE_SPRITE) * 64, (pointer - PEOPLE_SPRITE) * 64 + 63);

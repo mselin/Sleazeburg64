@@ -15,7 +15,8 @@
 ; - copies the car radio's tunes and players (src/bank1.asm, after the game in this file) to RAM bank 1, with a
 ;   loop in common RAM (COMMON_AT), and bank 1's NMI and IRQ vectors to an rti;
 ; - copies the rest of itself to COPY_AT, above all of it, and from there the game down to $0801, where it
-;   starts it as Sleazeburg 64's BASIC line would.
+;   starts it as Sleazeburg 64's BASIC line would. It reads in preset B, all RAM, as the game's end in this file
+;   runs past $d000, then puts preset A back.
 ;
 ; The file must end before $ff00: what is loaded to $ff00-$ff04 goes to the MMU.
 
@@ -71,6 +72,7 @@ take            sei
                 jmp COPY_AT
 
 mover           .logical COPY_AT
+                sta MMU_LOAD_B          ; all RAM: the game's end in this file is under the I/O area
                 ldy #PAGES              ; whole pages: what is copied past the game's end is left over from here
                 ldx #0
 -
@@ -82,6 +84,7 @@ to              sta GAME_HOME,x
                 inc to + 2
                 dey
                 bne -
+                sta MMU_LOAD_A          ; I/O at $d000 again, as the game starts
                 jmp game.start
                 .endlogical
 mover_end
