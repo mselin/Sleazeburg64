@@ -24,15 +24,11 @@ One pull request per stage, each merged when green.
    and bank 1 carried packed (#211; ear check #212); the radio's dial into bank 1 (#213); hazard lights on an
    alarmed car (#216; eye check #215).
 5. GAGGLE cameras at crossings (design.md "GAGGLE cameras", ~752-785; js/cams.js in gta-c64, read-only).
-   a) Places and look. **Done on the branch; PR to open.** tools/cams.mjs (camSpots, the browser's rule) and
-   its unit test; tools/assets.mjs also writes C128-only map128/tiles128/chars128.bin (the 17 spots tiles 78
-   (kind A: the camera in the top-left character, 118) and 79 (kind B: top-right, 119), walk's otherwise, kind
-   4, RED|8) and cams128.bin (the looks); main.asm/waiting.asm/brakes.asm read the 128 files under C128.
-   Classic: chars 118/119 stay walk's. Modern: bank 1's src/cams.asm draws them (RCR $0f), lit while its clock
-   (0-99, a frame on each bottom IRQ) is below 34. Check: unit tests, tests/e2e/cams128.test.mjs, `make
-   test-c128` green, the C64 prg identical to $S/base.
+   a) Places and look. **Merged #217** (eye check #218): tools/cams.mjs (camSpots), tools/assets.mjs's
+   map128/tiles128/chars128.bin (tiles 78/79, chars 118/119) and cams128.bin (the looks); bank 1's
+   src/cams.asm draws them on modern, lit while its clock (0-99) is below 34.
    b) Sight, reports (x1.5, the next police car at once, CAM_SEEN every 6 s, flash 1 s), reckless driving
-   (crime 2: >125 road, >60 pavement, 4 s per camera), watching holds the heat. Not started.
+   (crime 2: >125 road, >60 pavement, 4 s per camera), watching holds the heat. **In progress** (Next).
    c) Tampering (car >15 into it, a bullet), the warble alarm 3 s, crime 4, CAM_TAMPER, dark (CAM_DOWN), back
    up 120 s later off screen. Not started.
 6. Docs: ROADMAP, NOTES (#205, #207, #212, #215, the cameras' eye check); close #175. Not started.
@@ -100,8 +96,8 @@ One pull request per stage, each merged when green.
 ## Changes
 
 - Sleazeburg64: stages 1, 2, 3a, 3b, 4a, 4b-i, 4b-ii merged (#204, #206, #208, #210, #211, #213, #216).
-  Branch `claude/confident-euler-70sqzi` from main dc2c6cc: 5a. Issues: #205 (get-out late frame), #207 (3a),
-  #212 (the sounds' ear check), #215 (the hazard lights' eye check).
+  5a merged #217 (29fc623). Branch `claude/confident-euler-70sqzi` at main 29fc623: 5b. Issues: #205 (get-out
+  late frame), #207 (3a), #212 (the sounds' ear check), #215 (hazard lights' eye check), #218 (cameras' eye).
 - Web (the owner's "c128 sleazeburg web display proportions are wrong"): **merged #209** (d8a6f82). The core draws
   the 40-column screen at 2 pixels per C64 pixel but reports the one-pixel shape; site/c128/play.html's EJS_ready
   wraps EJS_GameManager's getRetroArchCfg to add RetroArch's 4:3. Unverified in a browser; asked on #200.
@@ -139,11 +135,22 @@ One pull request per stage, each merged when green.
 
 ## Next
 
-Ship 5a: commit, push, PR "Part of #175: GAGGLE cameras' places and look", merge when green; open the eye-check
-issue (red not light red, 8 rows not 11, the pole up to 2 px off, cameras 7 and 16 drawn in their tile's top
-character, 3-4 px high). Then 5b (sight, reports, reckless driving, watching), 5c, stage 6 docs. Camera spots:
-all 17 WALK, x&15 = 6 (kind A) or 10 (kind B: 7, 15, 16); only (5,7) and (14,16) can share a screen. Remove
-worktrees $S/base, $S/main128, $S/webfix and $S/headsrc at the end of #175.
+5b, designed (browser: js/cams.js; a crime the camera sees x1.5, hurry = police.chase_wait 0; the sidewalk line
+said before its crime; top-ups (police.asm:929 officer_down, :1036 cruiser) unboosted). Room: io_late 3 bytes;
+bank-0 gaps $3d45-$3d7f (59), $44ec-$44ff (20), $3735-$3747 (19). Common: status heat/points/cool $eb9e-$eba2,
+player_at $0400, cam_lo/hi zp $02-$05 (window top-left), car.ground $7f (4 = pavement/plaza), foot.on $56c.
+1. tools/cams.mjs: per camera a 24x24-cell (8 px) sight table from sees() (d<=90, wall every 4 px), unit tests.
+2. Bank 0 (`.if C128 != 0`): `jsr boost` at status.heat_a: if cam_flat, clear it; else if CAM_SEES (common,
+   $ff none) valid: CAM_SAW = it, A += A/2 rounded up, chase_wait = 0, CAM_MARK = 1; then A = max(A,
+   cam_least), cam_least = 0. say's `jmp said` -> said128 (CAM_MARK = 0). take_io: jack128 (cam_least = the
+   gap to 2 if heat < 2, A = 32). add_flat for the top-ups. pave_io: say first, then heat_a. A per-pass hook:
+   CAM_CRIME (from bank 1) -> add_heat. C64 prg identical.
+3. Bank 1 cams.asm per fresh frame, modern: sight (first camera whose table holds player_at's cell); watching
+   (heat>0 and seen: cool = 450); reckless (in a car, |fwd|>640 or ground 4 and >307, 200 frames per camera,
+   CAM_CRIME = 4); on CAM_SAW: flash 50 frames, a CAM_SEEN line if 300 frames since the last and CAM_MARK
+   still 1; per kind, the on-screen camera's look (flashing: lit in clock mod 25 7-12, 19-24).
+4. cams-model.mjs and e2e tests (sight, x1.5, hurry, line, flash, reckless, watching, top-ups); `make
+   test-c128` green. Then 5c, stage 6. Remove worktrees $S/base, $S/main128, $S/webfix, $S/headsrc at the end.
 
 ## Subagent files
 
