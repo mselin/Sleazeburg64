@@ -42,7 +42,7 @@ const run = (body) =>
     assert.equal((await vice.read(RIDER_COL))[0], P.SCOOTER, 'modern');
     assert.equal((await vice.read(L['people.rider_spd']))[0], P.SCOOT_SPEED, "the scooter riders' speed");
     setRiders(true);
-    const w = new World({ honk: false, traffic: { spawn: false } });
+    const w = new World({ honk: false, traffic: { spawn: false }, cams: { F: file.labels, modern: true } });
     await pass(vice, L, w, 0, 'first');
     await body(vice, w);
   }, { machine: 'c128' });

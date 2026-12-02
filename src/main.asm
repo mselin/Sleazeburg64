@@ -42,6 +42,15 @@ MEMORY          = C128 != 0 ? MMU_CR : CPU_PORT ; where the memory configuration
 COPY_END        = C128 != 0 ? MMU_CR : $fffa ; what start copies a page at a time ends before this
                 .cerror C128 != 0 && (VIEWER != 0 || MUSIC != 0), "Sleazeburg128 is the game only"
                 .cerror MUSIC != 0 && VIEWER == 0, "only the city viewer can have a tune: the game's code is at $e000"
+.if C128 != 0                           ; the city: Sleazeburg128's has the GAGGLE cameras' tiles and characters
+CITY_CHARS_FILE = "chars128.bin"        ; (tools/cams.mjs); the C64's has none
+CITY_TILES_FILE = "tiles128.bin"
+CITY_MAP_FILE   = "map128.bin"
+.else
+CITY_CHARS_FILE = "chars.bin"
+CITY_TILES_FILE = "tiles.bin"
+CITY_MAP_FILE   = "map.bin"
+.endif
 .if MUSIC != 0
                 .include "tune-ingame.inc"
 .endif
@@ -773,6 +782,7 @@ ALARM_COP       = radio.car_cop
 ALARM_PLAYER_AT = player_at
 ALARM_ANGLE     = car.angle + 1         ; (and its hazard lights: which way the alarmed car faces)
 ALARM_T_FACE    = traffic.face
+CAMS_GLYPHS     = charset + CAM_CHAR * 8 ; (for bank1.asm's GAGGLE cameras, src/cams.asm: the characters it draws)
 SHOW_PLAYER     = radio.show            ; sprite 0, and the player's alarmed car's hazard lights (src/dial.asm)
 SHADE           = radio.shade           ; a car's colour, and an alarmed car's hazard lights listed after it
 NEXT_SX         = frame.next_sx         ; (sprite 0 next frame, for radio.show: radio has a frame of its own)
@@ -873,21 +883,23 @@ bss_end
                 * = $3800
 RADIO_CHAR      = 120                   ; (tools/assets.mjs: RADIO_FIRST_CHAR, HONK_FIRST_CHAR)
 HONK_CHAR       = 184
+CAM_CHAR        = 118                   ; Sleazeburg128: the GAGGLE cameras' characters, 118 and 119 (tools/cams.mjs)
+                .cerror C128 != 0 && CAM_CHAR + 2 > RADIO_CHAR, "the cameras' characters run into the car radio's"
 .if C128 != 0                           ; Sleazeburg128: an alarmed car's hazard lights, a sprite frame just before
 HAZARD_FRAME    = charset + HONK_CHAR * 8 - 64 ; Big Honk's characters, in the room the city never shows; bank 1
 HAZARD_SPRITE   = (HAZARD_FRAME & $3fff) / 64 ; draws it for the alarmed car's direction (src/alarm.asm's hazard)
 HAZARD_LIT      = HAZARD_FRAME + 63     ; and its last byte, which the video chip does not show: 1 while lit
 .endif
 .if VIEWER == 0                         ; (in the game, the font's blank characters 27-31 and 59, which no text
-charset         .binary "chars.bin", 0, 27 * 8 ; uses, hold some of the helicopter)
+charset         .binary CITY_CHARS_FILE, 0, 27 * 8 ; uses, hold some of the helicopter)
                 .dsection heli_font
                 .cerror * > charset + 32 * 8, "too much in the font's characters 27-31"
                 .fill charset + 32 * 8 - *, 0
-                .binary "chars.bin", 32 * 8, 27 * 8
+                .binary CITY_CHARS_FILE, 32 * 8, 27 * 8
                 .dsection heli_font2
                 .cerror * > charset + 60 * 8, "too much in the font's character 59"
                 .fill charset + 60 * 8 - *, 0
-                .binary "chars.bin", 60 * 8, (RADIO_CHAR - 60) * 8
+                .binary CITY_CHARS_FILE, 60 * 8, (RADIO_CHAR - 60) * 8
                 .dsection radio_code    ; the car radio's code, in characters 120-183 (tools/assets.mjs keeps the
 .if C128 != 0                           ; city's before)
                 .cerror * > HAZARD_FRAME, "the car radio's code runs into the hazard lights' frame"
@@ -895,7 +907,7 @@ charset         .binary "chars.bin", 0, 27 * 8 ; uses, hold some of the helicopt
 .endif
                 .cerror * > charset + HONK_CHAR * 8, "the car radio's code runs into Big Honk"
                 .fill charset + HONK_CHAR * 8 - *, 0
-                .binary "chars.bin", HONK_CHAR * 8
+                .binary CITY_CHARS_FILE, HONK_CHAR * 8
 .else
 charset         .binary "chars.bin"     ; font in 0-63, tile characters after
 .endif
@@ -904,7 +916,7 @@ charset         .binary "chars.bin"     ; font in 0-63, tile characters after
 ; table's page holds other things (.section tile_room1-6): the panel's messages, and code.
 TILE_ROOM       = 80                    ; (the city has 78: 2 to spare; 80 since 29 November 2026, for the helicopter)
 room            .macro table, number
-                .binary "tiles.bin", \table * 256, TILE_ROOM
+                .binary CITY_TILES_FILE, \table * 256, TILE_ROOM
 .if VIEWER == 0                         ; (the viewer keeps them with its code: it has room, and its test sees
                 .dsection tile_room\number      ; the tables by tile whole)
 .endif

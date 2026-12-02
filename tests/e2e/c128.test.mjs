@@ -154,8 +154,9 @@ test('Sleazeburg128 in C128 mode: the title picture, then fire starts the game i
     await screenshot(vice, 'screenshot-c128-title.png');
     await vice.joystick(JOY.FIRE);
     await vice.runTo(L.ready);
-    // From here as the C64's: the program held to the models (play.mjs) frame by frame.
-    const w = new World();
+    // From here as the C64's: the program held to the models (play.mjs) frame by frame; on classic, the GAGGLE
+    // cameras' characters the pavement (cams-model.mjs).
+    const w = new World({ cams: { F: file.labels, modern: false } });
     await pass(vice, L, w, 0, 'first');
     assert.equal((await vice.read(MMU_CR))[0], 0x3e, 'RAM bank 0 everywhere, I/O at $d000');
     assert.equal((await vice.read(MMU_MCR))[0] & 0x40, 0, 'still in C128 mode');

@@ -76,7 +76,8 @@ play_it         ldx playing
 call_play       jsr $ffff               ; (the tune's player)
                 jsr assist.frame        ; and modern's driver assistance (src/assist.asm) ...
                 jsr sounds.frame        ; ... and its sounds and car alarms (src/alarm.asm) ...
-                jsr sounds.hazard       ; ... and the alarmed car's hazard lights
+                jsr sounds.hazard       ; ... and the alarmed car's hazard lights ...
+                jsr cams.frame          ; ... and the GAGGLE cameras' look (src/cams.asm)
                 jmp dial.after          ; (the next tune if this one has ended, and row 3: A = off)
 
 flags           .byte 0
@@ -202,4 +203,5 @@ off             .byte 0                 ; 1: the music off (M)
 
                 .include "assist.asm"
                 .include "alarm.asm"
-                .include "brakes.asm"
+                .include "cams.asm"
+                .include "brakes.asm"   ; (last: its init's tables go after it: src/c128.asm checks)
