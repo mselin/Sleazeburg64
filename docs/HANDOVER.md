@@ -118,7 +118,7 @@ One pull request per stage, each merged when green.
 - Stage 4b-ii: `node --test "tools/*.test.mjs"` 64/64; `make` + cmp: the C64 prg identical to $S/base; the new
   assist128 hazard test passes alone (the player's car: 50 frames, 24 lit, sprite 0 and the list, every frame's
   picture against the model; a car left, face 9: listed after it, its frame; the alarm ended: no lights);
-  `make test-c128`: RESULT_PENDING.
+  `make test-c128` 27/27 in 2m28s.
 - Unverified by eye: how the lights look; the player's car on a multiplexed sprite in front of or behind
   others with each note; a crowded line dropping it.
 - Unverified: a real C128D (keyboard read, timing, the braking's feel); the play page in a browser (#200).
