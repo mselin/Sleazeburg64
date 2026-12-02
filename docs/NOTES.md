@@ -181,11 +181,26 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     tests make: `status.digit` there overflowed it), `boot` 10, `io_more` 1, `io_code` (`$d000`-`$d5eb`,
     waiting at `$2000`-`$25eb`, up to the player's frames at `$2600`) 20. `io_late` starts at `$d900` (the texts after it).
   - The push aside (28 November 2026, `people.push_io`, with `people.hunting` beside it as `people.car_under`,
-    both behind one gate, `people.car_io`) is in `io_more`, which now runs to `IO_LATE` at `$dac0` (it need not
+    both behind one gate, `people.car_io`) is in `io_more`, which now runs to `IO_LATE` at `$dabd` (`$dac0` until the jail ending) (it need not
     start a page: the texts after it are copied up in whole pages, the last over the start of `EXTRA_CODE`,
     which is copied after them). Code there that adds heat calls `status.heat_a`, never `crime` or
     `status.add_heat`: a second gate would switch the I/O area back in under it. Left: `io_more` 19 bytes, the
     texts 55 (to `$dfff`), `EXTRA_CODE` 34 (moving `hunting` out gave it 14, and #123 10 more).
+  - The jail ending (2 December 2026, #194) needed about 120 bytes with almost none anywhere. Where they came from:
+    the panel's messages are no longer padded to 40 characters (`status.say` blanks `msg_buf` first, in
+    `MORE_CODE` as `say_more`, which is now full, and `status.most_of` is negative for one shorter than the
+    row: nothing to scroll); `m6` stays in `io_more` and the rest of those there moved to `io_text`; the title's
+    tables (`police.title_lo` to `title_colour`) are in the last 10 bytes of the font's spare room
+    (`heli_font`); `status.goal_text` is in `radio_data`; BUSTED is the jail's first line (`police.r2`); and
+    `IO_LATE` went down 3 bytes, as the boot image's copy of `io_late` and the texts must end by
+    `heli.ROWS_B`. The band's lines are one table (`police.line`: each line's place, its last character with
+    bit 7 set, bit 6 too on the last line). The end of the pause (`police.come_back`) is in two pieces: the
+    first in `low_code` here but in `extra_late` in Sleazeburg128, whose `low_code` has no room, as the C64's
+    packed copy had 1 byte too few for it in `extra_late`. Left: the packed copy a few bytes (28370 unpacked, of
+    28416), the texts 3, `MORE_CODE` none, the font's spare room none. The autopilot build's `input.read` is 10
+    bytes longer, so it ran 9 into `PEOPLE_FRAMES`: on the C64, `gun.own`, `who` and `high` went to `tile_room5`
+    and `police.io_open` to `tile_room2` (both now full), which leaves `low_code` 12 bytes, 2 in the autopilot
+    build.
   - Officer down (28 November 2026, #8) needed about 150 bytes where there were few, so the inits that start
     runs once moved into three places written only later: the police cars' frames at `COP_FRAMES` (`$0f80`,
     128 bytes, written only once a lit car's frame is made there: `status.init`, `people.init` and `gun.init`,

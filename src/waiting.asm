@@ -38,6 +38,7 @@ more_image
 .if CROWD != 0
                 .dsection people_more
 .endif
+                .dsection say_more
 more_end
                 .endlogical
 top_image
