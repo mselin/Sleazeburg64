@@ -18,7 +18,7 @@
 #
 #   make c128       build build/sleazeburg128.prg (RUN"SLEAZEBURG 128" on a C128) and build/sleazeburg128.d64
 #   make test-c128  only its end-to-end tests (tests/e2e/c128.test.mjs, radio128.test.mjs, riders128.test.mjs,
-#                   assist128.test.mjs), in a headless x128; the C128's ROMs are fetched into .cache/ as the C64's
+#                   assist128.test.mjs, cams128.test.mjs), in a headless x128; the C128's ROMs are fetched into .cache/ as the C64's
 #                   are (tests/e2e/vice.mjs). make e2e runs them too.
 
 ASM      ?= 64tass
@@ -27,7 +27,8 @@ VICE     ?= x64sc
 PRG       = build/sleazeburg64.prg
 MUSIC_PRG = build/sleazeburg64-music.prg
 INGAME_PRG = build/sleazeburg64-ingame.prg
-ASSETS    = build/chars.bin build/tiles.bin build/map.bin build/bar.bin build/hazard.bin
+ASSETS    = build/chars.bin build/tiles.bin build/map.bin build/bar.bin build/hazard.bin \
+            build/chars128.bin build/tiles128.bin build/map128.bin build/cams128.bin
 TITLE_PIC = build/title.bin
 DISK      = build/sleazeburg64.d64
 C128_PRG  = build/sleazeburg128.prg
@@ -45,7 +46,7 @@ DEFS     ?=
 
 all: $(PRG) $(DISK)
 
-$(ASSETS) &: tools/assets.mjs tools/city.mjs tools/font.mjs
+$(ASSETS) &: tools/assets.mjs tools/city.mjs tools/font.mjs tools/cams.mjs
 	$(NODE) tools/assets.mjs build
 
 # The title page's picture (src/title-page.asm): the browser game's, made a C64 multicolour bitmap, packed,
@@ -108,8 +109,9 @@ test-music: music
 $(C128_GAME): $(SOURCES) $(ASSETS) $(C128_PIC) $(SONG) $(RADIO) $(RADIO128) tools/pack.mjs tools/build-game.sh
 	tools/build-game.sh $@ build/labels128.txt -D TITLE=1 -D C128=1 $(DEFS)
 
-$(C128_PRG): src/c128.asm src/bank1.asm src/assist.asm src/alarm.asm src/brakes.asm src/radio-player.asm src/c64.inc \
-		$(C128_GAME) $(RADIO128) build/map.bin build/tiles.bin build/hazard.bin tools/pack.mjs tools/build-c128.sh
+$(C128_PRG): src/c128.asm src/bank1.asm src/assist.asm src/alarm.asm src/brakes.asm src/cams.asm src/radio-player.asm \
+		src/c64.inc $(C128_GAME) $(RADIO128) build/map128.bin build/tiles128.bin build/hazard.bin build/cams128.bin \
+		tools/pack.mjs tools/build-c128.sh
 	tools/build-c128.sh $@ build/sleazeburg128-labels.txt
 	@ls -l $@
 
@@ -122,7 +124,7 @@ c128: $(C128_PRG) $(C128_DISK)
 
 test-c128: $(ASSETS) $(SONG) $(RADIO) $(RADIO128) c128
 	$(NODE) --test --test-concurrency=1 tests/e2e/c128.test.mjs tests/e2e/radio128.test.mjs tests/e2e/riders128.test.mjs \
-		tests/e2e/assist128.test.mjs
+		tests/e2e/assist128.test.mjs tests/e2e/cams128.test.mjs
 
 run: $(PRG)
 	$(VICE) -autostartprgmode 1 -joydev2 1 $(PRG)

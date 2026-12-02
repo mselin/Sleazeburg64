@@ -41,12 +41,18 @@ export const SPRITE_MULTI = [BLACK, YELLOW];
 
 const ASMFLAGS = ['--cbm-prg', '--ascii', '--quiet', '-Wall', '-Wno-implied-reg'];
 
-if (!['player-all.bin', 'hazard.bin'].every((f) => existsSync(join(ROOT, 'build', f)))) execFileSync(process.execPath, ['tools/assets.mjs', 'build'], { cwd: ROOT });
+if (!['player-all.bin', 'hazard.bin', 'cams128.bin'].every((f) => existsSync(join(ROOT, 'build', f)))) execFileSync(process.execPath, ['tools/assets.mjs', 'build'], { cwd: ROOT });
 export const assets = {
   chars: readFileSync(join(ROOT, 'build/chars.bin')),
   tiles: readFileSync(join(ROOT, 'build/tiles.bin')),
   map: readFileSync(join(ROOT, 'build/map.bin')),
 };
+/**
+ * Sleazeburg128's city: the C64's with the GAGGLE cameras' tiles and characters (tools/cams.mjs), which on classic
+ * look as the C64's does; `looks`, how bank 1 draws the cameras' characters (cams-model.mjs).
+ */
+export const assets128 = Object.fromEntries(['chars', 'tiles', 'map'].map((k) => [k, readFileSync(join(ROOT, `build/${k}128.bin`))]));
+assets128.looks = readFileSync(join(ROOT, 'build/cams128.bin'));
 assets.car = readFileSync(join(ROOT, 'build/car.bin'));
 assets.bar = readFileSync(join(ROOT, 'build/bar.bin')); // a lit police car's light bar: by row 6-14, by way 0-7, half of it
 /**
@@ -166,15 +172,18 @@ export async function withProgram(prg, body, options = {}) {
   }
 }
 
-/** The character the city has at a character position (each tile is two by two characters). */
-export function cityChar(col, row) {
-  const tile = assets.map[(row >> 1) * MAP_SIZE + (col >> 1)];
-  return assets.tiles[((row & 1) * 2 + (col & 1)) * 256 + tile];
+/**
+ * The character the city has at a character position (each tile is two by two characters); `city` the C64's
+ * (assets) or Sleazeburg128's.
+ */
+export function cityChar(col, row, city = assets) {
+  const tile = city.map[(row >> 1) * MAP_SIZE + (col >> 1)];
+  return city.tiles[((row & 1) * 2 + (col & 1)) * 256 + tile];
 }
 
 /** What colour memory should hold at a character position: the colour of the tile it is part of. */
-export function cityColour(col, row) {
-  return assets.tiles[1536 + assets.map[(row >> 1) * MAP_SIZE + (col >> 1)]];
+export function cityColour(col, row, city = assets) {
+  return city.tiles[1536 + city.map[(row >> 1) * MAP_SIZE + (col >> 1)]];
 }
 
 /**
@@ -182,15 +191,15 @@ export function cityColour(col, row) {
  * the colours colour memory should have for them. Columns that are off the east edge of the city are never
  * visible, so they are left out (null) and not compared.
  */
-export function expectedScreen(x, y) {
+export function expectedScreen(x, y, city = assets) {
   const col0 = x >> 3, row0 = y >> 3;
   const chars = [], colours = [];
   for (let r = 0; r < ROWS; r++)
     for (let c = 0; c < 40; c++) {
       const inside = col0 + c < MAP_SIZE * 2;
-      const ch = inside ? cityChar(col0 + c, row0 + r) : null;
+      const ch = inside ? cityChar(col0 + c, row0 + r, city) : null;
       chars.push(ch);
-      colours.push(inside ? cityColour(col0 + c, row0 + r) : null);
+      colours.push(inside ? cityColour(col0 + c, row0 + r, city) : null);
     }
   return { chars, colours };
 }
@@ -218,9 +227,12 @@ export async function copyInTime(vice, labels, note = () => {}) {
   if (taken) assert.ok(taken === 1 && to < 48, `the copy was done at line ${to}, ${taken} bottom interrupts after its frame was published at line ${from}`);
 }
 
-/** Compare a screen's city rows and colour memory with what they should be for a window position. */
-export async function screenMismatches(vice, x, y, labels) {
-  const wanted = expectedScreen(x, y);
+/**
+ * Compare a screen's city rows and colour memory with what they should be for a window position (`city` the
+ * C64's, assets, or Sleazeburg128's).
+ */
+export async function screenMismatches(vice, x, y, labels, city = assets) {
+  const wanted = expectedScreen(x, y, city);
   const chars = await vice.read(await frontScreen(vice, labels), ROWS * 40);
   const colours = await vice.read(COLOUR_RAM, ROWS * 40);
   const wrong = [];
@@ -255,10 +267,11 @@ export function expectedReadout(x, y) {
  * drawn from the map and the character set, pixel by pixel: it does not care how the program got it there.
  * The panel is drawn from what is in its rows of screen and colour memory, so this checks where and how it
  * is shown; what it says is checked separately. `sprites` is one sprite or a list, the one in front first:
- * each { x, y, colour, bitmap }, with multicolour true for a multicolour one.
+ * each { x, y, colour, bitmap }, with multicolour true for a multicolour one. `city` is the C64's (assets) or
+ * Sleazeburg128's, its character set as the program has it (cams-model.mjs's city()).
  */
-export function expectedPicture(x, y, panelCodes, panelColours, sprites = []) {
-  const { chars } = assets;
+export function expectedPicture(x, y, panelCodes, panelColours, sprites = [], city = assets) {
+  const { chars } = city;
   const list = sprites === null ? [] : Array.isArray(sprites) ? sprites : [sprites];
   return (px, line) => {
     if (line < 55 || line > 246 || (line > 215 && line < 223)) return BLACK; // borders, and the black band
@@ -275,9 +288,9 @@ export function expectedPicture(x, y, panelCodes, panelColours, sprites = []) {
         } else if ((byte >> (7 - (i & 7))) & 1) return sprite.colour;
       }
       const wx = x + px - 31, wy = y + line - 55;
-      const ch = cityChar(wx >> 3, wy >> 3);
+      const ch = cityChar(wx >> 3, wy >> 3, city);
       const pair = (chars[ch * 8 + (wy & 7)] >> (6 - 2 * ((wx & 7) >> 1))) & 3;
-      return [DARK_GREY, LIGHT_GREY, BLACK, cityColour(wx >> 3, wy >> 3) & 7][pair];
+      return [DARK_GREY, LIGHT_GREY, BLACK, cityColour(wx >> 3, wy >> 3, city) & 7][pair];
     }
     const at = ((line - 223) >> 3) * 40 + ((px - 24) >> 3);
     const bit = (chars[panelCodes[at] * 8 + ((line - 223) & 7)] >> (7 - ((px - 24) & 7))) & 1;
@@ -285,11 +298,14 @@ export function expectedPicture(x, y, panelCodes, panelColours, sprites = []) {
   };
 }
 
-/** The pixels that differ between what VICE drew and the model, as up to five descriptions and a count. */
-export async function pictureMismatches(vice, x, y, sprites = []) {
+/**
+ * The pixels that differ between what VICE drew and the model, as up to five descriptions and a count (`city` as
+ * expectedPicture's).
+ */
+export async function pictureMismatches(vice, x, y, sprites = [], city = assets) {
   const panelCodes = await vice.read(PANEL_SCREEN + ROWS * 40, 120);
   const panelColours = await vice.read(COLOUR_RAM + ROWS * 40, 120);
-  const wanted = expectedPicture(x, y, panelCodes, panelColours, sprites);
+  const wanted = expectedPicture(x, y, panelCodes, panelColours, sprites, city);
   const shown = await vice.display();
   const wrong = [];
   let count = 0;

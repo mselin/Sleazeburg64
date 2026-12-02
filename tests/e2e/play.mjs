@@ -14,6 +14,7 @@ import { Pickups, readPickups } from './pickups-model.mjs';
 import { H, Heat, readHeat } from './heat-model.mjs';
 import { Heli, readHeli } from './heli-model.mjs';
 import { Assist, assistState, readAssist } from './assist-model.mjs';
+import { Cams, readCams } from './cams-model.mjs';
 import { JOY } from './vice.mjs';
 
 export const START = [9 * 16, 8 * 16]; // the window's top left corner at start; the car is in its middle
@@ -105,16 +106,20 @@ export const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.a
  * The models of everything that moves, starting as the program does. `honk` false leaves Big Honk out (a
  * build with HONK=0); `traffic` are the traffic model's options; nobody walks by in a build with SPAWN=0;
  * `pickups` false leaves the pickups out (a build with ITEMS=0). `assist`, the labels of the whole of
- * Sleazeburg128 (src/c128.asm), is for a game on modern: its driver assistance (assist-model.mjs) too.
+ * Sleazeburg128 (src/c128.asm), is for a game on modern: its driver assistance (assist-model.mjs) too, and its
+ * GAGGLE cameras. `cams` { F, modern } is for the cameras of a game of Sleazeburg128 without the driver
+ * assistance's model (cams-model.mjs): they draw on the city, so the picture is Sleazeburg128's.
  */
 export class World {
-  constructor({ honk = true, traffic = {}, pickups = true, assist = null } = {}) {
+  constructor({ honk = true, traffic = {}, pickups = true, assist = null, cams = null } = {}) {
     this.people = new People({ arrive: traffic.spawn !== false });
     this.car = new Car(START[0] + CENTRE_X, START[1] + CENTRE_Y);
     this.player = new Player(this.car);
     this.cam = new Camera(...START);
     this.traffic = new Traffic({ ...traffic, modern: !!assist });
     if (assist) Object.assign((this.assist = new Assist()), { F: assist }); // (after each pass: bank 1's)
+    const c128 = cams ?? (assist ? { F: assist, modern: true } : null);
+    if (c128) this.cams = new Cams(c128);
     this.traffic.people = this.people; // (which traffic stops for)
     this.honk = honk ? new Honk() : null;
     this.pickups = pickups ? new Pickups(this.cam) : null;
@@ -157,12 +162,14 @@ export class World {
     for (const c of this.traffic.cars) if (unit(c)) respond(c);
   }
   /**
-   * One pass of the main loop with the joystick held as given; on modern, `late` the frames shown again while it
-   * ran (frame.missed), whose bottom interrupts play the sounds (assist-model.mjs).
+   * One pass of the main loop with the joystick held as given; on Sleazeburg128, `late` the frames shown again
+   * while it ran (frame.missed), whose bottom interrupts play the sounds (assist-model.mjs) and draw the cameras,
+   * as the fresh frame's does.
    */
   step(bits, late = 0) {
     this.pass(bits);
     this.assist?.step(this, late);
+    if (this.cams) for (let i = 0; i <= late; i++) this.cams.frame();
   }
   pass(bits) {
     if (this.paused && --this.paused) return; // (busted or wasted: the pause, everything still)
@@ -538,15 +545,17 @@ export class World {
 }
 
 /**
- * A pass in the models and in the program, and check they agree about everything. (On modern, the models' pass
- * after the program's, which says how many frames it was late.)
+ * A pass in the models and in the program, and check they agree about everything. (On Sleazeburg128, the models'
+ * pass after the program's, which says how many frames it was late; the first takes the cameras' clock from it.)
  */
 export async function pass(vice, L, w, bits, what) {
-  const was = w.assist ? await missed(vice, L) : 0;
-  if (!w.assist) w.step(bits);
+  const after = w.assist || w.cams;
+  if (w.cams && !w.cams.synced) await w.cams.sync(vice);
+  const was = after ? await missed(vice, L) : 0;
+  if (!after) w.step(bits);
   await vice.joystick(bits);
   await vice.runTo(L.ready);
-  if (w.assist) w.step(bits, (await missed(vice, L)) - was);
+  if (after) w.step(bits, (await missed(vice, L)) - was);
   assert.deepEqual(await readPlayer(vice, L), w.player.state, `the player ${what}`);
   assert.deepEqual(await readCar(vice, L), carState(w.car), `the player's car ${what}`);
   assert.deepEqual(await camera(vice, L), [w.cam.x, w.cam.y], `the window ${what}`);
@@ -561,6 +570,7 @@ export async function pass(vice, L, w, bits, what) {
     const want = assistState(w);
     assert.deepEqual(await readAssist(vice, L, w.assist.F, w.traffic.n, !!want.voice), want, `the driver assistance ${what}`);
   }
+  if (w.cams) assert.deepEqual(await readCams(vice, L, w.cams.F), w.cams.state, `the cameras ${what}`);
 }
 
 /**
@@ -585,7 +595,7 @@ async function readLit(vice, L, t) {
 export async function assertPicture(vice, L, w, what, next = 0) {
   await vice.joystick(next);
   await vice.runTo(L['frame.bottom']);
-  assert.deepEqual(await pictureMismatches(vice, w.cam.x, w.cam.y, w.sprites()), [], `the picture ${what}`);
+  assert.deepEqual(await pictureMismatches(vice, w.cam.x, w.cam.y, w.sprites(), w.cams?.city()), [], `the picture ${what}`);
 }
 
 /** How many frames have been late so far. */
