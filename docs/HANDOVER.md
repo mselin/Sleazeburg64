@@ -115,7 +115,7 @@ One pull request per stage, each merged when green.
   c128` (13115 bytes of bank 1 packed to 10190, bank1_end $f924); cams128.test.mjs 3/3 alone (4.3 s: the
   spot's character and colour; 100 frames on modern, clock, look and glyphs each frame, 34 lit, none late, the
   picture lit and unlit; classic: the clock still, a lit camera put back, the picture the C64's);
-  `make test-c128`: running at the first push.
+  `make test-c128` 30/30 in 2m23s.
 - Unverified by eye: the cameras' look (build/screenshot-c128-cam.png, a CI artifact; zoomed here: head, light
   and pole where meant); the hazard lights (#215); the sounds by ear (#212).
 - Unverified: a real C128D (keyboard read, timing, the braking's feel); the play page in a browser (#200).

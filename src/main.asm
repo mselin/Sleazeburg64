@@ -914,7 +914,7 @@ charset         .binary "chars.bin"     ; font in 0-63, tile characters after
 
 ; The tables by tile have room for TILE_ROOM tiles (tools/assets.mjs holds the city to it); the rest of each
 ; table's page holds other things (.section tile_room1-6): the panel's messages, and code.
-TILE_ROOM       = 80                    ; (the city has 78: 2 to spare; 80 since 29 November 2026, for the helicopter)
+TILE_ROOM       = 80                    ; (the C64's city has 78; Sleazeburg128's 80, with the cameras' 78 and 79)
 room            .macro table, number
                 .binary CITY_TILES_FILE, \table * 256, TILE_ROOM
 .if VIEWER == 0                         ; (the viewer keeps them with its code: it has room, and its test sees
