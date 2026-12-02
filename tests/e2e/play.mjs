@@ -4,8 +4,8 @@
 // want them.
 import assert from 'node:assert/strict';
 import { Car, direction16 } from './car-model.mjs';
-import { CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assets, camera, pictureMismatches, planned, spriteData } from './game.mjs';
-import { Traffic, TrafficCar, plan } from './traffic-model.mjs';
+import { CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assets, camera, pictureMismatches, planned, spriteData } from './game.mjs';
+import { HAZARD, Traffic, TrafficCar, hazardBitmap, plan } from './traffic-model.mjs';
 import { Honk, readHonk } from './honk-model.mjs';
 import { F, Player, readPlayer } from './foot-model.mjs';
 import { waterStep } from './water-model.mjs';
@@ -128,6 +128,7 @@ export class World {
     if (this.pickups) this.pickups.heat = this.heat;
     this.heli = new Heli(); // (the helicopter: heli.asm)
     this.list = [];
+    this.zeroHazard = 0; // (Sleazeburg128: sprite 0 shows the player's car's hazard lights, which list the car)
     this.boxed = 0; // frames boxed in by the police
     this.window = 0; // frames with an officer at the window
     this.hp = 100; // (status.hp: only hits and wasted change it here)
@@ -191,7 +192,13 @@ export class World {
     if (this.player.on) this.player.draw(this.traffic.tick, !moves && !busy);
     else this.player.drawn = null;
     this.people.tick(this.cam, this.car, this.traffic);
-    this.list = [...(this.heli.shown ?? []), ...this.traffic.show(this.cam), ...(this.honk ? this.honk.show(this.cam) : []), ...this.people.show(this.cam),
+    // On Sleazeburg128, an alarmed car's hazard lights, lit as bank 1 left them after the last pass (HAZARD_LIT): on
+    // the player's car, it is listed and sprite 0 shows the lights (radio.show); on another, they are listed
+    // after it (radio.shade).
+    const hazard = this.assist?.sound.frameLit ?? 0;
+    this.zeroHazard = hazard && this.traffic.alarmCar === this.traffic.n ? 1 : 0;
+    const mine = this.zeroHazard ? [{ ...this.zero(), pointer: CAR_SPRITE + direction16(this.car.angle) }] : [];
+    this.list = [...(this.heli.shown ?? []), ...mine, ...this.traffic.show(this.cam, hazard), ...(this.honk ? this.honk.show(this.cam) : []), ...this.people.show(this.cam),
       ...(this.pickups ? this.pickups.show(this.cam, [this.player.px, this.player.py], busy) : []), ...this.people.shown(this.cam)].slice(0, 16); // the multiplexer lists sixteen
     if (level && !this.heat.level) this.quiet(); // (a donut: police.quiet)
   }
@@ -506,13 +513,22 @@ export class World {
   wasted(shot = false) {
     this.goDown('wasted', !!(this.money < 500 || this.traffic.around || this.traffic.patrolNear || shot));
   }
-  /** Every sprite that should be on screen, the one in front first: sprite 0, then sprites 1-7 as shared out. */
+  /**
+   * Every sprite that should be on screen, the one in front first: sprite 0, then sprites 1-7 as shared out. The
+   * hazard lights show the frame bank 1 has drawn last.
+   */
   sprites() {
+    const lights = (s) => ({ ...s, bitmap: hazardBitmap(this.assist.sound.drawn) });
+    const zero = this.zeroHazard ? { ...lights(this.zero()), colour: HAZARD.YELLOW } : this.zero();
+    const list = this.list.map((s) => (s.pointer === HAZARD.SPRITE ? lights(s) : s));
+    return [zero, ...plan(list).sort((a, b) => a.hw - b.hw).map(planned)];
+  }
+  /** Sprite 0 as foot.show puts it: the player on foot, or the car. */
+  zero() {
     const { car, cam, player } = this;
-    const zero = player.on
+    return player.on
       ? { x: player.px - cam.x + 31 - 12, y: player.py - cam.y + 55 - 10 - 1, colour: F.COLOUR & 15, multicolour: true, bitmap: player.drawn }
       : { x: car.px - cam.x + 31 - 12, y: car.py - cam.y + 55 - 10 - 1, colour: car.colour, bitmap: assets.car.subarray(direction16(car.angle) * 64, direction16(car.angle) * 64 + 63) };
-    return [zero, ...plan(this.list).sort((a, b) => a.hw - b.hw).map(planned)];
   }
 }
 

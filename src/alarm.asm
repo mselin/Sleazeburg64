@@ -9,7 +9,8 @@
 ; cue runs in assist.frame (src/assist.asm), after a pass of the main loop on modern, before it says what it has
 ; to: what it is to say starts a sound (anti-theft's stop the alarm, lane assist the chime, braking the beeps);
 ; and for the alarm, how near the player is to its car, and, 7 seconds into it, its word in the status line.
-; frame runs every frame on modern, at the end of tunes.entry: it plays them.
+; frame runs every frame on modern, at the end of tunes.entry: it plays them. hazard runs after it, every frame:
+; the alarmed car's hazard lights, lit on the alarm's high notes.
 ;
 ; The alarm: 20 seconds (1000 frames) of two notes in turn, 1250 Hz then 850 Hz, a pulse wave, every 0.25
 ; seconds (12 frames, then 13); each a hard restart of two frames, its gate on for one, then its release. As loud
@@ -52,7 +53,13 @@ RATE_BY         = (4, 4, 4, 4, 4, 5, 5, 5, 6, 7, 8, 8, 9, 9, 10, 0) ; the attack
 CHANCES         = (43, 86, 128, 171, 214) ; one of six: rnd below the first, ... at or past the last
 pitch           .function hz            ; the SID's frequency register for hz, on a PAL machine
                 .endf int(round(hz * 16777216.0 / 985248)) ; (a float: 64tass divides integers as integers)
-COMMON_ALARM    = (ALARM_CAR, CAR_COP, PLAYER_AT, PLAYER_AT + 3)
+ANGLE           = game.ALARM_ANGLE      ; the player's car's direction (car.angle's high byte) ...
+T_FACE          = game.ALARM_T_FACE     ; ... and the way each traffic car faces, 0-15
+HAZARD_FRAME    = game.HAZARD_FRAME     ; the lights' sprite frame, in bank 0 under bank 1's RAM here ...
+HAZARD_LIT      = game.HAZARD_LIT       ; ... and its last byte, 1 while they are lit
+RCR_8K          = $0e                   ; MMU_RCR: 8K common at the bottom and the top (src/c128.asm's) ...
+RCR_16K         = $0f                   ; ... 16K: bank 0's to $3fff, HAZARD_FRAME with it
+COMMON_ALARM    = (ALARM_CAR, CAR_COP, PLAYER_AT, PLAYER_AT + 3, ANGLE, T_FACE, T_FACE + SLOTS - 1)
                 .for where in COMMON_ALARM
                 .cerror !assist.common(where), format("the sounds use $%04x, outside the common RAM", where)
                 .next
@@ -325,6 +332,69 @@ beaten          lda note_rate           ; heard: the radio does without the voic
                 sta due
 +               rts
 
+; The hazard lights (the browser game's "Car alarms": yellow at the car's four corners on the alarm's high
+; notes), every frame after frame. Lit: on modern, the alarm sounding, its note the high one; HAZARD_LIT says so
+; to src/dial.asm's shade and show, which list them over the car the next pass, with HAZARD_FRAME drawn for the
+; way that car faces (faces: tools/assets.mjs's eight, the same turned round). Both are in bank 0's RAM below
+; $4000, which RCR_16K brings in for a moment; this code and faces are above it, in bank 1's as ever.
+hazard          ldy #0                  ; Y: 1 lit
+                lda RIDERS
+                cmp #MODERN
+                bne lit_y
+                lda left
+                ora left + 1
+                beq lit_y
+                ldx ALARM_CAR           ; (none, or past the slots: not lit)
+                cpx #SLOTS
+                bcc its_car
+                bne lit_y
+                lda ANGLE               ; the player's car: the way car.show has it face
+                clc
+                adc #8
+                lsr a
+                lsr a
+                lsr a
+                lsr a
+                bpl faced               ; (always)
+its_car         lda T_FACE,x            ; a car left
+faced           and #7
+                ldy hi
+                beq lit_y
+                cmp drawn               ; lit: drawn for that way, if it is not
+                beq lit_y
+                sta drawn
+                tax
+                lda faces_lo,x
+                sta draw + 1
+                lda faces_hi,x
+                sta draw + 2
+                lda #RCR_16K
+                sta MMU_RCR
+                ldx #62
+draw            lda $ffff,x
+                sta HAZARD_FRAME,x
+                dex
+                bpl draw
+                sty HAZARD_LIT          ; (Y = 1)
+                sty lit
+                lda #RCR_8K
+                sta MMU_RCR
+                rts
+lit_y           cpy lit                 ; HAZARD_LIT, if it is not Y already
+                beq +
+                sty lit
+                lda #RCR_16K
+                sta MMU_RCR
+                sty HAZARD_LIT
+                lda #RCR_8K
+                sta MMU_RCR
++               rts
+in_bank1        = (hazard, lit_y + 4, draw, draw + 2)
+                .for where in in_bank1
+                .cerror where < $4000 || where >= $c000, format("the hazard lights' $%04x is not in bank 1's", where)
+                .next
+                .cerror HAZARD_FRAME + 64 > $4000 || HAZARD_FRAME < $2000, "the hazard lights' frame is not where RCR_16K brings it"
+
 ; Step Y of the scripts on voice 3: its pitch, envelope, then its control register.
 put             lda scripts + 1,y
                 sta SID + 14
@@ -354,6 +424,8 @@ mute            .byte 0                 ; not 0: Big Honk has the voice this fra
 held            .byte 0                 ; not 0: and the alarm does not
 sum             .word 0                 ; (cue's)
 dlo             .byte 0
+drawn           .byte $ff               ; the way HAZARD_FRAME is drawn for, $ff none yet
+lit             .byte $ff               ; and HAZARD_LIT as written ($ff: not yet, so that the first writes it)
 
 ; The sounds' steps on voice 3: frames, then the frequency (low, high), attack and decay, sustain and release,
 ; and the control register. Gate off with AD and SR 0 for two frames first: a hard restart.
@@ -390,4 +462,8 @@ lim_hi          .byte >LIMITS
 rates           .byte RATE_BY           ; the attack rate, by the steps past
 chance          .byte CHANCES
                 .cerror MSG_COP - MSG_ALARM != len(CHANCES), "six words, the police car's last"
+faces           .binary "hazard.bin"    ; the hazard lights, for eight ways (tools/assets.mjs hazardFrame)
+faces_lo        .byte <(faces + range(0, 8 * 64, 64))
+faces_hi        .byte >(faces + range(0, 8 * 64, 64))
+                .cerror faces < $4000 || faces + 8 * 64 > $c000 || lit < $4000, "the hazard lights' faces are not in bank 1's"
                 .bend
