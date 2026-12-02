@@ -7,8 +7,9 @@
 // radio.got, radio.park, with the alarm's car). play.mjs's World runs it after each pass, as the bottom interrupt
 // runs bank 1's after the frame the pass made, on modern only; and the sounds every frame, the late ones too.
 import { JOY } from './vice.mjs';
-import { Rnd } from './traffic-model.mjs';
+import { Rnd, hazardBitmap } from './traffic-model.mjs';
 import { Brakes } from './brakes-model.mjs';
+import { direction16 } from './car-model.mjs';
 
 export const ASSIST = {
   SEED: [0x28, 0xc1], // assist.seed: its own random numbers, so that the traffic's are as on classic
@@ -54,6 +55,9 @@ export class Sound {
     Object.assign(this, { left: 0, beat: 0, hi: 0, noteRate: 0, rate: 0, near: 0, owned: 0, cueAt: 0, cueLeft: 0, busy: 0, cop: 0, due: 0, mute: 0, held: 0 });
     this.scripts = [...SCRIPTS];
     this.voice = null;
+    // The hazard lights: the way HAZARD_FRAME is drawn for ($ff none yet), HAZARD_LIT as bank 1 last wrote it
+    // ($ff: not yet), and the frame's byte 63, HAZARD_LIT itself, in bank 0.
+    Object.assign(this, { drawn: 0xff, lit: 0xff, frameLit: 0 });
   }
   /** sounds.cue: in assist.frame, before it says what it has to (`a`, assist's msg); `w` the World. */
   cue(w, a) {
@@ -144,10 +148,24 @@ export class Sound {
   put(y) {
     this.voice = this.scripts.slice(y + 1, y + 6);
   }
+  /**
+   * sounds.hazard, after each frame of the sounds: the alarmed car's hazard lights lit with each high note of its
+   * alarm (HAZARD_LIT 1), and HAZARD_FRAME drawn for the way that car faces if it is lit and drawn for another.
+   * The next pass lists them (src/dial.asm).
+   */
+  hazard(w) {
+    const t = w.traffic, x = t.alarmCar;
+    let lit = 0;
+    if (this.left && x <= t.n && this.hi) {
+      lit = 1;
+      this.drawn = (x === t.n ? direction16(w.car.angle) : t.cars[x].face) & 7;
+    }
+    this.lit = this.frameLit = lit;
+  }
   /** Bank 1's bytes, as readAssist reads them (sounds.left to held, and the alarm's note). */
   get state() {
     const k = ['beat', 'hi', 'noteRate', 'rate', 'near', 'owned', 'cueAt', 'cueLeft', 'busy', 'cop', 'due', 'mute', 'held'];
-    return { bytes: [this.left & 255, this.left >> 8, ...k.map((n) => this[n] & 255)], note: this.scripts.slice(0, 6) };
+    return { bytes: [this.left & 255, this.left >> 8, ...k.map((n) => this[n] & 255)], note: this.scripts.slice(0, 6), hazard: [this.drawn, this.lit] };
   }
 }
 
@@ -165,7 +183,10 @@ export class Assist {
    */
   step(w, late = 0) {
     const mute = w.honk?.flap ? 8 : 0; // (the radio's HONK)
-    for (let i = 0; i < late; i++) this.sound.frame(mute);
+    for (let i = 0; i < late; i++) {
+      this.sound.frame(mute);
+      this.sound.hazard(w);
+    }
     this.roll(w.traffic);
     this.brakes.frame(w, this);
     this.count(w.player, w.car, w.traffic.tick);
@@ -175,6 +196,7 @@ export class Assist {
     this.sound.cue(w, this);
     if (this.msg) [this.said, this.msg] = [SAID[this.msg], 0]; // (say)
     this.sound.frame(mute);
+    this.sound.hazard(w);
   }
   /**
    * Each new car's: every police car has anti-theft, one in five else; lane assist one in five not police, and
@@ -236,8 +258,10 @@ export class Assist {
 /**
  * The driver assistance's bytes in the program: the game's in the common RAM (radio.hold to car_assist, and
  * radio.way_on to look_dir, and alarm_car and car_cop, src/dial.asm; L the game's labels) and bank 1's (F the
- * labels of the whole program, src/c128.asm), emergency braking's from brakes.way to reach, and the sounds'. With
- * `voice`, the SID's voice 3 too: its frequency, attack and decay, sustain and release, and control register.
+ * labels of the whole program, src/c128.asm), emergency braking's from brakes.way to reach, and the sounds' (the
+ * hazard lights' drawn and lit too). And the hazard lights' frame in bank 0: HAZARD_LIT, and the frame once bank 1
+ * has drawn it. With `voice`, the SID's voice 3 too: its frequency, attack and decay, sustain and release, and
+ * control register.
  */
 export async function readAssist(vice, L, F, n, voice = false) {
   const b = await vice.read(L['radio.hold'], 3), places = await vice.read(L['radio.assist'], n + 1);
@@ -245,11 +269,16 @@ export async function readAssist(vice, L, F, n, voice = false) {
   const brakes = await vice.read(F['brakes.way'], 18, 'ram01'), e = await vice.read(L['radio.way_on'], 7);
   const alarm = await vice.read(L['radio.alarm_car'], 2);
   const sounds = await vice.read(F['sounds.left'], 15, 'ram01'), note = await vice.read(F['sounds.note'], 6, 'ram01');
+  const hazard = await vice.read(F['sounds.drawn'], 2, 'ram01'), frame = await vice.read(L.HAZARD_FRAME, 64);
   const sid = voice ? await vice.read(0xd400 + 14, 7) : null;
   return {
     car: { hold: b[0], flip: b[1], fast: b[2], assist: places[n], braking: [...e], alarmCar: alarm[0], carCop: alarm[1] },
     places: [...places.subarray(0, n)],
-    bank1: { seed: [...seed], wait: v[0], swerve: v[1], pull: v[2], wasOn: v[3], ticked: v[5], brakes: [...brakes], sounds: { bytes: [...sounds], note: [...note] } },
+    bank1: {
+      seed: [...seed], wait: v[0], swerve: v[1], pull: v[2], wasOn: v[3], ticked: v[5], brakes: [...brakes],
+      sounds: { bytes: [...sounds], note: [...note], hazard: [...hazard] },
+    },
+    hazard: { lit: frame[63], ...(hazard[0] !== 0xff ? { frame: [...frame.subarray(0, 63)] } : {}) },
     ...(voice ? { voice: [sid[0], sid[1], sid[5], sid[6], sid[4]] } : {}),
   };
 }
@@ -263,5 +292,6 @@ export const assistState = (w) => ({
   },
   places: [...w.traffic.assist],
   bank1: w.assist.state,
+  hazard: { lit: w.assist.sound.frameLit, ...(w.assist.sound.drawn !== 0xff ? { frame: [...hazardBitmap(w.assist.sound.drawn)] } : {}) },
   ...(w.assist.sound.voice ? { voice: w.assist.sound.voice } : {}),
 });

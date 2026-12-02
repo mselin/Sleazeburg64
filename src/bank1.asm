@@ -75,7 +75,8 @@ play_it         ldx playing
                 sta call_play + 2
 call_play       jsr $ffff               ; (the tune's player)
                 jsr assist.frame        ; and modern's driver assistance (src/assist.asm) ...
-                jsr sounds.frame        ; ... and its sounds and car alarms (src/alarm.asm)
+                jsr sounds.frame        ; ... and its sounds and car alarms (src/alarm.asm) ...
+                jsr sounds.hazard       ; ... and the alarmed car's hazard lights
                 jmp dial.after          ; (the next tune if this one has ended, and row 3: A = off)
 
 flags           .byte 0

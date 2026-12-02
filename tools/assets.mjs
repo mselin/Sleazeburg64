@@ -302,6 +302,33 @@ for (let i = 1; i < bar.length; i++)
   if (bar[i] !== bar[bar.length - i]) throw new Error(`the light bar is not the same turned round: entry ${i}`);
 writeFileSync(join(dir, 'bar.bin'), bar.subarray(0, BAR_HALF));
 
+// ---------- an alarmed car's hazard lights (Sleazeburg128's modern) ----------
+// The browser game's (specs/design.md there, "Car alarms"): with each high note, a square of 3 x 3 city pixels
+// in yellow at each of the car's four corners, centred HAZARD.along along it and HAZARD.across across it from its
+// centre (its length / 2 - 2 and width / 2 - 2), turning with it. A sprite of its own over the car's, its centre
+// at pixel (12, 10) as the car's. A corner falls between pixels across the car: each square's centre is the
+// corner rounded to the nearest pixel, a half towards the car's centre, so that the frame in direction k + 8,
+// the car turned round, is the same as in k, and the program keeps eight (hazard.bin; src/alarm.asm's hazard).
+export const HAZARD = { along: CAR.length / 2 - 2, across: CAR.width / 2 - 2 };
+export function hazardFrame(k) {
+  const a = (k * Math.PI) / 8, c = Math.round(Math.cos(a) * 1e9) / 1e9, s = Math.round(Math.sin(a) * 1e9) / 1e9;
+  const near = (x) => { x = Math.round(x * 1e9) / 1e9; return Math.sign(x) * Math.ceil(Math.abs(x) - 0.5); };
+  const bytes = new Uint8Array(64);
+  for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([p, q]) => [p * HAZARD.along, q * HAZARD.across])) {
+    const cx = near(u * c - v * s), cy = near(u * s + v * c);
+    for (let j = cy + 9; j <= cy + 11; j++)
+      for (let i = cx + 11; i <= cx + 13; i++) bytes[j * 3 + (i >> 3)] |= 0x80 >> (i & 7);
+  }
+  return bytes;
+}
+const hazard = new Uint8Array(8 * 64);
+for (let k = 0; k < 8; k++) {
+  hazard.set(hazardFrame(k), k * 64);
+  if (hazardFrame(k + 8).some((b, n) => b !== hazard[k * 64 + n]))
+    throw new Error(`the hazard lights in direction ${k} are not the same turned round`);
+}
+writeFileSync(join(dir, 'hazard.bin'), hazard);
+
 // ---------- the player on foot: a multicolour sprite facing eight ways in five walking poses, and swimming ----------
 // The browser game's person (specs/design.md there, "People on foot"): square shoulders with the corners cut,
 // a round head that pokes out in front, a hand each side and two feet, seen from above and facing east, then

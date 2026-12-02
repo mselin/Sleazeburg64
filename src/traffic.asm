@@ -1250,7 +1250,7 @@ each_shown      lda on,x
                 lda face,x
                 adc #CAR_SPRITE         ; (the carry is clear)
                 sta sprites.u_p,y
-shade_at        jsr water.shade         ; its colour, or how far down it is (police.lit_shade with heat)
+shade_at        jsr SHADE               ; its colour, or how far down it is (police.lit_shade with heat)
                 sta sprites.u_c,y
                 inc sprites.n
 not_shown       inx

@@ -14,13 +14,13 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
-import { assemble, readPanel, withProgram } from './game.mjs';
-import { World, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
+import { CAR_SPRITE, assemble, readPanel, withProgram } from './game.mjs';
+import { World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { P, putPerson, setRiders } from './people-model.mjs';
-import { Rnd } from './traffic-model.mjs';
+import { HAZARD, Rnd, hazardBitmap } from './traffic-model.mjs';
 import { SOUND, pitch } from './assist-model.mjs';
 import { B } from './brakes-model.mjs';
-import { C, box } from './car-model.mjs';
+import { C, box, direction16 } from './car-model.mjs';
 import { readPng, title128 } from '../../tools/picture.mjs';
 
 const THEFT = 'ANTI-THEFT ENGAGED: ENGINE IMMOBILISED', NO = 'THE IMMOBILISER SAYS NO', LANE = 'CURSED LANE ASSIST TOOK OVER';
@@ -533,4 +533,71 @@ test("a stolen police car's alarm has its own word; a car alarm ends when its ca
     w.traffic.cars[i].sink = 1;
     await pass(vice, L, w, 0, 'flooded');
     assert.deepEqual([w.traffic.alarmCar, w.assist.sound.left, w.assist.sound.busy], [0xff, 0, 0], 'the alarm over');
+  }));
+
+test("an alarmed car's hazard lights: yellow at its four corners with each high note, drawn for the way it faces; the player's car's on sprite 0 over it, the car listed with the traffic then, and a car left's listed after it", () =>
+  run(quiet, false, async (vice, w, L, F) => {
+    assert.deepEqual([L.HAZARD_FRAME, L.HAZARD_SPRITE, L.HAZARD_LIT], [HAZARD.FRAME, HAZARD.SPRITE, HAZARD.FRAME + 63], 'its frame: in bank 0, its last byte the switch');
+    assert.ok(!hazardBitmap(0).equals(hazardBitmap(1)) && hazardBitmap(0).some((b) => b), 'a frame for each way');
+    await putAt(vice, L, w, 200, 440, NORTH);
+    await fit(vice, L, F, w, 2, SEEN);
+    const before = await missed(vice, L);
+    let frame = 0;
+    while (w.car.assist > 1 && frame++ < 40) await pass(vice, L, w, 0, `sitting in it, ${frame}`);
+    assert.equal(w.traffic.alarmCar, w.traffic.n, "the player's car's alarm");
+    // In it: on a high note, sprite 0 shows the lights in yellow, drawn for the way it faces, and the car is listed
+    // for sprites 1-7; on a low note, sprite 0 is the car as ever. The program's sprite 0 and its whole picture
+    // each frame of two notes each way (12 frames high, 13 low): 24 frames of 50 lit.
+    const mine = CAR_SPRITE + direction16(NORTH);
+    let lit = 0;
+    for (frame = 1; frame <= 50; frame++) {
+      const what = `in it, frame ${frame} of the alarm`, was = w.assist.sound.frameLit;
+      await pass(vice, L, w, 0, what);
+      const on = w.zeroHazard, cars = w.list.filter((s) => s.pointer === mine);
+      lit += on;
+      assert.equal(on, was, `lit as bank 1 left it after the pass before, ${what}`);
+      const [sp] = await vice.read(L['frame.next_sp'], 1), [sc] = await vice.read(L['frame.next_sc'], 1);
+      assert.deepEqual([sp, sc], on ? [HAZARD.SPRITE, HAZARD.YELLOW] : [mine, w.zero().colour], `sprite 0, ${what}`);
+      assert.equal(cars.length, on, `the car listed if lit, ${what}`);
+      if (on) assert.deepEqual([cars[0].x, cars[0].y, cars[0].colour], [w.zero().x, w.zero().y, w.zero().colour], `where sprite 0 would show it, ${what}`);
+      if (on) assert.ok((await vice.read(HAZARD.FRAME, 63)).equals(hazardBitmap(direction16(NORTH))), `drawn facing north, ${what}`);
+      await assertPicture(vice, L, w, what);
+    }
+    assert.equal(lit, 24, 'lit on the high notes');
+    assert.equal(await missed(vice, L) - before, 0, 'no frame was late in it');
+    // Out of it, and a few steps off: the lights stay with the car, listed after it. Turned (as no car left turns:
+    // to see them drawn afresh), drawn for its new way at the next high note.
+    await press(vice, L, w, 'getting out');
+    const i = w.traffic.mine, car = w.traffic.cars[i];
+    assert.equal(w.traffic.alarmCar, i, 'the alarm with the car left');
+    await putOnFoot(vice, L, w, car.px, car.py - 30);
+    car.face = 9;
+    await vice.write(L['traffic.face'] + i, [car.face]);
+    await hold(vice, L, w, 0, 2, 'put on foot by it'); // (a new screen)
+    const out = await missed(vice, L);
+    lit = 0;
+    for (frame = 1; frame <= 50; frame++) {
+      const what = `left, frame ${frame}`, on = w.assist.sound.frameLit; // (as bank 1 left it after the pass before)
+      await pass(vice, L, w, 0, what);
+      const at = w.list.findIndex((s) => s.pointer === CAR_SPRITE + car.face), lights = w.list.filter((s) => s.pointer === HAZARD.SPRITE);
+      lit += on;
+      assert.ok(at >= 0, `the car listed, ${what}`);
+      assert.equal(lights.length, on, `its lights listed if lit, ${what}`);
+      if (on) assert.deepEqual(w.list[at + 1], { y: w.list[at].y, x: w.list[at].x, pointer: HAZARD.SPRITE, colour: HAZARD.YELLOW | 0x40 }, `after it, over it, ${what}`);
+      if (on && w.assist.sound.drawn === 1) assert.ok((await vice.read(HAZARD.FRAME, 63)).equals(hazardBitmap(9)), `drawn for its new way, ${what}`);
+      await assertPicture(vice, L, w, what);
+    }
+    assert.equal(lit, 24, 'lit on the high notes');
+    assert.equal(w.assist.sound.drawn, 1, 'drawn afresh');
+    assert.equal(await missed(vice, L) - out, 0, 'no frame was late by it');
+    // Its alarm over (its car no longer the one stopped: as if another took the place): no lights.
+    while (!w.assist.sound.frameLit) await pass(vice, L, w, 0, 'to a high note');
+    await vice.write(L['radio.assist'] + i, [0]);
+    w.traffic.assist[i] = 0;
+    await pass(vice, L, w, 0, 'over');
+    assert.deepEqual([w.traffic.alarmCar, w.assist.sound.left], [0xff, 0], 'the alarm over');
+    assert.equal((await vice.read(HAZARD.FRAME + 63, 1))[0], 0, 'not lit');
+    await pass(vice, L, w, 0, 'after it');
+    assert.equal(w.list.filter((s) => s.pointer === HAZARD.SPRITE).length, 0, 'no lights listed');
+    await assertPicture(vice, L, w, 'after it');
   }));
