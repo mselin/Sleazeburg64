@@ -192,17 +192,16 @@ test('the traffic on modern: every police car has anti-theft, and about one car 
     const seen = new Map(); // each car that came, by the frame it came, with its driver assistance
     let seed = 1987, bits = 0;
     const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) >>> 16;
-    // Late frames counted pass by pass: none at the wheel or on foot. A pass that gets out of the car straight
-    // after the screen swapped can be late on classic too, and on main (#205): that pass alone is left out.
-    const late = [], gotOut = [];
+    // Late frames counted pass by pass: none, getting out straight after the screen swapped too (#205, in time
+    // since the main loop goes on at 2 MHz in the border, #207).
+    const late = [];
     for (let frame = 1; frame <= 3000; frame++) {
       if (frame % 12 === 1) bits = [JOY.UP, JOY.UP, JOY.UP | JOY.LEFT, JOY.UP | JOY.RIGHT, JOY.DOWN, 0, JOY.UP, JOY.UP | JOY.FIRE][random() & 7];
       const was = w.traffic.cars.map((c) => c.on && c), wasOn = w.player.on, before = await missed(vice, L);
       await pass(vice, L, w, bits, `after ${frame} frames`);
       w.traffic.cars.forEach((c, i) => c.on && c !== was[i] && !c.wreck && seen.set(`${frame}:${i}`, { police: c.patrol || c.cop, assist: w.traffic.assist[i] }));
-      if (await missed(vice, L) !== before) (!wasOn && w.player.on ? gotOut : late).push(frame);
+      if (await missed(vice, L) !== before) late.push(`${frame}${!wasOn && w.player.on ? ' (getting out)' : ''}`);
     }
-    if (gotOut.length) console.log(`late getting out (#205): frames ${gotOut.join(', ')}`);
     const cars = [...seen.values()];
     const armed = cars.filter((c) => c.assist & 0x7f), police = cars.filter((c) => c.police), others = cars.filter((c) => !c.police);
     assert.ok(cars.length >= 20, `enough cars came (${cars.length})`);
@@ -213,5 +212,5 @@ test('the traffic on modern: every police car has anti-theft, and about one car 
     assert.ok(share > 0 && share < 0.5, `some other cars have it, not most (${armed.length} of ${cars.length}, ${police.length} police)`);
     const lane = others.filter((c) => c.assist & 0x80).length / others.length;
     assert.ok(lane > 0 && lane < 0.5, `some other cars have lane assist, not most (${lane.toFixed(2)})`);
-    assert.deepEqual(late, [], 'no frame was late, but for getting out (#205)');
+    assert.deepEqual(late, [], 'no frame was late');
   }));

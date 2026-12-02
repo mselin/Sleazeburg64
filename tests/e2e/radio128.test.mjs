@@ -39,6 +39,7 @@ const QUIET = build('radio128-quiet', { SPAWN: 0 }, { traffic: { spawn: false } 
 const stations = parseStations(readFileSync(join(ROOT, 'music/stations.txt'), 'utf8'),
   (name) => readFileSync(join(ROOT, 'music', name), 'utf8'));
 const SID = 0xd400, VIC_CLOCK = 0xd030, CIA1_PORT_B = 0xdc01, CIA1_DDR_B = 0xdc03;
+const TOP_LINE = 40, BAD_LINE = 48; // radio.TOP_LINE (src/dial.asm); the city's first bad line can be on 48
 const WHITE = 1, DARK_GREY = 11, LIGHT_BLUE = 14;
 const ROW3_COLOURS = COLOUR_RAM + (ROWS + 2) * 40;
 const NAMES = VAR_LIST.map(([name]) => name).filter((name) => name !== 'shift'); // (shift is scratch)
@@ -119,12 +120,13 @@ async function frame(vice, t, bits, what, { keys = 0, space = false, time = fals
   } else if (keys) await hold(vice, keys);
   let line;
   if (time) {
-    // Where the bottom interrupt ends, the radio played: still in the border, and back to 1 MHz.
+    // Where the bottom interrupt ends, the radio played: still in the border, before radio.top's line, and at
+    // 2 MHz for the main loop to go on at (#207).
     await vice.joystick(bits);
     await vice.runTo(L['frame.shown']);
     line = (await vice.registers()).LIN;
-    assert.ok(line >= 250 || line < 48, `the radio ends in the border, at line ${line}, ${what}`);
-    assert.equal((await vice.read(VIC_CLOCK))[0] & 1, 0, `1 MHz again, ${what}`);
+    assert.ok(line >= 250 || line < TOP_LINE, `the radio ends in the border, at line ${line}, ${what}`);
+    assert.equal((await vice.read(VIC_CLOCK))[0] & 1, 1, `2 MHz on, ${what}`);
   }
   if (space) await pass(noSpace(vice), L, t.w, bits | JOY.SPACE, what);
   else await pass(vice, L, t.w, bits, what);
@@ -143,7 +145,11 @@ async function frame(vice, t, bits, what, { keys = 0, space = false, time = fals
   for (let i = 1; i < n; i++) m.frame(now);
   m.frame({ keys: pressed, ...now });
   const d = m.dial, b = m.bank1;
-  assert.equal((await vice.read(VIC_CLOCK))[0] & 1, 0, `1 MHz in the main loop, ${what}`);
+  // The main loop at 1 MHz on the picture's lines (radio.top, before the first bad line, to the bottom interrupt),
+  // and at 2 MHz in the border above them (#207).
+  const { LIN } = await vice.registers(), fast = (await vice.read(VIC_CLOCK))[0] & 1;
+  if (LIN >= BAD_LINE && LIN < 250) assert.equal(fast, 0, `1 MHz in the main loop on line ${LIN}, ${what}`);
+  else if (LIN < TOP_LINE) assert.equal(fast, 1, `2 MHz in the main loop on line ${LIN}, ${what}`);
   assert.deepEqual(await readDial(vice, L), dialState(d, t.keys), `the dial, ${what} (it heard ${JSON.stringify(now)})`);
   assert.deepEqual(await readBank1(vice, F), bank1State(b), `bank 1, ${what} (it heard ${JSON.stringify(now)})`);
   const got = await readPlayer(vice, F, b.playing);

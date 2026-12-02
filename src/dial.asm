@@ -14,6 +14,9 @@
 ; border below the panel, at 2 MHz: the video chip reads nothing there, and the C128 can go at twice the speed
 ; (VIC_CLOCK). frame, at the end of the main loop, reads the keys; irq turns the dial with what was pressed,
 ; then plays a frame of the tune in bank 1 through the bridge. No zero page.
+;
+; The main loop goes on at 2 MHz from there, through the border to line TOP_LINE, where top goes back to 1 MHz
+; before the city's first bad line can come and hands on to the interrupt sprites.show_frame chose (#207).
 
 radio           .block
 KEY_R           = $02                   ; (tools/radio.mjs KEY: port B, rows 2 and 4 together)
@@ -23,6 +26,8 @@ F_PAUSED        = 1                     ; the flags src/bank1.asm reads (tools/r
 F_SIREN         = 2                     ; has no case, and honk is the goose)
 F_HELI          = 4
 F_HONK          = 8
+TOP_LINE        = 40                    ; top's: 8 lines before the city's first bad line can be (48: 24 rows,
+                                        ; fine scroll 0)
 
                 .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
 init            lda #0                  ; voices 2 and 3's pulse width $0800, for good, as the siren's (police.asm)
@@ -43,8 +48,14 @@ init            lda #0                  ; voices 2 and 3's pulse width $0800, fo
 
                 .section radio_code
 ; The bottom interrupt, after the sprites (irq.asm's bottom; A, X and Y are saved).
-irq             lda #1
-                sta VIC_IRQ             ; (first: an interrupt due while this runs is late, not lost)
+irq             lda #<top               ; the next interrupt is top's, which hands on to the one show_frame chose
+                sta $fffe
+                lda #>top
+                sta $ffff
+                lda #TOP_LINE
+                sta VIC_RASTER
+                lda #1
+                sta VIC_IRQ             ; (an interrupt due while this runs is late, not lost)
                 sta VIC_CLOCK           ; 2 MHz: the border, to raster line 311 and on from 0, has no picture
                 lda request             ; what was pressed (frame): M, then R, then N
                 beq flags
@@ -103,9 +114,33 @@ flags           ldx #0                  ; the flags (X): held on foot or with th
                 lsr a
                 bcc +
                 jsr next_tune           ; it has ended
-+               lda #0
-                sta VIC_CLOCK           ; 1 MHz again, well before the picture
-                rts
++               rts                     ; (still at 2 MHz: the main loop goes on at it to top)
+
+; Line TOP_LINE, in the border above the city: 1 MHz again for the picture, then on to the interrupt
+; sprites.show_frame chose for after the bottom one (the multiplexer's or the split's), whose address and line it
+; wrote here: at once if that line is within two of this one's, or past.
+top             pha
+                lda #0
+                sta VIC_CLOCK
+                lda #1
+                sta VIC_IRQ             ; (first: that one is then not lost if its line comes before rti)
+                lda #0
+next_lo         = * - 1
+                sta $fffe
+                lda #0
+next_hi         = * - 1
+                sta $ffff
+                lda #0
+next_line       = * - 1
+                sta VIC_RASTER
+                sec
+                sbc #3
+                cmp VIC_RASTER
+                bcc +
+                pla
+                rti
++               pla                     ; (as it came in)
+                jmp ($fffe)
 
 ; A frame of tune A in RAM bank 1, with the flags X: A = 1 if its length is out, else 0 (src/bank1.asm).
 bridge          sta MMU_LOAD_C          ; RAM bank 1: the processor reads on there, `jsr entry` and `sta MMU_LOAD_A`
