@@ -46,10 +46,29 @@ export const SOUND = {
   // the scripts: the alarm's note (as it is now), lane assist's chime, braking's beeps; a step each 6 bytes
   CHIME: [stage(2, 988, 0, 0, TRI), stage(1, 988, 0x33, 0xf3, TRI | 1), stage(4, 988, 0x33, 0xf3, TRI), stage(1, 784, 0x34, 0xf4, TRI | 1), stage(9, 784, 0x34, 0xf4, TRI)],
   BEEPS: [stage(2, 1760, 0, 0, PULSE), ...[4, 3, 4].flatMap((n) => [stage(1, 1760, 0x22, 0x92, PULSE | 1), stage(n, 1760, 0x22, 0x92, PULSE)])],
+  // a GAGGLE camera's beep (src/cams.asm), whose pitch and envelope warble writes: low, high
+  WARBLE: [stage(2, 1700, 0, 0, PULSE), stage(1, 1700, 0, 0xf0, PULSE | 1), stage(4, 1700, 0, 0xf0, PULSE)],
+  WARBLE_PITCH: [pitch(1300), pitch(1700)],
 };
 SOUND.CHIME_AT = 6;
 SOUND.BEEPS_AT = SOUND.CHIME_AT + 6 * (SOUND.CHIME.length + 1);
-const SCRIPTS = [stage(0, 0, 0, 0, PULSE), ...SOUND.CHIME, stage(0, 0, 0, 0, 0), ...SOUND.BEEPS, stage(0, 0, 0, 0, 0)].flat();
+SOUND.WARBLE_AT = SOUND.BEEPS_AT + 6 * (SOUND.BEEPS.length + 1);
+const SCRIPTS = [stage(0, 0, 0, 0, PULSE), ...SOUND.CHIME, stage(0, 0, 0, 0, 0), ...SOUND.BEEPS, stage(0, 0, 0, 0, 0), ...SOUND.WARBLE, stage(0, 0, 0, 0, 0)].flat();
+
+/**
+ * A quarter of dx squared plus a quarter of dy squared, rounded down each (sounds.add_q's, by quarter squares), or
+ * null when either is 512 or more, or the sum past 65535.
+ */
+export function quarters(dx, dy) {
+  const q = (d) => {
+    const m = d & 0x8000 ? 0x10000 - (d & 0xffff) : d & 0xffff;
+    return m >= 512 ? null : (m * m) >> 2;
+  };
+  const qx = q(dx), qy = q(dy);
+  return qx === null || qy === null || qx + qy > 0xffff ? null : qx + qy;
+}
+/** sounds.loudness: the attack rate for `sum` (quarters'), by how many steps of 20 pixels it is past; 0 unheard. */
+export const loudness = (sum) => SOUND.RATE_BY[SOUND.LIMITS.filter((l) => sum >= l).length];
 
 /**
  * The sounds on modern (src/alarm.asm), on the SID's voice 3: the car alarm anti-theft sets off, lane assist's
@@ -85,14 +104,10 @@ export class Sound {
         t.alarmCar = 0xff;
         return;
       }
-      const [px, py] = w.playerAt, q = (d) => {
-        const m = d & 0x8000 ? 0x10000 - d : d;
-        return m >= 512 ? null : (m * m) >> 2;
-      };
-      const qx = q((c.px - px) & 0xffff), qy = q((c.py - py) & 0xffff), sum = qx === null || qy === null ? null : qx + qy;
-      if (sum === null || sum > 0xffff) [this.rate, this.near] = [0, 0]; // 512 pixels or more across or down
+      const [px, py] = w.playerAt, sum = quarters(c.px - px, c.py - py);
+      if (sum === null) [this.rate, this.near] = [0, 0]; // 512 pixels or more across or down
       else {
-        this.rate = SOUND.RATE_BY[SOUND.LIMITS.filter((l) => sum >= l).length];
+        this.rate = loudness(sum);
         this.near = sum < SOUND.SAY_NEAR ? 1 : 0;
       }
     }
@@ -155,6 +170,18 @@ export class Sound {
     this.voice = this.scripts.slice(y + 1, y + 6);
   }
   /**
+   * sounds.warble, for a GAGGLE camera's alarm (cams-model.mjs): its beep, high (`hi` 1, 1700 Hz) or low (1300),
+   * the attack `rate` (loudness's, not 0) and the release no quicker than RELEASE, from the next frame on; not over
+   * a chime or the beeps.
+   */
+  warble(rate, hi) {
+    if (this.cueAt && this.cueAt < SOUND.WARBLE_AT) return;
+    const s = this.scripts, at = SOUND.WARBLE_AT, p = SOUND.WARBLE_PITCH[hi];
+    for (const o of [1, 7, 13]) [s[at + o], s[at + o + 1]] = [p & 255, p >> 8];
+    for (const o of [9, 15]) [s[at + o], s[at + o + 1]] = [(rate << 4) & 255, 0xf0 | Math.max(rate, SOUND.RELEASE)];
+    Object.assign(this, { cueAt: at, cueLeft: 0 });
+  }
+  /**
    * sounds.hazard, after each frame of the sounds: the alarmed car's hazard lights lit with each high note of its
    * alarm (HAZARD_LIT 1), and HAZARD_FRAME drawn for the way that car faces if it is lit and drawn for another.
    * The next pass lists them (src/dial.asm).
@@ -168,10 +195,11 @@ export class Sound {
     }
     this.lit = this.frameLit = lit;
   }
-  /** Bank 1's bytes, as readAssist reads them (sounds.left to held, and the alarm's note). */
+  /** Bank 1's bytes, as readAssist reads them (sounds.left to held, the alarm's note and the cameras' beep). */
   get state() {
     const k = ['beat', 'hi', 'noteRate', 'rate', 'near', 'owned', 'cueAt', 'cueLeft', 'busy', 'cop', 'due', 'mute', 'held'];
-    return { bytes: [this.left & 255, this.left >> 8, ...k.map((n) => this[n] & 255)], note: this.scripts.slice(0, 6), hazard: [this.drawn, this.lit] };
+    const beep = this.scripts.slice(SOUND.WARBLE_AT, SOUND.WARBLE_AT + 6 * SOUND.WARBLE.length);
+    return { bytes: [this.left & 255, this.left >> 8, ...k.map((n) => this[n] & 255)], note: this.scripts.slice(0, 6), beep, hazard: [this.drawn, this.lit] };
   }
 }
 
@@ -185,13 +213,15 @@ export class Assist {
   }
   /**
    * The bottom interrupts after a pass of World `w`'s: `late` frames shown again (the pass was not done in time:
-   * only the sounds' frame), then the fresh one: assist.frame, then the sounds'.
+   * only the sounds' frame and the cameras'), then the fresh one: assist.frame, then the sounds' (the World then
+   * has the cameras' frame).
    */
   step(w, late = 0) {
     const mute = w.honk?.flap ? 8 : 0; // (the radio's HONK)
     for (let i = 0; i < late; i++) {
       this.sound.frame(mute);
       this.sound.hazard(w);
+      w.cams?.frame(w); // (a camera's beep from the next frame on)
     }
     this.roll(w.traffic);
     this.brakes.frame(w, this);
@@ -276,6 +306,7 @@ export async function readAssist(vice, L, F, n, voice = false) {
   const brakes = await vice.read(F['brakes.way'], 18, 'ram01'), e = await vice.read(L['radio.way_on'], 7);
   const alarm = await vice.read(L['radio.alarm_car'], 2);
   const sounds = await vice.read(F['sounds.left'], 15, 'ram01'), note = await vice.read(F['sounds.note'], 6, 'ram01');
+  const beep = await vice.read(F['sounds.note'] + SOUND.WARBLE_AT, 6 * SOUND.WARBLE.length, 'ram01');
   const hazard = await vice.read(F['sounds.drawn'], 2, 'ram01'), frame = await vice.read(L.HAZARD_FRAME, 64);
   const sid = voice ? await vice.read(0xd400 + 14, 7) : null;
   return {
@@ -283,7 +314,7 @@ export async function readAssist(vice, L, F, n, voice = false) {
     places: [...places.subarray(0, n)],
     bank1: {
       seed: [...seed], wait: v[0], swerve: v[1], pull: v[2], wasOn: v[3], ticked: v[5], brakes: [...brakes],
-      sounds: { bytes: [...sounds], note: [...note], hazard: [...hazard] },
+      sounds: { bytes: [...sounds], note: [...note], beep: [...beep], hazard: [...hazard] },
     },
     hazard: { lit: frame[63], ...(hazard[0] !== 0xff ? { frame: [...frame.subarray(0, 63)] } : {}) },
     ...(voice ? { voice: [sid[0], sid[1], sid[5], sid[6], sid[4]] } : {}),

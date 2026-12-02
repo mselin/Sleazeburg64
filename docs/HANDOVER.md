@@ -38,7 +38,7 @@ One pull request per stage, each merged when green.
    >= 77, the camera point in the body box) or the player's bullet (|dx|,|dy| < 6 at cam.y-5; spent); crime 4
    through CAM_CRIME; lines; back up off screen (margin 40); down/alarmed don't see; (5) dial.asm done: every
    CAM_CRIME calls the next police car at once (chase_wait = 0). **(1)-(5) done, build.** (6) cams-model,
-   assist-model, play.mjs (late frames interleave sound, hazard, cams); (7) e2e: bullet, car, alarm then down,
+   assist-model, play.mjs (late frames interleave sound, hazard, cams). **(6) done: the 5 cams128 tests pass.** (7) e2e: bullet, car, alarm then down,
    back up, dead camera blind; (8) C64 prg identical, all tests.
 6. Docs: ROADMAP, NOTES (#205, #207, #212, #215, the cameras' eye check); close #175. Not started.
 
@@ -147,14 +147,13 @@ One pull request per stage, each merged when green.
 
 ## Next
 
-5c step (6): tests/e2e/cams-model.mjs follows the new cams.asm exactly: readCams takes the bytes after saw_wait
-(alarm, beat_left, hi, down_lo, down_hi [17 each], view[2], pending, to_say, tampered); frame counts each camera
-(down 16-bit, alarm -> down with to_say = (clock & 3) + MSG_DOWN, beat -> hi ^= 1, beat_left = hi + 7, beep);
-the looks by view (down, unlit, lit); upkeep (view, back up off screen, hit by car or bullet, tamper); seen's
-tampered; window's pending; stepped's to_say; dial.done hurries every CAM_CRIME. assist-model's Sound: warble
-(CAM_BEEP script) and loudness. Then (7), (8), docs, commit, PR. Room: bank1_end after 5c's code, prg 56165 bytes;
-radio_code and radio_data in bank 0 are full (dial.done's hurry fitted only as a plain stx). Then stage 6;
-remove worktrees $S/base, $S/main128, $S/webfix and $S/headsrc.
+5c step (7): new tests in tests/e2e/cams128.test.mjs, each against the models (cams-model.mjs, assist-model.mjs):
+a bullet tampers (shoot north at CAM from below it); a car tampers (drive into it, |fwd| >= 77); the alarm beeps
+(assist sounds.note + WARBLE_AT), then goes down with its line (to_say -> said); back up after FIX (write down = 1
+in ram01 and the model, move 40+ px off screen); alarmed or down is blind. Shortcut long waits with
+vice.write(F['cams.*'], ..., 'ram01') and the same model state. Then (8): make (RC), cmp the C64 prg with
+$S/base, make c128, unit tests, make test-c128; docs (cams.asm header's deviations, NOTES), commit, PR. Then
+stage 6; remove worktrees $S/base, $S/main128, $S/webfix and $S/headsrc.
 
 ## Subagent files
 

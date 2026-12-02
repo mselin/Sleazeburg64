@@ -173,16 +173,16 @@ export class World {
   step(bits, late = 0) {
     this.pass(bits);
     const cams = this.cams;
-    if (cams) {
-      cams.done(this.heat);
-      for (let i = 0; i < late; i++) cams.frame();
+    if (cams) cams.done(this.heat);
+    if (this.assist) this.assist.step(this, late); // (its late frames have the cameras' too, after the sounds')
+    else if (cams) {
+      for (let i = 0; i < late; i++) cams.frame(this);
+      if (cams.modern) {
+        cams.watch(this, null);
+        this.car.fast = 0x80;
+      }
     }
-    if (this.assist) this.assist.step(this, late);
-    else if (cams?.modern) {
-      cams.watch(this, null);
-      this.car.fast = 0x80;
-    }
-    cams?.frame();
+    cams?.frame(this);
   }
   pass(bits) {
     if (this.paused && --this.paused) return; // (busted or wasted: the pause, everything still)
