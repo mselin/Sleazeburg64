@@ -17,9 +17,9 @@
 # Sleazeburg128, the game for the Commodore 128 in C128 mode (src/c128.asm):
 #
 #   make c128       build build/sleazeburg128.prg (RUN"SLEAZEBURG 128" on a C128) and build/sleazeburg128.d64
-#   make test-c128  only its end-to-end tests (tests/e2e/c128.test.mjs, radio128.test.mjs, riders128.test.mjs), in a headless
-#                   x128; the C128's ROMs are fetched into .cache/ as the C64's are (tests/e2e/vice.mjs). make e2e runs
-#                   them too.
+#   make test-c128  only its end-to-end tests (tests/e2e/c128.test.mjs, radio128.test.mjs, riders128.test.mjs,
+#                   assist128.test.mjs), in a headless x128; the C128's ROMs are fetched into .cache/ as the C64's
+#                   are (tests/e2e/vice.mjs). make e2e runs them too.
 
 ASM      ?= 64tass
 NODE     ?= node
@@ -108,7 +108,7 @@ test-music: music
 $(C128_GAME): $(SOURCES) $(ASSETS) $(C128_PIC) $(SONG) $(RADIO) $(RADIO128) tools/pack.mjs tools/build-game.sh
 	tools/build-game.sh $@ build/labels128.txt -D TITLE=1 -D C128=1 $(DEFS)
 
-$(C128_PRG): src/c128.asm src/bank1.asm src/radio-player.asm src/c64.inc $(C128_GAME) $(RADIO128)
+$(C128_PRG): src/c128.asm src/bank1.asm src/assist.asm src/radio-player.asm src/c64.inc $(C128_GAME) $(RADIO128)
 	$(ASM) $(ASMFLAGS) -o $@ src/c128.asm
 	@ls -l $@
 
@@ -120,7 +120,8 @@ $(C128_DISK): $(C128_PRG)
 c128: $(C128_PRG) $(C128_DISK)
 
 test-c128: $(ASSETS) $(SONG) $(RADIO) $(RADIO128) c128
-	$(NODE) --test --test-concurrency=1 tests/e2e/c128.test.mjs tests/e2e/radio128.test.mjs tests/e2e/riders128.test.mjs
+	$(NODE) --test --test-concurrency=1 tests/e2e/c128.test.mjs tests/e2e/radio128.test.mjs tests/e2e/riders128.test.mjs \
+		tests/e2e/assist128.test.mjs
 
 run: $(PRG)
 	$(VICE) -autostartprgmode 1 -joydev2 1 $(PRG)

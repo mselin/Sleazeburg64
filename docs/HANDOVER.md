@@ -19,64 +19,82 @@ took out (a08bfa9) can come back under `C128=1`, with its tests; bank 1 holds ne
 
 One pull request per stage, each merged when green.
 
-1. The setting and the riders: D on the title page turns CLASSIC/MODERN; the line shows on row 0; modern swaps
-   the riders' frames for the scooter riders' and sets their colour and speed. Check: `make test-c128` with a
-   new e2e test pressing D, a C128 play test of scooter riders (riders128.test.mjs), tools tests for scooters.bin
-   and the title picture. **Done and passing; final `make test-c128` run, then the PR.**
-2. The bank-1 call path for main-loop code, then anti-theft and lane assist from a08bfa9 (assist.test.mjs).
-   Check: e2e tests on modern, frame time at the wheel within budget. Not started.
+1. The setting and the riders. **Merged: #204 (5b2ed48), CI green on 0c8d1ca.**
+2. The bank-1 call path, then anti-theft and lane assist from a08bfa9 (its assist.test.mjs, adapted).
+   Check: `tests/e2e/assist128.test.mjs` in `make test-c128`; no late frames at the wheel; C64 prg
+   byte-identical to main's. **assist128 green (4/4), `make test-c128` 15/15; PR open.**
 3. Emergency braking. 4. Car alarms (sound through the radio's IRQ path). 5. GAGGLE cameras. Not started.
 6. Docs: ROADMAP, NOTES; close #175. Not started.
 
 ## Established
 
-- Common RAM free in both banks (RCR $d506=$04 shares $0000-$03ff): only zero page `$ff` (heli_zp $e0-$f2,
-  pickups' a_* $f3-$fe). `$01bc-$01bf` is NOT free: police's `rd` (src/police.asm:750-753). Unpack and
-  lay_down (src/main.asm:244-283) leave $ff alone; nothing clears zero page.
-- Decided: RIDER_COL = zp $ff holds the riders' colour, SKATER (15) or SCOOTER (13); modern ⟺ SCOOTER, so
-  bank-1 code can read the setting there. Spawn `lda RIDER_COL`, show and drop_io `cmp RIDER_COL` (same sizes
-  as the immediates). The riders' speed is a byte `rider_spd` in tile_room2 (C128 only), set by the title page.
-- Tile tables at $4000-$46ff (src/main.asm:833-841) sit below packed_start: in place at title time. Slack:
-  tile_room2 ~9 bytes, tile_room3 ~7, tile_room4 ~3, page $45 ~5.
-- RIDER_FRAMES = $0d80, 320 bytes (src/main.asm:124-135), below packed_start: in place at title time.
-- At title time the title code runs from TITLE_HOME; unpack then overwrites it with PACK_HOME's copy, so title
-  code and data are gone in play (src/main.asm:885-908).
-- The C128 title picture: bitmap $c000, screen $e000, colours $e3e8-$e7d0 (`tools/picture.mjs` layout c128).
-  Row 0 holds the tune's credit in light grey (`credit()`).
-- Riders in code: spawn src/people.asm:599-606 (`cmp #RIDER_ODDS`, `lda #SKATER`, `lda #SKATE_SPEED`), shown
-  src/people.asm:750-752 (`cmp #SKATER`), src/pickups.asm:673-675 (`cmp #people.SKATER`).
-- The design's line: "DIFFICULTY: CLASSIC - PRESS D" grey (12) / MODERN yellow (7); scooters 52 px/s vs
-  skaters 46. The C64/C128 game has no jobs, news or greetings: no wording to change.
-- Bank 0 slack per region (bytes): code 2, io 0, low 4, text 12, high 14, more 13, more_io 7, late 1, top 2,
-  stack 4, rows 4, boot 10. The packed C128 file ends near $dbe7; it must end by $ff00.
-- Frame time at the wheel has about 4 lines to spare: new per-frame work must bring its own time (2 MHz in the
-  bottom IRQ, or bank-1 code entered through stubs; to decide in stage 2).
-- The old D key (2324033): column %11111011 on $dc00, row %00000100 on $dc01, once a press.
-- src/c128.asm's mover used to copy the game down with I/O in ($3e). With stage 1's title page the game's
-  image in the file runs past $d000 (game byte $bb72 and up), so those bytes came from the I/O chips and the
-  title page hung in music.init (PC at `title_page.music.read_event`). Fixed: it copies in preset B (all RAM)
-  and loads preset A before `jmp game.start`. Test: c128.test.mjs compares $0801- with the game at `start`.
+- Bank 1: src/bank1.asm at BANK1_AT = game.RADIO_BRIDGE+3; c128.asm copies it at COMMON_AT=$0300, sets MMU
+  presets A=$3e B=$3f C=$7e and RCR $d506=$05 (4K common). The radio's bottom-IRQ hook (src/dial.asm `irq`)
+  runs at 2 MHz and calls `bridge` (bank 0 `sta MMU_LOAD_C`; bank 1 at +3 `jsr entry; sta MMU_LOAD_A`; bank 0
+  at +9 `rts`). One fresh bottom IRQ per main-loop pass, between the commit and the next `input.read`.
+- Modern ⟺ zp `$ff` (RIDER_COL) == 13 (SCOOTER); classic 15.
+- Free common RAM for C128 variables with 4K common: `$0740-$0747` (filled with spaces by video.init,
+  src/video.asm:80-108) and `$073e-$073f` (panel_image leftovers); both need zeroing after `inits`
+  (src/main.asm:158, run once, no restart path). bss $0400-$063f is full; $0800-$0fff sprite frames.
+- Bank-0 free space: radio_code ends ~$3cf3 (~205 free before $3dbf); radio_page ends ~$447d (~130 free).
+- Status lines (src/status.asm): say(X) copies to msg_buf ($4050, bank 0) and sets text/most/left/offset/
+  scroll_wait/redraw3; draw_row3 copies 40 bytes from text+offset to PANEL+ROW3. Modern's lines are all ≤ 40
+  characters, so bank 1 can write the row itself and point `text` at PANEL+ROW3 with most=0 (no buffer).
+- Old code (a08bfa9): car.anti/lane (assist byte: 0 none, 1 stopped, else 32-frame steps, bit 7 lane);
+  foot take_io `jmp got` (MSG_NO if assist&$7f==1), park copies car.assist to traffic.assist,x; police.fit
+  rolls the assist on modern (police always armed, else rnd<51; steps 17+r/16+r/32; lane if not police and
+  rnd<51). traffic.rnd = 16-bit xorshift on seed (src/traffic.asm:154).
+- Frame time at the wheel: about 4 raster lines spare; per-frame work goes in bank 1 at 2 MHz.
+- A get-out pass straight after a screen swap can be late on Sleazeburg128, on main's classic too (5b2ed48, the
+  3000-frame drive's frame 1831: publish at line 325 of 312). Not the assist (late with assist.frame patched
+  to rts as well). Filed as #205; the traffic test leaves out only get-out passes and logs them.
+
+## Design for stage 2 (decided, revised)
+
+- RCR $d506=$05 (4K common), `.cerror BANK1_AT < $1000`. The bytes in `.virtual panel_end + 2` (src/dial.asm,
+  zeroed in radio.init, after video.init): hold, flip, fast, assist x SLOTS (traffic slots), car_assist.
+- Bank-1 assist runs at the end of the radio's bank-1 `entry` (keeps A = ended) when frame.fresh=1 and modern.
+- Anti-theft: car.asm:321 `jsr engine` -> C128 `jsr radio.engine`: writes fast = car.fwd+1 (car.update ran);
+  if car_assist&$7f==1, thr = (fwd > BRAKING ? $ff : 0) (old a_stop exactly); `jmp car.engine`.
+- Lane: foot.asm:137 `jsr car.update` -> C128 `jsr radio.drive`: `ora hold; eor flip; jmp car.update` (hold
+  LEFT|RIGHT, flip = the side to drop). Not on input.read: foot's get-out needs fire with no direction.
+- fast=$80 means car.update did not run since bank 1 last looked; bank 1 counts only when it ran, then sets $80.
+  traffic.tick goes up after car.update in a pass, so bank 1 uses tick-1 (the value car.update saw).
+- fit: traffic.asm:973 `jsr police.new_car` -> C128 `jsr radio.fit`: assist,x = 0 classic, else $7e civilian /
+  $7f police; bank 1 rolls marked slots with its own xorshift seed (traffic's stream unchanged).
+- got (foot.asm:726 `jmp hint` -> `jmp radio.got`) copies assist,x to car_assist, then hint; for a stopped car it
+  skips hint (sets status.car_shown=1, as hint would) so NO comes alone; park (foot.asm:535) copies back.
+  Bank 1 sees foot.on 1->0 and says NO if car_assist&$7f==1; clears wait/swerve/pull on foot.
+- Messages from bank 1 straight into PANEL+ROW3 (text=PANEL+ROW3, most=0, offset=0, left=frames_of as
+  status.asm's); texts in bank 1, screen codes. Colour as status.row3_colour: want_ink=WHITE, ink_due=1 if
+  row3_ink differs (a frame after the text, as the game's own lines); no redraw3.
+- Models: car-model anti + fast; traffic-model modern markers; foot-model take/park copy; new assist-model.mjs
+  mirrors bank 1; World option `assist`; pass() compares the ASSISTS bytes and bank-1 vars (ram01).
 
 ## Changes
 
-- Sleazeburg64, branch `claude/confident-euler-70sqzi` (uncommitted, stage 1): `tools/assets.mjs` writes
-  scooters.bin again; `tools/picture.mjs` `title128()` (picture with classic's line, three top rows stashed at
-  $e800); `src/title-page.asm` D key, `turn`, `next_row`/`show_row` (C128 only); `src/people.asm` RIDER_COL,
-  `rider_spd`; `src/pickups.asm` drop_io; `src/main.asm` `heli_zp_end`, title_end bound; `src/c128.asm` mover
-  in all RAM; tests in `tools/assets.test.mjs`, `tools/picture.test.mjs`, `tests/e2e/c128.test.mjs` (D test),
-  `radio128.test.mjs`, new `riders128.test.mjs` (in `make test-c128`); `tests/e2e/people-model.mjs`
-  `setRiders`, `game.mjs` `assets.riders`.
+- Sleazeburg64, branch `claude/confident-euler-70sqzi` on origin/main 5b2ed48: 4ddfc2d (pushed) c128.asm RCR
+  $05; dial.asm ASSISTS bytes, init zeroing, drive/engine/fit/got/park; main.asm ASSIST_*/STATUS_* exports; C128
+  swaps in foot.asm (drive, park, got), traffic.asm (fit), car.asm (engine); new src/assist.asm (bank 1: roll,
+  count, steer, say), called at the end of tunes.entry; Makefile deps.
+- Uncommitted: models (car-model hold/flip/fast and the stop; traffic-model `modern`, `assist[]`; foot-model
+  take/park copy; new assist-model.mjs; play.mjs World option `assist` = F labels, pass() compares
+  readAssist/assistState); new tests/e2e/assist128.test.mjs; Makefile test-c128 runs it.
+- Issue #205 filed (the get-out late frame).
 
 ## Verification
 
-- `make c128` builds; packed_title_end $b509 (≤ $b600), title_end $bc67 (≤ $c000).
-- `build/sleazeburg64.prg` byte-identical to origin/main's (built in a worktree at $S/base); C64 title.bin same.
-- `node --test tools/picture.test.mjs tools/assets.test.mjs tools/logo128.test.mjs`: 28/28 pass.
-- First `make test-c128`: tests 2-4 timed out before `title_page.each_frame` (the mover, above). After the fix
-  `make test-c128` (c128 + radio128): 8/8 pass. `riders128.test.mjs` 3/3; C64 `riders` + `title-page` 5/5.
-  Full `make test-c128` with riders128, tools tests and the C64 byte check: running.
-- Build warnings (-Wshadow) now match origin/main's (`row_left`, not `left`, which shadowed player.asm's).
-- Unverified: real C128D keyboard read and timing; the look of the alternating row.
+- Stage 2: `make c128` builds; `make` C64 prg and unpacked prg byte-identical to $S/base (main's).
+  assist128: anti-theft and clean-car tests pass in x128 (models agree every pass, no late frames). Lane test
+  failed: the swerve put the car against a building at (501,229) (model agrees); now put back at its start
+  facing east after the swerve (putCar; that pass not counted late). Traffic test: roll stats pass, models
+  agree; one late frame, the get-out at 1831 (#205), counted per pass with get-outs left out and logged.
+  Re-run: all 4 pass (log: `late getting out (#205): frames 1831`). After the bank1.asm reflow, `make c128 &&
+  make`: C64 prg and unpacked byte-identical to $S/base again. `make test-c128`: 15/15 pass.
+- A/B ($S/ab-debug, ab2, ab3 in a main worktree): late at 1831 in modern+assist (line 13), assist rts (11),
+  classic branch (12), classic main (11). Busiest pass at the wheel: 304 with assist, 299 without.
+- Stage 1: CI green on 0c8d1ca, merged as #204.
+- Unverified (stage 1, in its PR): real C128D keyboard read and timing; the look of the alternating row.
 
 ## Dead ends
 
@@ -84,12 +102,12 @@ One pull request per stage, each merged when green.
   for scoped ones (`al e0 .heli:d`).
 - In play, `title_page.difficulty` is gone (unpacked over); read RIDER_COL. `L['people.RIDER_COL']` is
   undefined (a constant: not in the VICE labels), so tests name the address (`RIDER_COL = 0xff`).
+- `$01bc-$01bf` is not free: police's `rd` (src/police.asm:750-753).
 
 ## Next
 
-Stage 1: once `make test-c128` passes, run the C64 e2e suite's title test, commit, push, open the PR (flag: D key
-vs joystick, the row's look, real-hardware timing, scooters 255 ≈ 50 px/s vs the design's 52), merge when green.
-Then remove the $S/base worktree and start stage 2.
+Wait for the stage-2 PR's CI, merge when green, unsubscribe, reset the branch on origin/main. Then stage 3, emergency braking. Remove worktrees $S/base and $S/main128 before
+finishing.
 
 ## Subagent files
 

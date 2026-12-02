@@ -134,7 +134,11 @@ fire_up         sta fire_was
                 lda on
                 bne where
 +               lda joy
+.if C128 != 0
+                jsr radio.drive         ; (with lane assist's hands on the wheel: dial.asm)
+.else
                 jsr car.update
+.endif
                 jmp where
 walking         jsr walk
                 lda use
@@ -532,7 +536,11 @@ out_here        lda #0
                 sta traffic.dir,x
                 lda car.colour
                 sta traffic.col,x
+.if C128 != 0
+                jsr radio.park          ; (A = 0; and the car's driver assistance: dial.asm)
+.else
                 jsr park                ; (A = 0)
+.endif
                 sta traffic.cruise,x
                 sta traffic.entered,x
                 sta traffic.held,x
@@ -723,7 +731,12 @@ taken           lda traffic.pf,x
                 bne +
                 lda #$ff
                 sta traffic.mine
-+               jmp hint
++
+.if C128 != 0
+                jmp radio.got           ; (hint, and the car's driver assistance: dial.asm)
+.else
+                jmp hint
+.endif
                 .send
                 .section tile_room4     ; (where there is room: main.asm)
 ; out_here: car X left standing. A = 0 after.

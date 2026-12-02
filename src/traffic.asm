@@ -970,7 +970,11 @@ near_next       dey
                 sta sink,x
                 sta entered,x
                 jsr rnd
+.if C128 != 0
+                jsr radio.fit           ; (police.new_car, and the car's driver assistance: dial.asm)
+.else
                 jsr police.new_car      ; (its cruising speed from that; a police car with heat, or on patrol)
+.endif
                 sta cruise,x
                 sta sp,x
                 asl

@@ -47,6 +47,11 @@ export class Car {
     // wet: thirds of it in the water, as water-model.mjs last found (water.wet).
     // spin: spinning after a crash (car.spin), spinWay: anticlockwise if bit 7 is set (car.spin_way).
     Object.assign(this, { x: x * 256, y: y * 256, vx: 0, vy: 0, angle: 0, colour: 2, wet: 0, spin: 0, spinWay: 0 }); // red
+    // Sleazeburg128's driver assistance on modern (src/dial.asm, assist-model.mjs): the car's (radio.car_assist:
+    // 0 none, 1 stopped for good, else anti-theft's steps, and bit 7 lane assist), lane assist's hands on the
+    // stick (radio.hold, radio.flip), and the high byte of the forward speed if a frame has run since bank 1
+    // last looked (radio.fast; 0x80 if not).
+    Object.assign(this, { assist: 0, hold: 0, flip: 0, fast: 0x80 });
   }
   get px() {
     return this.x >> 8;
@@ -60,6 +65,7 @@ export class Car {
    * it moves), and then the car's picture does not turn a step.
    */
   step(bits, traffic = null, busy = false) {
+    bits = (bits | this.hold) ^ this.flip; // (lane assist's hands: radio.drive)
     const thr = (bits & 1 && !(bits & 2) ? 1 : 0) - (bits & 2 && !(bits & 1) ? 1 : 0);
     const turn = (bits & 8 && !(bits & 4) ? 1 : 0) - (bits & 4 && !(bits & 8) ? 1 : 0);
     const hand = !!(bits & 16);
@@ -100,17 +106,21 @@ export class Car {
     }
     const fwd = mul(this.vx, c) + mul(this.vy, s);
     const lat = mul(this.vy, c) - mul(this.vx, s);
+    // radio.engine (Sleazeburg128): the forward speed for lane assist, and a car anti-theft has stopped has a
+    // throttle that does nothing, and down held while it goes forward faster than BRAKING (for the tyres too).
+    this.fast = (fwd >> 8) & 255;
+    const go = (this.assist & 0x7f) === 1 ? (fwd > C.BRAKING ? -1 : 0) : thr;
     let nf = fwd;
     const wet = this.wet;
-    if (thr > 0) nf += WADE.ACCEL[wet];
-    else if (thr < 0) nf -= fwd > C.BRAKING ? C.BRAKE : C.REVERSE;
+    if (go > 0) nf += WADE.ACCEL[wet];
+    else if (go < 0) nf -= fwd > C.BRAKING ? C.BRAKE : C.REVERSE;
     if (hand) nf = shrink(nf, C.HANDBRAKE);
     nf -= nf >> 7;
-    if (!thr) nf = shrink(nf, C.COAST);
+    if (!go) nf = shrink(nf, C.COAST);
     nf -= wet * (nf >> 5);
     if (kindAt(this.px, this.py) === C.GRASS) nf -= nf >> 6; // grass is hard going
     nf = Math.max(-WADE.BACK[wet], Math.min(WADE.TOP[wet], nf));
-    const held = grip ?? this.grip(fwd, thr, hand); // (car.held_grip)
+    const held = grip ?? this.grip(fwd, go, hand); // (car.held_grip)
     let nl = shrink(lat, held);
     nl -= nl >> 6;
     const dF = nf - fwd, dL = nl - lat;

@@ -719,6 +719,25 @@ char_of         lda cam_hi,x
                 .include "dial.asm"     ; Sleazeburg128's: the dial here, the tunes in RAM bank 1 (bank1.asm)
 RADIO_BRIDGE    = radio.bridge          ; (for c128.asm, which has only the top-level labels)
 RADIO_HONK_AD   = WITH_HONK ? honk.VOICE_AD : 0
+ASSIST_HOLD     = radio.hold            ; (for bank1.asm's driver assistance, src/assist.asm: what it reads and
+ASSIST_FLIP     = radio.flip            ; writes, all in the bottom 4K that both banks see)
+ASSIST_FAST     = radio.fast
+ASSIST_AT       = radio.assist
+ASSIST_CAR      = radio.car_assist
+ASSIST_SLOTS    = SLOTS
+ASSIST_TICK     = traffic.tick
+ASSIST_FOOT     = foot.on
+ASSIST_FRESH    = frame.fresh
+ASSIST_RIDERS   = people.RIDER_COL      ; (the difficulty: title-page.asm)
+ASSIST_MODERN   = people.SCOOTER
+STATUS_TEXT     = status.text
+STATUS_MOST     = status.most
+STATUS_LEFT     = status.left
+STATUS_OFFSET   = status.offset
+STATUS_WANT_INK = status.want_ink
+STATUS_ROW3_INK = status.row3_ink
+STATUS_INK_DUE  = status.ink_due
+STATUS_ROW3     = status.PANEL + status.ROW3
 .else
                 .include "radio.asm"    ; (in the city's characters 120-183, and a page of its own)
 .endif

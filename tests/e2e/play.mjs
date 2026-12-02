@@ -13,6 +13,7 @@ import { G, P, People, inSight, readPeople, WALL } from './people-model.mjs';
 import { Pickups, readPickups } from './pickups-model.mjs';
 import { H, Heat, readHeat } from './heat-model.mjs';
 import { Heli, readHeli } from './heli-model.mjs';
+import { Assist, assistState, readAssist } from './assist-model.mjs';
 import { JOY } from './vice.mjs';
 
 export const START = [9 * 16, 8 * 16]; // the window's top left corner at start; the car is in its middle
@@ -103,15 +104,17 @@ export const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.a
 /**
  * The models of everything that moves, starting as the program does. `honk` false leaves Big Honk out (a
  * build with HONK=0); `traffic` are the traffic model's options; nobody walks by in a build with SPAWN=0;
- * `pickups` false leaves the pickups out (a build with ITEMS=0).
+ * `pickups` false leaves the pickups out (a build with ITEMS=0). `assist`, the labels of the whole of
+ * Sleazeburg128 (src/c128.asm), is for a game on modern: its driver assistance (assist-model.mjs) too.
  */
 export class World {
-  constructor({ honk = true, traffic = {}, pickups = true } = {}) {
+  constructor({ honk = true, traffic = {}, pickups = true, assist = null } = {}) {
     this.people = new People({ arrive: traffic.spawn !== false });
     this.car = new Car(START[0] + CENTRE_X, START[1] + CENTRE_Y);
     this.player = new Player(this.car);
     this.cam = new Camera(...START);
-    this.traffic = new Traffic(traffic);
+    this.traffic = new Traffic({ ...traffic, modern: !!assist });
+    if (assist) Object.assign((this.assist = new Assist()), { F: assist }); // (after each pass: bank 1's)
     this.traffic.people = this.people; // (which traffic stops for)
     this.honk = honk ? new Honk() : null;
     this.pickups = pickups ? new Pickups(this.cam) : null;
@@ -154,6 +157,10 @@ export class World {
   }
   /** One pass of the main loop with the joystick held as given. */
   step(bits) {
+    this.pass(bits);
+    this.assist?.step(this);
+  }
+  pass(bits) {
     if (this.paused && --this.paused) return; // (busted or wasted: the pause, everything still)
     if (this.downKind && !this.paused) {
       this.back();
@@ -519,6 +526,7 @@ export async function pass(vice, L, w, bits, what) {
   assert.deepEqual(await readHeat(vice, L), w.heat.state, `the heat ${what}`);
   assert.deepEqual(await readLit(vice, L, w.traffic), litState(w.traffic), `the police cars' lights ${what}`);
   if (L['heli.d'] !== undefined) assert.deepEqual(await readHeli(vice, L, w.heli), w.heli.state, `the helicopter ${what}`);
+  if (w.assist) assert.deepEqual(await readAssist(vice, L, w.assist.F, w.traffic.n), assistState(w), `the driver assistance ${what}`);
 }
 
 /**

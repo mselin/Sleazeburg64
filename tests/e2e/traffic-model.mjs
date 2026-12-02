@@ -70,11 +70,15 @@ export class Traffic {
    * that a car the player leaves always has somewhere to go. `mine` is the place of the car the player left
    * last, which stays however far they go, or 0xff.
    */
-  constructor({ cars = 5, spawn = true } = {}) {
+  constructor({ cars = 5, spawn = true, modern = false } = {}) {
     this.limit = cars;
     this.n = cars + 1;
     this.spawn = spawn;
     this.cars = Array.from({ length: this.n }, () => new TrafficCar({ on: 0 }));
+    // Sleazeburg128 on modern: each place's driver assistance (radio.assist, src/dial.asm; assist-model.mjs),
+    // which stays as it was when the car in it goes, until a new car or one the player leaves comes there.
+    this.modern = modern;
+    this.assist = Array(this.n).fill(0);
     this.mine = 0xff;
     this.rnd = new Rnd();
     this.tick = 0;
@@ -397,6 +401,7 @@ export class Traffic {
     if (this.heat?.level) [cruise, col, cop, this.chaseWait] = [255, 1, 1, 110]; // a police car (police.new_car)
     else if (this.rnd.next() < 18) [col, patrol] = [1, 1]; // on patrol: 18 times in 256 (police.ON_PATROL)
     this.cars[slot] = new TrafficCar({ x: nx << 8, y: ny << 8, dir, sp: cruise, cruise, face: dir * 4, col, cop, patrol });
+    this.assist[slot] = this.modern ? 0x7e | cop | patrol : 0; // (radio.fit: for bank 1 to roll, 0x7f a police car)
     this.spawnWait = T.SPAWN_GAP;
   }
 
