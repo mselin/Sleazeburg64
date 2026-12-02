@@ -171,6 +171,19 @@ test('to the pixel, the tables say what the cameras see nearly everywhere, and o
       if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 2 * (CAM_SEE + Math.SQRT2 * SIGHT_CELL / 2), `${a.x},${a.y} and ${b.x},${b.y}`);
 });
 
+test('the car\'s reach from a camera is in its sight square and no other\'s, so sight finds the camera it rams', () => {
+  // src/cams.asm's watch looks for the camera the car rams (its middle within NEAR either way of the camera's foot)
+  // only in the sight square that has the car's middle, the first it comes to: so none but the camera's own may.
+  const near = Number(/^NEAR\s+=\s+(\d+)/m.exec(readFileSync(new URL('../src/cams.asm', import.meta.url), 'utf8'))[1]);
+  assert.equal(near, 13);
+  const side = SIGHT_CELLS * SIGHT_CELL, holds = (o, x0, x1, y0, y1) => x1 >= o.x && x0 < o.x + side && y1 >= o.y && y0 < o.y + side;
+  for (const a of spots) {
+    const [x0, x1, y0, y1] = [a.x - near, a.x + near, a.y - near, a.y + near], own = sightAt(a);
+    assert.ok(x0 >= own.x && x1 < own.x + side && y0 >= own.y && y1 < own.y + side, `${a.x},${a.y}: in its own`);
+    for (const b of spots) if (a !== b) assert.equal(holds(sightAt(b), x0, x1, y0, y1), false, `${a.x},${a.y} in ${b.x},${b.y}'s`);
+  }
+});
+
 test('bank 1 has the cameras\' places, their tables\' and the tables, in camSpots\' order', () => {
   const n = spots.length;
   assert.equal(sight.length, 8 * n + n * SIGHT_BYTES);

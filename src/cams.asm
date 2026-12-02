@@ -77,6 +77,7 @@ LINES           = 6                     ; (src/assist.asm's SAID_CAM)
 CAMS            = 17
 CELLS           = 24                    ; a camera's table: 24 x 24 cells of 8 pixels, a bit each
 SIDE            = CELLS * 8
+COLS            = (game.MAP_PIXELS + 255) / 256 ; sight's columns of 256 pixels across the city
 TABLE           = CELLS * CELLS / 8
 CS              = game.CAMS_CS          ; the player's car's direction: cosine and sine, 256 for 1 (zero page)
 SN              = game.CAMS_SN
@@ -98,6 +99,7 @@ NEAR            = 13                    ; the car's body and 1.5 reach no furthe
 BODY_U          = 2944                  ; ... and along it 11.5 pixels, across it 7, in 1/256 pixel (the
 BODY_V          = 1792                  ;     browser's sedan, 20 x 11, and inCar's 1.5 to spare)
 SHOT            = 5                     ; a bullet within 6 of the point 5 up from a camera's foot (CAM.hit)
+BACK            = (39 + 15) / 16        ; the box: 39 pixels before the window is no more than 3 tiles before
 TAMPERING       = 4 * 2                 ; the crime, in half points (CAM.tamper)
 WAIL            = 3 * 50                ; frames of alarm (CAM.alarm), beeping every 0.15 seconds: ...
 BEAT_LO         = 7                     ; ... 8 frames after a high beep, 7 after a low (CAM.beat)
@@ -142,25 +144,31 @@ on_modern       ldx clock               ; its light's clock a frame on
                 beq ++
                 dec line_wait + 1
 +               dec line_wait
-+               ldx #CAMS - 1           ; each camera's countdowns: reckless driving's again, ...
-each_cam        lda saw_wait,x
++               ldx #CAMS - 1           ; each camera's frames before it reports reckless driving again ...
+-               lda saw_wait,x
                 beq +
                 dec saw_wait,x
-+               lda down_hi,x           ; ... down (to 1: then up once off screen, watch's) ...
++               dex
+                bpl -
+                lda troubled            ; ... and each alarmed or down's, the last tampered with first:
+                sta rank
+each_cam        dec rank
+                bmi counted
+                ldy rank
+                ldx troubles,y
+                lda down_hi,x           ; down (to 1: then up once off screen, upkeep's) ...
                 bne count_down
                 lda down_lo,x
                 beq wailing
                 cmp #1
-                beq counted
+                beq each_cam
 count_down      lda down_lo,x
                 bne +
                 dec down_hi,x
 +               dec down_lo,x
-                jmp counted
-wailing         lda alarm,x             ; ... and its alarm, then down for two minutes with a line (of four, by
-                beq counted             ; the clock) ...
-                dec alarm,x
-                bne beating
+                jmp each_cam
+wailing         dec alarm,x             ; ... or its alarm (not down, so alarmed), then down for two minutes with
+                bne beating             ; a line (of four, by the clock) ...
                 lda #<FIX
                 sta down_lo,x
                 lda #>FIX
@@ -170,9 +178,9 @@ wailing         lda alarm,x             ; ... and its alarm, then down for two m
                 clc
                 adc #MSG_DOWN
                 sta to_say
-                bne counted             ; (always)
+                bne each_cam            ; (always)
 beating         dec beat_left,x         ; ... beeping, high then low
-                bne counted
+                bne each_cam
                 lda hi,x
                 eor #1
                 sta hi,x
@@ -180,9 +188,8 @@ beating         dec beat_left,x         ; ... beeping, high then low
                 adc #BEAT_LO
                 sta beat_left,x
                 jsr beep
-counted         dex
-                bpl each_cam
-                ldx #1                  ; X: the kind
+                jmp each_cam
+counted         ldx #1                  ; X: the kind
 each_kind       ldy #UNLIT_AT           ; lit for the first 34 frames of 100 ...
                 lda clock
                 cmp #LIT_FOR
@@ -258,11 +265,17 @@ shown_rts       rts
 
 ; After a pass of the main loop, on modern.
 watch           jsr upkeep
-                ldx #CAMS - 1           ; sight: the camera whose table has the player's cell
-look            lda alarm,x             ; (not one alarmed or down)
-                ora down_lo,x
-                ora down_hi,x
-                bne next
+                ldx PLAYER_AT + 1       ; sight: the camera whose table has the player's cell, of those whose
+                cpx #COLS               ; squares reach the player's column of 256 pixels (init's lists, the
+                bcs off                 ; last first; all 17 took 4 lines a pass)
+                ldy col_last,x
+                jmp look
+off             ldx #$ff                ; (never: the city is COLS across)
+gone            jmp seen                ; (X = $ff: none)
+go_on           ldy col_i               ; (Y used)
+next            dey
+look            ldx col_cams,y          ; ($ff before each list: none)
+                bmi gone
                 lda PLAYER_AT
                 sec
                 sbc ox_lo,x
@@ -282,10 +295,18 @@ look            lda alarm,x             ; (not one alarmed or down)
                 bne next
                 lda dy
                 cmp #SIDE
-                bcc cell
-next            dex
-                bpl look
-                bmi seen                ; (always: X = $ff, none)
+                bcs next
+square          sty col_i
+                lda alarm,x             ; in its square: not one alarmed or down, which sees nothing, ...
+                ora down_lo,x
+                ora down_hi,x
+                bne go_on
+                lda ram                 ; ... nor one the car rams now (upkeep's ram: the one in the car's reach,
+                beq cell                ; if any, whose square no other's overlaps there, tools/cams.test.mjs)
+                jsr hit
+                bcs cell
+                jsr tamper
+                jmp go_on
 cell            lda dx                  ; the cell's bit, $80 >> (column & 7) ...
                 lsr a
                 lsr a
@@ -316,7 +337,8 @@ cell            lda dx                  ; the cell's bit, $80 >> (column & 7) ..
                 sta cell_at + 2
 cell_at         lda $ffff,y
                 and mask
-                beq next
+                bne seen
+                jmp go_on
 seen            stx now                 ; X: the camera that sees the player, $ff none
                 lda tampered            ; one tampered with as another sees: the report, whose line the browser
                 beq +                   ; says the tamper's over, starts the 6 seconds before another
@@ -450,26 +472,18 @@ speed           lda FAST
 +               ldy SPEED_LO
                 rts
 
-; Before sight, each pass: which camera of each kind is on screen (view, for frame's looks), one down back up
-; once its two minutes are over and it is 40 pixels off screen, and one rammed or shot.
+; Before sight, each pass: each camera alarmed or down (troubles) back up once its two minutes are over and it is
+; 40 pixels off screen, or on screen its kind's character (view, for frame's looks); then one rammed or shot,
+; tampered with. With no bullet of the player's in flight, only the car can, and sight rams the camera it finds
+; (ram), if any: the car's reach is in no other's square. Else only one near can be: in the box, in tiles of 16
+; pixels (init's), of the window and 40 pixels round it, the car's reach and the player's bullets'. So each
+; camera's tile against the box, then each near and working, closely (all 17 so took 20 lines).
 upkeep          lda #$ff
                 sta view
                 sta view + 1
-                ldy #3                  ; the window's left and top edges, 8 and 39 pixels out (within's)
--               tya
-                and #1
-                tax
-                lda CAM_LO,x
-                sec
-                sbc margins,y
-                sta left_lo,y
-                lda CAM_HI,x
-                sbc #0
-                sta left_hi,y
-                dey
-                bpl -
                 lda #0                  ; in a car that has run since the last pass, fast enough to ram one: ...
                 sta driving
+                sta ram
                 lda FOOT
                 bne in_flight
                 lda FAST
@@ -480,7 +494,7 @@ upkeep          lda #$ff
                 sbc #>KNOCK
                 bcc in_flight
                 inc driving
-                ldx #2                  ; ... its middle less 13 either way, its cosine and sine, and theirs less
+                ldx #2                  ; ... its middle less 13 either way (hit's)
 -               lda PLAYER_AT,x
                 sec
                 sbc #NEAR
@@ -488,17 +502,6 @@ upkeep          lda #$ff
                 lda PLAYER_AT + 1,x
                 sbc #0
                 sta corner + 1,x
-                lda CS,x
-                sta vals + CS_AT,x
-                lda CS + 1,x
-                sta vals + CS_AT + 1,x
-                lda #0
-                sec
-                sbc CS,x
-                sta vals + NCS_AT,x
-                lda #0
-                sbc CS + 1,x
-                sta vals + NCS_AT + 1,x
                 dex
                 dex
                 bpl -
@@ -530,37 +533,233 @@ in_flight       lda #0                  ; the player's bullets in flight (bank 0
                 bpl -
                 lda #RCR_8K
                 sta MMU_RCR
-                ldx #CAMS - 1
-each_up         ldy #0                  ; on screen, 8 pixels to spare: its kind's character shows it
+                lda troubled            ; each alarmed or down, the last tampered with first
+                beq +
+                jsr edges
+                ldy troubled
+-               dey
+                bmi +
+                ldx troubles,y
+                jsr upset
+                jmp -
++               lda flying              ; no bullet in flight: sight rams the one it finds, if any
+                bne box
+                lda driving
+                sta ram
+                rts
+box             lda #0                  ; else the near
+                sta nears_n
+                ldx #1                  ; the box, across and down: the window's tiles, 3 more before (39 pixels)
+-               ldy CAM_LO,x            ; and its last 39 pixels on (as far as 22 or 13 tiles after its first)
+                lda CAM_HI,x
+                jsr tile
+                tay
+                clc
+                adc ends,x
+                sta box_end,x
+                tya
+                sec
+                sbc #BACK
+                bcs +
+                lda #0
++               sta box_at,x
+                dex
+                bpl -
+                lda driving             ; the car's middle's tile and one either way (13 pixels: hit's NEAR) ...
+                beq +
+                ldy PLAYER_AT
+                lda PLAYER_AT + 1
+                ldx #0
+                jsr widen
+                ldy PLAYER_AT + 2
+                lda PLAYER_AT + 3
+                ldx #1
+                jsr widen
++               lda flying              ; ... and each bullet's (its x less 5 to 5 more, its y to 10 more)
+                sta each
+-               dec each
+                bmi each_far
+                ldx each
+                ldy shot_xl,x
+                lda shot_xh,x
+                ldx #0
+                jsr widen
+                ldx each
+                ldy shot_yl,x
+                lda shot_yh,x
+                ldx #1
+                jsr widen
+                jmp -
+each_far        ldx #CAMS - 1           ; each camera in the box, working: near, for after (in this order)
+-               lda tile_x,x
+                cmp box_at
+                bcc next_far
+                cmp box_end
+                bcs next_far
+                lda tile_y,x
+                cmp box_at + 1
+                bcc next_far
+                cmp box_end + 1
+                bcs next_far
+                lda alarm,x
+                ora down_lo,x
+                ora down_hi,x
+                bne next_far
+                txa
+                ldy nears_n
+                sta nears,y
+                inc nears_n
+next_far        dex
+                bpl -
+                lda #0
+                sta each
+each_up         ldy each                ; each near: rammed or shot
+                cpy nears_n
+                bcs up_rts
+                inc each
+                ldx nears,y
+                jsr hit
+                bcs each_up
+                jsr tamper
+                jmp each_up
+up_rts          rts
+
+; Camera X, troubles' Y'th, alarmed or down: back up (out of troubles) once its two minutes are over (1) and it is
+; 40 pixels off screen, else on screen its kind's character shows it. X and Y kept.
+upset           sty place
+                lda down_hi,x
+                bne shows
+                lda down_lo,x
+                cmp #1
+                bne shows
+                ldy #2
                 jsr within
-                bcs off_screen
+                bcc shows
+                lda #0
+                sta down_lo,x
+                ldy place               ; (those after it one back)
+-               iny
+                cpy troubled
+                bcs +
+                lda troubles,y
+                sta troubles - 1,y
+                bcc -                   ; (always)
++               dec troubled
+                ldy place
+                rts
+shows           jsr in_view
+                ldy place
+                rts
+
+; Camera X on screen, 8 pixels to spare: its kind's character shows it (view). X kept.
+in_view         ldy #0
+                jsr within
+                bcs ++
                 lda x_lo,x              ; (kind B's in the right half of its tile)
                 and #KIND_B
                 beq +
                 iny
 +               txa
                 sta view,y
-off_screen      lda down_lo,x           ; down: back up once its two minutes are over (1) and 40 off screen
-                ora down_hi,x
-                beq working
-                lda down_hi,x
-                bne next_up
-                lda down_lo,x
-                cmp #1
-                bne next_up
-                ldy #2
-                jsr within
-                bcc next_up
-                lda #0
-                sta down_lo,x
-                beq next_up             ; (always)
-working         lda alarm,x             ; working, and not alarmed already: rammed or shot
-                bne next_up
-                jsr hit
-                bcs next_up
-                jsr tamper
-next_up         dex
-                bpl each_up
++               rts
+
+; The window's left and top edges, 8 and 39 pixels out (within's). X kept.
+edges           ldy #1
+-               lda CAM_LO,y
+                sec
+                sbc #8
+                sta left_lo,y
+                lda CAM_HI,y
+                sbc #0
+                sta left_hi,y
+                lda CAM_LO,y
+                sec
+                sbc #39
+                sta left_lo + 2,y
+                lda CAM_HI,y
+                sbc #0
+                sta left_hi + 2,y
+                dey
+                bpl -
+                rts
+
+; A = the tile of 16 pixels place A (high byte), Y (low) is in: 0 for one before the city's first. Y kept.
+tile            bmi first
+                asl a
+                asl a
+                asl a
+                asl a
+                sta t
+                tya
+                lsr a
+                lsr a
+                lsr a
+                lsr a
+                ora t
+                rts
+first           lda #0
+                rts
+
+; The box, across (X = 0) or down (1), widened to take in the tile of place A (high byte), Y (low) and one
+; either way.
+widen           jsr tile
+                tay
+                clc
+                adc #2                  ; (one past the last)
+                cmp box_end,x
+                bcc +
+                sta box_end,x
++               tya
+                beq +                   ; (none before the first)
+                dey
+                tya
++               cmp box_at,x
+                bcs +
+                sta box_at,x
++               rts
+
+; Once, at the start (src/c128.asm's mover, after brakes.init): each camera's tile, across and down; ...
+init            ldx #CAMS - 1
+-               ldy x_lo,x
+                lda x_hi,x
+                jsr tile
+                sta tile_x,x
+                ldy y_lo,x
+                lda y_hi,x
+                jsr tile
+                sta tile_y,x
+                dex
+                bpl -
+                lda #0                  ; ... and for sight, each column of 256 pixels' list of the cameras whose
+                sta col                 ; squares reach it: a $ff, then those, in order; col_last its last
+                tay
+each_col        lda #$ff
+                sta col_cams,y
+                ldx #0
+each_in         lda ox_hi,x             ; one whose square starts in it, ...
+                cmp col
+                beq in_col
+                clc                     ; ... or 65 or more into the one before (192 wide)
+                adc #1
+                cmp col
+                bne not_in
+                lda ox_lo,x
+                cmp #256 - SIDE + 1
+                bcc not_in
+in_col          iny
+                txa
+                sta col_cams,y
+not_in          inx
+                cpx #CAMS
+                bne each_in
+                ldx col
+                tya
+                sta col_last,x
+                iny
+                inc col
+                lda col
+                cmp #COLS
+                bne each_col
                 rts
 
 ; C clear if camera X is within the window and a margin, by Y: 0 for 8 pixels, 2 for 39. X and Y kept.
@@ -626,7 +825,22 @@ hit             stx at
                 lda #0
                 sbc #0
                 sta vals + DY_AT + 1
-                ldy #0                  ; ... and in its body along it and across it
+                ldx #2                  ; ... and in its body along it and across it (the car's cosine and sine,
+-               lda CS,x                ; and theirs less)
+                sta vals + CS_AT,x
+                lda CS + 1,x
+                sta vals + CS_AT + 1,x
+                lda #0
+                sec
+                sbc CS,x
+                sta vals + NCS_AT,x
+                lda #0
+                sbc CS + 1,x
+                sta vals + NCS_AT + 1,x
+                dex
+                dex
+                bpl -
+                ldy #0
                 jsr body
                 bcs shots
                 ldy #8
@@ -736,7 +950,7 @@ one_q           ldy step                ; (never far: |a + c| <= 269)
                 jmp sounds.add_q
 
 ; Camera X tampered with (the browser's tamper): its alarm, the crime (for CAM_CRIME, which calls the next police
-; car at once), and one of the three lines. X kept.
+; car at once), one of the three lines, and into troubles; on screen, its kind's character shows it. X kept.
 tamper          lda #WAIL
                 sta alarm,x
                 lda #1                  ; (the first beep, high, the next frame)
@@ -757,7 +971,12 @@ tamper          lda #WAIL
                 adc #MSG_TAMPER
                 sta to_say
                 sta tampered
-                rts
+                ldy troubled
+                txa
+                sta troubles,y
+                inc troubled
+                jsr edges
+                jmp in_view
 
 ; Camera X's beep, high or low (hi), as loud as the player is near. X kept.
 beep            stx at
@@ -805,6 +1024,8 @@ view            .byte $ff, $ff          ; each kind's camera on screen (upkeep's
 pending         .byte 0                 ; tampering's crime for CAM_CRIME
 to_say          .byte 0                 ; a line to say once nothing else is, 0 none
 tampered        .byte 0                 ; one was tampered with this pass (seen's)
+troubled        .byte 0                 ; how many are alarmed or down, ...
+troubles        .fill CAMS, 0           ; ... which, in the order tampered with
 now             .byte $ff               ; (watch's)
 caught          .byte 0                 ; reckless driving seen this pass
 limit           .word 0
@@ -818,7 +1039,21 @@ masks           .byte $80, $40, $20, $10, 8, 4, 2, 1
 at              .byte 0                 ; (beep's and hit's)
 kind            .byte 0                 ; (frame's)
 kept            .byte 0
+rank            .byte 0
 driving         .byte 0                 ; (upkeep's)
+ram             .byte 0                 ; sight rams the camera it finds (watch's)
+place           .byte 0                 ; (upset's)
+col             .byte 0                 ; (init's)
+col_i           .byte 0                 ; (watch's)
+col_last        .fill COLS, 0           ; each column's last in col_cams (init's), ...
+col_cams        .fill COLS + 2 * CAMS, 0 ; ... the cameras whose squares reach it, after a $ff (each reaches 2)
+nears_n         .byte 0                 ; how many cameras are near, ...
+nears           .fill CAMS, 0           ; ... which, in the order looked at
+each            .byte 0
+box_at          .byte 0, 0              ; the box's first tile, across and down, ...
+box_end         .byte 0, 0              ; ... and one past its last
+tile_x          .fill CAMS, 0           ; each camera's tile, across and down (init's)
+tile_y          .fill CAMS, 0
 corner          .word 0, 0              ; the car's middle less 13, x and y
 flying          .byte 0                 ; the bullets in flight, ...
 shot_who        .fill BULLETS, 0        ; ... which each is in src/gun.asm's, ...
@@ -841,7 +1076,7 @@ left_lo         .fill 4, 0              ; the window's left and top, 8 pixels ou
 left_hi         .fill 4, 0
 size_lo         .byte <(VIEW_W + 16), <(VIEW_H + 16), <(VIEW_W + 79), <(VIEW_H + 79)
 size_hi         .byte >(VIEW_W + 16), >(VIEW_H + 16), >(VIEW_W + 79), >(VIEW_H + 79)
-margins         .byte 8, 8, 39, 39
+ends            .byte (15 + VIEW_W + 39) / 16 + 1, (15 + VIEW_H + 39) / 16 + 1 ; (the box's, past the window's)
 tab_lo
                 .for i in range(CAMS)
                 .byte <(tables + i * TABLE)
@@ -863,9 +1098,10 @@ ox_hi           = sight + 5 * CAMS
 oy_lo           = sight + 6 * CAMS
 oy_hi           = sight + 7 * CAMS
 tables          = sight + 8 * CAMS
-in_bank1        = (frame, show, draw, shown_rts, window, shut + 4, upkeep, hit, tamper, beep, beeped + 3, shown)
-in_bank1_2      = (bytes, looks, looks + 63, alarm, shot_who, vals, margins + 3)
-                .for where in in_bank1 .. in_bank1_2
+in_bank1        = (frame, show, draw, shown_rts, window, shut + 4, upkeep, upset, in_view, edges, tile, widen)
+in_bank1_1      = (init, hit, tamper, beep, beeped + 3, shown, troubles, tile_y + CAMS - 1)
+in_bank1_2      = (bytes, looks, looks + 63, alarm, shot_who, vals, ends + 1, col_last, col_cams + COLS + 33)
+                .for where in in_bank1 .. in_bank1_1 .. in_bank1_2
                 .cerror where < $4000 || where >= $c000, format("the cameras' $%04x is not in bank 1's", where)
                 .next
                 .cerror GLYPHS + 16 > $4000 || GLYPHS < $2000, "the cameras' characters are out of RCR_16K's reach"

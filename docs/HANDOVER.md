@@ -24,29 +24,18 @@ One pull request per stage, each merged when green.
    and bank 1 carried packed (#211; ear check #212); the radio's dial into bank 1 (#213); hazard lights on an
    alarmed car (#216; eye check #215).
 5. GAGGLE cameras at crossings (design.md "GAGGLE cameras", ~752-785; js/cams.js in gta-c64, read-only).
-   a) Places and look. **Merged #217** (eye check #218): tools/cams.mjs (camSpots), tools/assets.mjs's
-   map128/tiles128/chars128.bin (tiles 78/79, chars 118/119) and cams128.bin (the looks); bank 1's
-   src/cams.asm draws them on modern, lit while its clock (0-99) is below 34.
-   b) Sight, reports (x1.5, the next police car at once, CAM_SEEN every 6 s, flash 1 s), reckless driving
-   (crime 2: >125 road, >60 pavement, 4 s per camera), watching holds the heat. **Merged #221.**
-   b') Room for 5c: bank 1 packed with tools/bitpack.mjs (bits for counts and flags). **Merged #222.**
-   c) Tampering, alarm, dark, back up (js/cams.js updCams/tamper, js/items.js bullets). **In progress.** Steps,
-   each checked by the unit tests or a cams128 e2e test: (1) tools/cams.mjs 'down' look (pole lying, camera at
-   its end), cams128.bin 64 bytes; (2) assist.asm SAID_TAMPER (3) and SAID_DOWN (4) after SAID_CAM; (3)
-   alarm.asm `warble` (1700/1300 Hz, a RAM script after BEEPS, not over a chime or beeps); (4) cams.asm per
-   camera alarm (150 frames, beat 8/7), down (FIX 6000 frames), view[2], tamper by a car (not on foot, |fwd|
-   >= 77, the camera point in the body box) or the player's bullet (|dx|,|dy| < 6 at cam.y-5; spent); crime 4
-   through CAM_CRIME; lines; back up off screen (margin 40); down/alarmed don't see; (5) dial.asm done: every
-   CAM_CRIME calls the next police car at once (chase_wait = 0). **(1)-(5) done, build.** (6) cams-model,
-   assist-model, play.mjs (late frames interleave sound, hazard, cams). **(6) done: the 5 cams128 tests pass.** (7) e2e: bullet, car, alarm then down,
-   back up, dead camera blind; (8) C64 prg identical, all tests.
-6. Docs: ROADMAP, NOTES (#205, #207, #212, #215, the cameras' eye check); close #175. Not started.
+   **Merged:** a) places and look, chars 118/119, lit while the clock (0-99) < 34 (#217; eye check #218);
+   b) sight, reports, reckless driving, watching holds the heat (#221); b') bank 1 packed by tools/bitpack.mjs
+   (#222). c) Tampering, alarm, down, back up: **pull request open.** The down look, SAID_TAMPER/SAID_DOWN,
+   alarm.asm's warble, cams.asm's tamper/alarm/down/back up, every CAM_CRIME calls the next police car; the
+   models; 9 cams128 tests; the cameras' time and braking's quarter squares under bank 1's code (below).
+6. Docs: ROADMAP, NOTES (see Next); close #175. Not started.
 
 ## Established
 
-- Bank 1: src/bank1.asm at BANK1_AT = game.RADIO_BRIDGE+3; c128.asm sets MMU presets A=$3e B=$3f C=$7e and
-  RCR $d506=$0e: 8K common at the bottom ($0000-$1fff: car.sine/sin_lo/axis, `ignore` rti at $1056; bank 1's
-  NMI uses it) and the top ($e000-$ffff: people's on/down/x/y/spd/wait, traffic's TOP_CODE).
+- Bank 1: src/bank1.asm at BANK1_AT = game.RADIO_BRIDGE+3; c128.asm sets MMU presets A=$3e B=$3f C=$7e
+  and RCR $d506=$0e: 8K common at the bottom ($0000-$1fff: car.sine/sin_lo/axis, `ignore` rti at $1056; bank
+  1's NMI uses it) and the top ($e000-$ffff: people's on/down/x/y/spd/wait, traffic's TOP_CODE).
   `.cerror BANK1_AT < $2000`. Not common: SQUARES $bf00, city_map $4700, tile_kind $4500 (bank 1 has its own).
 - The bottom interrupt (line 250) goes to 2 MHz at its start: src/irq.asm's panel_on points it at
   BOTTOM_IRQ = radio.bottom on Sleazeburg128 (src/dial.asm: `lda #1; sta VIC_CLOCK; jmp FRAME_BOTTOM`), the
@@ -77,11 +66,19 @@ One pull request per stage, each merged when green.
   build/sleazeburg128-bank1.bin, then again with `-D BANK1_PACKED=1 -D BANK1_PACK_FILE=...`, and diffs the two
   label files (bar bank1_end, BANK1_PA*, PACK_BANK1) so nothing moved. c128.asm's to_bank1 (188 bytes, ≤ 255)
   copies the packed bytes to PACK_BANK1 = $d000 - BANK1_PAGES*256 in bank 1 and bank1_unpack unpacks them to
-  BANK1_AT. tests/e2e/game.mjs builds the tests' programs the same way, and must pack alike (it had pack.mjs:
-  every C128 test then hung at the title page). Now: 15293 bytes packed to 8702 (11382 with pack.mjs), 34 pages, bank1_end $f38a (must stay
-  below $ff00: 2934 bytes free), the prg 55179 bytes. brakes'
-  wall_bits are RLE'd too (`walls_rle`, unpacked by init into its `.virtual` tables). c128.test's test 2
-  checks the unpacked bank 1 against the unpacked build.
+  BANK1_AT. tests/e2e/game.mjs builds the tests' programs the same way, and must pack alike (with pack.mjs
+  every C128 test hung at the title page). At 5c: 17441 bytes packed to 10066, 40 pages, bank1_end $f8e1
+  (must stay below $ff00: 1567 bytes free), the prg 56546 bytes. brakes' wall_bits are RLE'd too (`walls_rle`,
+  unpacked by init into its `.virtual` tables). c128.test's test 2 checks bank 1 unpacked against the build.
+- Bank 1's own RAM from $2000 (brakes.LOW) to its code (BANK1_AT $3c5d) was unused: braking's quarter squares
+  (q_lo..qs_hi, 10 pages, made by init) are there since 5c, out of reach under RCR_16K (alarm.asm and cams.asm
+  read none of them then); `.cerror`s in c128.asm. Its other tables start at (bank1_top + 255) & $ff00 and must
+  end by $d000.
+- The cameras' time per pass (cams.asm's upkeep and watch; their comments say how): `troubles` lists the
+  alarmed or down (only those are checked to come back up and for view); sight rams the camera it finds (the
+  car's reach, ±13 px, is in that camera's square and no other's: tools/cams.test.mjs); the tile box only while
+  a player's bullet flies; sight looks only at init's list for the player's column of 256 px (2-6 cameras).
+  Probe (1500 passes of assist128 test 11): watch 4-8 lines, irq median 13, 0 late (main: 5-7, 14, 0 late).
 - The look's time (brakes): GUARD_LINE 296 is the main-loop budget (don't raise it); src/brakes.asm says how.
 - Status lines (src/status.asm): say(X) copies to msg_buf ($4050, bank 0); modern's lines are all ≤ 40
   characters, so bank 1 can write PANEL+ROW3 itself and point `text` at it with most=0.
@@ -93,26 +90,25 @@ One pull request per stage, each merged when green.
   stopped, or at 1000 frames. assist-model.mjs's Sound models all three; pass() compares voice 3.
 - A get-out pass straight after a screen swap can be late on Sleazeburg128, on classic too: #205.
 - Bank 1's includes (src/bank1.asm): assist, alarm, cams, brakes. brakes stays last: its init writes tables
-  into `.virtual` space from (* + 255) & $ff00 (q_lo first); c128.asm's `.cerror bank1_top > brakes.q_lo`.
+  into `.virtual` space from (* + 255) & $ff00 (d_cols first); c128.asm's `.cerror bank1_top > brakes.d_cols`.
 - The title page in a test, classic: fire counts only once frame_up has run (got_keys' X = 1), so run to
   `title_page.frame_up`, then fire (cams128.test.mjs's run()). Modern: D for one got_keys read (riders128).
-- The cameras' model (tests/e2e/cams-model.mjs) takes the clock from the program at the first pass (it runs
-  on the title page, which the models don't follow), then steps it each frame; play.mjs's World({cams}).
 - 5b's bytes: build/cams128-sight.bin (tools/cams.mjs: 8 lists of 17, x, y, origin x, y as lo/hi; 17 tables of
   72 bytes, 24x24 cells of 8 px, bit at row*3 + (col>>3), mask $80>>(col&7)). Bank 0 (`.if C128 != 0`):
   status.heat_a `jsr boost`, common CAM_SEES $3d78 ($ff none), CAM_SAW $3d79 (bit 6 a line said since),
   CAM_CRIME $3d7a (bank 1 writes it only when 0; dial.done adds it), cam_flat, cam_least; said128; police
   add_flat unboosted. Bank 1 src/cams.asm (its header says how): `watch` in assist.frame after brakes.frame,
   before count; `frame` every bottom IRQ.
-- The World's order per pass (play.mjs step): the program's pass, cams.done (bank 1's crime, boosted), late
-  cams.frames, assist.step (brakes, cams.watch, count, ...) or, cams-only modern, watch then car.fast = $80,
-  then the fresh cams.frame. The player at STAND (230,262) is seen by camera 2, not 0: tests find it by place.
+- The cameras' model (tests/e2e/cams-model.mjs, play.mjs's World({cams})) takes the clock from the program at
+  the first pass, then steps it. Per pass: the program's pass, cams.done (crime, boosted), late cams.frames,
+  assist.step (brakes, cams.watch, count, ...) or, cams-only modern, watch then car.fast = $80, then the fresh
+  cams.frame. The player at STAND (230,262) is seen by camera 2, not 0: tests find it by place.
 
 ## Changes
 
 - Sleazeburg64: stages 1, 2, 3a, 3b, 4a, 4b-i, 4b-ii merged (#204, #206, #208, #210, #211, #213, #216).
   5a merged #217 (29fc623), 5b #221 (4f51bb5), 5b' #222 (6ee1310). Branch `claude/confident-euler-70sqzi`:
-  5c in progress (steps 1-5 committed, not yet a pull request). Issues: #205 (get-out
+  5c done (2147315, e52be52 and the time's commit), its pull request open. Issues: #205 (get-out
   late frame), #207 (3a), #212 (the sounds' ear check), #215 (hazard lights' eye check), #218 (cameras' eye).
 - Web (the owner's "c128 sleazeburg web display proportions are wrong"): **merged #209** (d8a6f82). The core draws
   the 40-column screen at 2 pixels per C64 pixel but reports the one-pixel shape; site/c128/play.html's EJS_ready
@@ -120,13 +116,14 @@ One pull request per stage, each merged when green.
 
 ## Verification
 
-- Stages 1-5b: each merged with `make test-c128` all green (32/32 at 5b, 2m30s) and the C64 prg
-  byte-identical to $S/base; 3b's look traced (latest end at line 296.6); 4a's packed walls match car.box.
-- Stage 5b': tools 77/77 (bitpack round trips, exact streams, smaller than pack.mjs on code-like bytes); make
-  and make c128 RC 0; the C64 prg identical. `make test-c128` 32/32 in 2m23s (c128.test's test 2: VICE's
-  bank 1 after the 6502 unpacker equals the unpacked build).
-- Unverified by eye: the cameras' look (build/screenshot-c128-cam.png, a CI artifact; zoomed here: head, light
-  and pole where meant); the hazard lights (#215); the sounds by ear (#212).
+- Stages 1-5b': each merged with `make test-c128` all green (32/32 at 5b') and the C64 prg byte-identical to
+  $S/base; 3b's look traced (latest end at line 296.6); 4a's packed walls match car.box; 5b' bitpack round
+  trips, and c128.test's test 2: VICE's bank 1 after the 6502 unpacker equals the unpacked build.
+- Stage 5c: make and make c128 RC 0; the C64 prg identical; tools 78/78; `make test-c128` 36/36 in 2m29s;
+  the probe above (a scratch test, not committed).
+- Unverified by eye: the cameras' look (build/screenshot-c128-cam.png and -cam-down.png, CI artifacts),
+  the hazard lights (#215); by ear: the sounds (#212), the alarm's warble. Not probed: the cameras' time while
+  one is alarmed or down on a busy drive.
 - Unverified: a real C128D (keyboard read, timing, the braking's feel); the play page in a browser (#200).
 
 ## Dead ends
@@ -134,26 +131,24 @@ One pull request per stage, each merged when green.
 - Brakes timing: a multiply per bisect probe (~8 lines a hit), wc_of by a ror loop (~160 cycles), a jsr guard
   per probe: all too slow. `abort` must leave by look_end (the timing test runs to look_end). Don't reorder the
   tune after the look (an ear judgement for the owner).
-- In play, `title_page.difficulty` is gone (unpacked over); read RIDER_COL. `L['people.RIDER_COL']` is
-  undefined (a constant), so tests name the address (`RIDER_COL = 0xff`).
-- `$01bc-$01bf` is not free: police's `rd` (src/police.asm:750-753).
-- 64tass `/` of integers is integer division: alarm.asm's pitch() needs `16777216.0` (else the SID low byte
-  is off by one against the model's).
-- 64tass is case-insensitive (`ROW` clashes with `row`; an include's `TUNES` shadowed bank1.asm's `tunes`);
+- In play, `title_page.difficulty` is gone (unpacked over); read RIDER_COL (a constant, so tests name the
+  address, `RIDER_COL = 0xff`). `$01bc-$01bf` is not free: police's `rd` (src/police.asm:750-753).
+- 64tass: `/` of integers is integer division (alarm.asm's pitch() needs `16777216.0`); case-insensitive
+  (`ROW` clashes with `row`, `again` with `AGAIN`; an include's `TUNES` shadowed bank1.asm's `tunes`);
   `--labels` gives only top-level labels, `--vice-labels` scoped ones too (`al e0 .heli:d`).
 - cams.asm after brakes.asm: braking's init wrote its tables over the cameras' looks (the glyphs read as a
   quarter-squares ramp); the release build hid it by page alignment. Hence the order and the guard.
+- 5c's first upkeep looked closely at all 17 cameras each pass: 18-26 lines, 19 late passes in 1500 (assist128
+  tests 4, 8, 9, 11 failed). The tile box for everything: still 18-25 lines. Sight over all 17: ~4 lines more.
 - More bank-1 room by shuffling tables: packing bank 1 whole (build-c128.sh) is what made room.
 
 ## Next
 
-5c step (7): new tests in tests/e2e/cams128.test.mjs, each against the models (cams-model.mjs, assist-model.mjs):
-a bullet tampers (shoot north at CAM from below it); a car tampers (drive into it, |fwd| >= 77); the alarm beeps
-(assist sounds.note + WARBLE_AT), then goes down with its line (to_say -> said); back up after FIX (write down = 1
-in ram01 and the model, move 40+ px off screen); alarmed or down is blind. Shortcut long waits with
-vice.write(F['cams.*'], ..., 'ram01') and the same model state. Then (8): make (RC), cmp the C64 prg with
-$S/base, make c128, unit tests, make test-c128; docs (cams.asm header's deviations, NOTES), commit, PR. Then
-stage 6; remove worktrees $S/base, $S/main128, $S/webfix and $S/headsrc.
+Merge 5c's pull request when green (merge main in if it falls behind), then unsubscribe. Then stage 6: ROADMAP
+(#175's items done), NOTES (the cameras' time and deviations from cams.asm's header, bank 1 packed by bitpack,
+#205, #207, #212, #215, #218, the warble and down look's checks; a new game after jail keeps the city, the
+cameras' alarms and downs too, where the browser's resetGame starts afresh), HANDOVER's finished state; a pull
+request; close #175; remove the worktrees $S/base, $S/main128, $S/webfix and $S/headsrc.
 
 ## Subagent files
 

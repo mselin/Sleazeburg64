@@ -17,7 +17,8 @@
 // Tampering, first (upkeep): a camera rammed by the player's car or shot by the player's bullet (spent) beeps for
 // WAIL frames, high and low in turn (assist-model.mjs's warble, as loud as the player is near), is a crime for
 // CAM_CRIME and says a line; then it is down for FIX frames, with a line, and back up once off screen. Alarmed or
-// down it sees nothing, and its kind's character on screen is its own look.
+// down it sees nothing, and its kind's character on screen is its own look. Those alarmed or down are a list, in
+// the order tampered with (troubles), which the frame's countdowns and upkeep go through last first.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './vice.mjs';
@@ -80,10 +81,10 @@ export class Cams {
     Object.assign(this, { shown: [CAMS.NOT_YET, CAMS.NOT_YET], clock: 0, flashing: [0, 0], lineWait: 0, line: 0, told: 0xff });
     this.sawWait = new Array(CAMS.N).fill(0);
     // Each camera's frames of alarm left, frames to its next beep, whether the last was high, and frames down (1:
-    // until off screen); each kind's camera on screen ($ff none), tampering's crime, a line to say and the one said
-    // on tampering this pass.
+    // until off screen); each kind's camera on screen, alarmed or down ($ff none), tampering's crime, a line to say,
+    // the one said on tampering this pass, and those alarmed or down.
     for (const k of ['alarm', 'beatLeft', 'hi', 'down']) this[k] = new Array(CAMS.N).fill(0);
-    Object.assign(this, { view: [0xff, 0xff], pending: 0, toSay: 0, tampered: 0 });
+    Object.assign(this, { view: [0xff, 0xff], pending: 0, toSay: 0, tampered: 0, troubles: [] });
     // Bank 0's (status.asm): CAM_SEES, CAM_SAW, CAM_CRIME, cam_flat, cam_least.
     Object.assign(this, { sees: 0xff, saw: 0xff, crime: 0, flat: 0, least: 0 });
   }
@@ -99,10 +100,11 @@ export class Cams {
     }
     this.clock = this.clock + 1 >= CAMS.PERIOD ? 0 : this.clock + 1;
     if (this.lineWait) this.lineWait--;
-    for (let x = CAMS.N - 1; x >= 0; x--) {
-      if (this.sawWait[x]) this.sawWait[x]--;
+    for (let x = CAMS.N - 1; x >= 0; x--) if (this.sawWait[x]) this.sawWait[x]--;
+    for (let i = this.troubles.length - 1; i >= 0; i--) {
+      const x = this.troubles[i];
       if (this.down[x] > 1) this.down[x]--;
-      else if (!this.down[x] && this.alarm[x]) {
+      else if (!this.down[x]) {
         if (!--this.alarm[x]) {
           this.down[x] = CAMS.FIX;
           this.toSay = (this.clock & 3) + CAMS.MSG_DOWN;
@@ -172,10 +174,11 @@ export class Cams {
     this.line = (this.line + 1) % CAMS.LINES;
   }
   /**
-   * cams.upkeep, before sight: each kind's camera on screen, 8 pixels to spare (the lowest in the list); one down
-   * back up once its FIX frames are over and it is 40 pixels off screen; and one working, not alarmed, rammed by
-   * the car (in it, |car.fwd| at least KNOCK, the camera's foot in its body) or shot by a bullet of the player's
-   * (spent), tampered with.
+   * cams.upkeep, before sight (and sight's ram, where the program looks for it when no bullet flies): each alarmed
+   * or down, the last tampered with first, back up once its FIX frames are over and it is 40 pixels off screen, else
+   * on screen, 8 pixels to spare, its kind's camera; then each working, the last in the list first, rammed by the
+   * car (in it, |car.fwd| at least KNOCK, the camera's foot in its body) or shot by a bullet of the player's (spent),
+   * tampered with, and on screen its kind's camera.
    */
   upkeep(w) {
     this.view = [0xff, 0xff];
@@ -205,19 +208,32 @@ export class Cams {
       }
       return false;
     };
+    const show = (x) => {
+      if (within(CAM_AT[x], 0)) this.view[camKindOf(x)] = x;
+    };
+    for (let i = this.troubles.length - 1; i >= 0; i--) {
+      const x = this.troubles[i];
+      if (this.down[x] === 1 && !within(CAM_AT[x], 2)) {
+        this.down[x] = 0;
+        this.troubles.splice(i, 1);
+      } else show(x);
+    }
     for (let x = CAMS.N - 1; x >= 0; x--) {
-      const c = CAM_AT[x];
-      if (within(c, 0)) this.view[camKindOf(x)] = x;
-      if (this.down[x]) {
-        if (this.down[x] === 1 && !within(c, 2)) this.down[x] = 0;
-      } else if (!this.alarm[x] && hit(c)) this.tamper(x);
+      if (!this.alarm[x] && !this.down[x] && hit(CAM_AT[x])) {
+        this.tamper(x);
+        show(x);
+      }
     }
   }
-  /** cams.tamper: camera x's alarm, the crime for CAM_CRIME (at most 127 in all), and one of three lines. */
+  /**
+   * cams.tamper: camera x's alarm, the crime for CAM_CRIME (at most 127 in all), one of three lines, and onto the
+   * list of those alarmed or down.
+   */
   tamper(x) {
     [this.alarm[x], this.beatLeft[x], this.hi[x]] = [CAMS.WAIL, 1, 0];
     this.pending = Math.min(0x7f, this.pending + CAMS.TAMPERING);
     this.toSay = this.tampered = CAMS.MSG_TAMPER + (this.line >= 3 ? this.line - 3 : this.line);
+    this.troubles.push(x);
   }
   /**
    * status.asm's boost, at the start of every heat_a: `halves` of a crime the camera that sees the player sees
@@ -266,24 +282,25 @@ export class Cams {
   }
   get state() {
     const { shown, clock, flashing, lineWait, line, told, sawWait, alarm, beatLeft, hi, down, view } = this;
-    const { pending, toSay, tampered, sees, saw, crime, flat, least } = this;
+    const { pending, toSay, tampered, troubles, sees, saw, crime, flat, least } = this;
     return {
       shown: [...shown], clock, flashing: [...flashing], lineWait, line, told, sawWait: [...sawWait], alarm: [...alarm],
       beatLeft: [...beatLeft], hi: [...hi], down: [...down], view: [...view], pending, toSay, tampered,
-      sees, saw, crime, flat, least, glyphs: this.glyphs,
+      troubles: [...troubles], sees, saw, crime, flat, least, glyphs: this.glyphs,
     };
   }
 }
 
 /** The cameras in the program: bank 1's bytes, bank 0's, and characters 118 and 119 (L the game's labels). */
 export async function readCams(vice, L, F) {
-  const N = CAMS.N, e = 9 + 6 * N, b = await vice.read(F['cams.shown'], e + 5, 'ram01');
+  const N = CAMS.N, e = 9 + 6 * N, b = await vice.read(F['cams.shown'], e + 6 + N, 'ram01');
   const z = await vice.read(L['status.CAM_SEES'], 5), list = (k) => [...b.subarray(9 + k * N, 9 + (k + 1) * N)];
   const downHi = list(5);
   return {
     shown: [b[0], b[1]], clock: b[2], flashing: [b[3], b[4]], lineWait: b[5] | (b[6] << 8), line: b[7], told: b[8],
     sawWait: list(0), alarm: list(1), beatLeft: list(2), hi: list(3), down: list(4).map((lo, i) => lo | (downHi[i] << 8)),
     view: [b[e], b[e + 1]], pending: b[e + 2], toSay: b[e + 3], tampered: b[e + 4],
+    troubles: [...b.subarray(e + 6, e + 6 + Math.min(b[e + 5], N))],
     sees: z[0], saw: z[1], crime: z[2], flat: z[3], least: z[4], glyphs: [...(await vice.read(L.CAMS_GLYPHS, 16))],
   };
 }
