@@ -190,9 +190,9 @@ panel_irq       pha
 panel_on        stx VIC_CTRL1           ; lands in cycles 57-63 of line 222
                 lda #BOTTOM_LINE
                 sta VIC_RASTER
-                lda #<bottom
+                lda #<BOTTOM_IRQ
                 sta $fffe
-                lda #>bottom
+                lda #>BOTTOM_IRQ
                 sta $ffff
                 lda #1
                 sta VIC_IRQ
@@ -203,6 +203,11 @@ panel_on        stx VIC_CTRL1           ; lands in cycles 57-63 of line 222
                 pla
                 rti
 
+.if C128 != 0
+BOTTOM_IRQ      = radio.bottom          ; Sleazeburg128's goes to 2 MHz first, then here (src/dial.asm)
+.else
+BOTTOM_IRQ      = bottom
+.endif
 bottom          pha
                 txa
                 pha

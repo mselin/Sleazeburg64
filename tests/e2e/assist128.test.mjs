@@ -5,9 +5,9 @@
 // stops the car for good, with its message, and getting back in, the immobiliser says no. Lane assist: one car in
 // five that is not a police car; driven forward fast enough, every 5 to 15 seconds it takes the wheel for 40
 // frames, with its message. Emergency braking: one car in four that is not a police car; driven at something it
-// sees in time, a person or a car (always seen if moving, two times in three if not) or a wall, it brakes to a stop
-// short of it, with its message, and the gas held that way does nothing till let go of. The real program in x128,
-// the models held to it frame by frame (play.mjs; assist-model.mjs and brakes-model.mjs, with car-model.mjs,
+// sees in time, a person or a car (always seen if moving, about one time in three if not) or a wall, it brakes to
+// a stop short of it, with its message, and the gas held that way does nothing till let go of. The real program in
+// x128, the models held to it frame by frame (play.mjs; assist-model.mjs and brakes-model.mjs, with car-model.mjs,
 // traffic-model.mjs and foot-model.mjs). On classic there is none: c128.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

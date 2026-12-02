@@ -718,6 +718,7 @@ char_of         lda cam_hi,x
 .if C128 != 0
                 .include "dial.asm"     ; Sleazeburg128's: the dial here, the tunes in RAM bank 1 (bank1.asm)
 RADIO_BRIDGE    = radio.bridge          ; (for c128.asm, which has only the top-level labels)
+FRAME_BOTTOM    = frame.bottom          ; (for dial.asm's bottom, where frame is the dial's)
 RADIO_HONK_AD   = WITH_HONK ? honk.VOICE_AD : 0
 ASSIST_HOLD     = radio.hold            ; (for bank1.asm's driver assistance, src/assist.asm: what it reads and
 ASSIST_FLIP     = radio.flip            ; writes, all in the bottom 4K that both banks see)

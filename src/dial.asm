@@ -11,9 +11,9 @@
 ; the siren's.
 ;
 ; It plays in the bottom interrupt (src/irq.asm's bottom, which calls irq in place of its own ack), in the
-; border below the panel, at 2 MHz: the video chip reads nothing there, and the C128 can go at twice the speed
-; (VIC_CLOCK). frame, at the end of the main loop, reads the keys; irq turns the dial with what was pressed,
-; then plays a frame of the tune in bank 1 through the bridge. No zero page.
+; border below the panel, at 2 MHz from the interrupt's start: the video chip reads nothing there, and the C128
+; can go at twice the speed (VIC_CLOCK). frame, at the end of the main loop, reads the keys; irq turns the dial
+; with what was pressed, then plays a frame of the tune in bank 1 through the bridge. No zero page.
 ;
 ; The main loop goes on at 2 MHz from there, through the border to line TOP_LINE, where top goes back to 1 MHz
 ; before the city's first bad line can come and hands on to the interrupt sprites.show_frame chose (#207).
@@ -47,6 +47,14 @@ init            lda #0                  ; voices 2 and 3's pulse width $0800, fo
                 .send
 
                 .section radio_code
+; The bottom interrupt's start (irq.asm's BOTTOM_IRQ): 2 MHz at once, as the border, to raster line 311 and on
+; from 0, has no picture; then irq.asm's bottom, which calls irq.
+bottom          pha
+                lda #1
+                sta VIC_CLOCK
+                pla
+                jmp FRAME_BOTTOM        ; (frame here is the dial's)
+
 ; The bottom interrupt, after the sprites (irq.asm's bottom; A, X and Y are saved).
 irq             lda #<top               ; the next interrupt is top's, which hands on to the one show_frame chose
                 sta $fffe
@@ -56,7 +64,6 @@ irq             lda #<top               ; the next interrupt is top's, which han
                 sta VIC_RASTER
                 lda #1
                 sta VIC_IRQ             ; (an interrupt due while this runs is late, not lost)
-                sta VIC_CLOCK           ; 2 MHz: the border, to raster line 311 and on from 0, has no picture
                 lda request             ; what was pressed (frame): M, then R, then N
                 beq flags
                 ldx #0

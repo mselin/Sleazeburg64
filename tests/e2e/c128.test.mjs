@@ -245,10 +245,14 @@ test('Sleazeburg128 runs at 2 MHz in the border, the main loop too, and at 1 MHz
         assert.equal(await clock(), 0, `1 MHz at the multiplexer's interrupt, on line ${await line()}, ${what}`);
         muxes++;
       }
-      for (const at of ['frame.split', 'frame.panel_irq', 'frame.bottom']) {
+      for (const at of ['frame.split', 'frame.panel_irq', 'radio.bottom']) {
         await vice.runTo(L[at]);
         assert.equal(await clock(), 0, `1 MHz at ${at}, ${what}`);
       }
+      await vice.runTo(L['frame.bottom']); // (2 MHz from the bottom interrupt's start, in the border)
+      const bottom = await line();
+      assert.ok(bottom >= 250 && bottom < 252, `the bottom interrupt on line ${bottom}, ${what}`);
+      assert.equal(await clock(), 1, `2 MHz from the bottom interrupt's start, ${what}`);
       await vice.runTo(L['frame.shown']);
       const end = await line();
       assert.ok(end >= 250 || end < TOP_LINE, `the bottom interrupt ends in the border, on line ${end}, ${what}`);

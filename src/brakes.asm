@@ -106,12 +106,12 @@ COMMON          = COMMON_BYTES .. COMMON_CAR .. COMMON_TRAFFIC .. COMMON_MOVES .
                 .next
 
 ; The directions' tables (init): for each k, the bytes the look takes from d_cols, a page each, by k. The look
-; copies its own (DIR_LOOK of them: f, |f| and its sign); those for the cars (STEP f and the bumper's points) it
-; reads where they are, by dk: COL_STEP's 4 columns (step_x, step_y), COL_OFF's 12 (offx_lo, offx_hi, offy_lo,
+; copies its own (DIR_LOOK of them: f); those for the cars (STEP f and the bumper's points) it reads where they
+; are, by dk: COL_STEP's 4 columns (step_x, step_y), COL_OFF's 12 (offx_lo, offx_hi, offy_lo,
 ; offy_hi, 3 each), COL_PRUNE's 4 (maj, m_eor, mn_mag, mn_sig: the car scan's, prune_by), the bisect's COL_HV4
 ; and COL_HV2 (4 f and 2 f: x low, x high, y low, y high) and COL_QW (cars_q's w).
-DIR_LOOK        = 10
-DIR_VARS        = (f_lo, f_lo + 1, f_hi, f_hi + 1, fmag, fmag + 1, fbig, fbig + 1, fsig, fsig + 1) .. (step_x, step_x + 1, step_y, step_y + 1) .. (offx_lo + range(12)) .. (maj, m_eor, mn_mag, mn_sig) .. (hv4_lo, hv4_hi, hv4_lo + 1, hv4_hi + 1, hv2_lo, hv2_hi, hv2_lo + 1, hv2_hi + 1, qw)
+DIR_LOOK        = 4
+DIR_VARS        = (f_lo, f_lo + 1, f_hi, f_hi + 1) .. (step_x, step_x + 1, step_y, step_y + 1) .. (offx_lo + range(12)) .. (maj, m_eor, mn_mag, mn_sig) .. (hv4_lo, hv4_hi, hv4_lo + 1, hv4_hi + 1, hv2_lo, hv2_hi, hv2_lo + 1, hv2_hi + 1, qw)
 COL_STEP        = d_cols + 256 * DIR_LOOK
 COL_OFF         = COL_STEP + 256 * 4
 COL_PRUNE       = COL_OFF + 256 * 12
@@ -126,9 +126,21 @@ clamp           .function v, lo, hi
                 .endf v < lo ? lo : (v > hi ? hi : v)
 reach_of        .function v             ; (tests/e2e/brakes-model.mjs reachOf)
                 .endf clamp(v * v / 30720 + 3 * v / 256 + 4, 40, 76)
+sine_of         .function n             ; car.sine's (src/car.asm sin_lo)
+                .endf int(round(256 * sin(n * pi / 128)))
+MIN_F2          := 2 * 65536            ; the least |f|^2 (fx^2 + fy^2) over the directions
+                .for k := 0, k < 256, k += 1
+F2              := sine_of(k) ** 2 + sine_of((k + 64) % 256) ** 2
+MIN_F2          := F2 < MIN_F2 ? F2 : MIN_F2
+                .next
+r_by            .function l             ; how far each way a person can be in the way with lim l: at most 89 (the
+                .endf clamp(int(sqrt(((l - 1) ** 2 + (ACROSS - 1) ** 2) / MIN_F2)), 0, 89) ; model's), and r^2 MIN_F2
+r_short         .function l             ; ... at most (l - 1)^2 + (ACROSS - 1)^2: else r_tab's error
+                .endf r_by(l) < 89 && (r_by(l) + 1) ** 2 * MIN_F2 <= (l - 1) ** 2 + (ACROSS - 1) ** 2
 
-; Once, at the start, in RAM bank 1 (src/c128.asm's mover, with the game in place): the quarter squares, for
-; mul8, q(n) = n * n / 4, rounded down, for n from 0 to 511; the cells; the shifts; and the directions' tables.
+; Once, at the start, in RAM bank 1 (src/c128.asm's mover, with the game in place): the quarter squares,
+; q(n) = n * n / 4, rounded down, for n from 0 to 511 (mul8) and again from -383 to 383 (qs: g_mul and h_mul);
+; the cells; the shifts; and the directions' tables.
 init            lda #0                  ; q(n) = q(n - 1) + n / 2 ...
                 sta q_lo
                 sta q_hi
@@ -156,6 +168,26 @@ init            lda #0                  ; q(n) = q(n - 1) + n / 2 ...
                 sta q_hi + 256,x
                 inx
                 bne -
+                ldy #$ff                ; qs: q(n) at n + 384 for n from -383 to 383, q(-n) being q(n): n from 0 to
+-               lda q_lo,x              ; 255 ...
+                sta qs_lo + 384,x
+                sta qs_lo + 129,y
+                lda q_hi,x
+                sta qs_hi + 384,x
+                sta qs_hi + 129,y
+                dey
+                inx
+                bne -
+                ldy #128                ; ... and from 256 to 383
+-               lda q_lo + 256,x
+                sta qs_lo + 640,x
+                sta qs_lo,y
+                lda q_hi + 256,x
+                sta qs_hi + 640,x
+                sta qs_hi,y
+                dey
+                inx
+                bpl -
 
 ; The cells: bit Qx & 7 of byte Qy of page Qx / 8 set if the box with its top left corner in cell Qx, Qy (8
 ; pixels square: the point less 4 each way, by 8) touches a wall or the city's edge. Its 9 pixels across touch
@@ -362,7 +394,12 @@ dir_each        stx dk
                 inx
                 beq +
                 jmp dir_each
-+               rts
++               stx q_dk                ; g_mul and h_mul for k 0 (the look points them at its own f)
+                .for i := 0, i < 4, i += 1
+                lda d_cols + 256 * i,x
+                sta DIR_VARS[i]
+                .next
+                jmp set_q
 
 ; ---------- once a pass ----------
 frame           lda FOOT
@@ -543,6 +580,12 @@ look            tsx                     ; (for abort)
                 asl a
                 ora t_lo
 reach_at        tax
+                lda r_tab,x             ; (people within r)
+                sta near_rp
+                eor #$ff
+                clc
+                adc #2
+                sta neg_rp
                 lda reach_tab,x
                 sta reach
                 clc
@@ -557,48 +600,67 @@ reach_behind    lda #REACH_BACK         ; ... and behind, its length
                 sta lim
                 lda #>(FROM_BACK + REACH_BACK * 256)
                 sta lim + 1
+                lda #r_by(FROM_BACK + REACH_BACK * 256) + 1
+                sta near_rp
+                lda #256 - r_by(FROM_BACK + REACH_BACK * 256)
+                sta neg_rp
 looked          lda #0
                 sta found
 
-; People in its lane, the nearest.
+; People in its lane, the nearest. Only one within r of the car each way can be (r_by: further, along^2 +
+; aside^2, which is (dx^2 + dy^2) |f|^2, is too much for both), and r is at most the model's 89.
                 ldx #CROWD - 1
-person          stx idx
-                lda P_ON,x
-                bne +
-                jmp next_person
-+               sec                     ; dx, dy: from the car, in pixels, less than 90 each way
-                lda P_XL,x
+person          lda P_ON,x              ; (X the person's place, in idx once it is near)
+                beq far_p
+                sec                     ; dx, dy: from the car, in pixels, within r each way; as v + 128 (Y for
+                lda P_XL,x              ; g_mul and h_mul)
                 sbc POS_X + 1
-                sta t_lo
+                tay
                 lda P_XH,x
                 sbc POS_X + 2
-                jsr within89
-                bcs stay1
-                jmp next_person
-stay1
+                beq +
+                cmp #$ff
+                bne far_p
+                cpy neg_rp
+                bcs ++
+far_p           dex
+                bpl person
+                jmp walls_at
++               cpy near_rp
+                bcs far_p
++               tya
+                eor #$80
                 sta dx
-                ldx idx
                 sec
                 lda P_YL,x
                 sbc POS_Y + 1
-                sta t_lo
+                tay
                 lda P_YH,x
                 sbc POS_Y + 2
-                jsr within89
-                bcs stay2
-                jmp next_person
-stay2
+                beq +
+                cmp #$ff
+                bne far_p
+                cpy neg_rp
+                bcs ++
+                bcc far_p
++               cpy near_rp
+                bcs far_p
++               tya
+                eor #$80
                 sta dy
-                lda dx                  ; along = dx fx + dy fy
-                ldy #0
-                jsr smul
+                stx idx
+                lda dk                  ; (g_mul and h_mul for this f)
+                cmp q_dk
+                beq +
+                sta q_dk
+                jsr set_q
++               ldy dx                  ; along = dx fx + dy fy
+                jsr g_mul
+                sta along + 1
                 lda plo
                 sta along
-                lda phi
-                sta along + 1
-                lda dy
-                ldy #1
-                jsr smul
+                ldy dy
+                jsr h_mul
                 clc
                 lda plo
                 adc along
@@ -621,16 +683,13 @@ stay4
                 bcc stay5
                 jmp next_person
 stay5
-                lda dy                  ; across = dy fx - dx fy
-                ldy #0
-                jsr smul
+                ldy dy                  ; across = dy fx - dx fy
+                jsr g_mul
+                sta aside + 1
                 lda plo
                 sta aside
-                lda phi
-                sta aside + 1
-                lda dx
-                ldy #1
-                jsr smul
+                ldy dx
+                jsr h_mul
                 sec
                 lda aside
                 sbc plo
@@ -687,12 +746,12 @@ in_lane         sec                     ; d = how far ahead, less BEHIND, at lea
                 stx what
 next_person     ldx idx
                 dex
-                bmi +
+                bmi walls_at
                 jmp person
 
 ; Walls: the box round the point that leads, its corner lx, ly (the car's pixel, the axis and less 4); unless
 ; the car is in a wall already, which it looks at only once a box hits one (verify).
-+               ldx dk
+walls_at        ldx dk
                 ldy #0
                 lda d_axm,x
                 bpl +
@@ -789,7 +848,7 @@ _zero           lda #0
                 bcs +
                 sta s_first
 +               jmp keep
-_off            jmp next_car
+_off            jmp to_next
                 .endm
                 ldx dk                  ; maj, m_eor ...
                 lda COL_PRUNE,x
@@ -845,15 +904,15 @@ _off            jmp next_car
                 sta ncand
                 sta qhi
                 tax
-each_car        stx idx_car
-                lda T_ON,x
-                bne stay6
-                jmp next_car
-stay6
+                beq each_car            ; (always)
+to_next         inx
+                cpx #SLOTS
+                bne each_car
+                jmp stay8
+each_car        lda T_ON,x              ; (X the car's place, in idx_car once it is kept)
+                beq to_next
                 lda T_SINK,x
-                beq stay7
-to_next         jmp next_car
-stay7
+                bne to_next
                 sec                     ; cx, cy: within near_r - 1 each way
                 lda T_PL,x
                 sbc POS_X + 1
@@ -897,7 +956,8 @@ stay7
                 bne p_y
 p_x             #prune_by cx, hx, cy, hy
 p_y             #prune_by cy, hy, cx, hx
-keep            ldy ncand
+keep            stx idx_car
+                ldy ncand
                 lda cx
                 sec
                 sbc hx
@@ -1005,6 +1065,16 @@ lo_from         .macro                  ; \4 (lo_x, lo_y) = ox, oy STEP back fro
                 sbc \3
                 sta \4 + 1
                 .endm
+                ldy maj                 ; cars_q's way: by maj, and one car or more
+                lda ncand
+                cmp #2
+                bcs +
+                iny
+                iny
++               lda q_at_lo,y
+                sta cars_q + 1
+                lda q_at_hi,y
+                sta cars_q + 2
                 ldx dk                  ; qlo less w, qhi w and 1 more (cars_q: w by dk, COL_QW)
                 lda qlo
                 sec
@@ -1076,6 +1146,8 @@ a_out           cmp lim1                ; past its reach and 2, or past what it 
 try_a           lda sd
                 cmp s_stop
                 bcs a_out
+                ldx wcx + 1             ; (the cell: X, Y)
+                ldy wcy + 1
                 lda $d011               ; out of time?
                 bpl a_late
                 lda $d012
@@ -1085,27 +1157,29 @@ try_a           lda sd
 a_late          jsr guard
                 bcc a_test
                 jmp abort
-a_test          ldx wcx + 1             ; the cell (none past the city's edge, either way: wcx, wcy wrap past it)
-                cpx #CELLS_ACROSS
+a_test          cpx #CELLS_ACROSS       ; the cell (none past the city's edge, either way: wcx, wcy wrap past it)
                 bcs a_wall
                 lda qx_page,x
                 sta a_cell + 2
                 lda qx_bit,x
                 sta a_bit + 1
-                ldy wcy + 1
                 cpy #CELLS_ACROSS
                 bcs a_wall
 a_cell          lda cells,y
 a_bit           and #0
-                beq next_a
-a_wall          jsr walled
-                bcs +
-                jmp a_bare              ; (in a wall)
-+               jmp hit_at
-next_a          lda sd                  ; the next: sd and wcx, wcy
-                clc
+                bne a_wall
+                lda sd                  ; the next: sd (C clear), and on to a_out past s_stop ...
                 adc #STEP
                 sta sd
+                cmp s_stop
+                bcs a_end
+                lda wcy                 ; ... and wcx, wcy (as try_a, with the cell in X, Y)
+                adc f_lo + 1
+                sta wcy
+                lda wcy + 1
+                adc f_hi + 1
+                sta wcy + 1
+                tay
                 clc
                 lda wcx
                 adc f_lo
@@ -1113,14 +1187,33 @@ next_a          lda sd                  ; the next: sd and wcx, wcy
                 lda wcx + 1
                 adc f_hi
                 sta wcx + 1
-                clc
+                tax
+                lda $d011
+                bpl a_late
+                lda $d012
+                cmp #GUARD_LINE - 256
+                bcc a_test
+                jmp abort
+a_wall          jsr walled
+                bcs +
+                jmp a_bare              ; (in a wall)
++               jmp hit_at
+a_end           clc                     ; (past s_stop: wcx, wcy too, then a_out with A sd)
                 lda wcy
                 adc f_lo + 1
                 sta wcy
                 lda wcy + 1
                 adc f_hi + 1
                 sta wcy + 1
-                jmp try_a
+                clc
+                lda wcx
+                adc f_lo
+                sta wcx
+                lda wcx + 1
+                adc f_hi
+                sta wcx + 1
+                lda sd
+                jmp a_out
 phase_b         lda sd                  ; the cars: ox, oy from wcx, wcy (at sd 2, as they are)
                 cmp #2
                 beq +
@@ -1170,7 +1263,7 @@ b_wall          jsr walled
 b_cars          jsr cars_q
                 bcc +
                 jmp hit_b
-+               clc                     ; the next: ox, oy (STEP f by dk: cars_on's X), sd, wcx, wcy
++               clc                     ; the next: ox, oy (STEP f by dk: cars_q's X), sd, wcx, wcy
                 lda ox
                 adc COL_STEP,x
                 sta ox
@@ -1567,12 +1660,13 @@ h_cars          lda ncand
                 cmp s_first
                 bcc h_none
                 cmp s_last
-                bcc cars_on
+                bcc cars_q              ; (cars_q's test holds for a probe's ox, oy as for a try's)
 h_none          clc
                 rts
-; A car: the bumper's points t 0-2 (ox, oy and COL_OFF's by dk) in turn, each against the cars' boxes in order;
-; along f's major axis first (maj), where a miss most often is: the car scan keeps only those it can reach across.
-cars_by         .macro                  ; \1 first (ox or oy), \2 its COL_OFF column, \3 \4 its box; \5-\8 the other's
+; A car: the bumper's points t 0-2 (ox, oy and COL_OFF's by dk) in turn, each against the cars' boxes in order
+; (cars_n), or the one car's (cars_1); across f's major axis first (maj's other), where a miss most often is: the
+; test at cars_q has already found the middle point within the boxes along maj.
+cars_n          .macro                  ; \1 first (ox or oy), \2 its COL_OFF column, \3 \4 its box; \5-\8 the other's
                 .for t := 0, t < 3, t += 1
                 .block
                 clc
@@ -1609,12 +1703,45 @@ _next           iny
                 clc                     ; (X: dk, for try_b)
                 rts
                 .endm
-; try_b's: none, and not a point tried, if the middle point is further along maj from all their boxes than the
-; other two can be (qlo, qhi: the boxes along maj together, w wider each way: floor((a + d) / 256) is within
-; ceil(|d| / 256) of floor(a / 256), and the points along maj are 5 f across from the middle one).
-cars_q          ldx dk
-                lda maj
-                bne q_y
+cars_1          .macro                  ; as cars_n, for the one car (its box at index 0)
+                .for t := 0, t < 3, t += 1
+                .block
+                clc
+                lda \1
+                adc COL_OFF + 256 * (\2 + t),x
+                lda \1 + 1
+                adc COL_OFF + 256 * (\2 + 3 + t),x
+                eor #$80
+                cmp \3
+                bcc _next
+                cmp \4
+                beq +
+                bcs _next
++               clc                     ; (in: the other way)
+                lda \5
+                adc COL_OFF + 256 * (\6 + t),x
+                lda \5 + 1
+                adc COL_OFF + 256 * (\6 + 3 + t),x
+                eor #$80
+                cmp \7
+                bcc _next
+                cmp \8
+                beq +
+                bcs _next
++               ldy #0
+                jmp car_in
+_next
+                .bend
+                .next
+                clc                     ; (X: dk, for try_b)
+                rts
+                .endm
+; A try's or a probe's: none, and not a point tried, if the middle point is further along maj from all their
+; boxes than the other two can be (qlo, qhi: the boxes along maj together, w wider each way: floor((a + d) / 256)
+; is within ceil(|d| / 256) of floor(a / 256), and the points along maj are 5 f across from the middle one).
+; cars_q goes to one of four, by maj and one car or more (stay8 sets its address: q_at_lo, q_at_hi).
+q_x             .macro                  ; (maj x)
+                ldx dk
                 clc
                 lda ox
                 adc COL_OFF + 256 * 1,x
@@ -1622,28 +1749,40 @@ cars_q          ldx dk
                 adc COL_OFF + 256 * 4,x
                 eor #$80
                 cmp qlo
-                bcc q_none
+                bcc +
                 cmp qhi
-                bcc cars_x
-q_none          clc                     ; (X: dk, for try_b)
+                bcc ++
++               clc                     ; (none: X dk, for try_b)
                 rts
-q_y             clc
++
+                .endm
+q_y             .macro                  ; (maj y)
+                ldx dk
+                clc
                 lda oy
                 adc COL_OFF + 256 * 7,x
                 lda oy + 1
                 adc COL_OFF + 256 * 10,x
                 eor #$80
                 cmp qlo
-                bcc q_none
+                bcc +
                 cmp qhi
-                bcs q_none
-                jmp cars_y
-cars_on         ldx dk
-                lda maj
-                beq cars_x
-                jmp cars_y
-cars_x          #cars_by ox, 0, cxl, cxh, oy, 6, cyl, cyh
-cars_y          #cars_by oy, 6, cyl, cyh, ox, 0, cxl, cxh
+                bcc ++
++               clc                     ; (none: X dk, for try_b)
+                rts
++
+                .endm
+cars_q          jmp q_xn                ; (stay8's)
+q_xn            #q_x
+                #cars_n oy, 6, cyl, cyh, ox, 0, cxl, cxh
+q_x1            #q_x
+                #cars_1 oy, 6, cyl, cyh, ox, 0, cxl, cxh
+q_yn            #q_y
+                #cars_n ox, 0, cxl, cxh, oy, 6, cyl, cyh
+q_y1            #q_y
+                #cars_1 ox, 0, cxl, cxh, oy, 6, cyl, cyh
+q_at_lo         .byte <q_xn, <q_yn, <q_x1, <q_y1
+q_at_hi         .byte >q_xn, >q_yn, >q_x1, >q_y1
 car_in          lda cid,y
                 sta hit_what
                 lda cmov,y
@@ -1695,32 +1834,21 @@ cw_bit          and #0
 box             ldy bx + 1              ; Qx = bx / 8: none if bx is negative or past 2047 ...
                 cpy #8
                 bcs off_box
-                lda bx
-                lsr a
-                lsr a
-                lsr a
+                ldx bx
+                lda shr3,x
                 ora times32,y
                 cmp #CELLS_ACROSS       ; ... or past the last cell
                 bcs off_box
                 tax
-                and #7
-                tay
-                lda bit_of,y
-                sta cell_bit + 1
-                txa
-                lsr a
-                lsr a
-                lsr a
-                clc
-                adc #>cells
+                lda qx_page,x
                 sta cell_at + 2
+                lda qx_bit,x
+                sta cell_bit + 1
                 ldy by + 1              ; Qy the same
                 cpy #8
                 bcs off_box
-                lda by
-                lsr a
-                lsr a
-                lsr a
+                ldx by
+                lda shr3,x
                 ora times32,y
                 cmp #CELLS_ACROSS
                 bcs off_box
@@ -1744,21 +1872,6 @@ guard           lda $d011
                 sec
                 rts
 +               clc
-                rts
-
-; C set, A = the byte: t_lo (low), A (high) within 89 each way.
-within89        bne +
-                lda t_lo
-                cmp #90
-                bcs far
-                sec
-                rts
-+               cmp #$ff
-                bne far
-                lda t_lo
-                cmp #256 - 89
-                rts
-far             clc
                 rts
 
 ; ---------- arithmetic ----------
@@ -1788,37 +1901,65 @@ set_f           cpy #0
 +               sta fsig,x
                 rts
 
-; plo, phi = A (signed, -127 to 127) * f Y (0 x, 1 y): 1/256 pixel. Y kept.
-smul            sta m_a
-                eor fsig,y
-                sta psign
-                sty smul_y
-                lda m_a
-                bpl +
-                eor #$ff
+; g_mul and h_mul pointed at f (q_dk's): v c = q(v + c) - q(v - c) (q(n) = n * n / 4, rounded down: v + c and
+; v - c are both odd or both even), for v within 89 (Y = v + 128) and c fx (g_mul) or fy (h_mul), from -256 to
+; 256. qs_lo + 384 is q(0), so q(v + c) is at qs_lo + 256 + c + Y. X kept.
+set_q           ldy f_hi                ; + fx
+                lda f_lo
+                #q_at g_p, g_ph
+                sec                     ; - fx
+                lda #0
+                sbc f_lo
+                sta t_lo
+                lda #0
+                sbc f_hi
+                tay
+                lda t_lo
+                #q_at g_m, g_mh
+                ldy f_hi + 1            ; + fy
+                lda f_lo + 1
+                #q_at h_p, h_ph
+                sec                     ; - fy
+                lda #0
+                sbc f_lo + 1
+                sta t_lo
+                lda #0
+                sbc f_hi + 1
+                tay
+                lda t_lo
+                #q_at h_m, h_mh
+                rts
+
+q_at            .macro                  ; c (A low, Y high) at \1 (qs_lo's) and \2 (qs_hi's)
+                sta \1 + 1
+                sta \2 + 1
+                tya
                 clc
-                adc #1
-+               ldx fbig,y
-                beq +
-                sta phi                 ; * 256
-                lda #0
+                adc #>(qs_lo + 256)     ; (> takes all of what follows)
+                sta \1 + 2
+                tya
+                clc
+                adc #>(qs_hi + 256)     ; (> takes all of what follows)
+                sta \2 + 2
+                .endm
+
+; plo, phi (and A) = v fx (g_mul) or v fy (h_mul), Y = v + 128, v within 89: 1/256 pixel. X kept.
+g_mul           sec
+g_p             lda qs_lo,y             ; (set_q's: q(v + fx) ...
+g_m             sbc qs_lo,y             ; ... less q(v - fx))
                 sta plo
-                beq ++
-+               sta m1
-                lda fmag,y
-                sta m2
-                jsr mul8
-+               ldy smul_y
-                bit psign
-                bpl +
-                sec
-                lda #0
-                sbc plo
-                sta plo
-                lda #0
-                sbc phi
+g_ph            lda qs_hi,y
+g_mh            sbc qs_hi,y
                 sta phi
-+               rts
+                rts
+h_mul           sec
+h_p             lda qs_lo,y
+h_m             sbc qs_lo,y
+                sta plo
+h_ph            lda qs_hi,y
+h_mh            sbc qs_hi,y
+                sta phi
+                rts
 
 ; plo, phi = m1 * m2 (unsigned): q(m1 + m2) - q(|m1 - m2|).
 mul8            lda m1
@@ -1990,6 +2131,12 @@ reach_tab                               ; by the speed's 32nds of a pixel a fram
                 .for i := 0, i < 64, i += 1
                 .byte reach_of(i * 32 + 31)
                 .next
+r_tab                                   ; and r + 1 for its reach (people within r)
+                .for i := 0, i < 64, i += 1
+                .byte r_by(FROM_AHEAD + reach_of(i * 32 + 31) * 256) + 1
+                .cerror r_short(FROM_AHEAD + reach_of(i * 32 + 31) * 256), "r_tab: a person further than r could be in the way"
+                .next
+                .cerror r_short(FROM_BACK + REACH_BACK * 256), "r behind: a person further than it could be in the way"
 bit_of          .byte 1, 2, 4, 8, 16, 32, 64, 128
 times32         .byte range(8) * 32
 wall_lo         .byte <(wall_bits + range(14) * MAP_SIZE) ; (one more: an even page reads it, unused)
@@ -2127,9 +2274,9 @@ t_lo            .byte 0
 fmag            .fill 2, 0
 fbig            .fill 2, 0
 fsig            .fill 2, 0
-m_a             .byte 0
-psign           .byte 0
-smul_y          .byte 0
+near_rp         .byte 0                 ; people within this less 1 each way ...
+neg_rp          .byte 0                 ; ... and -it
+q_dk            .byte 0                 ; the k g_mul and h_mul are for
 m1              .byte 0
 m2              .byte 0
 plo             .byte 0
@@ -2150,6 +2297,8 @@ qt              .byte 0
                 .virtual (* + 255) & $ff00 ; the quarter squares (init), past what src/c128.asm copies
 q_lo            .fill 512
 q_hi            .fill 512
+qs_lo           .fill 768               ; q(n) for n from -384 (n + 384), for g_mul and h_mul
+qs_hi           .fill 768
 d_cols          .fill len(DIR_VARS) * 256 ; the directions' tables: DIR_VARS, a page each, by k ...
 d_axm           .fill 256               ; ... and the axis less 4, x and y
 d_aym           .fill 256
