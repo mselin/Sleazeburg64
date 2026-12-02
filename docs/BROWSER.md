@@ -109,11 +109,21 @@ The owner's decision (1 December 2026), between (a) loading EmulatorJS from its 
 - **The core's defaults suit the game** (vice-libretro's `libretro/libretro-core.c`): PAL, a joystick in port 2,
   the 40-column screen, autostart, and true drive emulation with a 1571. EmulatorJS's keys: the cursor keys are the
   RetroPad's pad, and X is its B, which the core makes fire. On a touch screen EmulatorJS shows a pad and buttons.
+- **The picture's shape** is set by the page: RetroArch's 4:3. The core draws the 40-column screen at two of its
+  pixels to each C64 pixel across, the 80-column screen's width, but its shape for RetroArch is the VIC-II's for
+  one pixel (`retro_get_aspect_ratio` in EmulatorJS's vice-libretro fork halves it only for the VDC), so the
+  picture showed about twice too wide. None of the core's settings (`vice_aspect_ratio`: auto, PAL, NTSC,
+  raw) gives the right one, and EmulatorJS 4.2.3 takes RetroArch's settings only from a core's own list, which
+  the C128's lacks. So the page's `EJS_ready`, which the loader calls once the Start button is up, wraps
+  `EJS_GameManager`'s `getRetroArchCfg`, the text EmulatorJS writes to `retroarch.cfg` as it starts the core, to
+  add `aspect_ratio_index = "0"` (4:3) and `video_aspect_ratio_auto = "false"`. 4:3 is within 1 % of the PAL
+  40-column screen with its borders, 384 by 272 pixels at the core's PAL pixel shape (0.9365).
 - **What we serve** is the page and the game. The ROMs come from EmulatorJS's site, as part of its core.
 - **What runs where:** EmulatorJS's code runs in the mselin.github.io origin, which every page there shares, the
   browser game's `localStorage` settings included. A subresource-integrity hash would cover only the loader, as it
   loads the rest itself, so the page trusts that site's pinned release.
-- **Tests** (`tools/site.test.mjs`): the page's settings, the pinned release, and that the workflow checks and
+- **Tests** (`tools/site.test.mjs`): the page's settings, the pinned release, the 4:3 it adds to RetroArch's
+  settings (its script run against a stand-in for EmulatorJS's GameManager), and that the workflow checks and
   publishes the page beside the disk it names. `tests/e2e/c128.test.mjs` autostarts the published disk in VICE's
   x128 to the title picture in C128 mode, as the core autostarts it (with VICE's virtual drive here, as there is no
   1571 ROM here).
