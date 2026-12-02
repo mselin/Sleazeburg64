@@ -166,6 +166,7 @@ export class World {
   }
   pass(bits) {
     if (this.paused && --this.paused) return; // (busted or wasted: the pause, everything still)
+    if (this.downKind === 'jail' && !(bits & JOY.FIRE)) return void (this.paused = 1); // (in jail: till fire)
     if (this.downKind && !this.paused) {
       this.back();
       this.downKind = null;
@@ -443,23 +444,27 @@ export class World {
    * siren; and DOWN frames with everything still (police.downed), the banner over it all, then back().
    */
   goDown(kind, seized) {
+    if (kind === 'busted' || this.money < 500) { // (police.fined: busted, or wasted short of the bill)
+      const fine = BUSTED.FINE[this.heat.level]; // (by the heat at the arrest)
+      if (this.money < fine) [this.money, kind] = [0, 'jail']; // (game over)
+      else this.money -= fine;
+    }
     if (seized && this.pickups) Object.assign(this.pickups, { ammo: 0, knife: 0 });
-    this.downHeat = this.heat.level; // (police.down_heat, for the fine)
     this.calm();
     this.quiet();
     Object.assign(this, { downKind: kind, paused: BUSTED.DOWN });
   }
   /**
-   * police.back_io, at the start of the pass the pause ends in (before foot.update): busted, the fine by the
-   * heat and out of the car where it is, at the police station; wasted, full health and the hospital's bill, at
-   * the hospital, or with less than the bill, full health and as busted.
+   * police.back_io, at the start of the pass the pause ends in (before foot.update): busted, out of the car
+   * where it is, at the police station; wasted, full health and the hospital's bill, at the hospital, or with
+   * less than the bill, full health and as busted; in jail, after fire, a new game: full health, as busted (the
+   * money, the weapons and the heat went at the arrest).
    */
   back() {
     const { traffic, player, car } = this;
-    if (this.downKind === 'wasted' && this.money < 500) this.hp = 100; // (the hospital hands them to the police)
+    if (this.downKind === 'jail' || (this.downKind === 'wasted' && this.money < 500)) this.hp = 100; // (a new game; the hospital hands them to the police)
     else if (this.downKind === 'wasted') return this.billed();
     {
-      this.money = Math.max(0, this.money - BUSTED.FINE[this.downHeat]); // (short of it: all, no game over yet)
       if (!player.on) player.out(traffic, Player.place(traffic), [car.px, car.py], 0);
       return this.putAt(BUSTED.STATION, true);
     }

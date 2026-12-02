@@ -245,6 +245,36 @@ async function bannerAndPause(vice, w, title, reason) {
   }
   assert.equal(i, BUSTED.DOWN, '3.2 seconds');
 }
+/**
+ * Just gone to jail (busted, or wasted short of the bill, with less than the fine): no title, the band's four
+ * lines, the pause, and then still, till fire: a new game, with full health, no money, no weapons and no heat,
+ * on foot at the police station.
+ */
+async function jailTillFire(vice, w) {
+  assert.equal((await vice.read(Q['police.banner_n'], 1))[0], 0, 'no title: the band says it');
+  const [front] = await vice.read(Q['video.front'], 1);
+  const rows = [];
+  for (let r = 9; r < 14; r++) rows.push(screenText(await vice.read((front ? Q.SCREEN_B : Q.SCREEN_A) + r * 40, 40)).trim());
+  assert.deepEqual(rows, ['BUSTED AND BROKE', '', 'NO MONEY. NO BAIL. NO LAWYER.', 'THE SYSTEM WORKS. FOR SOMEBODY.', 'FIRE: NEW GAME']);
+  assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 0, 'no money');
+  const still = JSON.stringify(w.player.state);
+  for (let i = 1; i <= BUSTED.DOWN + 50; i++) {
+    await pass(vice, Q, w, 0, `in jail, ${i} frames`);
+    assert.equal(JSON.stringify(w.player.state), still, 'everything still');
+  }
+  assert.equal((await vice.read(Q['police.paused'], 1))[0], 1, 'waiting for fire');
+  await pass(vice, Q, w, JOY.FIRE, 'fire: a new game');
+  assert.equal(w.paused, 0);
+  assert.equal(w.player.on, 1, 'on foot');
+  assert.deepEqual([w.player.x >> 8, w.player.y >> 8], BUSTED.STATION, 'at the police station');
+  assert.equal(await hp(vice), 100, 'full health');
+  assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 0, 'no money');
+  assert.equal((await vice.read(Q['status.ammo'], 1))[0], 0, 'no ammo');
+  assert.equal((await vice.read(Q['status.knife'], 1))[0], 0, 'no knife');
+  assert.equal(w.heat.level, 0, 'no heat');
+  for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `the new game, ${i} frames`);
+  await assertPicture(vice, Q, w, 'the new game, at the police station');
+}
 
 // ---------- officers on foot ----------
 const officers = (w) => w.people.people.filter((p) => p.on && p.officer);
@@ -385,6 +415,8 @@ test('an officer at the window of the player\'s slow car arrests them after 0.7 
     assert.ok(Q['police.on_foot'] >= 0x100 && Q['police.on_foot'] < Q.stack_end && Q.stack_end <= 0x1c0);
     const code = await vice.read(0x100, Q.stack_end - 0x100);
     await copNear(vice, w, 30);
+    w.money = 1000; // (enough for the fine: not jail)
+    await vice.write(Q['status.money'], bcd(1000));
     let i = 0;
     while (!w.window && i < 300) await pass(vice, Q, w, 0, `the officer walks up, ${++i} frames`);
     assert.equal(w.window, 1, `at the window (${i} frames)`);
@@ -405,6 +437,8 @@ test('an officer at the window of the player\'s slow car arrests them after 0.7 
 test('on foot, an officer arrests the player when they reach them', () =>
   quietRun(async (vice, w) => {
     await copNear(vice, w, 30, { onFoot: true });
+    w.money = 1000; // (enough for the fine: not jail)
+    await vice.write(Q['status.money'], bcd(1000));
     let i = 0;
     while (w.heat.level && i < 400) await pass(vice, Q, w, 0, `the officer comes, ${++i} frames`);
     await bannerAndPause(vice, w, 'BUSTED', 'YOU HAVE THE RIGHT TO REMAIN BROKE');
@@ -815,8 +849,8 @@ test('wasted with the police about: the police take the weapons, and go', () =>
     assert.ok(rows.some((r) => r.startsWith('AMBULANCE RIDE BILLED. THE POLICE KEPT')), `the line says so (${rows.join(' | ')})`);
   }));
 
-// The fine by the heat at the arrest (mselin/gta-c64#144): with less than it, all the money (no game over yet).
-for (const [heat, left] of [[0, 495 - 100], [2, 495 - 250], [5, 0]]) {
+// The fine by the heat at the arrest (mselin/gta-c64#144); with less than it, jail (mselin/Sleazeburg64#194).
+for (const [heat, left] of [[0, 495 - 100], [2, 495 - 250]]) {
 test(`wasted with less than the bill at heat ${heat}, it goes as a bust: the weapons taken, $${left} left, at the police station`, () =>
   quietRun(async (vice, w) => {
     await putOnFoot(vice, Q, w, 200, 24, 0);
@@ -840,6 +874,39 @@ test(`wasted with less than the bill at heat ${heat}, it goes as a bust: the wea
     for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `at the station, ${i} frames`);
     await assertPicture(vice, Q, w, 'at the police station');
     assert.ok((await readPanel(vice)).includes('BUSTED. YOUR WEAPONS ARE NOW EVIDENCE'), 'the forfeiture line');
+  }));
+}
+
+test('wasted with less than the bill at heat 5 and less than its $1000 fine: jail, and fire for a new game', () =>
+  quietRun(async (vice, w) => {
+    await putOnFoot(vice, Q, w, 200, 24, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+    await putHeat(vice, Q, w.heat, { level: 5, points: H.LEVELS[5], cool: 60000 });
+    w.hp = 10;
+    await vice.write(Q['status.hp'], [10]);
+    w.money = 495;
+    await vice.write(Q['status.money'], bcd(495));
+    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
+    await vice.write(Q['status.knife'], [1]);
+    Object.assign(w.pickups, { ammo: 7, knife: 1 });
+    await carOnThem(vice, w);
+    await pass(vice, Q, w, 0, 'wasted');
+    await jailTillFire(vice, w);
+  }));
+
+for (const [money, jail] of [[99, true], [100, false]]) {
+test(`busted at heat 1 with $${money}: ${jail ? 'less than the $100 fine, jail, and fire for a new game' : 'exactly the fine, paid, and on'}`, () =>
+  quietRun(async (vice, w) => {
+    await copNear(vice, w, 30, { onFoot: true });
+    w.money = money;
+    await vice.write(Q['status.money'], bcd(money));
+    let i = 0;
+    while (w.heat.level && i < 400) await pass(vice, Q, w, 0, `the officer comes, ${++i} frames`);
+    assert.equal(w.heat.level, 0, `busted (${i} frames)`);
+    if (jail) return jailTillFire(vice, w);
+    await bannerAndPause(vice, w, 'BUSTED', 'YOU HAVE THE RIGHT TO REMAIN BROKE');
+    assert.deepEqual([w.player.x >> 8, w.player.y >> 8], BUSTED.STATION, 'at the police station');
+    assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 0, 'the $100 paid');
   }));
 }
 

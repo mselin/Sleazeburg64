@@ -296,12 +296,24 @@ vy_hi           .byte 0, >DIAGONAL, >STRAIGHT, >DIAGONAL, 0, >-DIAGONAL, >-STRAI
 
 ticks           .fill BULLETS, 0        ; frames left; OFF: none
                 .send
-                .section low_code       ; (where there is room: main.asm)
+bullet_who      .segment                ; (a macro whose labels are gun's own)
 own             .fill BULLETS, 0        ; 1: an officer's (police.shoot_io), which hits only the player
 who             .byte 0
 high             .byte 0
+                .endm
+.if C128 != 0
+                .section low_code       ; (where there is room: main.asm)
+                #bullet_who
 xf              .fill BULLETS, 0        ; where: x as fraction, pixel low and high (here, and the rest: below)
                 .send
+.else
+                .section tile_room5     ; (where there is room: main.asm; low_code has none in the autopilot build)
+                #bullet_who
+                .send
+                .section low_code
+xf              .fill BULLETS, 0        ; where: x as fraction, pixel low and high (here, and the rest: below)
+                .send
+.endif
                 .section low_more
 xl              .fill BULLETS, 0        ; (x's fraction: above) pixel low and high; y the same
 xh              .fill BULLETS, 0
