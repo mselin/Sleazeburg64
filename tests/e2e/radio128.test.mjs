@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of Sleazeburg128's car radio (src/dial.asm in RAM bank 0, src/bank1.asm in bank 1) in the
-// game, in x128: the real program, frame by frame, as play.mjs's World holds the rest of it. Each frame the dial,
-// bank 1's variables and the player of the tune it plays must be tools/radio.mjs's model's (Radio128), told the
-// keys pressed in a car (R, N, M), the player on foot and the game's sounds (the siren, the helicopter, Big Honk);
-// the SID what the radio means for each voice no sound has, the volume 15; and the panel's row 3, with no message
-// on it, what the model says: RADIO, the station and the tune, light blue, or the election fund, dark grey.
+// End-to-end tests of Sleazeburg128's car radio (src/dial.asm in RAM bank 0: its keys; src/bank1.asm in bank 1:
+// the dial and the tunes) in the game, in x128: the real program, frame by frame, as play.mjs's World holds the
+// rest of it. Each frame the dial, bank 1's variables and the player of the tune it plays must be
+// tools/radio.mjs's model's (Radio128), told the keys pressed in a car (R, N, M), the player on foot and the
+// game's sounds (the siren, the helicopter, Big Honk); the SID what the radio means for each voice no sound has,
+// the volume 15; and the panel's row 3, with no message on it, what the model says: RADIO, the station and the
+// tune, light blue, or the election fund, dark grey.
 //
 // The keys: x128 has no joystick in port 1 here (vice.mjs start), so a key is held by making its line of the
 // keyboard's port B (CIA 1 $dc01) an output, low: the program reads it down whichever row it scans. M and Space
@@ -72,12 +73,18 @@ async function hold(vice, keys) {
   }
 }
 
-/** The dial in bank 0, as the model's dial looks with the keys down as the program last read them. */
-async function readDial(vice, L) {
-  const b = await vice.read(L['radio.station'], 5), now = await vice.read(L['radio.now'], stations.length);
-  return { station: b[0], tune: b[1], off: b[2], keys: b[3], request: b[4], now: [...now] };
+/**
+ * The dial in bank 1 (src/bank1.asm's dial: station, tune, off, now) and the keys in bank 0 (src/dial.asm: off as
+ * bank 1 last said, for idle; keys, request), as the model's dial looks with the keys down as the program last
+ * read them.
+ */
+async function readDial(vice, { L, F }) {
+  const d = await vice.read(F['dial.station'], 3, 'ram01');
+  const now = await vice.read(F['dial.now'], stations.length, 'ram01');
+  const b = await vice.read(L['radio.off'], 3);
+  return { station: d[0], tune: d[1], off: d[2], now: [...now], said: b[0], keys: b[1], request: b[2] };
 }
-const dialState = (d, keys) => ({ station: d.station, tune: d.tune, off: d.off, keys, request: 0, now: d.now });
+const dialState = (d, keys) => ({ station: d.station, tune: d.tune, off: d.off, now: d.now, said: d.off, keys, request: 0 });
 
 /** Bank 1's variables (src/bank1.asm: flags, current, playing, count, ended). */
 async function readBank1(vice, F) {
@@ -150,7 +157,7 @@ async function frame(vice, t, bits, what, { keys = 0, space = false, time = fals
   const { LIN } = await vice.registers(), fast = (await vice.read(VIC_CLOCK))[0] & 1;
   if (LIN >= BAD_LINE && LIN < 250) assert.equal(fast, 0, `1 MHz in the main loop on line ${LIN}, ${what}`);
   else if (LIN < TOP_LINE) assert.equal(fast, 1, `2 MHz in the main loop on line ${LIN}, ${what}`);
-  assert.deepEqual(await readDial(vice, L), dialState(d, t.keys), `the dial, ${what} (it heard ${JSON.stringify(now)})`);
+  assert.deepEqual(await readDial(vice, t), dialState(d, t.keys), `the dial, ${what} (it heard ${JSON.stringify(now)})`);
   assert.deepEqual(await readBank1(vice, F), bank1State(b), `bank 1, ${what} (it heard ${JSON.stringify(now)})`);
   const got = await readPlayer(vice, F, b.playing);
   assert.deepEqual(got, vars(b.player), `tune ${b.playing}'s player, ${what}`);
@@ -159,9 +166,11 @@ async function frame(vice, t, bits, what, { keys = 0, space = false, time = fals
     if (!now.busy[x]) assert.deepEqual([...sid.subarray(7 * x, 7 * x + 7)], meant(got, x), `voice ${x + 1}, ${what}`);
   assert.equal(sid[24], 15, `the volume, ${what}`);
   // Row 3: with no message and nothing changed since it was drawn, what the dial says; once its colour is in, that.
+  // (The radio's words are bank 1's, in the bottom interrupt after idle has asked: radio.draw.)
   const left = await vice.read(L['status.left'], 2), [redraw] = await vice.read(L['status.redraw3'], 1);
+  const [draw] = await vice.read(L['radio.draw'], 1);
   let row = null;
-  if (!left[0] && !left[1] && !redraw) {
+  if (!left[0] && !left[1] && !redraw && !draw) {
     const want = d.panel(now.foot);
     row = (await readPanel(vice))[2];
     if (want) assert.equal(row, want, `row 3, ${what}`);
@@ -221,7 +230,7 @@ const run = (build, body) =>
     const now = await heard(vice, L);
     assert.deepEqual(now, { foot: false, busy: [false, false, false] }, 'in the car, nothing heard');
     for (let i = 0; i < t.count; i++) t.m.frame(now);
-    assert.deepEqual(await readDial(vice, L), dialState(t.m.dial, 0), 'the dial as it starts');
+    assert.deepEqual(await readDial(vice, build), dialState(t.m.dial, 0), 'the dial as it starts');
     assert.deepEqual(await readBank1(vice, F), bank1State(t.m.bank1), `bank 1 after ${t.count} frames`);
     if (t.count) assert.deepEqual(await readPlayer(vice, F, 0), vars(t.m.bank1.player), `the first tune after ${t.count} frames`);
     else assert.equal(t.m.bank1.current, 0xff, 'no tune before the first frame'); // (the 'first' frame checks it)
@@ -306,7 +315,7 @@ test('on foot the tune holds and lets its voices go, the keys do nothing and the
   run(QUIET, async (vice, t) => {
     await play(vice, t, 30, 'in the car');
     await inOrOut(vice, t, 1, 'getting out');
-    const dial = await readDial(vice, t.L);
+    const dial = await readDial(vice, t);
     const { got: out } = await frame(vice, t, 0, 'on foot');
     assert.deepEqual(out.gate, [0xfe, 0xfe, 0xfe], 'every voice let go');
     const keys = [KEY.N, 0, KEY.R, 0, KEY.M, 0, KEY.R | KEY.N | KEY.M, 0];
@@ -315,7 +324,7 @@ test('on foot the tune holds and lets its voices go, the keys do nothing and the
       assert.deepEqual(gates(sid), [0, 0, 0], `every voice silent, ${i} frames on foot`);
       assert.deepEqual(got, out, `the tune holds, ${i} frames on foot`);
     }
-    assert.deepEqual(await readDial(vice, t.L), dial, 'the keys did nothing');
+    assert.deepEqual(await readDial(vice, t), dial, 'the keys did nothing');
     assert.match(await shows(vice, t, 0, 'on foot'), FUND);
     await inOrOut(vice, t, 0, 'getting back in');
     assert.equal(await shows(vice, t, 0, 'back in'), says(0, 0));

@@ -716,7 +716,7 @@ char_of         lda cam_hi,x
                 .include "police.asm"   ; (its code is with the code copied up: HIGH_CODE)
                 .include "heli.asm"     ; (in pieces, where there is room)
 .if C128 != 0
-                .include "dial.asm"     ; Sleazeburg128's: the dial here, the tunes in RAM bank 1 (bank1.asm)
+                .include "dial.asm"     ; Sleazeburg128's: the keys here; the dial, tunes in RAM bank 1 (bank1.asm)
 RADIO_BRIDGE    = radio.bridge          ; (for c128.asm, which has only the top-level labels)
 FRAME_BOTTOM    = frame.bottom          ; (for dial.asm's bottom, where frame is the dial's)
 RADIO_HONK_AD   = WITH_HONK ? honk.VOICE_AD : 0
@@ -734,6 +734,7 @@ ASSIST_MODERN   = people.SCOOTER
 STATUS_TEXT     = status.text
 STATUS_MOST     = status.most
 STATUS_LEFT     = status.left
+STATUS_REDRAW3  = status.redraw3        ; (and for its dial)
 STATUS_OFFSET   = status.offset
 STATUS_WANT_INK = status.want_ink
 STATUS_ROW3_INK = status.row3_ink
