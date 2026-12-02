@@ -11,14 +11,13 @@ import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
 import { assemble, readPanel, withProgram } from './game.mjs';
 import { World, pass } from './play.mjs';
-import { HEIGHT, PALETTE, WIDTH, bitmap, colours, credit, layout, readPng, text, writePng } from '../../tools/picture.mjs';
-import { logo128 } from '../../tools/logo128.mjs';
-import { pack } from '../../tools/pack.mjs';
+import { HEIGHT, LINE_ROW, PALETTE, WIDTH, readPng, title128, writePng } from '../../tools/picture.mjs';
 
-// The picture as the build makes it (Makefile): 128 on the plaque, laid out for Sleazeburg128, made afresh here.
-const picture = bitmap(credit(text(logo128(colours(readPng(readFileSync(join(ROOT, 'assets/title-sunset.png')))))),
-  readFileSync(join(ROOT, 'music/sunset.txt'), 'utf8')));
-writeFileSync(join(ROOT, 'build/title128.bin'), Buffer.from(pack(layout(picture.koala, true))));
+// The picture as the build makes it (Makefile): 128 on the plaque, classic's line on top, laid out for
+// Sleazeburg128 with the top row's other two after it, made afresh here.
+const made = title128(readPng(readFileSync(join(ROOT, 'assets/title-sunset.png'))), readFileSync(join(ROOT, 'music/sunset.txt'), 'utf8'));
+const { picture } = made;
+writeFileSync(join(ROOT, 'build/title128.bin'), made.bin);
 const game = assemble('c128/game', { defs: { TITLE: 1, C128: 1 } });
 const L = game.labels;
 const file = assemble('c128/sleazeburg128', {
@@ -26,6 +25,12 @@ const file = assemble('c128/sleazeburg128', {
 });
 const FIRST = 51, LEFT = 24; // the screen's first line and pixel (vice.mjs's display)
 const MMU_CR = 0xff00, MMU_MCR = 0xd505;
+const BITMAP = 0xc000, PIC_SCREEN = 0xe000; // the title picture's (src/title-page.asm)
+const CIA1_PORT_B = 0xdc01, CIA1_DDR_B = 0xdc03, D_ROW = 0x04; // D: the keyboard's column 2 (port A), row 2 (port B)
+const RIDER_COL = 0xff; // people.RIDER_COL: the riders' colour, zero page
+const SKATER = 15, SCOOTER = 13, SKATE_SPEED = 235, SCOOT_SPEED = 255; // src/people.asm
+const LINE_TIME = 20, CREDIT_TIME = 16; // blinks of 25 frames: 10 and 8 seconds
+const skaters = () => readFileSync(join(ROOT, 'build/skaters.bin')), scooters = () => readFileSync(join(ROOT, 'build/scooters.bin'));
 
 /** Pixels of the picture shown wrong, its text lit or not (as in title-page.test.mjs). */
 async function wrong(vice) {
@@ -56,6 +61,46 @@ async function frames(vice, n) {
   while ((await vice.registers()).LIN > 40);
 }
 
+/**
+ * Hold D for `reads` of the title page's keyboard (its row's line made an output, low, as radio128.test.mjs holds
+ * keys: read low whichever column is scanned), then let it go and run on to its next read.
+ */
+async function pressD(vice, reads = 1) {
+  await vice.write(CIA1_PORT_B, [~D_ROW & 0xff]);
+  await vice.write(CIA1_DDR_B, [D_ROW]);
+  for (let i = 0; i < reads; i++) await vice.runTo(L['title_page.got_keys']);
+  await vice.runTo(L['title_page.each_frame']);
+  await vice.write(CIA1_DDR_B, [0]);
+  await vice.write(CIA1_PORT_B, [0xff]);
+  await vice.runTo(L['title_page.got_keys']);
+}
+
+/** The difficulty, the riders and the top row as the title page has them. */
+async function title(vice) {
+  return {
+    difficulty: (await vice.read(L['title_page.difficulty']))[0],
+    colour: (await vice.read(RIDER_COL))[0],
+    speed: (await vice.read(L['people.rider_spd']))[0],
+    frames: await vice.read(L.RIDER_FRAMES, 5 * 64),
+    others: await vice.read(L['title_page.others'], 5 * 64),
+    showing: (await vice.read(L['title_page.showing']))[0],
+    left: (await vice.read(L['title_page.row_left']))[0],
+    row: await vice.read(BITMAP + LINE_ROW * 320, 320),
+    inks: [...(await vice.read(PIC_SCREEN + LINE_ROW * 40, 40))],
+  };
+}
+
+/** What `title` should say: on difficulty `d`, the top row `shown` (0 its line, 1 the credit). */
+function expected(d, shown) {
+  const n = shown ? 2 : d;
+  return {
+    difficulty: d, colour: [SKATER, SCOOTER][d], speed: [SKATE_SPEED, SCOOT_SPEED][d],
+    frames: [skaters, scooters][d](), others: [scooters, skaters][d](),
+    showing: shown, left: shown ? CREDIT_TIME : LINE_TIME,
+    row: made.rows[n], inks: Array(40).fill([12, 7, 15][n] << 4),
+  };
+}
+
 test('the program file: a BASIC 7 line at $1c01, ending before the MMU at $ff00', () => {
   const at = file.bytes.readUInt16LE(0);
   assert.equal(at, 0x1c01, 'loads where BASIC 7 programs go');
@@ -83,6 +128,11 @@ test('the disk, autostarted: its one file is the program, and it starts the titl
 
 test('Sleazeburg128 in C128 mode: the title picture, then fire starts the game in RAM bank 0 with I/O in', () =>
   withProgram(file.prg, async (vice) => {
+    // The mover (src/c128.asm): the game at $0801, all of it (its end in the file is under the I/O area), and
+    // started with I/O in.
+    await vice.runTo(L.start);
+    assert.ok((await vice.read(0x0801, game.bytes.length - 2, 'ram00')).equals(game.bytes.subarray(2)), 'the game, copied whole to $0801');
+    assert.equal((await vice.read(MMU_CR))[0], 0x3e, 'started in RAM bank 0 with I/O at $d000');
     await vice.runTo(L['title_page.each_frame']);
     await frames(vice, 3 * 312);
     assert.deepEqual(await wrong(vice), [], 'the picture');
@@ -117,4 +167,46 @@ test('Sleazeburg128 in C128 mode: the title picture, then fire starts the game i
     for (let i = 1; i <= 100; i++) await pass(vice, L, w, i < 60 ? JOY.UP : JOY.UP | JOY.RIGHT, `driving, frame ${i}`);
     assert.ok(Math.abs(w.car.vx) + Math.abs(w.car.vy) > 0, 'the car moved');
     await screenshot(vice, 'screenshot-c128.png');
+  }, { machine: 'c128' }));
+
+
+// The difficulty (specs/design.md in mselin/gta-c64, "Difficulty"): CLASSIC where a visit starts, D on the title
+// page turns it, and the top row takes turns, its line for 10 seconds and the tune's credit for 8.
+test('Sleazeburg128\'s title page: D turns CLASSIC and MODERN, its line on the top row, modern\'s riders on scooters', () =>
+  withProgram(file.prg, async (vice) => {
+    await vice.runTo(L['title_page.got_keys']);
+    const start = await title(vice), want = expected(0, 0);
+    assert.deepEqual({ ...start, inks: undefined, left: undefined }, { ...want, inks: undefined, left: undefined }, 'classic, to start');
+    assert.deepEqual(start.inks, [...made.picture.koala.subarray(8000 + LINE_ROW * 40, 8000 + LINE_ROW * 40 + 40)], "the picture's");
+    assert.ok(start.left > 0 && start.left <= LINE_TIME);
+
+    await pressD(vice, 3);
+    assert.deepEqual(await title(vice), expected(1, 0), 'modern, once for a press held for three frames');
+    await frames(vice, 1);
+    await screenshot(vice, 'screenshot-c128-modern.png');
+    await pressD(vice);
+    assert.deepEqual(await title(vice), expected(0, 0), 'classic again');
+    await pressD(vice);
+    assert.deepEqual(await title(vice), expected(1, 0), 'modern again');
+
+    // The line's turn over (shortened here): the credit, written below the picture, before the screen reaches
+    // the top row again; then modern's line once more.
+    for (const shown of [1, 0]) {
+      await vice.write(L['title_page.row_left'], [1]);
+      await vice.runTo(L['title_page.put_a']);
+      const { LIN } = await vice.registers();
+      assert.ok(LIN >= 251 || LIN < FIRST - 8, `the top row written on line ${LIN}, not on the screen`);
+      await vice.runTo(L['title_page.got_keys']);
+      const { LIN: done } = await vice.registers();
+      assert.ok(done >= 251 || done < FIRST - 8, `and done by line ${done}`);
+      assert.deepEqual(await title(vice), expected(1, shown), shown ? 'the credit' : "modern's line");
+    }
+
+    // Fire: the game, its riders modern's.
+    await vice.joystick(JOY.FIRE);
+    await vice.runTo(L.ready);
+    await vice.joystick(0);
+    assert.equal((await vice.read(RIDER_COL))[0], SCOOTER, "the riders' colour");
+    assert.equal((await vice.read(L['people.rider_spd']))[0], SCOOT_SPEED, 'and speed');
+    assert.deepEqual(await vice.read(L.RIDER_FRAMES, 5 * 64), scooters(), 'and frames');
   }, { machine: 'c128' }));

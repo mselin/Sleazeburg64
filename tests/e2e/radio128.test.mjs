@@ -20,15 +20,12 @@ import { World, missed, pass, putOnFoot, putTrafficCar } from './play.mjs';
 import { H, putHeat } from './heat-model.mjs';
 import { putHonk } from './honk-model.mjs';
 import { KEY, PW, Radio128, VAR_LIST, VARS, parseStations } from '../../tools/radio.mjs';
-import { bitmap, colours, credit, layout, readPng, text } from '../../tools/picture.mjs';
-import { logo128 } from '../../tools/logo128.mjs';
-import { pack } from '../../tools/pack.mjs';
+import { readPng, title128 } from '../../tools/picture.mjs';
 
 // The title picture as c128.test.mjs makes it (this file may run on its own), then two builds of the game: as
 // it is, and with no traffic or passers-by appearing by themselves, for the tests that place their own.
-const picture = bitmap(credit(text(logo128(colours(readPng(readFileSync(join(ROOT, 'assets/title-sunset.png')))))),
-  readFileSync(join(ROOT, 'music/sunset.txt'), 'utf8')));
-writeFileSync(join(ROOT, 'build/title128.bin'), Buffer.from(pack(layout(picture.koala, true))));
+writeFileSync(join(ROOT, 'build/title128.bin'),
+  title128(readPng(readFileSync(join(ROOT, 'assets/title-sunset.png'))), readFileSync(join(ROOT, 'music/sunset.txt'), 'utf8')).bin);
 function build(dir, defs, world) {
   const game = assemble(`${dir}/game`, { defs: { TITLE: 1, C128: 1, ...defs } });
   const file = assemble(`${dir}/sleazeburg128`, {

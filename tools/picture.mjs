@@ -6,7 +6,8 @@
 // TEXT in place of PRESS FIRE TO COMMIT CRIMES: the loader's picture says LOADING (src/loader.asm). c128:
 // Sleazeburg128's, with 128 on the plaque for 64 (tools/logo128.mjs) and laid out for it (layout, below). An
 // empty preview, TEXT or c128 is none, or the usual. tune.txt: the tune that plays with the picture
-// (tools/tune.mjs), credited in the top character row, which is black (credit).
+// (tools/tune.mjs), credited in the top character row, which is black (credit). For Sleazeburg128 that row
+// takes turns: the difficulty's line, then the credit (title128, below).
 //
 // The browser game's picture (mselin/gta-c64, assets/title-sunset.png) is 320 x 180 in the 16 C64 colours,
 // its pixels two wide: a multicolour bitmap's pixels, but with no care for what a character cell may hold.
@@ -33,6 +34,16 @@ export const WIDTH = 160, HEIGHT = 200, TOP = 10, BACKGROUND = 0, TEXT_COLOUR = 
 export const TEXT = 'PRESS FIRE TO COMMIT CRIMES', LOADING = 'LOADING', TEXT_ROW = 24;
 export const CREDIT_ROW = 0, CREDIT_COLOUR = 15; // (light grey)
 const SPACE = 4; // a space's width in pixels: with a whole glyph's, the text would be wider than the screen
+/**
+ * Sleazeburg128's difficulty line (specs/design.md in mselin/gta-c64, "Difficulty"), in the top character row,
+ * black above the picture: colour 1 of its cells, grey on classic and yellow on modern. With 3-pixel spaces and
+ * a narrow colon it fits the 160 pixels across. The title page (src/title-page.asm) copies the top row's bitmap
+ * from STASH128, where title128 puts classic's line, modern's and the credit, and sets colour 1 of the row.
+ */
+export const DIFFICULTIES = ['CLASSIC', 'MODERN'], LINE_COLOURS = [12, 7], LINE_ROW = 0, LINE_SPACE = 3;
+export const STASH128 = 0x2800; // where in what goes from $c000 the three top rows are, after colour memory: $e800
+export const line = (d) => `DIFFICULTY: ${DIFFICULTIES[d]} - PRESS D`;
+const NARROW = new Set([':']); // glyphs as wide as their ink, not five
 
 /** An 8-bit RGB or RGBA PNG with no interlace: { width, height, pixel(x, y) → [r, g, b] }. */
 export function readPng(bytes) {
@@ -112,20 +123,30 @@ export function colours(png) {
   return out;
 }
 
-/** `words` written into `pixels` across a character row (the last), in the middle. */
-export function text(pixels, words = TEXT, row = TEXT_ROW, colour = TEXT_COLOUR) {
-  const width = [...words].reduce((w, ch) => w + (ch === ' ' ? SPACE : 6), -1);
-  if (width > WIDTH) throw new Error('the text is wider than the screen');
+/** A glyph's columns: [first, past the last] of the five, all five but for the narrow ones. */
+function columns(ch) {
+  if (!NARROW.has(ch)) return [0, 5];
+  const ink = FONT[ch].reduce((a, b) => a | b, 0);
+  let first = 0, last = 4;
+  while (!(ink & (16 >> first))) first++;
+  while (!(ink & (16 >> last))) last--;
+  return [first, last + 1];
+}
+
+/** `words` written into `pixels` across a character row (the last, unless told), in the middle. */
+export function text(pixels, words = TEXT, { row = TEXT_ROW, colour = TEXT_COLOUR, space = SPACE } = {}) {
+  const wide = (ch) => (ch === ' ' ? space : columns(ch)[1] - columns(ch)[0] + 1);
+  const width = [...words].reduce((w, ch) => w + wide(ch), -1);
+  if (width > WIDTH) throw new Error(`the text is wider than the screen (${width} pixels)`);
   let x = (WIDTH - width) >> 1;
   for (const ch of words) {
-    if (ch === ' ') {
-      x += SPACE;
-      continue;
+    if (ch !== ' ') {
+      const [first, end] = columns(ch);
+      FONT[ch].forEach((bits, y) => {
+        for (let i = first; i < end; i++) if (bits & (16 >> i)) pixels[(row * 8 + y) * WIDTH + x + i - first] = colour;
+      });
     }
-    FONT[ch].forEach((bits, y) => {
-      for (let i = 0; i < 5; i++) if (bits & (16 >> i)) pixels[(row * 8 + y) * WIDTH + x + i] = colour;
-    });
-    x += 6;
+    x += wide(ch);
   }
   return pixels;
 }
@@ -133,20 +154,40 @@ export function text(pixels, words = TEXT, row = TEXT_ROW, colour = TEXT_COLOUR)
 /** The tune that plays with the picture, credited across its top row: SUNSET DRIVE (C) 2026 MSELIN. */
 export function credit(pixels, tuneText) {
   const { title, released } = parseTune(tuneText);
-  return text(pixels, `${title} (C) ${released}`.toUpperCase(), CREDIT_ROW, CREDIT_COLOUR);
+  return text(pixels, `${title} (C) ${released}`.toUpperCase(), { row: CREDIT_ROW, colour: CREDIT_COLOUR });
+}
+
+/** The difficulty `d`'s line written into `pixels`. */
+export const difficulty = (pixels, d) =>
+  text(pixels, line(d), { row: LINE_ROW, colour: LINE_COLOURS[d], space: LINE_SPACE });
+
+/** The top character row's 320 bitmap bytes, alone, as `bitmap` makes them. */
+const topRow = (pixels) => Buffer.from(bitmap(pixels).koala.subarray(LINE_ROW * 320, LINE_ROW * 320 + 320));
+
+/**
+ * Sleazeburg128's title page: { picture (as `bitmap` gives it: 128 on the plaque, classic's line in the top
+ * row, PRESS FIRE ... in the last), rows (the top row's bitmap bytes, 320 each: classic's line, modern's, the
+ * credit), bin (all of it laid out and packed, the rows at STASH128) }.
+ */
+export function title128(png, tuneText) {
+  const picture = bitmap(difficulty(text(logo128(colours(png), WIDTH, TOP)), 0));
+  const blank = () => new Uint8Array(WIDTH * HEIGHT);
+  const rows = [topRow(difficulty(blank(), 0)), topRow(difficulty(blank(), 1)), topRow(credit(blank(), tuneText))];
+  return { picture, rows, bin: Buffer.from(pack(layout(picture.koala, true, Buffer.concat(rows)))) };
 }
 
 /**
  * What goes from $c000: screen, colour memory, nothing, then the bitmap at $e000. For Sleazeburg128 (c128) the
  * other way round, the bitmap from $c000 and the screen and colour memory from $e000: the bitmap at $e000 would
- * reach $ff00-$ff04, which are the C128's MMU in every memory configuration.
+ * reach $ff00-$ff04, which are the C128's MMU in every memory configuration. Then `stash`, if any, at STASH128.
  */
-export function layout(koala, c128 = false) {
+export function layout(koala, c128 = false, stash = null) {
   const screen = c128 ? 0x2000 : 0, bitmap = c128 ? 0 : 0x2000;
-  const out = Buffer.alloc(c128 ? 0x2000 + 2000 : 0x2000 + 8000);
+  const out = Buffer.alloc(stash ? STASH128 + stash.length : c128 ? 0x2000 + 2000 : 0x2000 + 8000);
   koala.copy(out, screen, 8000, 9000);
   koala.copy(out, screen + 1000, 9000, 10000);
   koala.copy(out, bitmap, 0, 8000);
+  if (stash) out.set(stash, STASH128);
   return out;
 }
 
@@ -192,11 +233,16 @@ export function bitmap(pixels) {
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/.*\//, ''))) {
   const [source, out, preview, words, machine, tune] = process.argv.slice(2);
-  const c128 = machine === 'c128', picture = colours(readPng(readFileSync(source)));
-  const pixels = text(c128 ? logo128(picture, WIDTH, TOP) : picture, words || TEXT);
-  if (tune) credit(pixels, readFileSync(tune, 'utf8'));
-  const { koala, shown, changed } = bitmap(pixels);
-  const packed = Buffer.from(pack(layout(koala, c128)));
+  const c128 = machine === 'c128', png = readPng(readFileSync(source));
+  let made;
+  if (c128) made = title128(png, readFileSync(tune, 'utf8')); // (Sleazeburg128's has a tune, and no other words)
+  else {
+    const pixels = text(colours(png), words || TEXT);
+    if (tune) credit(pixels, readFileSync(tune, 'utf8'));
+    const picture = bitmap(pixels);
+    made = { picture, bin: Buffer.from(pack(layout(picture.koala))) };
+  }
+  const { picture: { shown, changed }, bin: packed } = made;
   writeFileSync(out, packed);
   if (preview) {
     const rgb = Buffer.alloc(WIDTH * 2 * HEIGHT * 3);

@@ -671,7 +671,11 @@ DROP_KNIFE_ODDS = 123                   ; ... else below this, a knife: 8 %
 drop            #io_gate drop_io
                 .section io_code
 drop_io         lda people.col,x        ; a rider: nothing (the design: they pay $0)
+.if C128 != 0
+                cmp people.RIDER_COL
+.else
                 cmp #people.SKATER
+.endif
                 beq no_drop
                 jsr rnd
                 cmp #DROP_CASH_ODDS

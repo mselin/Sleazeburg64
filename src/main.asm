@@ -93,6 +93,7 @@ PLAYER_FRAMES   = $2600                 ; the twelve the others are made from, i
                 .virtual $e0            ; from there, apart, as both are kept with heat 5 at the wheel; unpack's
                 .dsection heli_zp       ; src to ref are free once it has run)
                 .dsection arrow_zp
+heli_zp_end                             ; (Sleazeburg128's riders' colour is past it: people.RIDER_COL)
                 .cerror * > $100, "the helicopter's and the arrow's variables run past zero page"
                 .endv
 .endif
@@ -893,6 +894,7 @@ packed_title_end
                 .fill TITLE_HOME - *    ; (nothing, up to it)
                 .dsection title_code
 title_end
+                .cerror title_end > $c000, "the title page's code runs into its picture"
 .endif
 .endif
 .if TITLE != 0

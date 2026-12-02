@@ -63,6 +63,15 @@ RIDER_SPRITE    = RIDER_FRAMES / 64     ; a rider's (a skater's), the way they g
 RIDER_ODDS      = 36                    ; a random byte below this: someone new is a rider (14 %)
 SKATER          = LIGHT_GREY            ; the riders, skaters: a light grey hoodie (which marks them out) ...
 SKATE_SPEED     = 235                   ; ... 46 pixels a second
+.if C128 != 0                           ; Sleazeburg128 on modern: scooter riders (title-page.asm sets it)
+SCOOTER         = LIGHT_GREEN           ; light green (no one else is) ...
+SCOOT_SPEED     = 255                   ; ... 50 pixels a second (the design's 52 is more than a byte holds)
+RIDER_COL       = $ff                   ; the riders' colour, SKATER or SCOOTER: the difficulty, read where it
+                                        ; matters (zero page, as fast and small as the colour itself; and in the
+                                        ; RAM common to both banks, for bank 1's code)
+                .cerror RIDER_COL < heli_zp_end, "the riders' colour is in the helicopter's or arrow's zero page"
+                .cerror TITLE == 0, "Sleazeburg128's riders' colour is set by the title page (title-page.asm)"
+.endif
 TREAD            = 4                     ; and to take a step
 ARRIVE_GAP       = 16                    ; frames with time to spare between looking for a place for someone
 FAR             = $180                  ; 384: further than this from the player, they go
@@ -599,9 +608,15 @@ set_up          ldx who                 ; in the middle of its tile
                 jsr rnd                 ; one time in seven or so, a rider: a skater, in their colour and at
                 cmp #RIDER_ODDS         ; their speed
                 bcs +
+.if C128 != 0
+                lda RIDER_COL           ; (or a scooter rider, on modern)
+                sta col,x
+                lda rider_spd
+.else
                 lda #SKATER
                 sta col,x
                 lda #SKATE_SPEED
+.endif
                 sta spd,x
 +
                 lda #0
@@ -664,6 +679,9 @@ unseen          sec
                 .send
                 .section tile_room2     ; (where there is room: main.asm; people_high was full)
 shirts          .byte PURPLE, ORANGE, CYAN, RED, LIGHT_RED, BROWN, GREEN, WHITE
+.if C128 != 0
+rider_spd       .byte SKATE_SPEED       ; the riders' speed (SCOOT_SPEED on modern: title-page.asm)
+.endif
                 .send
 
 ; List everyone in sight for the multiplexer, after traffic.show (which leaves the window's corner, moved by
@@ -748,7 +766,11 @@ listed          sec                     ; down: 0 to LOWEST - 1 from cy
                 bcc +
                 inc sprites.sx + 1
 +               lda col,x               ; a rider: on the deck or the board, the way they go; or lying
+.if C128 != 0
+                cmp RIDER_COL           ; (their frames are the difficulty's: title-page.asm)
+.else
                 cmp #SKATER
+.endif
                 bne walker
                 lda down,x
                 beq +

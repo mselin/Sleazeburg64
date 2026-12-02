@@ -10,13 +10,22 @@ export const P = {
   RUN_OVER: 154, BODY_LONG: 64 * 25 / 2, BODY_SHORT: 64 * 8, MOVING: 5, PUSH_LONG: 64 * 23 / 2, PUSH_OUT: 8, DOWN_TIME: 200, DOWN_FRAME: 20, JAY_ODDS: 26,
   HALT: 10, TURN_AFTER: 75, PUNCH_WAIT: 18, STAB_WAIT: 14, STAB_REACH: 10, ARM_OUT: 10, PUNCH_REACH: 7, PUNCH_LIM: 7, SCARE: 60, FLEE_TURNS: 50, CAR_LONG: 13, CAR_SHORT: 8, CAR_SQUARE: 10,
   SHIRTS: [4, 8, 3, 2, 10, 9, 5, 1], // purple, orange, cyan, red, light red, brown, green, white
-  // Riders, one time in seven or so: skaters in a light grey hoodie at 46 pixels a second. No passer-by's shirt
-  // is that colour. Their frames are at RIDER_SPRITE.
-  SKATER: 15, SKATE_SPEED: 235, RIDER_ODDS: 36, RIDER_SPRITE: 0x0d80 / 64,
+  // Riders, one time in seven or so: skaters in a light grey hoodie at 46 pixels a second; on modern (Sleazeburg128
+  // only: setRiders), scooter riders in light green at about 50. No passer-by's shirt is either colour. Their
+  // frames are at RIDER_SPRITE.
+  SKATER: 15, SKATE_SPEED: 235, SCOOTER: 13, SCOOT_SPEED: 255, RIDER_ODDS: 36, RIDER_SPRITE: 0x0d80 / 64,
+  /** The riders' colour and speed: classic's, or on modern (`on`) the scooter riders'. */
+  riders: (on) => (on ? [P.SCOOTER, P.SCOOT_SPEED] : [P.SKATER, P.SKATE_SPEED]),
   // Police officers on foot (police.get_out): light blue, at 47 pixels a second.
   OFFICER: 14, COP_PACE: 241,
 };
 export const ROADWAY = 0, WALL = 1, GRASS = 2, PAVEMENT = 4; // a tile's kind (tools/assets.mjs)
+let modern = false;
+/** The difficulty as Sleazeburg128's title page left it (`modern`): the riders, and their frames (assets.riders). */
+export function setRiders(on) {
+  modern = on;
+  assets.riders = on ? assets.scooters : assets.skaters;
+}
 /** The gun (src/gun.asm). */
 export const G = {
   BULLETS: 3, WAIT: 11, LIFE: 27, STRAIGHT: 1229, DIAGONAL: 869, HIT_PERSON: 3, HIT_CAR: 8, SCARE: 110, FLEE: 100,
@@ -46,9 +55,9 @@ export class Person {
   get py() {
     return (this.y >> 8) & 0xffff;
   }
-  /** A rider (a skater, in their colour). */
+  /** A rider (a skater, or on modern a scooter rider, in their colour). */
   get rider() {
-    return this.col === P.SKATER;
+    return this.col === P.riders(modern)[0];
   }
   get pointer() {
     if (this.rider) return P.RIDER_SPRITE + (this.down ? 4 : this.way);
@@ -332,7 +341,7 @@ export class People {
   setUp(i, nx, ny) {
     let spd = 77 + (this.rnd() & 31), col = P.SHIRTS[this.rnd() & 7];
     const way = this.rnd() & 3;
-    if (this.rnd() < P.RIDER_ODDS) [col, spd] = [P.SKATER, P.SKATE_SPEED];
+    if (this.rnd() < P.RIDER_ODDS) [col, spd] = P.riders(modern);
     return (this.people[i] = new Person({ on: 1, x: ((nx & 0xfff0) | 8) << 8, y: ((ny & 0xfff0) | 8) << 8, spd, col, way, wait: 1, ph: 0, jay: 0 }));
   }
   /**

@@ -598,10 +598,56 @@ export function downPixels() {
   return px;
 }
 /**
+ * A scooter rider, by the design: standing on the deck behind the handlebar, hands on it, facing direction d
+ * (east, south, west, north), not walking. The design's scooter is grey, which a multicolour sprite does not
+ * have (its own colour is the rider's shirt): here it is black, as the outline. Then, lying, frame 4: someone
+ * knocked down, with the scooter on its side beside them.
+ */
+export const SCOOTER_FRAME_COUNT = 5;
+function scooterAt(x, y) {
+  const box = (x0, x1, y0, y1) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  const disc = (cx, cy, r) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
+  const nearLine = (ax, ay, bx, by, r) => {
+    const vx = bx - ax, vy = by - ay;
+    const t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy)));
+    return (x - ax - t * vx) ** 2 + (y - ay - t * vy) ** 2 <= r * r;
+  };
+  let c = 0;
+  if (box(-7, 4, -1.2, 1.2) || disc(-7, 0, 1.4) || disc(4.6, 0, 1.4) || box(3, 4.2, -4.8, 4.8)) c = 1; // the scooter
+  if (Math.abs(x) <= 2.4 && Math.abs(y) <= 4.6 && Math.abs(x) / 2.4 + Math.abs(y) / 4.6 <= 1.6) c = 2; // shoulders
+  for (const side of [-1, 1]) {
+    if (nearLine(0, side * 4, 3.6 * 0.6, side * 4.6, 1.1)) c = 2; // arms, to the handlebar
+    if (disc(3.6, side * 4.6, 1.3)) c = 3;
+  }
+  if (disc(0.6, 0, 2.7)) c = x > 1.5 ? 3 : 1; // the head: hair, the face to the front
+  return c;
+}
+export function scooterPixels(d) {
+  const a = (d * Math.PI) / 2, cs = Math.round(Math.cos(a)), sn = Math.round(Math.sin(a));
+  const px = new Array(12 * 21).fill(0);
+  for (let br = 0; br < 10; br++)
+    for (let m = 0; m < 12; m++) {
+      const dx = 2 * m + 1 - 12, dy = 2 * br + 1 - 10;
+      px[2 * br * 12 + m] = px[(2 * br + 1) * 12 + m] = scooterAt(FIGURE * (cs * dx + sn * dy), FIGURE * (-sn * dx + cs * dy));
+    }
+  ring(px, 1);
+  return px;
+}
+export function scooterDownPixels() {
+  const px = downPixels();
+  // The scooter on its side to their right, along them: a black bar with a wheel at each end.
+  for (let j = 4; j < 17; j++) px[j * 12 + 10] = px[j * 12 + 10] || 1;
+  for (const j of [4, 5, 15, 16]) px[j * 12 + 11] = 1;
+  return px;
+}
+export function scooterFrames() {
+  return [0, 1, 2, 3].map((d) => spriteBytes(scooterPixels(d))).concat([spriteBytes(scooterDownPixels())]);
+}
+/**
  * A skater, by the design: side on across the skateboard, the board along the way they go (east, south,
  * west, north), a foot towards each end, the shoulders along the board and narrower than it, the arms out
  * towards its ends, the face to the right. The design's board is cyan with black wheels, which a multicolour
- * sprite does not have (its own colour is the hoodie): here the board is black, as the outline is, and its
+ * sprite does not have (its own colour is the hoodie): here the board is black, as the scooter is, and its
  * wheels go with it. Then, lying, frame 4: someone knocked down, with the board on its side beside them.
  */
 function skaterAt(x, y) {
@@ -643,7 +689,8 @@ for (let d = 0; d < PEOPLE_DIRS; d++) for (let p = 0; p < PLAYER_POSES; p++) peo
 people.push(spriteBytes(downPixels()));
 writeFileSync(join(dir, 'people.bin'), Buffer.concat(people));
 writeFileSync(join(dir, 'pickups.bin'), Buffer.concat(pickupFrames()));
-writeFileSync(join(dir, 'skaters.bin'), Buffer.concat(skaterFrames())); // the riders
+writeFileSync(join(dir, 'scooters.bin'), Buffer.concat(scooterFrames())); // modern's riders (Sleazeburg128)
+writeFileSync(join(dir, 'skaters.bin'), Buffer.concat(skaterFrames())); // classic's riders, the default
 writeFileSync(join(dir, 'marker.bin'), Buffer.concat([spriteBytes(markerPixels()), spriteBytes(signPixels())])); // the P, then the S
 writeFileSync(join(dir, 'arrows.bin'), arrowBytes());
 writeFileSync(join(dir, 'player.bin'), Buffer.concat(player.stored)); // what the program file holds
