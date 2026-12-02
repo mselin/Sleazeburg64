@@ -95,6 +95,8 @@ handy for the next task on top of that:
 ## Next
 
 Candidate tasks; ask the owner which:
+- #225: the new game after jail to start as a game starts (Big Honk, the start); if it changes jail_io, keep its
+  `stx CAMS_FRESH`, or Sleazeburg128's cameras stay as they were.
 - #205: a get-out pass just after a screen swap can be late, on classic too.
 - The owner's checks: #212 (ear), #215 and #218 (eye), the C128D, #200 (the play page's shape in a browser).
 - #198 and the rest of `docs/ROADMAP.md`.
