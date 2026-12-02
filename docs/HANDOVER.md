@@ -113,12 +113,11 @@ One pull request per stage, each merged when green.
 - Earlier stages: each merged with `make test-c128` all green (27/27 at 4b-ii, 2m28s) and the C64 prg
   byte-identical to $S/base; 3b's look traced (436 looks as the model, none gives up, latest end at line
   296.6); 3a's 3000-frame drive 0 late frames; 4a's packed walls match car.box for all 196x196 cells.
-- Stage 5a: `node --test "tools/*.test.mjs"` 70/70; `make` + cmp: the C64 prg identical to $S/base; `make
-  c128` (13115 bytes of bank 1 packed to 10190, bank1_end $f924); cams128.test.mjs 3/3 alone (4.3 s: the
-  spot's character and colour; 100 frames on modern, clock, look and glyphs each frame, 34 lit, none late, the
-  picture lit and unlit; classic: the clock still, a lit camera put back, the picture the C64's);
-  `make test-c128` 30/30 in 2m23s.
-- Stage 5b: cams128.test.mjs 5/5 alone (sight by place, the clock and looks, classic, watching holds the heat, reckless driving: x1.5, the hurry, kind A flashing, a line on the panel, once in 4 s); `make test-c128` running.
+- Stage 5a (#217): tools 70/70; the C64 prg identical; cams128 3/3 (the spot, 100 frames of clock and looks
+  on modern, none late; classic as the C64); `make test-c128` 30/30 in 2m23s.
+- Stage 5b: cams128.test.mjs 5/5 (sight by place; watching holds the heat; reckless driving: x1.5, the
+  hurry, kind A flashing, a line on the panel, once in 4 s); `make test-c128` 32/32 in 2m30s; tools 74/74;
+  `make` + cmp: the C64 prg identical to $S/base; Sleazeburg128's prg 57805 bytes.
 - Unverified by eye: the cameras' look (build/screenshot-c128-cam.png, a CI artifact; zoomed here: head, light
   and pole where meant); the hazard lights (#215); the sounds by ear (#212).
 - Unverified: a real C128D (keyboard read, timing, the braking's feel); the play page in a browser (#200).
@@ -128,17 +127,17 @@ One pull request per stage, each merged when green.
 - Brakes timing: a multiply per bisect probe (~8 lines a hit), wc_of by a ror loop (~160 cycles), a jsr guard
   per probe: all too slow. `abort` must leave by look_end (the timing test runs to look_end). Don't reorder the
   tune after the look (an ear judgement for the owner).
-- `64tass --labels` gives only top-level labels: add `--vice-labels` for scoped ones (`al e0 .heli:d`).
 - In play, `title_page.difficulty` is gone (unpacked over); read RIDER_COL. `L['people.RIDER_COL']` is
   undefined (a constant), so tests name the address (`RIDER_COL = 0xff`).
 - `$01bc-$01bf` is not free: police's `rd` (src/police.asm:750-753).
 - 64tass `/` of integers is integer division: alarm.asm's pitch() needs `16777216.0` (else the SID low byte
   is off by one against the model's).
-- More bank-1 room by shuffling tables: packing bank 1 whole (build-c128.sh) is what made room.
-- 64tass is case-insensitive: a constant `ROW` clashes with a label `row`, and an include's `TUNES` shadowed
-  the `tunes` block inside bank1.asm's dial (so emitDial no longer writes TUNES).
+- 64tass is case-insensitive (`ROW` clashes with `row`; an include's `TUNES` shadowed bank1.asm's `tunes`);
+  `--labels` gives only top-level labels, `--vice-labels` scoped ones too (`al e0 .heli:d`).
 - cams.asm after brakes.asm: braking's init wrote its tables over the cameras' looks (the glyphs read as a
   quarter-squares ramp); the release build hid it by page alignment. Hence the order and the guard.
+
+- More bank-1 room by shuffling tables: packing bank 1 whole (build-c128.sh) is what made room.
 
 ## Next
 
