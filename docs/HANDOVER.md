@@ -81,7 +81,8 @@ One pull request per stage, each merged when green.
   Uncommitted (3a): src/sprites.asm IRQ_LO/HI/LINE (C128: radio.next_*; C64: $fffe/$ffff/VIC_RASTER, same
   bytes); src/dial.asm irq sets top at TOP_LINE=40 and stays at 2 MHz; new radio.top. tests/e2e/c128.test.mjs: new
   clock test (drive 150 frames, then 5 parked cars and 4 people stacked down the screen for 50, so the multiplexer's
-  interrupt follows top); radio128.test.mjs: shown at 2 MHz, the main loop 1 MHz only on lines 48-249.
+  interrupt follows top); radio128.test.mjs: shown at 2 MHz, the main loop 1 MHz only on lines 48-249;
+  assist128.test.mjs's traffic test counts get-out passes again (no exclusion for #205; passes).
 - Issues filed: #205 (the get-out late frame), #207 (stage 3a).
 
 ## Verification
