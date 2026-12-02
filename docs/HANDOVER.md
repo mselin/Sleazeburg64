@@ -66,6 +66,7 @@ handy for the next task on top of that:
 
 - Every stage: make and make c128 RC 0, the C64 prg byte-identical to main's, tools' unit tests green,
   `make test-c128` green (36/36 at 5c, 2m29s), and CI green before merging.
+- #223's CI: a run started by hand on 0ecc3b6 went green (build in 9 minutes, under the new limit of 25).
 - c128.test's test 2: bank 1 after the 6502 unpacker equals the unpacked build.
 - Unverified: by ear the sounds and the cameras' warble (#212); by eye the hazard lights (#215) and the
   cameras up, flashing and down (#218; screenshots in CI's artifact); #205's late frame; anything on a real
@@ -79,8 +80,9 @@ handy for the next task on top of that:
   still 18-25. Sight over all 17: about 4 lines more than the column lists.
 - More bank-1 room by shuffling tables: packing bank 1 whole is what made room.
 - Packing the tests' programs with tools/pack.mjs: every C128 test hung at the title page.
-- CI: a pull request opened during GitHub's Actions outage (2 December 2026) got no run until it ended. Don't
-  push an empty commit or close and reopen; `workflow_dispatch` on the branch starts one.
+- CI in GitHub's Actions outage (2 December 2026): #223's pull request event was lost. A `workflow_dispatch`
+  run on the branch went green, but the ruleset still said "Required status check "build" is expected" for
+  30 minutes after. GitHub's advice was a new commit; never an empty one, nor closing and reopening.
 
 ## Next
 
