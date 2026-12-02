@@ -13,7 +13,8 @@ import { assemble, readPanel, withProgram } from './game.mjs';
 import { World, pass, putCar, putTrafficCar } from './play.mjs';
 import { putPerson } from './people-model.mjs';
 import { HEIGHT, LINE_ROW, PALETTE, WIDTH, readPng, title128, writePng } from '../../tools/picture.mjs';
-import { region, unpack } from '../../tools/pack.mjs';
+import { region } from '../../tools/pack.mjs';
+import { bitunpack } from '../../tools/bitpack.mjs';
 
 // The picture as the build makes it (Makefile): 128 on the plaque, classic's line on top, laid out for
 // Sleazeburg128 with the top row's other two after it, made afresh here.
@@ -112,12 +113,12 @@ test('the program file: a BASIC 7 line at $1c01, ending before the MMU at $ff00'
   assert.equal(file.bytes[2 + 4], 0x9e, 'SYS');
 });
 
-// RAM bank 1's part is carried packed (tools/build-c128.sh) and unpacked in RAM bank 1 by to_bank1: the packed
+// RAM bank 1's part is carried packed (tools/build-c128.sh, tools/bitpack.mjs) and unpacked in RAM bank 1 by to_bank1: the packed
 // stream is what the program file has from bank1_image, and unpacks to the build that was packed.
 test('RAM bank 1\'s part: carried packed, it unpacks to what runs there', () => {
   const F = file.labels, size = F.bank1_top - F.BANK1_AT;
   const packed = region(file.bytes, F.bank1_image, F.bank1_end);
-  assert.ok(Buffer.from(unpack(packed)).equals(region(file.unpacked, F.BANK1_AT, F.bank1_top)), 'unpacks to the build that was packed');
+  assert.ok(Buffer.from(bitunpack(packed)).equals(region(file.unpacked, F.BANK1_AT, F.bank1_top)), 'unpacks to the build that was packed');
   assert.ok(packed.length < size, `${packed.length} bytes for ${size}`);
   assert.equal(F.PACK_BANK1, 0xd000 - F.BANK1_PAGES * 256, 'copied to the top of RAM bank 1, under I/O');
   assert.ok(F.bank1_top <= F.PACK_BANK1, 'unpacked clear of the packed copy');

@@ -16,8 +16,9 @@
 ; - $01 = $34: colour memory bank 0 for the processor and the video chip both, and RAM, not the character ROM,
 ;   where the video chip would see it at $1000 and $9000 (in C128 mode $01 maps no memory: the MMU does);
 ; - puts RAM bank 1's code and tunes (src/bank1.asm, after the game in this file) in RAM bank 1, from common RAM
-;   (COMMON_AT): the file carries them packed (tools/pack.mjs: tools/build-c128.sh assembles this file twice, the
-;   second time with BANK1_PACKED), so it copies them to the top of RAM bank 1 under I/O and unpacks them;
+;   (COMMON_AT): the file carries them packed (tools/bitpack.mjs: tools/build-c128.sh assembles this file
+;   twice, the second time with BANK1_PACKED), so it copies them to the top of RAM bank 1 under I/O and unpacks
+;   them;
 ; - copies the rest of itself to COPY_AT, above all of it, and from there the game down to $0801, where it
 ;   starts it as Sleazeburg 64's BASIC line would. It reads in preset B, all RAM, as the game's end in this file
 ;   runs past $d000; then, in preset C, it has RAM bank 1 make emergency braking's tables (src/brakes.asm's
@@ -32,7 +33,7 @@
 GAME_FILE       = "sleazeburg128-game.prg" ; the game, built with C128=1
 GAME_LABELS     = "labels128.txt"       ; and its labels (tools/build-game.sh writes them)
 BANK1_PACKED    = 0                     ; 1: RAM bank 1's part carried packed, from BANK1_PACK_FILE
-BANK1_PACK_FILE = "sleazeburg128-bank1.bin" ; (tools/build-c128.sh: what tools/pack.mjs made of the build without)
+BANK1_PACK_FILE = "sleazeburg128-bank1.bin" ; (tools/build-c128.sh: tools/bitpack.mjs's of the build without)
                 .endweak
 game            .block                  ; the game's labels
                 .include GAME_LABELS
@@ -111,12 +112,14 @@ bank1_to        sta PACK_BANK1,x
                 inc bank1_to + 2
                 dey
                 bne -
-; Unpack it, still in RAM bank 1, from PACK_BANK1 to BANK1_AT (tools/pack.mjs says how; src/main.asm's unpack is
-; the same, but the game is not in place yet). Zero page is RAM bank 0's (common), and nothing uses it yet.
+; Unpack it, still in RAM bank 1, from PACK_BANK1 to BANK1_AT (tools/bitpack.mjs says how). Zero page is RAM bank
+; 0's (common), and nothing uses it yet.
 bank1_unpack    .block
-src             = $f8
-dst             = $fa
-ref             = $fc
+src             = $f8                   ; the next byte of the stream
+dst             = $fa                   ; where the next byte unpacked goes
+ref             = $fc                   ; where a copy copies from
+num             = $f5                   ; a count, 16 bits
+held            = $f7                   ; the bits of the stream not yet read, then a 1 (nothing left: the 1 alone)
                 lda #<PACK_BANK1
                 sta src
                 lda #>PACK_BANK1
@@ -126,41 +129,65 @@ ref             = $fc
                 lda #>BANK1_AT
                 sta dst + 1
                 ldy #0
-next            jsr get
-                cmp #$ff
-                beq done
-                cmp #$80
-                bcs match
-                tax                     ; n + 1 bytes as they are
-                inx
+                lda #$80
+                sta held
+next            jsr one                 ; 0: bytes as they are; 1: a copy
+                bcs copy
+                jsr count
 -               jsr get
                 jsr put
-                dex
+                jsr less
                 bne -
-                beq next
-match           sbc #$80 - 3            ; (C is set) n - $80 + 3 bytes from earlier
-                tax
-                jsr get
-                sta ref
-                jsr get
-                sta ref + 1
-                sec
-                lda dst
-                sbc ref
+copy            jsr count               ; (a copy follows bytes as they are, with no 1) (far - 1 >> 8) + 1
+                lda num + 1
+                bne done                ; 256: the end
+                dec num                 ; far - 1's high byte
+                jsr get                 ; and its low byte: ref = dst - far = dst + (far - 1 eor $ffff)
+                eor #$ff
+                clc
+                adc dst
                 sta ref
                 lda dst + 1
-                sbc ref + 1
+                sbc num
                 sta ref + 1
+                jsr count               ; len - 1
+                inc num
+                bne +
+                inc num + 1
++
 -               lda (ref),y
                 jsr put
                 inc ref
                 bne +
                 inc ref + 1
-+               dex
++               jsr less
                 bne -
                 beq next
 done            sta MMU_LOAD_A          ; RAM bank 0 again
                 rts
+one             asl held                ; C: the next bit
+                bne +
+                jsr get                 ; none left, and C is the 1 that marked it: the next byte's top bit, and
+                rol a                   ; the 1 after the rest
+                sta held
++               rts
+count           lda #1                  ; num: a count (1, and for each 1 read, the next bit read after it)
+                sta num
+                sty num + 1
+-               jsr one
+                bcc +
+                jsr one
+                rol num
+                rol num + 1
+                bcc -                   ; (always: no count is more than 16 bits)
++               rts
+less            lda num                 ; num - 1, and Z if that is 0
+                bne +
+                dec num + 1
++               dec num
+                bne +
+                lda num + 1
++               rts
 get             lda (src),y
                 inc src
                 bne +
@@ -177,7 +204,7 @@ to_bank1_end
 
 ; RAM bank 1's part: the car radio, driver assistance and the sounds, carried packed after the game, the same
 ; size as it is in RAM bank 1 (where to_bank1 unpacks it). The build that is packed (BANK1_PACKED = 0, never
-; run) carries RAM bank 1's part alone, as it runs and where it runs, for tools/pack.mjs: everything else has
+; run) carries RAM bank 1's part alone, as it runs and where it runs, for tools/bitpack.mjs: everything else has
 ; the same address in both, but there the game takes no room, as all of it would not fit in 64K.
 .if BANK1_PACKED == 0
                 .virtual

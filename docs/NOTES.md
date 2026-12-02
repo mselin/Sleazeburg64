@@ -528,6 +528,10 @@ Done in its first form on 1 December 2026, in VICE's x128 only.
   - At start, `c128.asm`'s `take` copies bank 1's part with `to_bank1`, a loop in common RAM at `$0300`: it
     reads in preset B, all RAM (so it reads under `$d000`), and writes in preset C, bank 1. It points bank
     1's `$fffa`-`$ffff` at an `rti`.
+  - The file carries bank 1's part packed, in a stream of its own with counts and flags in bits
+    (`tools/bitpack.mjs`, about a quarter smaller than `tools/pack.mjs`'s byte tokens on it): `to_bank1`
+    copies it to the top of bank 1 under I/O and its `bank1_unpack` unpacks it to `BANK1_AT`.
+    `tools/build-c128.sh` assembles the file twice to pack it. The C64's program keeps `tools/pack.mjs`.
   - `c128.asm`'s file now runs past `$d000`, and must end by `$ff00`.
 - **The bridge**, `src/dial.asm`'s `radio`, in bank 0:
   - `irq` is called from the bottom interrupt in place of its `lda #1 / sta VIC_IRQ`: 3 bytes for 5, as the
