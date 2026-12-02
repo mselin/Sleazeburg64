@@ -29,6 +29,19 @@
       window.EJS_gameName = 'Sleazeburg128';
       window.EJS_gameUrl = 'sleazeburg128.d64';
       window.EJS_pathtodata = 'https://cdn.emulatorjs.org/4.2.3/data/';
+      // The picture at 4:3. The core draws the 40-column screen two of its pixels to each C64 pixel across (the
+      // 80-column screen's width) but gives RetroArch the shape for one, so the picture showed about twice too
+      // wide; and EmulatorJS has no setting for RetroArch's own. So, before Start is pressed, RetroArch's settings
+      // file, which EmulatorJS writes as it starts the core, gets RetroArch's 4:3 (aspect_ratio_index 0).
+      window.EJS_ready = () => {
+        const manager = window.EJS_GameManager.prototype;
+        const own = manager.getRetroArchCfg;
+        if (own.fourThree) return;
+        manager.getRetroArchCfg = function () {
+          return own.call(this) + 'video_aspect_ratio_auto = "false"\naspect_ratio_index = "0"\n';
+        };
+        manager.getRetroArchCfg.fourThree = true;
+      };
     </script>
     <script src="https://cdn.emulatorjs.org/4.2.3/data/loader.js"></script>
   </body>
