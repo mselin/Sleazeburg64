@@ -558,6 +558,41 @@ Done in its first form on 1 December 2026, in VICE's x128 only.
 - **Not yet heard or run on a real C128**: 2 MHz in the border, bank 1, and how the tunes sound are for me to
   try on the C128D.
 
+### Sleazeburg128's modern difficulty (#175)
+
+Done on 2 December 2026, in VICE's x128 only, in eleven pull requests (#204, #206, #208, #210, #211, #213,
+#216, #217, #221, #222, #223).
+
+- **What it is**: the title page's DIFFICULTY line with its D key (classic where a visit starts). On modern:
+  scooter riders for skaters; cursed driver assistance (anti-theft, lane assist and emergency braking) with
+  their status lines; car alarms with their hazard lights; the 17 GAGGLE cameras. The setting is the riders'
+  colour in zero page `$ff` (`RIDER_COL`): 13 on modern, 15 on classic. The C64 build has none of it, and its
+  program file stays byte for byte as it was.
+- **Where it lives**: RAM bank 1. `src/bank1.asm` includes `assist`, `alarm`, `cams` and `brakes`, braking
+  last, as its init writes tables just after its own code (with the cameras after it, over their looks). The
+  bottom interrupt calls it once a main-loop pass, through `src/dial.asm`'s bridge. Each file's header says how
+  it works and where it differs from the browser game. The models (`tests/e2e/assist-model.mjs`,
+  `brakes-model.mjs`, `cams-model.mjs`) hold it to that in `make test-c128`.
+- **2 MHz in the border** (#207): the main loop goes on at 2 MHz from the bottom interrupt to `TOP_LINE`, as
+  emergency braking's look ahead needs the time. `brakes.GUARD_LINE` (296), where a look gives up, is the main
+  loop's budget: don't raise it to fit more in.
+- **Bank 1 is carried packed** (#222), by `tools/bitpack.mjs`, and must fit: at #223, 17441 bytes packed to
+  10066 (40 pages), with 1567 bytes left below `$ff00`. Braking's quarter squares are in bank 1's own RAM from
+  `$2000` up to its code (`brakes.LOW`); `.cerror`s in `src/c128.asm` guard both.
+- **The cameras' time**: looking closely at all 17 cameras every pass took 18-26 raster lines and made 19 late
+  passes in 1500. Now `troubles` lists only the alarmed or down; sight rams only the camera it found (a car's
+  reach, 13 pixels either way, lies in that camera's square alone: `tools/cams.test.mjs`); the tile box is
+  looked at only while a player's bullet flies; and sight looks only at the 2-6 cameras whose squares reach the
+  player's column of 256 pixels. That is 4-8 lines, with no late pass in 1500 (measured in x128).
+- **Where the cameras differ from the browser game** (`src/cams.asm`'s header): speed is the car's forward
+  speed, without the slide; ramming takes the sedan's box whatever the car; a bullet is looked for once a pass,
+  and one spent on a passer-by first is gone; the tampering line is said at once, over the others.
+- **A new game after jail keeps the city** (#219), and on Sleazeburg128 that includes the cameras' alarms and
+  downs. The browser game's new game places them afresh. A fresh city should reset them too.
+- **Still to check**: by ear, the alarm, the chime, the beeps and the cameras' warble (#212); by eye, the hazard
+  lights (#215) and the cameras, up, flashing and down (#218); the late frame getting out just after a screen
+  swap, on classic too (#205); all of it on the C128D.
+
 ## Setting up the environment
 
 ```bash
