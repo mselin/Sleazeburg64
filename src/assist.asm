@@ -12,7 +12,8 @@
 ;   anti-theft, and one car in five else, 17 to 39 steps of 32 frames; lane assist one car in five that is not
 ;   a police car (bit 7); emergency braking one in four that is not (bit 6). The new car comes in
 ;   traffic.update and no one can take it before the next pass;
-; - looks ahead of the player's car for emergency braking (src/brakes.asm);
+; - looks ahead of the player's car for emergency braking (src/brakes.asm), and has the GAGGLE cameras look for
+;   the player (src/cams.asm);
 ; - counts the player's car down while they drive it, in the steps of the tick car.update had (traffic.update
 ;   counts it on after), and says so when it stops it (src/dial.asm's engine stops it from then on);
 ; - for lane assist, driven forward at 256 or more (car.fwd, through dial.asm's fast), every 16 to 47 steps of
@@ -42,6 +43,7 @@ MSG_BRAKE       = 4
 MSG_LIFT        = 5
 MSG_ALARM       = 6                     ; the car alarm's word (src/alarm.asm): six, ...
 MSG_COP         = 11                    ; ... the last a stolen police car's
+MSG_CAM         = 12                    ; a GAGGLE camera's report (src/cams.asm): six
 common          .function loc           ; in the 8K at the bottom or the top that both banks see (src/c128.asm)
                 .endf loc < $2000 || loc >= $e000
 SHARED          = (HOLD, FLIP, FAST, AT, CAR, TICK, FOOT, FRESH, RIDERS, game.STATUS_TEXT, game.STATUS_TEXT + 1)
@@ -60,6 +62,7 @@ frame           lda FRESH               ; after a pass of the main loop, not a f
 +               rts
 +               jsr roll
                 jsr brakes.frame        ; (before count, which marks car.update's run looked at: src/brakes.asm)
+                jsr cams.watch          ; (the GAGGLE cameras', before count too: src/cams.asm)
                 jsr count
                 jsr steer
                 jsr sounds.cue          ; (what it is to say starts a sound: src/alarm.asm)
@@ -281,8 +284,10 @@ SAID_FIRST      = ("anti-theft engaged: engine immobilised", "the immobiliser sa
 SAID_THEN       = ("cursed lane assist took over", "emergency braking engaged", "lift off the gas, then press again")
 SAID_ALARM      = ("bweep bweep. nobody looks up.", "the car alarm wails. nobody cares.", "car alarm: sleazeburg's city anthem")
 SAID_ALARM2     = ("the alarm reports you to no one", "car alarms: ignored since 1987", "car alarm: what did you expect?")
-MESSAGES        = SAID_FIRST .. SAID_THEN .. SAID_ALARM .. SAID_ALARM2 ; (64tass: a list on one line)
-                .cerror len(MESSAGES) != MSG_COP, "a text for each message"
+SAID_CAM        = ("gaggle cam: shared with 3,000 agencies", "gaggle cam saw that. so did the cops.", "gaggle cam: smile. this is evidence.", "gaggle cam: your good side, reported", "gaggle cam: crime logged. and sold.", "gaggle cam: trending at precinct 64")
+MESSAGES        = SAID_FIRST .. SAID_THEN .. SAID_ALARM .. SAID_ALARM2 .. SAID_CAM ; (64tass: a list on one line)
+                .cerror len(MESSAGES) - len(SAID_CAM) != MSG_COP, "a text for each message"
+                .cerror len(SAID_CAM) != cams.LINES || MSG_CAM != MSG_COP + 1, "the cameras' six lines last"
 frames_of       .function m             ; status.asm's: 50 * max(4, 0.14 * its length + 1.5), and 1
                 .endf (len(m) * 7 + 75 > 200 ? len(m) * 7 + 75 : 200) + 1
 left_lo

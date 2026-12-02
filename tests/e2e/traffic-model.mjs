@@ -156,7 +156,10 @@ export class Traffic {
   ownSwitch(space) {
     const down = space ? 1 : 0, was = this.spaceDown;
     this.spaceDown = down;
-    if (down && !was) this.mineOn ^= 1;
+    if (down && !was) {
+      this.mineOn ^= 1;
+      this.heat?.cams?.said(); // (MSG_SIREN_ON or OFF)
+    }
   }
 
   /** Whether a car is lit (police.lit_shade): its switch on (litSwitch). */

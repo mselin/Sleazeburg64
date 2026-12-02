@@ -136,7 +136,11 @@ say             lda #' '                ; the row blank first: the texts are not
 -               sta msg_buf,y
                 dey
                 bpl -
+.if C128 != 0
+                jmp said128
+.else
                 jmp said
+.endif
                 .send
 said            lda msg_lo,x            ; its text, copied out from under the I/O area (where it waits) to msg_buf
                 sta copy + 1
@@ -360,7 +364,11 @@ add_heat        tax                     ; (the work under the I/O area: heat_a, 
                 #io_gate heat_io
                 .section io_late
 heat_io         txa
-heat_a          clc
+heat_a
+.if C128 != 0
+                jsr boost               ; Sleazeburg128: a crime a GAGGLE camera sees counts half again (below)
+.endif
+                clc
                 adc points
                 sta points
                 bcc +
@@ -401,6 +409,45 @@ heat_a          clc
                 jmp say
 +               rts
                 .send
+.if C128 != 0
+; Sleazeburg128, on modern: a crime one of the GAGGLE cameras sees counts half again, A half points rounded up,
+; and calls the next police car at once (mselin/gta-c64's js/cams.js reported, and what bank 1 makes of it:
+; src/cams.asm). Bank 1 writes CAM_SEES, the camera that sees the player ($ff none, and always on classic), each
+; fresh frame; boost leaves the camera in CAM_SAW for it, which flashes and says so. Not for a top-up to a level
+; (police.asm's add_flat sets cam_flat), and police.asm's jack128 asks for at least cam_least, boosted or not.
+                .section radio_code     ; (where there is room: main.asm; bank 1 reads CAM_SEES and CAM_SAW here,
+boost           lsr cam_flat            ; with $0000-$3fff common for a moment)
+                bcs ++
+                ldx CAM_SEES
+                bmi +
+                stx CAM_SAW
+                sta half + 1
+                lsr a                   ; (C: its last bit, for rounding up)
+half            adc #0
+                ldx #0
+                stx police.chase_wait   ; (the browser's hurry)
++               cmp cam_least
+                bcs +
+                lda cam_least
++               ldx #0
+                stx cam_least
++               rts
+CAM_SEES        .byte $ff               ; (bank 1's)
+CAM_SAW         .byte $ff               ; the camera, $ff none; bit 6 set when something said since (said128)
+CAM_CRIME       .byte 0                 ; bank 1's crime, half points: radio.done adds it; bank 1 waits for a 0
+cam_flat        .byte 0                 ; 1: the next heat_a is a top-up, flat
+cam_least       .byte 0                 ; the least the next heat_a adds, cam's boost or not
+                .cerror CAM_CRIME >= $4000, "bank 1 reaches the cameras' bytes with only $0000-$3fff common"
+                .send
+; say's end on Sleazeburg128: what boost left for bank 1 has been said over, by a rise in heat, say, so bank 1
+; flashes the camera but leaves its line unsaid (the browser's line is said first, the crime's after it).
+                .section radio_data     ; (where there is room: main.asm)
+said128         lda #$40
+                ora CAM_SAW
+                sta CAM_SAW
+                jmp said
+                .send
+.endif
 ; Once a frame with heat: a level less every COOL_FRAMES frames, the points down to its start.
 cooling         lda cool
                 bne +

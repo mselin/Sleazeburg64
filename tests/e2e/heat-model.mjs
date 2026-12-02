@@ -1,21 +1,30 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // A model of heat (status.add_heat and status.cooling in src/status.asm), worked out again here so that the tests
 // hold the program to it frame by frame, as everything else: the points (in halves, as the program keeps them),
-// the level, and the frames before it cools a level. Whoever models a crime adds its points here.
+// the level, and the frames before it cools a level. Whoever models a crime adds its points here. On
+// Sleazeburg128, `cams` (cams-model.mjs) boosts a crime a GAGGLE camera sees, and hears of a rise's line.
 
 export const H = { COOL: 9 * 50, MOST: 2 * 230, LEVELS: [0, 8, 25, 60, 110, 180].map((p) => 2 * p) };
 
 export class Heat {
   constructor() {
-    Object.assign(this, { points: 0, level: 0, cool: 0 });
+    Object.assign(this, { points: 0, level: 0, cool: 0, cams: null });
   }
-  /** status.add_heat: `halves` more (at most MOST), the time to cool counted afresh, and a level higher if they reach one. */
-  add(halves) {
+  /**
+   * status.add_heat: `halves` more (at most MOST), the time to cool counted afresh, and a level higher if they
+   * reach one, which says so. On Sleazeburg128 a crime first goes through the cameras' boost; not a top-up to a
+   * level (`flat`: police.asm's add_flat).
+   */
+  add(halves, flat = false) {
+    if (this.cams) halves = this.cams.boost(halves, flat);
     this.points = Math.min(H.MOST, this.points + halves);
     this.cool = H.COOL;
     let level = 5;
     while (level > 0 && this.points < H.LEVELS[level]) level--;
-    if (level > this.level) this.level = level;
+    if (level > this.level) {
+      this.level = level;
+      this.cams?.said();
+    }
   }
   /** status.cooling, once a frame (status.update) while there is heat: a level less every COOL frames. */
   tick(around = 0) {

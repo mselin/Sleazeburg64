@@ -131,6 +131,7 @@ export class World {
     // Heat, which the crimes in the models add to (heat-model.mjs).
     this.heat = this.people.heat = this.player.heat = this.traffic.heat = new Heat();
     if (this.pickups) this.pickups.heat = this.heat;
+    if (this.cams) Object.assign(this.cams, { traffic: this.traffic }), (this.heat.cams = this.cams); // (boost)
     this.heli = new Heli(); // (the helicopter: heli.asm)
     this.list = [];
     this.zeroHazard = 0; // (Sleazeburg128: sprite 0 shows the player's car's hazard lights, which list the car)
@@ -158,18 +159,30 @@ export class World {
     const seen = this.people.people.some((o) => o.on && o.officer && !o.down && near(o.px - p.px, OFFICERS.NOTICE) && near(o.py - p.py, OFFICERS.NOTICE))
       || this.traffic.cars.some((c) => unit(c) && near(c.px - p.px, 150) && near(c.py - p.py, 150));
     if (!seen) return;
-    if (this.heat.level < 3) this.heat.add(H.LEVELS[3] - this.heat.points);
+    if (this.heat.level < 3) this.heat.add(H.LEVELS[3] - this.heat.points, true);
     for (const c of this.traffic.cars) if (unit(c)) respond(c);
+    this.cams?.said(); // (MSG_DOWN)
   }
   /**
    * One pass of the main loop with the joystick held as given; on Sleazeburg128, `late` the frames shown again
    * while it ran (frame.missed), whose bottom interrupts play the sounds (assist-model.mjs) and draw the cameras,
-   * as the fresh frame's does.
+   * as the fresh frame's does. The pass ends with what bank 1's cameras saw at the last fresh one added
+   * (dial.done); the fresh one has them watch first, on modern (assist.frame, or here without its model, where
+   * the driver assistance's count leaves radio.fast at $80), then draw.
    */
   step(bits, late = 0) {
     this.pass(bits);
-    this.assist?.step(this, late);
-    if (this.cams) for (let i = 0; i <= late; i++) this.cams.frame();
+    const cams = this.cams;
+    if (cams) {
+      cams.done(this.heat);
+      for (let i = 0; i < late; i++) cams.frame();
+    }
+    if (this.assist) this.assist.step(this, late);
+    else if (cams?.modern) {
+      cams.watch(this, null);
+      this.car.fast = 0x80;
+    }
+    cams?.frame();
   }
   pass(bits) {
     if (this.paused && --this.paused) return; // (busted or wasted: the pause, everything still)
@@ -282,6 +295,11 @@ export class World {
     if (player.on || car.ground !== PAVE.KIND || !(t.around || t.patrolNear)) return;
     if (Math.abs(car.vx) < PAVE.FAST && Math.abs(car.vy) < PAVE.FAST) return;
     this.paveWait = PAVE.AGAIN;
+    if (this.cams) { // (Sleazeburg128: the line first, then the crime, as the browser has it)
+      this.people.rnd();
+      this.cams.said();
+      return void this.heat.add(2 * 4);
+    }
     const level = this.heat.level;
     this.heat.add(2 * 4);
     if (this.heat.level === level) this.people.rnd();
@@ -296,6 +314,7 @@ export class World {
     const [x, y] = this.at, near = World.near;
     if (this.player.on || !near(x - PAINT.AT[0], PAINT.NEAR) || !near(y - PAINT.AT[1], PAINT.NEAR)) return;
     this.paintWait = PAINT.AGAIN;
+    this.cams?.said(); // (MSG_NO_CASH or MSG_PAINTED)
     if (this.money < 200) return;
     this.money -= 200;
     Object.assign(this.heat, { level: 0, points: 0 });
@@ -307,7 +326,9 @@ export class World {
   /** police.cruiser: a stolen police car, the police around or a patrol car near, heat below 2: level 2's start. */
   cruiser() {
     const t = this.traffic;
-    if (t.stolen && (t.around || t.patrolNear) && this.heat.level < 2) this.heat.add(H.LEVELS[2] - this.heat.points);
+    if (!t.stolen || !(t.around || t.patrolNear) || this.heat.level >= 2) return;
+    this.heat.add(H.LEVELS[2] - this.heat.points, true);
+    this.cams?.said(); // (MSG_CRUISER)
   }
   /** C clear in the program: |d| (16 bits) no more than `lim`. */
   static near(d, lim) {
@@ -402,6 +423,7 @@ export class World {
       if (unit(c) && c.patrol) respond(c), left--;
     }
     if (left < OFFICERS.BACKUP_CARS) this.backupWait = OFFICERS.RADIO_WAIT;
+    if (left < OFFICERS.BACKUP_CARS) this.cams?.said(); // (MSG_BACKUP)
   }
   /**
    * police.shoot_io: officer `k` shoots, unless in the water: a bullet of theirs (own) from their middle, the one
@@ -493,6 +515,7 @@ export class World {
   /** police.put_at: the player on foot at pixel (x, y), the window there, the program drawing the screen afresh. */
   putAt([x, y], early = false) {
     Object.assign(this.player, { x: x << 8, y: y << 8 });
+    this.cams?.said(); // (MSG_BUSTED, or what wasted says)
     const { cell, busy } = this.cam;
     this.cam = new Camera(x - CENTRE_X, y - CENTRE_Y);
     // The program draws the new screen at the end of this pass, and the next goes on colour memory. Put there
@@ -550,7 +573,7 @@ export class World {
  */
 export async function pass(vice, L, w, bits, what) {
   const after = w.assist || w.cams;
-  if (w.cams && !w.cams.synced) await w.cams.sync(vice);
+  if (w.cams && !w.cams.synced) await w.cams.sync(vice, L);
   const was = after ? await missed(vice, L) : 0;
   if (!after) w.step(bits);
   await vice.joystick(bits);

@@ -17,7 +17,7 @@
 // kind B), so up to two screen pixels from where the design has it. Three cameras (7, 15 and 16) stand at 10
 // across in their tile, kind B; two of those (7 and 16) are 10 down too, below the top characters, and are drawn
 // in the top one, a few pixels higher than the design's.
-import { MW, NB, PB, PLAZA, WALK, WATER } from './city.mjs';
+import { BLD, MW, NB, PB, PLAZA, TREE, WALK, WATER } from './city.mjs';
 
 export const CAM_EVERY = 5; // (the browser game's CAM.every)
 export const CAM_CORNER = 22; // pixels each way from a crossing's middle
@@ -80,6 +80,7 @@ export function camGlyph(kind, look, under) {
  * characters, and bank 1's camera looks. `types` is the city (tools/city.mjs's generate()), `map` its tile
  * numbers, `walk` the pavement's tile number and `tileCount` how many tiles there are; `room` how many the
  * tables have room for, `firstFree` the first character after the city's and `radio` the first the car radio has.
+ * `sight` is what bank 1 keeps of where the cameras are and what they see (camSight).
  */
 export function cityWithCams({ types, map, tileData, charset, walk, tileCount, room, firstFree, radio }) {
   if (tileCount > CAM_TILES[0] || CAM_TILES[1] >= room) throw new Error('no room for the cameras\' tiles');
@@ -102,5 +103,63 @@ export function cityWithCams({ types, map, tileData, charset, walk, tileCount, r
   }
   const looks = new Uint8Array(CAM_LOOKS.length * 16);
   CAM_LOOKS.forEach((look, n) => [0, 1].forEach((k) => looks.set(camGlyph(k, look, under[k]), n * 16 + k * 8)));
-  return { map128, tiles128, chars128, looks, spots };
+  return { map128, tiles128, chars128, looks, spots, sight: camSight(types, spots) };
+}
+
+export const CAM_SEE = 90; // how far a camera sees, in pixels (CAM.see)
+const LOOK_STEP = 4; // how often along the way it looks for a wall
+/** Whether (x, y) stops a camera's view: the edge of the world, a building or a tree (js/world.js's wallAt). */
+export function camWallAt(map, x, y) {
+  if (x < 0 || y < 0 || x >= MW * T || y >= MW * T) return true;
+  const t = map[Math.floor(y / T) * MW + Math.floor(x / T)];
+  return t === BLD || t === TREE;
+}
+/** Whether a working camera at `spot` sees (x, y), as js/cams.js's sees(): near enough, and no wall in the way. */
+export function camSees(map, spot, x, y) {
+  const dx = x - spot.x, dy = y - spot.y, d = Math.hypot(dx, dy);
+  if (d > CAM_SEE) return false;
+  for (let s = LOOK_STEP; s < d; s += LOOK_STEP) if (camWallAt(map, spot.x + (dx * s) / d, spot.y + (dy * s) / d)) return false;
+  return true;
+}
+
+/**
+ * Bank 1 keeps what each camera sees as a table of bits: 24 x 24 cells of 8 x 8 pixels, from `sightAt(spot)`, a
+ * bit for whether the camera sees the cell's middle; three bytes a row, the leftmost cell in a byte's top bit.
+ * Everything a camera sees is within CAM_SEE of it, so within the table.
+ */
+export const SIGHT_CELL = 8, SIGHT_CELLS = 24, SIGHT_BYTES = SIGHT_CELLS * SIGHT_CELLS / 8;
+export const sightAt = (spot) => ({
+  x: Math.floor((spot.x - CAM_SEE) / SIGHT_CELL) * SIGHT_CELL,
+  y: Math.floor((spot.y - CAM_SEE) / SIGHT_CELL) * SIGHT_CELL,
+});
+export function sightTable(map, spot) {
+  const at = sightAt(spot), bits = new Uint8Array(SIGHT_BYTES);
+  for (let r = 0; r < SIGHT_CELLS; r++)
+    for (let c = 0; c < SIGHT_CELLS; c++)
+      if (camSees(map, spot, at.x + c * SIGHT_CELL + SIGHT_CELL / 2, at.y + r * SIGHT_CELL + SIGHT_CELL / 2))
+        bits[r * 3 + (c >> 3)] |= 0x80 >> (c & 7);
+  return bits;
+}
+/** Whether a camera's table says it sees (x, y), in whole pixels: as bank 1 looks it up. */
+export function sightSays(table, spot, x, y) {
+  const at = sightAt(spot), c = Math.floor((x - at.x) / SIGHT_CELL), r = Math.floor((y - at.y) / SIGHT_CELL);
+  if (c < 0 || r < 0 || c >= SIGHT_CELLS || r >= SIGHT_CELLS) return false;
+  return (table[r * 3 + (c >> 3)] & (0x80 >> (c & 7))) !== 0;
+}
+/**
+ * What bank 1 keeps of the cameras (build/cams128-sight.bin, src/cams.asm's `sight`), in camSpots' order, a byte
+ * each in eight lists: where each stands (x low, x high, y low, y high), then where its table starts (the same,
+ * as 16-bit two's complement: it can be off the map's top or left); then the tables, SIGHT_BYTES each.
+ */
+export function camSight(map, spots) {
+  const n = spots.length, out = new Uint8Array(8 * n + n * SIGHT_BYTES);
+  spots.forEach((spot, i) => {
+    const at = sightAt(spot);
+    [spot.x, spot.y, at.x, at.y].forEach((v, k) => {
+      out[2 * k * n + i] = v & 255;
+      out[(2 * k + 1) * n + i] = (v >> 8) & 255;
+    });
+    out.set(sightTable(map, spot), 8 * n + i * SIGHT_BYTES);
+  });
+  return out;
 }

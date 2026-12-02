@@ -237,7 +237,8 @@ writeFileSync(join(dir, 'chars.bin'), charset);
 writeFileSync(join(dir, 'tiles.bin'), tileData);
 writeFileSync(join(dir, 'map.bin'), out);
 // Sleazeburg128's city has the modern difficulty's GAGGLE cameras (tools/cams.mjs): tiles and characters of their
-// own where they stand, and their looks for bank 1 (src/cams.asm). The C64 build uses the files above.
+// own where they stand, and their looks, places and sight for bank 1 (src/cams.asm). The C64 build uses the
+// files above.
 const c128 = cityWithCams({
   types: map,
   map: out,
@@ -253,6 +254,7 @@ writeFileSync(join(dir, 'chars128.bin'), c128.chars128);
 writeFileSync(join(dir, 'tiles128.bin'), c128.tiles128);
 writeFileSync(join(dir, 'map128.bin'), c128.map128);
 writeFileSync(join(dir, 'cams128.bin'), c128.looks);
+writeFileSync(join(dir, 'cams128-sight.bin'), c128.sight);
 
 // ---------- the car: a two-colour sprite in 16 directions ----------
 // Sprite pixel (i, j) is the city pixel (x + i - 12, y + j - 10) for a car whose centre is at (x, y). The car

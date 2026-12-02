@@ -17,8 +17,12 @@ export const ASSIST = {
   SWERVING: 40, // the frames lane assist holds the wheel
 };
 
-/** What it says (assist.MSG_*), by the name the tests use: the car alarm's six words from 6, the last a police car's. */
-export const SAID = [null, 'THEFT', 'NO', 'LANE', 'BRAKE', 'LIFT', 'BWEEP', 'WAILS', 'ANTHEM', 'NO ONE', '1987', 'EXPECT'];
+/**
+ * What it says (assist.MSG_*), by the name the tests use: the car alarm's six words from 6, the last a police car's,
+ * then the GAGGLE cameras' six lines from 12 (cams-model.mjs).
+ */
+export const SAID = [null, 'THEFT', 'NO', 'LANE', 'BRAKE', 'LIFT', 'BWEEP', 'WAILS', 'ANTHEM', 'NO ONE', '1987', 'EXPECT',
+  'CAM 3,000', 'CAM COPS', 'CAM SMILE', 'CAM SIDE', 'CAM SOLD', 'CAM 64'];
 
 /** The SID's frequency register for `hz` on a PAL machine. */
 export const pitch = (hz) => Math.round((hz * 16777216) / 985248);
@@ -189,6 +193,7 @@ export class Assist {
     }
     this.roll(w.traffic);
     this.brakes.frame(w, this);
+    w.cams?.watch(w, this); // (the GAGGLE cameras', before count too)
     this.count(w.player, w.car, w.traffic.tick);
     const pull = this.pull;
     w.car.hold = pull ? JOY.LEFT | JOY.RIGHT : 0; // (steer: both held, then the one let go)
