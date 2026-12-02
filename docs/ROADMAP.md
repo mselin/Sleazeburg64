@@ -507,6 +507,10 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   (`busted_io`, `station_at`). Where the C64 differs: the city goes on as it was (the traffic, the people, the
   pickups and the jobs are not set up afresh), as there is no room to start it again; the behind-bars picture
   is #11 (below).
+- **A fresh city for the new game** (#219): after the jail ending, set the traffic, the people, the pickups and
+  the jobs up again, as at the start, as the browser game does. It needs room first: the main region, `low_code`,
+  the packed copy, the texts, `MORE_CODE` and the font's spare room are full or nearly so (`docs/NOTES.md`, the
+  jail ending). Reusing what start runs once, or loading from disk (below), may be the way.
 - Title screen, game-over and victory pictures.
   - **Changed in the browser game** (mselin/gta-c64#58): the title screen shows its text page for 10 seconds,
     then a sunset picture for 8, in turn: the owner's artwork with the SLEAZEBURG 64 logo, made C64-like, 320 ×
