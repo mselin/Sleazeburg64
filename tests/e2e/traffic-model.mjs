@@ -185,6 +185,7 @@ export class Traffic {
   }
 
   move(c) {
+    delete c.d; // (a rammed car's traffic.dlo: play.mjs shove; new_speed sets it again from here)
     if (c.wreck) {
       if (!c.sp) {
         // At rest, as a car the player left is from the start: nothing to do, but for one that flooded to go down.

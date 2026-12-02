@@ -25,7 +25,7 @@ const file = assemble('c128/sleazeburg128', {
   source: 'src/c128.asm', include: ['build/e2e/c128'], defs: { GAME_FILE: '"game.prg"', GAME_LABELS: '"game.labels.txt"' },
 });
 const FIRST = 51, LEFT = 24; // the screen's first line and pixel (vice.mjs's display)
-const MMU_CR = 0xff00, MMU_MCR = 0xd505;
+const MMU_CR = 0xff00, MMU_MCR = 0xd505, MMU_RCR = 0xd506;
 const BITMAP = 0xc000, PIC_SCREEN = 0xe000; // the title picture's (src/title-page.asm)
 const CIA1_PORT_B = 0xdc01, CIA1_DDR_B = 0xdc03, D_ROW = 0x04; // D: the keyboard's column 2 (port A), row 2 (port B)
 const VIC_CLOCK = 0xd030; // the C128's 2 MHz, bit 0
@@ -147,8 +147,9 @@ test('Sleazeburg128 in C128 mode: the title picture, then fire starts the game i
     await pass(vice, L, w, 0, 'first');
     assert.equal((await vice.read(MMU_CR))[0], 0x3e, 'RAM bank 0 everywhere, I/O at $d000');
     assert.equal((await vice.read(MMU_MCR))[0] & 0x40, 0, 'still in C128 mode');
-    // The car radio's code in RAM bank 1 as the file has it (its variables and tunes change as it plays), and
-    // bank 1's NMI, reset and IRQ vectors at its rti (src/bank1.asm).
+    // The car radio's code in RAM bank 1 as the file has it (its variables and tunes change as it plays). Bank 1
+    // has no vectors of its own: 8K of common RAM at the bottom and the top (src/c128.asm), so its NMI is RAM
+    // bank 0's, the game's rti in the common bottom.
     const F = file.labels, from = F.bank1_image - 0x1c01 + 2, code = F['tunes.flags'] - F.BANK1_AT;
     assert.equal(F.BANK1_AT, L['radio.bridge'] + 3, "the bridge's other half");
     const got = await vice.read(F.BANK1_AT, code, 'ram01'), want = Buffer.from(file.bytes.subarray(from, from + code));
@@ -162,10 +163,10 @@ test('Sleazeburg128 in C128 mode: the title picture, then fire starts the game i
       want.writeUInt16LE(to, at);
     }
     assert.deepEqual(got, want, 'the car radio in RAM bank 1');
-    const rti = Buffer.alloc(6);
-    for (let i = 0; i < 6; i += 2) rti.writeUInt16LE(F['tunes.nothing'], i);
-    assert.deepEqual(await vice.read(0xfffa, 6, 'ram01'), rti, "bank 1's vectors");
-    assert.equal((await vice.read(F['tunes.nothing'], 1, 'ram01'))[0], 0x40, 'an rti');
+    assert.equal((await vice.read(MMU_RCR))[0], 0x0e, '8K common RAM at the bottom and the top, the video chip in bank 0');
+    assert.equal((await vice.read(0xfffa, 2, 'ram00')).readUInt16LE(0), L.ignore, "RESTORE's NMI vector");
+    assert.ok(L.ignore >= 0x1000 && L.ignore < 0x2000, 'in the common bottom 8K, not in the 4K at $0000');
+    assert.equal((await vice.read(L.ignore, 1, 'ram00'))[0], 0x40, 'an rti');
     assert.equal((await readPanel(vice))[0], '$000000 HEAT ***** HP????? CAR???   FIST', 'the game, running');
     for (let i = 1; i <= 100; i++) await pass(vice, L, w, i < 60 ? JOY.UP : JOY.UP | JOY.RIGHT, `driving, frame ${i}`);
     assert.ok(Math.abs(w.car.vx) + Math.abs(w.car.vy) > 0, 'the car moved');
@@ -244,10 +245,14 @@ test('Sleazeburg128 runs at 2 MHz in the border, the main loop too, and at 1 MHz
         assert.equal(await clock(), 0, `1 MHz at the multiplexer's interrupt, on line ${await line()}, ${what}`);
         muxes++;
       }
-      for (const at of ['frame.split', 'frame.panel_irq', 'frame.bottom']) {
+      for (const at of ['frame.split', 'frame.panel_irq', 'radio.bottom']) {
         await vice.runTo(L[at]);
         assert.equal(await clock(), 0, `1 MHz at ${at}, ${what}`);
       }
+      await vice.runTo(L['frame.bottom']); // (2 MHz from the bottom interrupt's start, in the border)
+      const bottom = await line();
+      assert.ok(bottom >= 250 && bottom < 252, `the bottom interrupt on line ${bottom}, ${what}`);
+      assert.equal(await clock(), 1, `2 MHz from the bottom interrupt's start, ${what}`);
       await vice.runTo(L['frame.shown']);
       const end = await line();
       assert.ok(end >= 250 || end < TOP_LINE, `the bottom interrupt ends in the border, on line ${end}, ${what}`);

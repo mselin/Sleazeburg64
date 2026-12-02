@@ -1,16 +1,18 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; Sleazeburg128's driver assistance on modern (the design's "Cursed driver assistance"), in RAM bank 1
 ; (src/bank1.asm includes it): anti-theft, which stops a car for good 10 to 25 seconds after the player takes
-; it, and lane assist, which now and then takes the wheel. The game's half is in src/dial.asm, with the bytes
-; the two share, in the bottom 4K that both banks see (src/c128.asm). tests/e2e/assist-model.mjs is the model of
-; this that the tests hold it to.
+; it, lane assist, which now and then takes the wheel, and emergency braking (src/brakes.asm). The game's half
+; is in src/dial.asm, with the bytes the two share, in the common RAM that both banks see (src/c128.asm).
+; tests/e2e/assist-model.mjs is the model of this that the tests hold it to.
 ;
 ; frame runs once a frame, at the end of tunes.entry, in the bottom interrupt at 2 MHz: after a pass of the
 ; main loop (frame.fresh), and only on modern. It
 ;
 ; - rolls each new car's (src/dial.asm's fit marks it $7e, or $7f for a police car): every police car has
 ;   anti-theft, and one car in five else, 17 to 39 steps of 32 frames; lane assist one car in five that is not
-;   a police car (bit 7). The new car comes in traffic.update and no one can take it before the next pass;
+;   a police car (bit 7); emergency braking one in four that is not (bit 6). The new car comes in
+;   traffic.update and no one can take it before the next pass;
+; - looks ahead of the player's car for emergency braking (src/brakes.asm);
 ; - counts the player's car down while they drive it, in the steps of the tick car.update had (traffic.update
 ;   counts it on after), and says so when it stops it (src/dial.asm's engine stops it from then on);
 ; - for lane assist, driven forward at 256 or more (car.fwd, through dial.asm's fast), every 16 to 47 steps of
@@ -36,7 +38,17 @@ SWERVING        = 40                    ; the frames lane assist holds the wheel
 MSG_THEFT       = 1                     ; what it says (texts)
 MSG_NO          = 2
 MSG_LANE        = 3
-                .cerror (HOLD | FLIP | FAST | AT | CAR | TICK | FOOT | FRESH | RIDERS | game.STATUS_TEXT + 1 | game.STATUS_MOST | game.STATUS_LEFT + 1 | game.STATUS_OFFSET | game.STATUS_WANT_INK | game.STATUS_ROW3_INK | game.STATUS_INK_DUE | game.STATUS_ROW3 + 39) >= $1000, "the driver assistance reads and writes the game's bytes outside the common bottom 4K"
+MSG_BRAKE       = 4
+MSG_LIFT        = 5
+common          .function loc           ; in the 8K at the bottom or the top that both banks see (src/c128.asm)
+                .endf loc < $2000 || loc >= $e000
+SHARED          = (HOLD, FLIP, FAST, AT, CAR, TICK, FOOT, FRESH, RIDERS, game.STATUS_TEXT, game.STATUS_TEXT + 1)
+PANEL_BYTES     = (game.STATUS_MOST, game.STATUS_LEFT, game.STATUS_LEFT + 1, game.STATUS_OFFSET)
+PANEL_INK       = (game.STATUS_WANT_INK, game.STATUS_ROW3_INK, game.STATUS_INK_DUE)
+PANEL_ROW       = (game.STATUS_ROW3, game.STATUS_ROW3 + 39)
+                .for where in SHARED .. PANEL_BYTES .. PANEL_INK .. PANEL_ROW
+                .cerror !common(where), format("the driver assistance uses $%04x, outside the common RAM", where)
+                .next
 
 frame           lda FRESH               ; after a pass of the main loop, not a frame shown again
                 beq +
@@ -45,6 +57,7 @@ frame           lda FRESH               ; after a pass of the main loop, not a f
                 beq ++
 +               rts
 +               jsr roll
+                jsr brakes.frame        ; (before count, which marks car.update's run looked at: src/brakes.asm)
                 jsr count
                 jsr steer
                 jmp say
@@ -79,9 +92,15 @@ lane            lda AT,x                ; lane assist: never a police car, one i
                 bcs +
                 jsr rnd
                 cmp #51
-                bcs +
+                bcs aeb
                 lda steps
                 ora #$80
+                sta steps
+aeb             jsr rnd                 ; emergency braking: never a police car, one in four else
+                cmp #64
+                bcs +
+                lda steps
+                ora #$40
                 sta steps
 +               lda steps
                 sta AT,x
@@ -106,7 +125,7 @@ driving         lda was_on              ; just got in: to a car anti-theft has s
                 lda #0
                 sta was_on
                 lda CAR
-                and #$7f
+                and #$3f
                 cmp #STOPPED
                 bne +
                 lda #MSG_NO
@@ -161,7 +180,7 @@ lane_step       lda FAST                ; forward at 256 or more
                 ora #$40
                 sta pull
 anti            lda CAR                 ; anti-theft: a step every 32 frames
-                and #$7f
+                and #$3f
                 cmp #STOPPED + 1
                 bcc counted             ; none, or stopped already
                 lda ticked
@@ -169,7 +188,7 @@ anti            lda CAR                 ; anti-theft: a step every 32 frames
                 bne counted
                 dec CAR
                 lda CAR
-                and #$7f
+                and #$3f
                 cmp #STOPPED
                 bne counted
                 lda #MSG_THEFT          ; the last: stopped for good
@@ -247,17 +266,28 @@ msg             .byte 0                 ; MSG_*: to say
 ticked          .byte 0                 ; the tick car.update had
 steps           .byte 0                 ; (roll's)
 
-MESSAGES        = ("anti-theft engaged: engine immobilised", "the immobiliser says no", "cursed lane assist took over")
+SAID_FIRST      = ("anti-theft engaged: engine immobilised", "the immobiliser says no")
+SAID_THEN       = ("cursed lane assist took over", "emergency braking engaged", "lift off the gas, then press again")
+MESSAGES        = SAID_FIRST .. SAID_THEN    ; (64tass: a list on one line)
 frames_of       .function m             ; status.asm's: 50 * max(4, 0.14 * its length + 1.5), and 1
                 .endf (len(m) * 7 + 75 > 200 ? len(m) * 7 + 75 : 200) + 1
-FRAMES          = (frames_of(MESSAGES[0]), frames_of(MESSAGES[1]), frames_of(MESSAGES[2]))
-left_lo         .byte <FRAMES
-left_hi         .byte >FRAMES
-text_at         .byte 0, 40, 80
+left_lo
+                .for m in MESSAGES
+                .byte <frames_of(m)
+                .next
+left_hi
+                .for m in MESSAGES
+                .byte >frames_of(m)
+                .next
+text_at         .byte 0, 40, 80, 120, 160
                 .enc "screen"
 texts           .text format("%-40s", MESSAGES[0])
                 .text format("%-40s", MESSAGES[1])
                 .text format("%-40s", MESSAGES[2])
+                .text format("%-40s", MESSAGES[3])
+                .text format("%-40s", MESSAGES[4])
                 .enc "none"
-                .cerror len(MESSAGES[0]) > 40 || len(MESSAGES[1]) > 40 || len(MESSAGES[2]) > 40, "a message that would have to scroll"
+                .for m in MESSAGES
+                .cerror len(m) > 40, "a message that would have to scroll"
+                .next
                 .bend

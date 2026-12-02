@@ -19,104 +19,103 @@ took out (a08bfa9) can come back under `C128=1`, with its tests; bank 1 holds ne
 
 One pull request per stage, each merged when green.
 
-1. The setting and the riders. **Merged: #204 (5b2ed48), CI green on 0c8d1ca.**
-2. The bank-1 call path, then anti-theft and lane assist. **Merged: #206 (edd4ade).**
-3. a) #207: the main loop at 2 MHz in the border (C128 only): bottom leaves 2 MHz on; radio.top at line 40 (dial.asm)
-   goes to 1 MHz and hands on to show_frame's choice (sprites.asm IRQ_LO/HI/LINE under C128). Check: a test of
-   VIC_CLOCK against the raster line (top before 48, 0 at mux/split/panel, 1 at shown); radio128's two clock
-   checks changed to that rule; busiest pass and #205 measured before/after; C64 prg identical; make test-c128.
-   **Done, tested; PR next.** b) Emergency braking in bank 1. Not started.
-4. Car alarms and the assistance's sounds (chime, beeps). 5. GAGGLE cameras. Not started.
-6. Docs: ROADMAP, NOTES; close #175. Not started.
+1. The setting and the riders. **Merged: #204.**
+2. The bank-1 call path, then anti-theft and lane assist. **Merged: #206.**
+3. a) The main loop at 2 MHz in the border (#207). **Merged: #208.** b) Emergency braking in bank 1: RCR $0e
+   (8K common), the bank-1 look (src/brakes.asm), dial.asm's brake and latch, the models and six assist128
+   braking tests, and the look's time (no look may give up: the model never does). **Done, being shipped**:
+   `make test-c128` (see Verification), the C64 prg byte-identical to $S/base; then merge origin/main in, one
+   PR "Part of #175", merged when green.
+4. Car alarms and the assistance's sounds (chime, beeps). Not started.
+5. GAGGLE cameras at crossings. Not started.
+6. Docs: ROADMAP, NOTES (mention #205, #207); close #175. Not started.
 
 ## Established
 
-- Bank 1: src/bank1.asm at BANK1_AT = game.RADIO_BRIDGE+3; c128.asm copies it at COMMON_AT=$0300, sets MMU
-  presets A=$3e B=$3f C=$7e and RCR $d506=$05 (4K common). The radio's bottom-IRQ hook (src/dial.asm `irq`)
-  runs at 2 MHz and calls `bridge` (bank 0 `sta MMU_LOAD_C`; bank 1 at +3 `jsr entry; sta MMU_LOAD_A`; bank 0
-  at +9 `rts`). One fresh bottom IRQ per main-loop pass, between the commit and the next `input.read`.
+- Bank 1: src/bank1.asm at BANK1_AT = game.RADIO_BRIDGE+3; c128.asm sets MMU presets A=$3e B=$3f C=$7e and
+  RCR $d506=$0e: 8K common at the bottom ($0000-$1fff: car.sine/sin_lo/axis, `ignore` rti at $1056; bank 1's
+  NMI uses it) and the top ($e000-$ffff: people's on/down/x/y/spd/wait, traffic's TOP_CODE).
+  `.cerror BANK1_AT < $2000`. Not common: SQUARES $bf00, city_map $4700, tile_kind $4500 (bank 1 has its own).
+- The bottom interrupt (line 250) goes to 2 MHz at its start: src/irq.asm's panel_on points it at
+  BOTTOM_IRQ = radio.bottom on Sleazeburg128 (src/dial.asm: `lda #1; sta VIC_CLOCK; jmp FRAME_BOTTOM`), the
+  plain `bottom` on the C64. dial.asm's `irq` then calls `bridge` (bank 0 `sta MMU_LOAD_C`; bank 1 at +3
+  `jsr entry; sta MMU_LOAD_A`; bank 0 at +9 `rts`). One fresh bottom IRQ per main-loop pass.
 - Modern ⟺ zp `$ff` (RIDER_COL) == 13 (SCOOTER); classic 15.
-- Free common RAM for C128 variables with 4K common: `$0740-$0747` (filled with spaces by video.init,
-  src/video.asm:80-108) and `$073e-$073f` (panel_image leftovers); both need zeroing after `inits`
-  (src/main.asm:158, run once, no restart path). bss $0400-$063f is full; $0800-$0fff sprite frames.
+- Common RAM in use: `$073e-$0747` the assist bytes (hold, flip, fast, assist[6], car_assist); the braking bytes
+  are 7 in dial.asm's top_low, $fecd-$fed3 (way_on, brake_by, latch, released, tell, speed_lo, look_dir). zp is
+  full ($e0-$ff heli/arrow plus RIDER_COL); pages 2 and 3 are used (PAIRS_BACK, HELI_AT). car.box is reached
+  through box_bridge (RADIO_BOX_BRIDGE $3c84, bank 1's half at the same address in bank1.asm).
+- car.fwd is overwritten after radio.engine, so dial.asm copies speed_lo/fast/look_dir for bank 1.
+- Assist byte: 0 none, 1 stopped, else 32-frame steps; bit 7 lane, bit 6 emergency braking (rnd<64, never
+  police); masks `and #$3f`. police.fit rolls it on modern (police always armed, else rnd<51; lane if not police
+  and rnd<51). traffic.rnd = 16-bit xorshift on seed (src/traffic.asm:154).
+- The look (bank 1, per fresh frame, modern, in a car, bit 6): fwd u = (vel.cos + vel.sin)/256 at angle+1;
+  detect if u > 154 or u < -51; reach by u>>5 (max(2L, stopping)) ahead, L back; people (on, not down):
+  along/across, |across| < 9, dist = along - 11.5, moving = spd and not wait; walls: a bank-1 98x13 bitmap, the
+  C64 box test exactly, skipped if the car is already in a wall; cars: the front bumper's 3 points against each
+  slot's box; tries 2,10,18... (STEP 8), then a bisect of 4,2,1. Sees = moving or rnd<90 (about one in three);
+  forget after 50 frames. Brake = u^2/(512 d) - u/128, d = max(0.25, left-3), capped 60 / 27; ends at v <= 3,
+  then the latch (lift off the gas, press again). Bank 0 (dial.asm engine) applies it. Reset on foot.
+  Messages: EMERGENCY BRAKING ENGAGED; LIFT OFF THE GAS, THEN PRESS AGAIN (beeps in stage 4).
+- The look's time: at 2 MHz, 126 CPU cycles a line (VICE LIN/CYC count 63 VIC cycles). It gives up at
+  GUARD_LINE 296 (the main-loop budget: don't raise it), checked before each try and each probe, so a look can
+  end ~3 lines past it. Tries start on lines ~263-276 (after sprites.show_frame and the radio player). All the
+  speed-ups are exact (brakes-model.mjs is unchanged by them):
+  - per-direction tables (dk = LOOK_DIR ^ (way & $80)) built once by brakes.init from c128.asm's mover: f, its
+    size and sign, step, offsets, 4f/2f, COL_QW, a page each in d_cols ($6800 in bank 1);
+  - walls by `wcx, wcy` (box's cell in the high byte), qx_page/qx_bit per column; the car's own boxes tested
+    only at the first wall hit; try_a (walls) / try_b (walls and cars) by s_first, s_last;
+  - cars: `prune` (|c - car| < near_r inline, s range), keep's union along the major axis widened by COL_QW,
+    the minor axis first, cars_1 when one car is kept; cars_q is a `jmp` stay8 points at q_xn/q_yn/q_x1/q_y1;
+  - the bisect `probe_by` 4, 2, 1 from lo_from / ox - step, guard inline;
+  - people: r bound by reach (r^2 MIN_F2 <= (lim-1)^2 + (ACROSS-1)^2, MIN_F2 65242, capped 89; near_rp = r+1,
+    neg_rp = 256-r); products by quarter squares v c = q(v+c) - q(v-c) (qs_lo/qs_hi, q(n) at n + 384;
+    g_mul/h_mul with Y = v + 128, bases set by set_q via the `q_at` macro only when dk changes, q_dk).
+- 64tass: `<`/`>` take the whole expression after them: `#>qs_lo + 1` is `>(qs_lo + 1)`. Write `#>(x + 256)`.
+  (C64 code relies on it in car.asm and title.asm: leave those.) A list can't go on to a new line; far branches
+  are an inverted branch + jmp (stayN).
 - Bank-0 free space: radio_code ends ~$3cf3 (~205 free before $3dbf); radio_page ends ~$447d (~130 free).
-- Status lines (src/status.asm): say(X) copies to msg_buf ($4050, bank 0) and sets text/most/left/offset/
-  scroll_wait/redraw3; draw_row3 copies 40 bytes from text+offset to PANEL+ROW3. Modern's lines are all ≤ 40
-  characters, so bank 1 can write the row itself and point `text` at PANEL+ROW3 with most=0 (no buffer).
-- Old code (a08bfa9): car.anti/lane (assist byte: 0 none, 1 stopped, else 32-frame steps, bit 7 lane);
-  foot take_io `jmp got` (MSG_NO if assist&$7f==1), park copies car.assist to traffic.assist,x; police.fit
-  rolls the assist on modern (police always armed, else rnd<51; steps 17+r/16+r/32; lane if not police and
-  rnd<51). traffic.rnd = 16-bit xorshift on seed (src/traffic.asm:154).
-- Frame time at the wheel: with 3a, the busiest pass ends ~90 lines before the frame's end (223 of 312 after the
-  bottom interrupt); per-frame work can go in the main loop or in bank 1.
-- A get-out pass straight after a screen swap can be late on Sleazeburg128, on main's classic too (5b2ed48, the
-  3000-frame drive's frame 1831: publish at line 325 of 312). Not the assist (late with assist.frame patched
-  to rts as well). Filed as #205; the traffic test leaves out only get-out passes and logs them.
-
-## Design for stage 2 (decided, revised)
-
-- RCR $d506=$05 (4K common), `.cerror BANK1_AT < $1000`. The bytes in `.virtual panel_end + 2` (src/dial.asm,
-  zeroed in radio.init, after video.init): hold, flip, fast, assist x SLOTS (traffic slots), car_assist.
-- Bank-1 assist runs at the end of the radio's bank-1 `entry` (keeps A = ended) when frame.fresh=1 and modern.
-- Anti-theft: car.asm:321 `jsr engine` -> C128 `jsr radio.engine`: writes fast = car.fwd+1 (car.update ran);
-  if car_assist&$7f==1, thr = (fwd > BRAKING ? $ff : 0) (old a_stop exactly); `jmp car.engine`.
-- Lane: foot.asm:137 `jsr car.update` -> C128 `jsr radio.drive`: `ora hold; eor flip; jmp car.update` (hold
-  LEFT|RIGHT, flip = the side to drop). Not on input.read: foot's get-out needs fire with no direction.
-- fast=$80 means car.update did not run since bank 1 last looked; bank 1 counts only when it ran, then sets $80.
-  traffic.tick goes up after car.update in a pass, so bank 1 uses tick-1 (the value car.update saw).
-- fit: traffic.asm:973 `jsr police.new_car` -> C128 `jsr radio.fit`: assist,x = 0 classic, else $7e civilian /
-  $7f police; bank 1 rolls marked slots with its own xorshift seed (traffic's stream unchanged).
-- got (foot.asm:726 `jmp hint` -> `jmp radio.got`) copies assist,x to car_assist, then hint; for a stopped car it
-  skips hint (sets status.car_shown=1, as hint would) so NO comes alone; park (foot.asm:535) copies back.
-  Bank 1 sees foot.on 1->0 and says NO if car_assist&$7f==1; clears wait/swerve/pull on foot.
-- Messages from bank 1 straight into PANEL+ROW3 (text=PANEL+ROW3, most=0, offset=0, left=frames_of as
-  status.asm's); texts in bank 1, screen codes. Colour as status.row3_colour: want_ink=WHITE, ink_due=1 if
-  row3_ink differs (a frame after the text, as the game's own lines); no redraw3.
-- Models: car-model anti + fast; traffic-model modern markers; foot-model take/park copy; new assist-model.mjs
-  mirrors bank 1; World option `assist`; pass() compares the ASSISTS bytes and bank-1 vars (ram01).
+  bank1_end ~$fbef (~785 bytes before $ff00); bank-1 tables end at shl5 $b300 (free to $cfff).
+- Status lines (src/status.asm): say(X) copies to msg_buf ($4050, bank 0); modern's lines are all ≤ 40
+  characters, so bank 1 can write PANEL+ROW3 itself and point `text` at it with most=0.
+- A get-out pass straight after a screen swap can be late on Sleazeburg128, on classic too: #205.
 
 ## Changes
 
-- Sleazeburg64: stages 1-2 merged (#204, #206). Branch `claude/confident-euler-70sqzi` reset on origin/main edd4ade.
-  Uncommitted (3a): src/sprites.asm IRQ_LO/HI/LINE (C128: radio.next_*; C64: $fffe/$ffff/VIC_RASTER, same
-  bytes); src/dial.asm irq sets top at TOP_LINE=40 and stays at 2 MHz; new radio.top. tests/e2e/c128.test.mjs: new
-  clock test (drive 150 frames, then 5 parked cars and 4 people stacked down the screen for 50, so the multiplexer's
-  interrupt follows top); radio128.test.mjs: shown at 2 MHz, the main loop 1 MHz only on lines 48-249;
-  assist128.test.mjs's traffic test counts get-out passes again (no exclusion for #205; passes).
-- Issues filed: #205 (the get-out late frame), #207 (stage 3a).
+- Sleazeburg64: stages 1, 2, 3a merged (#204, #206, #208). Branch `claude/confident-euler-70sqzi`: old main
+  738e6b6 + 9f35690 (8K common) + 30add0d (braking, models, tests) + the stage-3b timing work (src/brakes.asm,
+  dial.asm, irq.asm, main.asm; tests/e2e/c128.test.mjs, assist128.test.mjs). origin/main is d8a6f82: merged in
+  before the push (a merge commit). Issues: #205 (get-out late frame), #207 (3a).
+- Web (the owner's "c128 sleazeburg web display proportions are wrong"): **merged #209** (d8a6f82). The core draws
+  the 40-column screen at 2 pixels per C64 pixel but reports the one-pixel shape; site/c128/play.html's EJS_ready
+  wraps EJS_GameManager's getRetroArchCfg to add RetroArch's 4:3. Unverified in a browser; asked on #200.
 
 ## Verification
 
-- Stage 3a: `make test-c128` 16/16 pass (clock test: top on line 40 every frame, mux after top in 48/50 crowd
-  frames; the traffic test no longer logs #205's late get-out). `make`: C64 prg and unpacked byte-identical to
-  $S/base. A/B, 3000-frame drive ($S/ab4-debug.test.mjs): busiest pass at the wheel publishes 223 lines after
-  the bottom interrupt on modern+assist (was 304 of 312), 219 on classic (was 299); 0 late frames; frame 1831's
-  get-out pass at 223 (was late). Top entered on line 40 in all 3000 frames. Unverified: a real C128D.
-- Stage 2: `make c128` builds; `make` C64 prg and unpacked prg byte-identical to $S/base (main's).
-  assist128: anti-theft and clean-car tests pass in x128 (models agree every pass, no late frames). Lane test
-  failed: the swerve put the car against a building at (501,229) (model agrees); now put back at its start
-  facing east after the swerve (putCar; that pass not counted late). Traffic test: roll stats pass, models
-  agree; one late frame, the get-out at 1831 (#205), counted per pass with get-outs left out and logged.
-  Re-run: all 4 pass (log: `late getting out (#205): frames 1831`). After the bank1.asm reflow, `make c128 &&
-  make`: C64 prg and unpacked byte-identical to $S/base again. `make test-c128`: 15/15 pass.
-- A/B ($S/ab-debug, ab2, ab3 in a main worktree): late at 1831 in modern+assist (line 13), assist rts (11),
-  classic branch (12), classic main (11). Busiest pass at the wheel: 304 with assist, 299 without.
-- Stage 1: CI green on 0c8d1ca, merged as #204.
-- Unverified (stage 1, in its PR): real C128D keyboard read and timing; the look of the alternating row.
+- Stage 3b, the look's time: test 10's drive traced ($S/tr, scratch): all 436 looks give the same found/what as
+  the model, none gives up; the latest ended at line 296.6, its last guard check at ~293.8.
+- assist128 test 7 (a person ahead) caught the 64tass `>` bug in `q_at` (bases one page low, so no person found);
+  fixed, and the traced run of test 7 passes. Test 10's drive had no person in the lane, so it missed it.
+- `make test-c128` after the fix: 22/22 (1m50s). `make` + cmp: the C64 prg is byte-identical to $S/base.
+- Stage 3a: 3000-frame drive: busiest pass publishes 223 lines after the bottom interrupt, 0 late frames.
+- Unverified: a real C128D (keyboard read, timing, the braking's feel); the play page in a browser (#200).
 
 ## Dead ends
 
-- Earlier tasks': `docs/NOTES.md`, Don't. `64tass --labels` gives only top-level labels: add `--vice-labels`
-  for scoped ones (`al e0 .heli:d`).
+- Brakes timing: a multiply per bisect probe (~8 lines a hit), wc_of by a ror loop (~160 cycles), a jsr guard
+  per probe: all too slow. `abort` must leave by look_end (the timing test runs to look_end). Don't reorder the
+  tune after the look (an ear judgement for the owner).
+- `64tass --labels` gives only top-level labels: add `--vice-labels` for scoped ones (`al e0 .heli:d`).
 - In play, `title_page.difficulty` is gone (unpacked over); read RIDER_COL. `L['people.RIDER_COL']` is
-  undefined (a constant: not in the VICE labels), so tests name the address (`RIDER_COL = 0xff`).
+  undefined (a constant), so tests name the address (`RIDER_COL = 0xff`).
 - `$01bc-$01bf` is not free: police's `rd` (src/police.asm:750-753).
 
 ## Next
 
-Stage 3a (#207): open the PR (Part of #175, closes #207 and #205 if CI agrees; flag the radio128 check change and
-that a real C128D has not run it), wait for CI, merge. Then 3b, emergency braking. Remove worktrees $S/base and
-$S/main128 before finishing.
+Ship stage 3b: merge origin/main, commit, push, PR "Sleazeburg128: emergency braking in bank 1 (part of #175)"
+($S/pr3b.md), merge when green. Then stage 4: car alarms (a08bfa9's alarm code under `C128=1`, sounds through
+the radio's SID voice in bank 1) and the assistance's chime and beeps. Remove worktrees $S/base, $S/main128,
+$S/webfix and $S/headsrc at the end of #175.
 
 ## Subagent files
 

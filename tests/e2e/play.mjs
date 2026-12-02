@@ -315,6 +315,7 @@ export class World {
     if (f & 0x80) return;
     c.blocked = 0;
     if (f >= RAM.REACH) return;
+    c.d = c.sp * 2; // (traffic.dlo, how far it goes a frame, stays until its next new_speed: brakes-model.mjs)
     c.sp = 0;
     const v = c.dir & 1 ? 'vy' : 'vx';
     car[v] = s16(car[v] + (back ? -RAM.KNOCK - 1 : RAM.KNOCK));

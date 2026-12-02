@@ -718,6 +718,7 @@ char_of         lda cam_hi,x
 .if C128 != 0
                 .include "dial.asm"     ; Sleazeburg128's: the dial here, the tunes in RAM bank 1 (bank1.asm)
 RADIO_BRIDGE    = radio.bridge          ; (for c128.asm, which has only the top-level labels)
+FRAME_BOTTOM    = frame.bottom          ; (for dial.asm's bottom, where frame is the dial's)
 RADIO_HONK_AD   = WITH_HONK ? honk.VOICE_AD : 0
 ASSIST_HOLD     = radio.hold            ; (for bank1.asm's driver assistance, src/assist.asm: what it reads and
 ASSIST_FLIP     = radio.flip            ; writes, all in the bottom 4K that both banks see)
@@ -738,6 +739,34 @@ STATUS_WANT_INK = status.want_ink
 STATUS_ROW3_INK = status.row3_ink
 STATUS_INK_DUE  = status.ink_due
 STATUS_ROW3     = status.PANEL + status.ROW3
+BRAKES_WAY_ON   = radio.way_on          ; (for bank1.asm's emergency braking, src/brakes.asm: all in the common
+BRAKES_BRAKE    = radio.brake_by        ; RAM, the 8K at the bottom or the top)
+BRAKES_LATCH    = radio.latch
+BRAKES_RELEASED = radio.released
+BRAKES_TELL     = radio.tell
+BRAKES_SPEED_LO = radio.speed_lo
+BRAKES_LOOK_DIR = radio.look_dir
+BRAKES_POS_X    = car.pos_x
+BRAKES_POS_Y    = car.pos_y
+BRAKES_SINE     = car.sine
+BRAKES_AXIS_X   = car.axis_x
+BRAKES_AXIS_Y   = car.axis_y
+BRAKES_T_ON     = traffic.on
+BRAKES_T_PL     = traffic.pl
+BRAKES_T_PH     = traffic.ph
+BRAKES_T_DIR    = traffic.dir
+BRAKES_T_DLO    = traffic.dlo
+BRAKES_T_DHI    = traffic.dhi
+BRAKES_T_SINK   = traffic.sink
+BRAKES_P_ON     = people.on
+BRAKES_P_DOWN   = people.down
+BRAKES_P_XL     = people.xl
+BRAKES_P_XH     = people.xh
+BRAKES_P_YL     = people.yl
+BRAKES_P_YH     = people.yh
+BRAKES_P_STALL  = people.stall
+BRAKES_CROWD    = CROWD
+BRAKES_KIND_AT  = 5 * 256               ; (tile_kind's table in tiles.bin: #room 5)
 .else
                 .include "radio.asm"    ; (in the city's characters 120-183, and a page of its own)
 .endif

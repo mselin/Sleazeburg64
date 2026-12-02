@@ -1,13 +1,15 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; Sleazeburg128's radio in RAM bank 1: a player for each of its tunes (src/radio-player.asm, with the tables
 ; tools/radio.mjs makes from music/stations.txt), and entry, which plays a frame of the tune wanted. src/c128.asm
-; copies it there at the start, to the address it is assembled for (.logical), and bank 1's NMI and IRQ vectors
-; to an rti (nothing): no interrupt comes while it runs (it runs in the bottom interrupt), but RESTORE may.
+; copies it there at the start, to the address it is assembled for (.logical). Its NMI, reset and IRQ vectors
+; are bank 0's, in the common top 8K: no interrupt comes while it runs (it runs in the bottom interrupt), and
+; RESTORE's NMI goes to the game's rti.
 ;
 ; The bridge: src/dial.asm's irq has A = the tune wanted, X = the flags, and calls bridge, whose `sta MMU_LOAD_C`
-; puts RAM bank 1 everywhere but I/O and the common bottom 4K (the game's variables there). The next byte the
-; processor reads is bank 1's, at bridge + 3: here, `jsr entry`, then `sta MMU_LOAD_A`, which puts bank 0 back,
-; and the processor goes on in bank 0, at bridge + 9, its rts. A = 1 if the tune has ended, else 0.
+; puts RAM bank 1 everywhere but I/O and the common 8K at the bottom and the top (the game's variables there).
+; The next byte the processor reads is bank 1's, at bridge + 3: here, `jsr entry`, then `sta MMU_LOAD_A`, which
+; puts bank 0 back, and the processor goes on in bank 0, at bridge + 9, its rts. A = 1 if the tune has ended,
+; else 0.
 ;
 ; The flags: bit 0 (PAUSED) the tune held: the player on foot, the music off; then a voice for each of the
 ; game's sounds that has one, as the C64's radio reads them from the game: SIREN (voice 1), HELI (voice 2),
@@ -27,7 +29,6 @@ HONK_AD         = game.RADIO_HONK_AD    ; (src/honk.asm's VOICE_AD)
 
                 jsr entry               ; (at bridge + 3: the bridge's other half)
                 sta MMU_LOAD_A          ; and back to bank 0, whose bridge + 9 is the rts
-nothing         rti                     ; (bank 1's NMI and IRQ)
 
 entry           stx flags
                 cmp current
@@ -83,3 +84,4 @@ ended           .byte 0
                 .bend
 
                 .include "assist.asm"
+                .include "brakes.asm"

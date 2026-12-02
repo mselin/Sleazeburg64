@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  BOTTOM, BUSY, Bank1, Dial, KEY, MINUTE, PAUSED, PW, RESTORE, Radio, Radio128, SKIP, VARS, compileRadio, emitBank1, emitDial,
+  BOTTOM, BUSY, Bank1, Dial, KEY, MINUTE, NOTE_FREQS, PAUSED, PW, RESTORE, Radio, Radio128, SKIP, VARS, compileRadio, emitBank1, emitDial,
   emitRadio, newSid, parseStations, tuneLength,
 } from './radio.mjs';
 import { REST, TOP_NOTE, compile, frequency, noteNumber, parseTune } from './tune.mjs';
@@ -216,6 +216,17 @@ test('what Sleazeburg128\'s radio emits: every tune with its player in bank 1, t
   assert.match(inc, /^TUNES +=  ?3$/m);
   assert.equal(inc.match(/^ +\.include "radio-player\.asm"$/gm).length, 3);
   assert.equal(inc.match(/^voff /gm).length, 1, 'one copy of the tables every player reads');
+  // Every note's frequency, as the player in bank 1 reads it (by the note and the 1 added), is what the
+  // C64's player works out by octaves, for every note a tune can play.
+  const bytesOf = (name) => inc.match(new RegExp(`^${name} +\\.byte (.*)$`, 'm'))[1].split(', ').map((b) => parseInt(b.slice(1), 16));
+  const [lo, hi] = [bytesOf('n_lo'), bytesOf('n_hi')];
+  assert.equal(lo.length, 128);
+  assert.deepEqual(lo.map((l, a) => l | (hi[a] << 8)), NOTE_FREQS);
+  const [flo, fhi] = [bytesOf('f_lo'), bytesOf('f_hi')];
+  for (let a = 1; a <= TOP_NOTE + 1; a++) {
+    assert.equal(NOTE_FREQS[a], (flo[a % 12] | (fhi[a % 12] << 8)) >> (7 - Math.floor(a / 12)), `note ${a - 1}`);
+    assert.equal(NOTE_FREQS[a], frequency(a - 1));
+  }
   for (const [i, t] of st.flatMap((s) => s.tunes).entries()) {
     const block = inc.slice(inc.indexOf(`tune${i} `), inc.indexOf('.bend', inc.indexOf(`tune${i} `)));
     assert.match(block, new RegExp(`; ${t.file}: ${(t.length / 50).toFixed(1)} s\\n; ${t.c.credit.title}, by A\\. Copyright \\(C\\) 2026 B\\.`));

@@ -21,18 +21,23 @@ export const direction16 = (angle) => (((angle >> 8) + 8) >> 4) & 15;
 /** The most turn for a unit of grip, by the speed in sixteenths of a pixel a frame (car.most_turn), times 4. */
 export const MOST_TURN = Array.from({ length: 65 }, (_, s) => Math.min(255, Math.trunc((4 * 10430.378) / (16 * s + 8) + 0.5)));
 
-/** Whether a car centred at pixel (x, y) facing direction a (0-255) touches a wall or the edge. */
-export function hits(x, y, a) {
-  const [ox, oy] = AXIS[(((a + 8) & 255) >> 4) & 15];
-  for (const t of [0, -1, 1]) {
-    const qx = x + t * ox, qy = y + t * oy;
-    for (const [dx, dy] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) {
-      const px = qx + dx, py = qy + dy;
-      if (px < 0 || py < 0 || px >= MAP_PIXELS || py >= MAP_PIXELS) return true;
-      if (kindAt(px, py) === C.WALL) return true;
-    }
+/** Whether the box round pixel (x, y), 4 each way, touches a wall or the edge (car.box). */
+export function box(x, y) {
+  for (const [dx, dy] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) {
+    const px = x + dx, py = y + dy;
+    if (px < 0 || py < 0 || px >= MAP_PIXELS || py >= MAP_PIXELS) return true;
+    if (kindAt(px, py) === C.WALL) return true;
   }
   return false;
+}
+
+/** The car's axis, 6 pixels along it, for direction a (0-255): car.hits's. */
+export const axisOf = (a) => AXIS[(((a + 8) & 255) >> 4) & 15];
+
+/** Whether a car centred at pixel (x, y) facing direction a (0-255) touches a wall or the edge. */
+export function hits(x, y, a) {
+  const [ox, oy] = axisOf(a);
+  return [0, -1, 1].some((t) => box(x + t * ox, y + t * oy));
 }
 
 export class Car {
@@ -48,10 +53,15 @@ export class Car {
     // spin: spinning after a crash (car.spin), spinWay: anticlockwise if bit 7 is set (car.spin_way).
     Object.assign(this, { x: x * 256, y: y * 256, vx: 0, vy: 0, angle: 0, colour: 2, wet: 0, spin: 0, spinWay: 0 }); // red
     // Sleazeburg128's driver assistance on modern (src/dial.asm, assist-model.mjs): the car's (radio.car_assist:
-    // 0 none, 1 stopped for good, else anti-theft's steps, and bit 7 lane assist), lane assist's hands on the
-    // stick (radio.hold, radio.flip), and the high byte of the forward speed if a frame has run since bank 1
-    // last looked (radio.fast; 0x80 if not).
+    // 0 none, 1 stopped for good, else anti-theft's steps, bit 6 emergency braking and bit 7 lane assist), lane
+    // assist's hands on the stick (radio.hold, radio.flip), and the high byte of the forward speed if a frame has
+    // run since bank 1 last looked (radio.fast; 0x80 if not).
     Object.assign(this, { assist: 0, hold: 0, flip: 0, fast: 0x80 });
+    // Emergency braking's (brakes-model.mjs): the way it brakes (radio.way_on: 1 forward, 0xff backwards, 0 not)
+    // and how hard (radio.brake_by), the gas that way held after it (radio.latch, radio.released, radio.tell),
+    // and the forward speed's low byte and the direction car.update worked them out for (radio.speed_lo,
+    // radio.look_dir).
+    Object.assign(this, { wayOn: 0, brakeBy: 0, latch: 0, released: 0, tell: 0, speedLo: 0, lookDir: 0 });
   }
   get px() {
     return this.x >> 8;
@@ -106,13 +116,28 @@ export class Car {
     }
     const fwd = mul(this.vx, c) + mul(this.vy, s);
     const lat = mul(this.vy, c) - mul(this.vx, s);
-    // radio.engine (Sleazeburg128): the forward speed for lane assist, and a car anti-theft has stopped has a
-    // throttle that does nothing, and down held while it goes forward faster than BRAKING (for the tyres too).
+    // radio.engine (Sleazeburg128): the forward speed and direction for lane assist and emergency braking; a car
+    // anti-theft has stopped has a throttle that does nothing, and down held while it goes forward faster than
+    // BRAKING (for the tyres too). Emergency braking brakes it by brakeBy a frame against the way it goes, to
+    // a stop, the throttle that way for the tyres (radio.emergency, car.drag's), or rolls it out with the
+    // throttle off; after it, the gas that way does nothing until it is let go of and pressed again (latched).
+    this.speedLo = fwd & 255;
+    this.lookDir = (this.angle >> 8) & 255;
     this.fast = (fwd >> 8) & 255;
-    const go = (this.assist & 0x7f) === 1 ? (fwd > C.BRAKING ? -1 : 0) : thr;
-    let nf = fwd;
+    let go = thr, nf = fwd, braked = false;
+    if ((this.assist & 0x3f) === 1) go = fwd > C.BRAKING ? -1 : 0;
+    else if (this.wayOn) {
+      if (!this.brakeBy) go = 0;
+      else if (!(this.wayOn & 0x80)) [go, nf, braked] = [-1, Math.max(0, fwd - this.brakeBy), true];
+      else [go, nf, braked] = [1, Math.min(0, fwd + this.brakeBy), true];
+    } else if (this.latch) {
+      if (!thr || (thr & 255) !== this.latch) this.released = 1;
+      else if (this.released) this.latch = 0;
+      else [this.tell, go] = [1, 0];
+    }
     const wet = this.wet;
-    if (go > 0) nf += WADE.ACCEL[wet];
+    if (braked);
+    else if (go > 0) nf += WADE.ACCEL[wet];
     else if (go < 0) nf -= fwd > C.BRAKING ? C.BRAKE : C.REVERSE;
     if (hand) nf = shrink(nf, C.HANDBRAKE);
     nf -= nf >> 7;
