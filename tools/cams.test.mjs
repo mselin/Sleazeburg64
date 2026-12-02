@@ -82,7 +82,7 @@ test('the cameras\' characters hold the pavement, and only Sleazeburg128\'s do',
   });
 });
 
-test('a camera is black on a dark grey pole, its light red when lit, over the pavement', () => {
+test('a camera is black on a dark grey pole, its light red when lit, lying when down, over the pavement', () => {
   assert.equal(looks.length, CAM_LOOKS.length * 16);
   for (const k of [0, 1]) {
     const under = chars128.subarray(CAM_CHARS[k] * 8, CAM_CHARS[k] * 8 + 8);
@@ -101,6 +101,15 @@ test('a camera is black on a dark grey pole, its light red when lit, over the pa
           if (x < 1 + at || x > 3 + at) assert.equal(px[y][x], was[y][x], `${name}, kind ${k}: the pavement at ${x},${y}`);
       assert.deepEqual([...look(name)], camGlyph(k, name, under));
     }
+    // Down: the pole lying in row 6 from the side away from the camera, the camera a pixel wide in rows 5-7 at
+    // the other side (the right for kind A, the left for B); the rest the pavement.
+    const down = pixels(look('down')), end = k ? 0 : 3;
+    for (let y = 0; y < 8; y++)
+      for (let x = 0; x < 4; x++) {
+        const want = x === end && y >= 5 ? 2 : y === 6 ? 0 : was[y][x];
+        assert.equal(down[y][x], want, `down, kind ${k}, at ${x},${y}`);
+      }
+    assert.deepEqual([...look('down')], camGlyph(k, 'down', under));
     assert.ok(pixels(under).every((r) => r.every((v) => v !== 2 && v !== 3)), 'nothing black or red in the pavement');
   }
 });
@@ -160,6 +169,19 @@ test('to the pixel, the tables say what the cameras see nearly everywhere, and o
   for (const a of spots)
     for (const b of spots)
       if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 2 * (CAM_SEE + Math.SQRT2 * SIGHT_CELL / 2), `${a.x},${a.y} and ${b.x},${b.y}`);
+});
+
+test('the car\'s reach from a camera is in its sight square and no other\'s, so sight finds the camera it rams', () => {
+  // src/cams.asm's watch looks for the camera the car rams (its middle within NEAR either way of the camera's foot)
+  // only in the sight square that has the car's middle, the first it comes to: so none but the camera's own may.
+  const near = Number(/^NEAR\s+=\s+(\d+)/m.exec(readFileSync(new URL('../src/cams.asm', import.meta.url), 'utf8'))[1]);
+  assert.equal(near, 13);
+  const side = SIGHT_CELLS * SIGHT_CELL, holds = (o, x0, x1, y0, y1) => x1 >= o.x && x0 < o.x + side && y1 >= o.y && y0 < o.y + side;
+  for (const a of spots) {
+    const [x0, x1, y0, y1] = [a.x - near, a.x + near, a.y - near, a.y + near], own = sightAt(a);
+    assert.ok(x0 >= own.x && x1 < own.x + side && y0 >= own.y && y1 < own.y + side, `${a.x},${a.y}: in its own`);
+    for (const b of spots) if (a !== b) assert.equal(holds(sightAt(b), x0, x1, y0, y1), false, `${a.x},${a.y} in ${b.x},${b.y}'s`);
+  }
 });
 
 test('bank 1 has the cameras\' places, their tables\' and the tables, in camSpots\' order', () => {

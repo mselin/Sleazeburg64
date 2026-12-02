@@ -73,6 +73,8 @@ FOOT            = assist.FOOT
 SLOTS           = assist.SLOTS
 CELLS_ACROSS    = 2 * MAP_SIZE          ; the cells across the map (and down), 8 pixels square ...
 CELL_PAGES      = (CELLS_ACROSS + 7) / 8 ; ... and pages of them, 8 across a byte
+LOW             = $2000                 ; bank 1's own RAM, from the common 8K to its code (src/c128.asm's BANK1_AT):
+                                        ; out of reach while alarm.asm and cams.asm have RCR_16K, which never read it
 
 AHEAD           = 154                   ; it looks ahead going forward at this or faster (30 pixels a second) ...
 BACK            = 52                    ; ... and behind going backwards at this (10)
@@ -2339,11 +2341,14 @@ r0              .byte 0
 r1              .byte 0
 qt              .byte 0
 
-                .virtual (* + 255) & $ff00 ; the quarter squares (init), past what src/c128.asm copies
+                .virtual LOW            ; the quarter squares (init), in bank 1's own RAM below its code (LOW's)
 q_lo            .fill 512
 q_hi            .fill 512
 qs_lo           .fill 768               ; q(n) for n from -384 (n + 384), for g_mul and h_mul
 qs_hi           .fill 768
+low_end
+                .endv
+                .virtual (* + 255) & $ff00 ; the rest (init), past what src/c128.asm copies
 d_cols          .fill len(DIR_VARS) * 256 ; the directions' tables: DIR_VARS, a page each, by k ...
 d_axm           .fill 256               ; ... and the axis less 4, x and y
 d_aym           .fill 256

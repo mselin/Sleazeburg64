@@ -11,9 +11,10 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
-import { MAP_SIZE, ROWS, assemble, assets, assets128, frontScreen, pictureMismatches, readPanel, screenMismatches, withProgram } from './game.mjs';
-import { World, assertPicture, missed, pass, putCar, putOnFoot } from './play.mjs';
+import { MAP_PIXELS, MAP_SIZE, ROWS, assemble, assets, assets128, frontScreen, pictureMismatches, readPanel, screenMismatches, withProgram } from './game.mjs';
+import { BUSTED, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { CAMS, CAM_AT, camSeeing } from './cams-model.mjs';
+import { SOUND } from './assist-model.mjs';
 import { H, putHeat } from './heat-model.mjs';
 import { P, setRiders } from './people-model.mjs';
 import { PALETTE, readPng, title128, writePng } from '../../tools/picture.mjs';
@@ -42,6 +43,20 @@ const CAM_SAID = {
   'CAM SMILE': 'GAGGLE CAM: SMILE. THIS IS EVIDENCE.', 'CAM SIDE': 'GAGGLE CAM: YOUR GOOD SIDE, REPORTED',
   'CAM SOLD': 'GAGGLE CAM: CRIME LOGGED. AND SOLD.', 'CAM 64': 'GAGGLE CAM: TRENDING AT PRECINCT 64',
 };
+// And theirs on tampering and on going down (SAID_TAMPER, SAID_DOWN).
+const TAMPER_SAID = {
+  'CAM HELP': 'GAGGLE CAM: TAMPERING DETECTED. HELP!', 'CAM LOGGED': 'GAGGLE CAM: THIS INCIDENT IS LOGGED!',
+  'CAM CLOUD': 'GAGGLE CAM: YOU CANNOT DELETE THE CLOUD',
+};
+const DOWN_SAID = {
+  'CAM PRIVACY': 'GAGGLE CAM OFFLINE. PRIVACY, BRIEFLY.', 'CAM PIGEON': 'GAGGLE CAM DOWN. A PIGEON APPLAUDS.',
+  'CAM 404': 'GAGGLE CAM: 404 CRIME NOT FOUND', 'CAM GEESE': 'GAGGLE CAM DOWN. THE GEESE APPROVE.',
+};
+// The pavement south of the next street, where the window is far enough south for the camera to be over 40 pixels
+// off screen (a camera down comes back up there); and on the pavement south of the camera, a car's start to drive
+// north into it.
+const GONE = { x: 230, y: 372 }, RUN_UP = { x: 230, y: 340 };
+const NORTH = 0xc000; // (an angle: 1/65536 of a turn)
 
 /**
  * The game on modern (D pressed on the title page for one of its reads, as riders128.test.mjs) or classic (fire),
@@ -78,6 +93,40 @@ async function onScreen(vice, w) {
   const char = (await vice.read((await frontScreen(vice, L)) + row * 40 + col, 1))[0];
   const colour = (await vice.read(0xd800 + row * 40 + col, 1))[0] & 15;
   return { char, colour };
+}
+
+/**
+ * Camera x's frames of alarm (`alarm`) or down (`down`) set to n, in bank 1 and the model, and the list of those
+ * alarmed or down with it: to get on in a test.
+ */
+async function setCam(vice, w, what, x, n) {
+  if (what === 'alarm') await vice.write(F['cams.alarm'] + x, [n], 'ram01');
+  else {
+    await vice.write(F['cams.down_lo'] + x, [n & 255], 'ram01');
+    await vice.write(F['cams.down_hi'] + x, [n >> 8], 'ram01');
+  }
+  const c = w.cams;
+  c[what][x] = n;
+  if (c.alarm[x] || c.down[x]) {
+    if (!c.troubles.includes(x)) c.troubles.push(x);
+  } else c.troubles = c.troubles.filter((i) => i !== x);
+  await vice.write(F['cams.troubled'], [c.troubles.length, ...c.troubles], 'ram01');
+}
+
+/**
+ * The cameras' characters as drawn, against each kind's look in the model: a look is the two kinds' characters,
+ * kind A's first.
+ */
+async function drawn(vice, w, what) {
+  const [a, b] = w.cams.shown, want = [...assets128.looks.subarray(a, a + 8), ...assets128.looks.subarray(b + 8, b + 16)];
+  assert.deepEqual([...(await vice.read(L.CAMS_GLYPHS, 16))], want, what);
+}
+
+/** Each beep the cameras' alarms ask the driver assistance's sounds for (a warble), in the model, from now. */
+function beeps(w) {
+  const sound = w.assist.sound, warble = sound.warble.bind(sound), heard = [];
+  sound.warble = (rate, hi) => (heard.push({ rate, hi }), warble(rate, hi));
+  return heard;
 }
 
 /** What is on the screen, border and all (384 x 272), as a PNG called `name` in build/ (CI keeps them). */
@@ -163,6 +212,30 @@ test('modern: the camera at the crossing sees the player on its pavement, and wh
     assert.equal(w.heat.level, 1, 'the heat as it was');
   }));
 
+test('modern: sight looks only at the cameras whose squares reach the player\'s column of 256 pixels, as init lists them', () =>
+  run(true, async (vice) => {
+    // Column h holds, after a $ff and in the list's order, each camera whose square [ox, ox + SIDE) reaches it.
+    const cols = Math.ceil(MAP_PIXELS / 256), want = [], last = [];
+    for (let h = 0; h < cols; h++) {
+      want.push(0xff);
+      CAM_AT.forEach((c, i) => {
+        const hi = c.ox >> 8;
+        if (hi === h || (((hi + 1) & 255) === h && (c.ox & 255) > 256 - CAMS.SIDE)) want.push(i);
+      });
+      last.push(want.length - 1);
+    }
+    assert.deepEqual([...(await vice.read(F['cams.col_last'], cols, 'ram01'))], last, "each column's last");
+    assert.deepEqual([...(await vice.read(F['cams.col_cams'], want.length, 'ram01'))], want, 'the lists');
+    // and every camera whose square reaches a column is in its list (the lists miss none sight should see)
+    for (let h = 0; h < cols; h++) {
+      const has = want.slice(last[h - 1] + 1 || 0, last[h] + 1);
+      CAM_AT.forEach((c, i) => {
+        const from = c.ox >= 0x8000 ? c.ox - 0x10000 : c.ox;
+        if (from < 256 * (h + 1) && from + CAMS.SIDE > 256 * h) assert.ok(has.includes(i), `camera ${i} in column ${h}`);
+      });
+    }
+  }));
+
 test('modern: a car driven past the camera too fast is a crime it sees: half again, the police hurried, its kind flashing, a line', () =>
   run(true, async (vice, w) => {
     await putCar(vice, L, w, ROAD.x, ROAD.y, 0); // (facing east)
@@ -190,4 +263,142 @@ test('modern: a car driven past the camera too fast is a crime it sees: half aga
     for (let i = 1; i <= 10; i++) await pass(vice, L, w, JOY.UP, `on east, ${i} frames`);
     assert.equal(w.heat.points, CAMS.RECKLESS + CAMS.RECKLESS / 2, 'no more');
     assert.ok(w.cams.sawWait[SEER] > 0, 'the camera waits');
+  }, { drive: true }));
+
+test('modern: a bullet in a camera tampers with it: a crime, the police hurried, a line, and it is blind while it beeps, high and low', () =>
+  run(true, async (vice, w) => {
+    await putOnFoot(vice, L, w, STAND.x, STAND.y, 6); // (facing north, at the camera)
+    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `facing north, frame ${i}`);
+    await vice.write(L['status.ammo'], [3]);
+    w.pickups.ammo = 3;
+    await vice.write(L['police.chase_wait'], [200]);
+    w.traffic.chaseWait = 200;
+    await pass(vice, L, w, 0, 'armed');
+    assert.equal(w.cams.sees, SEER, 'seen by the camera');
+    const heard = beeps(w);
+    await pass(vice, L, w, JOY.FIRE, 'the shot');
+    assert.ok(w.people.bullets.some((b) => b.ticks && !b.own), 'a bullet');
+    let frame = 0;
+    while (!w.cams.alarm[SEER] && frame++ < 20) await pass(vice, L, w, 0, `the bullet flies, ${frame} frames`);
+    assert.ok(w.cams.alarm[SEER] > 0, `the camera tampered with, ${frame} frames on`);
+    assert.ok(w.people.bullets.every((b) => !b.ticks), 'the bullet spent on it');
+    assert.equal(w.cams.crime, CAMS.TAMPERING, 'a crime for 4');
+    assert.ok(w.assist.said in TAMPER_SAID, `a line of tampering (${w.assist.said})`);
+    const blind = camSeeing(STAND.x, STAND.y, (x) => x === SEER);
+    assert.equal(w.cams.sees, blind, 'the camera does not see while it beeps');
+    assert.notEqual(blind, SEER);
+    const points = w.heat.points, said = w.assist.said;
+    await pass(vice, L, w, 0, 'the crime added');
+    assert.equal(w.heat.points - points, CAMS.TAMPERING + (blind === CAMS.NONE_SEES ? 0 : CAMS.TAMPERING / 2), '4 heat');
+    assert.equal(w.traffic.chaseWait, 0, 'the next police car at once');
+    await pass(vice, L, w, 0, 'the line on the panel');
+    assert.equal((await readPanel(vice))[2], TAMPER_SAID[said], 'the line');
+    // The alarm: a beep at once, then high and low in turn every 8 and 7 frames, its look lit with the high ones.
+    assert.equal(w.cams.view[0], SEER, "kind A's camera on screen: this one");
+    assert.equal(heard[0]?.hi, 1, 'a high beep at once');
+    assert.equal(w.cams.shown[0], CAMS.LIT, 'lit with the beep');
+    await drawn(vice, w, 'drawn lit');
+    let lit = 0, all = 0;
+    for (frame = 1; w.cams.alarm[SEER] && frame <= CAMS.WAIL; frame++) {
+      await pass(vice, L, w, 0, `alarmed, ${frame} frames`);
+      if (!w.cams.alarm[SEER]) break;
+      assert.equal(w.cams.shown[0], w.cams.hi[SEER] ? CAMS.LIT : CAMS.UNLIT, `lit when high, ${frame} frames`);
+      assert.equal(w.cams.sees, blind, `blind, ${frame} frames`);
+      lit += w.cams.hi[SEER], all++;
+    }
+    assert.ok(lit > all / 3 && lit < (all * 2) / 3, `lit about half the time (${lit} of ${all})`);
+    assert.ok(heard.length >= 18 && heard.length <= 21, `a beep every 7 or 8 frames for 3 seconds (${heard.length})`);
+    assert.ok(heard.every((b, i) => b.hi === (i & 1 ? 0 : 1) && b.rate > 0), 'high and low in turn, heard');
+    assert.ok(w.assist.sound.cueAt === 0 || w.assist.sound.cueAt >= SOUND.WARBLE_AT, 'the warble, or done');
+    // Down, with a line.
+    assert.ok(w.cams.down[SEER] > CAMS.FIX - 10, `down for 2 minutes (${w.cams.down[SEER]})`);
+    for (let i = 1; i <= 2 && !(w.assist.said in DOWN_SAID); i++) await pass(vice, L, w, 0, `down, ${i} frames`);
+    assert.ok(w.assist.said in DOWN_SAID, `a line of going down (${w.assist.said})`);
+    assert.equal(w.cams.shown[0], CAMS.DOWN, 'its look: down');
+    await drawn(vice, w, 'drawn down');
+    assert.equal(w.cams.sees, blind, 'blind while down');
+    await assertPicture(vice, L, w, 'the camera down');
+    await screenshot(vice, 'screenshot-c128-cam-down.png');
+    await pass(vice, L, w, 0, 'after the picture');
+  }));
+
+test('modern: a camera down comes back up once its time is over and it is off screen', () =>
+  run(true, async (vice, w) => {
+    // Its time over (2 minutes, cut short), it waits to be off screen.
+    await setCam(vice, w, 'down', SEER, 3);
+    for (let i = 1; i <= 5; i++) await pass(vice, L, w, 0, `down, ${i} frames`);
+    assert.equal(w.cams.down[SEER], 1, 'over, but on screen');
+    assert.equal(w.cams.shown[0], CAMS.DOWN, 'still down');
+    await drawn(vice, w, 'drawn down');
+    assert.notEqual(w.cams.sees, SEER, 'blind');
+    await putOnFoot(vice, L, w, GONE.x, GONE.y, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `gone south, ${i} frames`);
+    assert.equal(w.cams.down[SEER], 0, 'back up');
+    await putOnFoot(vice, L, w, STAND.x, STAND.y, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `back, ${i} frames`);
+    assert.equal(w.cams.sees, SEER, 'it sees again');
+    assert.equal(w.cams.shown[0], w.cams.clock < CAMS.LIT_FOR ? CAMS.LIT : CAMS.UNLIT, 'and looks as it did');
+    await drawn(vice, w, 'drawn as it was');
+  }));
+
+test('modern: a new game after jail puts every camera back up, as the browser places them afresh', () =>
+  run(true, async (vice, w) => {
+    // The camera that sees STAND down for a while; another alarmed, and down after it (with its beeps and line).
+    const OTHER = SEER ? 0 : 1, THIRD = SEER > 1 ? 1 : 2;
+    await setCam(vice, w, 'down', SEER, 5000);
+    await setCam(vice, w, 'alarm', OTHER, 10);
+    // Busted with no money (police.test.mjs's copNear): jail, the game over.
+    w.money = 0;
+    await vice.write(L['status.money'], [0, 0, 0]);
+    await putOnFoot(vice, L, w, 200, 24, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `put there, ${i} frames`);
+    const cop = await putTrafficCar(vice, L, w, 0, { x: 230, y: 24, dir: 2, cruise: 0, col: 1 });
+    cop.cop = 1;
+    await vice.write(L['police.cop'], [1]);
+    await putHeat(vice, L, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
+    let i = 0;
+    while (w.downKind !== 'jail' && i < 400) await pass(vice, L, w, 0, `the officer comes, ${++i} frames`);
+    assert.equal(w.downKind, 'jail', `busted, and jail (${i} frames)`);
+    for (i = 1; i <= BUSTED.DOWN + 10; i++) await pass(vice, L, w, 0, `in jail, ${i} frames`);
+    assert.equal((await vice.read(L['police.paused'], 1))[0], 1, 'waiting for fire');
+    assert.deepEqual(w.cams.troubles, [SEER, OTHER], 'two down');
+    assert.ok(w.cams.down[SEER] > 0 && w.cams.down[OTHER] > 1 && !w.cams.alarm[OTHER], 'down, after the alarm');
+    // A report's wait on a third, and the wait for another line.
+    await vice.write(F['cams.saw_wait'] + THIRD, [150], 'ram01');
+    w.cams.sawWait[THIRD] = 150;
+    await vice.write(F['cams.line_wait'], [1000 & 255, 1000 >> 8], 'ram01');
+    w.cams.lineWait = 1000;
+    // Fire: a new game, every camera up and working (pass compares bank 1's bytes with the model's).
+    await pass(vice, L, w, JOY.FIRE, 'fire: a new game');
+    assert.equal(w.downKind, null, 'a new game');
+    for (const k of ['alarm', 'down', 'sawWait']) assert.ok(w.cams[k].every((n) => n === 0), `no ${k}`);
+    assert.deepEqual(w.cams.troubles, [], 'none down');
+    assert.ok(w.cams.lineWait <= CAMS.SAY_GAP, 'a line free (unless one sees the player now)');
+    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `the new game, ${i} frames`);
+    await assertPicture(vice, L, w, 'the new game, at the police station');
+    await pass(vice, L, w, 0, 'the new game, after the picture'); // (assertPicture stops partway into a pass)
+    await putOnFoot(vice, L, w, STAND.x, STAND.y, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `at the camera, ${i} frames`);
+    assert.equal(w.cams.sees, SEER, 'it sees again');
+    await drawn(vice, w, 'drawn up');
+  }));
+
+test('modern: a car driven into a camera fast enough tampers with it, once', () =>
+  run(true, async (vice, w) => {
+    // On the pavement south of it, driving north into it: fast enough, the camera's foot in the car's body.
+    await putCar(vice, L, w, RUN_UP.x, RUN_UP.y, NORTH);
+    await vice.write(L['police.chase_wait'], [200]);
+    w.traffic.chaseWait = 200;
+    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `in the car, ${i} frames`);
+    let frame = 0;
+    while (!w.cams.alarm[SEER] && frame++ < 150) await pass(vice, L, w, JOY.UP, `driving north, ${frame} frames`);
+    assert.ok(w.cams.alarm[SEER] > 0, `the camera tampered with, ${frame} frames in`);
+    const y = w.car.y >> 8;
+    assert.ok(Math.abs(y - CAM.y) <= CAMS.NEAR, `at the camera (${y})`);
+    for (let i = 1; i <= 2 && w.heat.points < CAMS.TAMPERING; i++) await pass(vice, L, w, JOY.UP, `on, ${i} frames`);
+    assert.ok(w.heat.points >= CAMS.TAMPERING, `the crime added (${w.heat.points})`);
+    assert.equal(w.traffic.chaseWait, 0, 'the police hurried');
+    // On through it: alarmed already, so no more.
+    for (let i = 1; i <= 10; i++) await pass(vice, L, w, JOY.UP, `through it, ${i} frames`);
+    assert.equal(w.cams.pending, 0, 'tampered with once');
   }, { drive: true }));

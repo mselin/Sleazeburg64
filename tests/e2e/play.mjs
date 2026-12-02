@@ -173,16 +173,16 @@ export class World {
   step(bits, late = 0) {
     this.pass(bits);
     const cams = this.cams;
-    if (cams) {
-      cams.done(this.heat);
-      for (let i = 0; i < late; i++) cams.frame();
+    if (cams) cams.done(this.heat);
+    if (this.assist) this.assist.step(this, late); // (its late frames have the cameras' too, after the sounds')
+    else if (cams) {
+      for (let i = 0; i < late; i++) cams.frame(this);
+      if (cams.modern) {
+        cams.watch(this, null);
+        this.car.fast = 0x80;
+      }
     }
-    if (this.assist) this.assist.step(this, late);
-    else if (cams?.modern) {
-      cams.watch(this, null);
-      this.car.fast = 0x80;
-    }
-    cams?.frame();
+    cams?.frame(this);
   }
   pass(bits) {
     if (this.paused && --this.paused) return; // (busted or wasted: the pause, everything still)
@@ -500,13 +500,14 @@ export class World {
   /**
    * police.jail_io, after busted: the new game's city as at the start: no traffic and no one about (they come as
    * ever), no car left, nothing dropped, and the pickups placed again in init's order (pickups.place_all), from
-   * where the random numbers are.
+   * where the random numbers are. On Sleazeburg128, the cameras put up afresh (cams.renew).
    */
   freshCity() {
     const { traffic, people, pickups } = this;
     for (const c of traffic.cars) c.on = 0;
     traffic.mine = 0xff;
     for (const p of people?.people ?? []) p.on = 0;
+    this.cams?.renew();
     if (!pickups) return;
     for (const d of pickups.drops) d.kind = PICKUPS.AWAY;
     for (let i = PICKUPS.COUNT - 1; i >= 0; i--) pickups.place(i);

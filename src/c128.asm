@@ -94,6 +94,7 @@ to              sta GAME_HOME,x
                 bne -
                 sta MMU_LOAD_C          ; RAM bank 1, with I/O: emergency braking's tables, made from the game's
                 jsr brakes.init         ; (car.sine and its axes, in the common bottom, where it now is)
+                jsr cams.init           ; (the cameras' tiles)
                 sta MMU_LOAD_A          ; I/O at $d000 again, as the game starts
                 jmp game.start
                 .endlogical
@@ -235,7 +236,8 @@ PACK_BANK1      = $d000 - BANK1_PAGES * 256 ; where to_bank1 copies the packed p
                 .cerror bank1_top > PACK_BANK1, "what is unpacked in RAM bank 1 runs into the packed copy"
                 .cerror PACK_BANK1 < BANK1_AT, "the packed copy in RAM bank 1 runs into its start"
 .endif
-                .cerror bank1_top > brakes.q_lo, "bank 1 runs into the tables braking's init makes (src/brakes.asm)"
+                .cerror bank1_top > brakes.d_cols, "bank 1 runs into the tables braking's init makes (src/brakes.asm)"
+                .cerror brakes.low_end > BANK1_AT, "braking's quarter squares run into bank 1's code (src/brakes.asm)"
                 .cerror image + PAGES * 256 > COPY_AT, "the game is copied from where the mover is"
                 .cerror game.file_end - GAME_HOME != image_end - image, "the game file is not the game"
                 .cerror to_bank1_end - to_bank1 > 255, "the copy to bank 1 is more than take can copy to COMMON_AT"

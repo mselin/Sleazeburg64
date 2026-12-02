@@ -229,7 +229,8 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     or a patrol car near, it is 4 heat, at most once every 3 seconds (150 frames, counted only in the frames
     that look: with heat, or on a pavement), with one of the design's four lines from the police (the
     passers-by's random numbers pick it), unless the heat goes up a level and says so itself. Even with no
-    heat a patrol car sees it, so twice makes heat 1. The GAGGLE cameras' part is still to come.
+    heat a patrol car sees it, so twice makes heat 1. The GAGGLE cameras' part is Sleazeburg128's, on modern
+    (#175).
   - **The paint shop, PAINT & PRAY** (done, the rule): at the wheel within 16 pixels of it either way (where
     the browser game has it, its PAINT) with heat, at most every 4 seconds: with $200 or more, $200 less, no
     heat, and a new colour at random (from the traffic's eight; a police car stays white), PAINT & PRAY: NEW
@@ -269,6 +270,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     Ramming or shooting one sets off its alarm, which reports the tampering; then it goes dark until the city
     puts it back up. Each of these has its own status lines. See "GAGGLE cameras" under the design's
     [Heat and the police](https://github.com/mselin/gta-c64/blob/main/specs/design.md#heat-and-the-police).
+    The cameras are modern's, so the C64 version has none; Sleazeburg128 has them on modern (#175, done).
   - **Changed in the browser game: the police helicopter** (mselin/gta-c64#83, #95). At heat 5 a police
     helicopter comes in from out of sight and follows the player over buildings and water, faster than any car, so
     it cannot be shaken off. It never lands, shoots or arrests: it lights the player up with a ring of yellow
@@ -510,7 +512,8 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   start, as the browser game does: no traffic and no one about (they come as ever), no car left, nothing
   dropped, and the pickups placed again in the order start places them (`police.jail_io`, `fresh_city`,
   `pickups.place_all`). The C64 has no jobs, so there is nothing to set up for them. The room came from the
-  packed copy's home and shared code (`docs/NOTES.md`, the fresh city).
+  packed copy's home and shared code (`docs/NOTES.md`, the fresh city). On Sleazeburg128 the GAGGLE cameras
+  are put back up too (#223, `cams.renew`).
 - **The new game after jail starts as a game starts** (#225): two things still differ from the browser game,
   whose new game is a whole new start (`resetGame` then `startGame` in mselin/gta-c64's `js/game.js`). Big Honk
   goes back to the west bank at (808, 840), as the design's
@@ -774,9 +777,15 @@ copy the whole game, and every later fix to classic would be made twice. Its pag
   under each underside), and takes columns from the middles of the stripes either side to make room. Sleazeburg
   64's picture is unchanged. If the browser game's picture changes, the plaque must still be where
   `tools/logo128.mjs` expects it (x 38-108, y 123-152 of the picture).
-- **The modern difficulty** (#175): the setting on the title page, cursed driver assistance, car alarms, the
-  GAGGLE cameras and the scooter riders, from the design. Much of it was built here once and taken out again by
-  #123 (see below), and can come back under `C128=1`.
+- **The modern difficulty** (#175). Done (2 December 2026), in VICE's x128 only: the title page's DIFFICULTY
+  line with its D key (classic where a visit starts), and on modern the design's scooter riders, cursed driver
+  assistance (anti-theft, lane assist and emergency braking, with their status lines), car alarms with their
+  hazard lights, and the 17 GAGGLE cameras (sight, reports, reckless driving, the heat held while one watches,
+  tampering, the alarm, down and back up). It runs in RAM bank 1, carried packed, and the main loop goes on at
+  2 MHz in the border (#207). The C64 build has none of it, and its program file is unchanged. How it is built,
+  and where it differs from the browser game: `docs/NOTES.md`, "Sleazeburg128's modern difficulty".
+  Still to check: by ear (#212), by eye (#215, #218), a late frame getting out just after a screen swap (#205),
+  and all of it on a real C128.
 - **The radio** (#176). Done in its first form (1 December 2026), in VICE's x128 only.
   - **What it does**: several tunes to tune between in a car, as the browser game's stations, with the
     panel's `RADIO` line. The keys are the browser game's: R the next station, N the next tune, M music off

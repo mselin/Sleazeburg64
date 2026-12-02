@@ -16,7 +16,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # A run takes about 11 minutes, most of it the emulator tests; a slow runner once needed more than 15
+    # (main at 6ee1310), so the limit leaves room for that and still stops a hung emulator.
+    timeout-minutes: 25
     steps:
       # Actions are pinned to the commit of a release, so a moved tag cannot change what runs; the comment
       # says which release, and Dependabot keeps them up to date (.github/dependabot.yml).

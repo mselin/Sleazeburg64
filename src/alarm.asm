@@ -20,6 +20,12 @@
 ; (src/dial.asm: the player's, or the slot it was left in, which got and park keep); the alarm ends when that
 ; slot's car is gone, flooded or another, and with it alarm_car. 350 frames in, if the player is nearer than 300
 ; pixels to it, the status line has a word on it: a stolen police car's, or one of six at random.
+;
+; warble is a GAGGLE camera's alarm (src/cams.asm calls it, after frame, on its beats): a beep of 1700 Hz or
+; 1300 Hz, a pulse wave, as loud as loudness says for the player's distance from the camera. It is a step script
+; like the chime's, in RAM after the beeps', its pitch and envelope written in before it starts: a hard restart
+; of two frames, the gate on for one, then four of its release. It does not cut a chime or the beeps short, but
+; a new chime or beeps cuts it; the car alarm counts on under it, silent, as under them.
 
 sounds          .block
 SID             = $d400
@@ -137,16 +143,7 @@ distance        lda #0                  ; q(|dx|) + q(|dy|): a quarter of the di
                 sbc PLAYER_AT + 3
                 jsr add_q
                 bcs far
-                ldx #0                  ; ... and how many of the steps it is past
--               lda sum
-                cmp lim_lo,x
-                lda sum + 1
-                sbc lim_hi,x
-                bcc +
-                inx
-                cpx #len(LIMITS)
-                bne -
-+               lda rates,x
+                jsr loudness            ; ... and how loud by the steps it is past
                 sta rate
                 lda sum
                 cmp #<SAY_NEAR
@@ -182,6 +179,55 @@ saying          lda due                 ; 7 seconds in: its word, when assist ha
                 adc #MSG_ALARM
                 sta assist.msg
 said            rts
+
+; The attack rate for sum (a quarter of the distance squared): by how many of the steps of 20 pixels it is past,
+; 0 out of hearing.
+loudness        ldx #0
+-               lda sum
+                cmp lim_lo,x
+                lda sum + 1
+                sbc lim_hi,x
+                bcc +
+                inx
+                cpx #len(LIMITS)
+                bne -
++               lda rates,x
+                rts
+
+; A GAGGLE camera's beep (src/cams.asm): A the attack rate (loudness's, not 0), X 1 high, 0 low. Not over a
+; chime or the beeps; from the next frame on.
+warble          ldy cue_at
+                beq +
+                cpy #WARBLE_AT
+                bcc warbled             ; (a chime or the beeps)
++               tay
+                lda warble_lo,x
+                sta CAM_BEEP + 1
+                sta CAM_BEEP + 7
+                sta CAM_BEEP + 13
+                lda warble_hi,x
+                sta CAM_BEEP + 2
+                sta CAM_BEEP + 8
+                sta CAM_BEEP + 14
+                tya                     ; the attack as loud as it is near ...
+                asl a
+                asl a
+                asl a
+                asl a
+                sta CAM_BEEP + 9
+                sta CAM_BEEP + 15
+                cpy #RELEASE            ; ... and the release no quicker
+                bcs +
+                ldy #RELEASE
++               tya
+                ora #$f0
+                sta CAM_BEEP + 10
+                sta CAM_BEEP + 16
+                lda #WARBLE_AT
+                sta cue_at
+                lda #0
+                sta cue_left
+warbled         rts
 
 ; A quarter of the square of the difference A (high byte), dlo (low byte), rounded down, added to sum. C set if
 ; 512 or more, or the sum past 65535.
@@ -453,9 +499,17 @@ BEEPS_AT        = * - scripts           ; ... braking's: three high beeps, a pul
                 .byte stage(1, 1760, $22, $92, PULSE | 1)
                 .byte stage(4, 1760, $22, $92, PULSE)
                 .byte stage(0, 0, 0, 0, 0)
+WARBLE_AT       = * - scripts           ; ... and a GAGGLE camera's beep (warble writes its pitch and envelope)
+CAM_BEEP        = scripts + WARBLE_AT
+                .byte stage(2, 1700, $00, $00, PULSE)
+                .byte stage(1, 1700, $00, $f0, PULSE | 1)
+                .byte stage(4, 1700, $00, $f0, PULSE)
+                .byte stage(0, 0, 0, 0, 0)
                 .cerror * - scripts > 256, "the scripts are past what Y reaches"
 pitch_lo        .byte <pitch(850), <pitch(1250) ; the alarm's: low, high
 pitch_hi        .byte >pitch(850), >pitch(1250)
+warble_lo       .byte <pitch(1300), <pitch(1700) ; the cameras': low, high
+warble_hi       .byte >pitch(1300), >pitch(1700)
 
 lim_lo          .byte <LIMITS           ; the steps of 20 pixels, then hearing
 lim_hi          .byte >LIMITS
