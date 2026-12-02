@@ -1117,6 +1117,21 @@ no_officer      rts
                 .send
 
                 .section io_late        ; (under the I/O area too: main.asm)
+; The rest of jail_io's fresh city (A = 0, X = $ff).
+fresh_city
+.if CROWD != 0
+                ldx #CROWD - 1
+-               sta people.on,x
+                dex
+                bpl -
+.endif
+                stx traffic.mine        ; ($ff: no car left)
+                txa
+                ldx #pickups.DROPS - 1
+-               sta pickups.dkind,x     ; (AWAY)
+                dex
+                bpl -
+                jmp pickups.place_all
 ; The heat for a police car taken from its officer (foot.take_io, through the gate): 16, and with heat below 2,
 ; enough for 2 in the one rise (mselin/gta-c64#126). In A. On Sleazeburg128, 16 for heat_a to boost if a camera
 ; sees it, and the least it adds, boosted or not, in cam_least (status.asm's boost).
@@ -1385,14 +1400,7 @@ down            lda second
                 bpl aimed
                 ldy #6
 aimed           ldx bullet
-                lda gun.vx_lo,y
-                sta gun.vxl,x
-                lda gun.vx_hi,y
-                sta gun.vxh,x
-                lda gun.vy_lo,y
-                sta gun.vyl,x
-                lda gun.vy_hi,y
-                sta gun.vyh,x
+                jsr gun.set_v
                 jsr people.rnd          ; the next shot
                 and #31
                 clc
@@ -1501,6 +1509,16 @@ pay             sed
 billed          ldy #9
                 ldx said
                 jmp put_at
+; In jail, after fire, a new game in a fresh city, as at the start (back_io): busted, then no traffic and no one
+; about (they come as ever), nothing dropped, and the pickups somewhere new (pickups.place_all). In three
+; pieces, where there is room: here, in io_late and at MORE_CODE.
+jail_io         jsr busted_io
+                lda #0
+                ldx #SLOTS - 1
+-               sta traffic.on,x
+                dex
+                bpl -
+                jmp fresh_city
 ; Back from the pause (downed, the gate): busted, at the police station; wasted, full health, and the
 ; hospital's bill of $500, at the hospital, or with less than the bill, at the police station, the hospital
 ; having handed them to the police; and in jail, after fire, a new game: full health, at the police station (the
@@ -1510,7 +1528,7 @@ back_io         lda down_kind
                 ldx #100
                 stx status.hp
                 lsr
-                bcc busted_io           ; (jail)
+                bcc jail_io             ; (jail)
                 jsr cant_pay
                 bcs pay
 busted_io       lda foot.on             ; (on foot already: straight to the station)
@@ -1561,14 +1579,7 @@ put_at          stx said
                 inx
                 cpx #4
                 bne -
-                lda foot.pos + 1        ; (and where the window follows them to, this frame too)
-                sta player_at
-                lda foot.pos + 2
-                sta player_at + 1
-                lda foot.pos + 4
-                sta player_at + 2
-                lda foot.pos + 5
-                sta player_at + 3
+                jsr foot.at_foot        ; (and where the window follows them to, this frame too)
                 ldx said
                 jmp status.say
 place           .function px, py        ; pos + 1 to + 5 (pos + 3, a fraction: 0), then cam_lo to cam_hi + 1

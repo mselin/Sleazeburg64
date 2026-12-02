@@ -957,19 +957,15 @@ packed_start    = *
                 .endv
 packed_bytes    .binary PACK_FILE
 packed_end
-.if C128 != 0                           ; Sleazeburg128: it is moved a page at a time and must end by $ff00 (the
-PACK_HOME       = MMU_CR - (packed_end - packed_start + 255) / 256 * 256 ; MMU's), so it may overlap the end of
-                                        ; where it unpacks to. Unpack writes there only once it has read all but
-                                        ; about as many packed bytes (at most 129 for every 128: tools/pack.mjs).
+PACK_HOME       = (COPY_END - (packed_end - packed_start)) & $ff00 ; where start moves it, a page at a time, to
+                                        ; unpack it: as high as it goes, so it may overlap the end of where it
+                                        ; unpacks to. Unpack writes there only once it has read all but about as
+                                        ; many packed bytes (at most 129 for every 128: tools/pack.mjs). The C64's
+                                        ; is in RAM that is free until the code is copied up after it (over the
+                                        ; title page's code and picture, which are done with by then).
 .if program_end > PACK_HOME             ; (with no overlap there is nothing to check, and 64tass's addresses
                 .cerror (program_end - PACK_HOME) * 129 / 128 + 2 > packed_end - packed_start, "what is unpacked catches up with the packed copy"
 .endif                                  ; have no negative difference)
-.else
-PACK_HOME       = (program_end + 255) & $ff00 ; where start moves it to unpack it: clear of where it unpacks to, in
-                                        ; RAM that is free until the code is copied up after it (over the title
-                                        ; page's code and picture, which are done with by then)
-                .cerror program_end > PACK_HOME, "what is unpacked runs into the packed copy"
-.endif
                 .cerror PACK_HOME + (packed_end - packed_start) > COPY_END, format("%d over: ", PACK_HOME + (packed_end - packed_start) - COPY_END) .. "the packed copy runs into the interrupt vectors"
                                         ; (past $d000 it is in the RAM under the I/O area and the KERNAL, which the
                                         ; code copied up there only takes once it has been unpacked)

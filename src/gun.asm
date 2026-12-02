@@ -96,14 +96,7 @@ fire_io         lda people.punch_left
                 lda high
                 adc foot.pos + 5
                 sta yh,x
-                lda vx_lo,y
-                sta vxl,x
-                lda vx_hi,y
-                sta vxh,x
-                lda vy_lo,y
-                sta vyl,x
-                lda vy_hi,y
-                sta vyh,x
+                jsr set_v
 scare           lda foot.pos + 1        ; anyone within SCARE_SHOT of the player runs
                 sta people.cx
                 lda foot.pos + 2
@@ -325,5 +318,18 @@ vxh             .fill BULLETS, 0
 vyl             .fill BULLETS, 0
 vyh             .fill BULLETS, 0
 bullet_end
+                .send
+                .section io_code        ; (where there is room, also under the I/O area: main.asm)
+; Bullet X's speed, the way Y of the eight (fire, and police.aim_io).
+set_v
+                lda vx_lo,y
+                sta vxl,x
+                lda vx_hi,y
+                sta vxh,x
+                lda vy_lo,y
+                sta vyl,x
+                lda vy_hi,y
+                sta vyh,x
+                rts
                 .send
                 .bend

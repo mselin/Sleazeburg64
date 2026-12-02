@@ -477,6 +477,14 @@ pay             sty mid_hi
                 .send
 
                 .section pickups_more   ; (where there is room: waiting.asm)
+; Place them all again, in the order init does (police.fresh_city, under the I/O area).
+place_all       ldx #COUNT - 1
+-               stx who
+                jsr place_io
+                ldx who
+                dex
+                bpl -
+                rts
 ; The near ones: picked up if the player is on one; else listed for the multiplexer if in sight, after the
 ; passers-by, as a car's sprite (traffic.show), a pixel lower every other quarter second.
 show            lda player_at           ; the player's tile, for a quick look at whether they can be on one
