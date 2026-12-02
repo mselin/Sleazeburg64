@@ -192,8 +192,32 @@ init            lda #0                  ; q(n) = q(n - 1) + n / 2 ...
 ; The cells: bit Qx & 7 of byte Qy of page Qx / 8 set if the box with its top left corner in cell Qx, Qy (8
 ; pixels square: the point less 4 each way, by 8) touches a wall or the city's edge. Its 9 pixels across touch
 ; tiles Qx / 2 and (Qx + 1) / 2, and down, rows Qy / 2 and (Qy + 1) / 2 (car.box's, from the tiles' walls,
-; wall_bits). A page at a time: its 8 cells across touch 5 tiles, 4 page to 4 page + 4.
-                lda #0
+; wall_bits, unpacked first from walls_rle). A page at a time: its 8 cells across touch 5 tiles, 4 page to
+; 4 page + 4.
+unpack          jsr rle_get
+                cmp #RLE_ESC
+                bne rle_lit
+                jsr rle_get             ; a run: its length (0: the end) ...
+                tax
+                beq unpacked
+                jsr rle_get             ; ... and its byte
+-               jsr rle_put
+                dex
+                bne -
+                beq unpack
+rle_lit         jsr rle_put             ; a byte as it is
+                jmp unpack
+rle_get         lda walls_rle           ; (the next packed byte)
+                inc rle_get + 1
+                bne +
+                inc rle_get + 2
++               rts
+rle_put         sta wall_bits           ; (A to the next of wall_bits; A and X kept)
+                inc rle_put + 1
+                bne +
+                inc rle_put + 2
++               rts
+unpacked        lda #0
                 sta page_g
 cell_page       lsr a                   ; the walls' bytes for the page's tiles, 8 tiles to a byte
                 tax
@@ -2159,12 +2183,32 @@ bit_at          .function tr, tc, j     ; bit j, for the tile in row tr, column 
                 .endf wall(tr, tc + j) ? 1 << j : 0
 four            .function tr, tc        ; four tiles' bits, from column tc
                 .endf bit_at(tr, tc, 0) | bit_at(tr, tc, 1) | bit_at(tr, tc, 2) | bit_at(tr, tc, 3)
-wall_bits
+; They are run-length packed here (init unpacks them to wall_bits): a run of 3 to 255 of a byte, or the byte
+; RLE_ESC itself, as RLE_ESC, its length, the byte; other bytes as they are; RLE_ESC, 0 at the end.
+RLE_ESC         = $ff
+WALL_LIST       := []
                 .for k := 0, k < 13, k += 1
                 .for r := 0, r < MAP_SIZE, r += 1
-                .byte four(r, 8 * k) | four(r, 8 * k + 4) << 4
+WALL_LIST       ..= [four(r, 8 * k) | four(r, 8 * k + 4) << 4]
                 .next
                 .next
+WALL_LIST_END   := WALL_LIST .. [-1]    ; (no byte is -1: the end of a run)
+walls_rle
+rle_i           := 0
+                .while rle_i < len(WALL_LIST)
+rle_v           := WALL_LIST[rle_i]
+rle_n           := 1
+                .while WALL_LIST_END[rle_i + rle_n] == rle_v && rle_n < 255
+rle_n           += 1
+                .next
+                .if rle_n >= 3 || rle_v == RLE_ESC
+                .byte RLE_ESC, rle_n, rle_v
+                .else
+                .byte WALL_LIST[rle_i:rle_i + rle_n]
+                .endif
+rle_i           += rle_n
+                .next
+                .byte RLE_ESC, 0
                 .cerror 4 * (CELL_PAGES - 1) + 4 >= 13 * 8, "the tiles' walls are too narrow for the cells"
 
 ; ---------- variables ----------
@@ -2311,6 +2355,8 @@ shr3            .fill 256               ; the shifts, by the byte (from a page)
 shr5            .fill 256
 shl3            .fill 256
 shl5            .fill 256
+wall_bits       .fill 13 * MAP_SIZE     ; the tiles' walls (unpacked from walls_rle)
+virtual_end
                 .endv
-                .cerror shl5 + 256 > $d000, "the quarter squares, the cells and the shifts run into I/O"
+                .cerror virtual_end > $d000, "the quarter squares, the cells, the shifts and the walls run into I/O"
                 .bend

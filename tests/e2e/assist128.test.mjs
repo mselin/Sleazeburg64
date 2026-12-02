@@ -19,7 +19,7 @@ import { World, missed, pass, putCar, putTrafficCar } from './play.mjs';
 import { P, putPerson, setRiders } from './people-model.mjs';
 import { Rnd } from './traffic-model.mjs';
 import { B } from './brakes-model.mjs';
-import { C } from './car-model.mjs';
+import { C, box } from './car-model.mjs';
 import { readPng, title128 } from '../../tools/picture.mjs';
 
 const THEFT = 'ANTI-THEFT ENGAGED: ENGINE IMMOBILISED', NO = 'THE IMMOBILISER SAYS NO', LANE = 'CURSED LANE ASSIST TOOK OVER';
@@ -273,6 +273,24 @@ test('the traffic on modern: every police car has anti-theft, and about one car 
     const aeb = others.filter((c) => c.assist & 0x40).length / others.length;
     assert.ok(aeb > 0 && aeb < 0.5, `some other cars have emergency braking, not most (${aeb.toFixed(2)})`);
     assert.deepEqual(late, [], 'no frame was late');
+  }));
+
+test('the walls the look sees: unpacked in bank 1 at the start, every cell of the city as car.box finds it', () =>
+  run(quiet, false, async (vice, w, L, F) => {
+    // brakes.init unpacks the tiles' walls (walls_rle) and makes the cells from them: bit Qx & 7 of byte Qy of page
+    // Qx / 8 set if the box with its top left corner anywhere in the 8-pixel cell Qx, Qy touches a wall or the edge.
+    const across = 2 * 98, cells = await vice.read(F['brakes.cells'], Math.ceil(across / 8) * 256, 'ram01');
+    let walls = 0;
+    for (let qy = 0; qy < across; qy++) {
+      for (let qx = 0; qx < across; qx++) {
+        const got = (cells[(qx >> 3) * 256 + qy] >> (qx & 7)) & 1;
+        const meant = box(8 * qx + 4, 8 * qy + 4);
+        assert.equal(box(8 * qx + 11, 8 * qy + 11), meant, `the same across cell ${qx}, ${qy}`);
+        assert.equal(got, +meant, `cell ${qx}, ${qy}`);
+        walls += got;
+      }
+    }
+    assert.ok(walls > 1000 && walls < across * across - 1000, `walls and streets both (${walls})`);
   }));
 
 test('emergency braking: driven at the edge of the city, it sees it, brakes to a stop short of it with its message, and the gas held then does nothing; let go of and pressed again it goes, and brakes again; getting out ends it', () =>
