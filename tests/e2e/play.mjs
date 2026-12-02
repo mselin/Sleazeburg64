@@ -10,7 +10,7 @@ import { Honk, readHonk } from './honk-model.mjs';
 import { F, Player, readPlayer } from './foot-model.mjs';
 import { waterStep } from './water-model.mjs';
 import { G, P, People, inSight, readPeople, WALL } from './people-model.mjs';
-import { Pickups, readPickups } from './pickups-model.mjs';
+import { K as PICKUPS, Pickups, readPickups } from './pickups-model.mjs';
 import { H, Heat, readHeat } from './heat-model.mjs';
 import { Heli, readHeli } from './heli-model.mjs';
 import { Assist, assistState, readAssist } from './assist-model.mjs';
@@ -493,10 +493,23 @@ export class World {
     const { traffic, player, car } = this;
     if (this.downKind === 'jail' || (this.downKind === 'wasted' && this.money < 500)) this.hp = 100; // (a new game; the hospital hands them to the police)
     else if (this.downKind === 'wasted') return this.billed();
-    {
-      if (!player.on) player.out(traffic, Player.place(traffic), [car.px, car.py], 0);
-      return this.putAt(BUSTED.STATION, true);
-    }
+    if (!player.on) player.out(traffic, Player.place(traffic), [car.px, car.py], 0);
+    this.putAt(BUSTED.STATION, true);
+    if (this.downKind === 'jail') this.freshCity();
+  }
+  /**
+   * police.jail_io, after busted: the new game's city as at the start: no traffic and no one about (they come as
+   * ever), no car left, nothing dropped, and the pickups placed again in init's order (pickups.place_all), from
+   * where the random numbers are.
+   */
+  freshCity() {
+    const { traffic, people, pickups } = this;
+    for (const c of traffic.cars) c.on = 0;
+    traffic.mine = 0xff;
+    for (const p of people?.people ?? []) p.on = 0;
+    if (!pickups) return;
+    for (const d of pickups.drops) d.kind = PICKUPS.AWAY;
+    for (let i = PICKUPS.COUNT - 1; i >= 0; i--) pickups.place(i);
   }
   /** police.back_io, wasted with the bill paid: full health, $500 less, at the hospital. */
   billed() {

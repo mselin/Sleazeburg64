@@ -201,6 +201,17 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     bytes longer, so it ran 9 into `PEOPLE_FRAMES`: on the C64, `gun.own`, `who` and `high` went to `tile_room5`
     and `police.io_open` to `tile_room2` (both now full), which leaves `low_code` 12 bytes, 2 in the autopilot
     build.
+  - The fresh city for the new game (2 December 2026, #219) needed about 50 bytes more. The packed copy now
+    sits as high as it goes (`PACK_HOME = (COPY_END - size) & $ff00`, the C64's and Sleazeburg128's alike), so
+    it may overlap the end of where it unpacks to (a `.cerror` checks the margin) and stops limiting the
+    unpacked size. Three copies of the same few loads and stores became one each: `people.q_is_n` (with
+    `far_car`, moved to `people_high`), `foot.at_foot` (in `car_more`: `where` and `police.station_at`) and
+    `gun.set_v` (in `io_code`: `fire` and `police.aimed`); and the heat's cap in `status.heat_a` is one
+    subtraction. The reset is in three pieces: `police.jail_io` (`io_code`: busted, then no traffic),
+    `fresh_city` (`io_late`: no one about, no car left, nothing dropped) and `pickups.place_all` (`MORE_CODE`,
+    placing them all again in `init`'s order). The car radio's page and the tile tables' pages have no room
+    left for it. Left: `io_code` 1 byte (12 in Sleazeburg128), the texts 5 (3), `MORE_CODE` 1 (1), `HIGH_CODE`
+    1 (0).
   - Officer down (28 November 2026, #8) needed about 150 bytes where there were few, so the inits that start
     runs once moved into three places written only later: the police cars' frames at `COP_FRAMES` (`$0f80`,
     128 bytes, written only once a lit car's frame is made there: `status.init`, `people.init` and `gun.init`,
@@ -399,7 +410,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     `$ff00` fit, `car.grip_of`, `status.m18` and (C128 only) traffic's `lanes` and `colours` (into `low_code`)
     moved; the C64 build's bytes in `TOP_CODE` are in another order for it, the same code.
   - `COPY_END` (`$ff00`, or `$fffa` on the C64) is where what start copies, and the packed copy, must end. The
-    packed copy's home is `PACK_HOME = $ff00` less its pages: it may overlap the end of where it unpacks to, as
+    packed copy's home is `PACK_HOME = (COPY_END - size) & $ff00`: it may overlap the end of where it unpacks to, as
     the unpacker writes there only once it has read all but about as many bytes (a `.cerror` checks the margin).
   - The title picture goes the other way round (`tools/picture.mjs`, `layout(koala, true)`; `title128.bin`):
     the bitmap at `$c000` and the screen and colours at `$e000`, as a bitmap at `$e000` would reach `$ff00`.

@@ -1150,9 +1150,22 @@ far_from        sec
                 rts
 
                 .section people_high    ; (where there is room: waiting.asm)
-; C set if a car's body takes in the point nx, ny (as ahead leaves it), unless person who is under that car
-; already (then they can walk out); bx, by its middle. A car that flooded is out of the way.
-car_in_way      lda nx
+; C set if the difference A (high), Y (low) is more than CAR_LONG either way.
+far_car         sta body_x              ; (spare)
+                tya
+                clc
+                adc #CAR_LONG
+                tay
+                lda body_x
+                adc #0
+                bne +
+                cpy #2 * CAR_LONG + 1
+                rts
++               sec
+                rts
+; The point nx, ny to qx, qy (car_in_way, and back after each car).
+q_is_n
+                lda nx
                 sta qx
                 lda nx + 1
                 sta qx + 1
@@ -1160,6 +1173,10 @@ car_in_way      lda nx
                 sta qy
                 lda ny + 1
                 sta qy + 1
+                rts
+; C set if a car's body takes in the point nx, ny (as ahead leaves it), unless person who is under that car
+; already (then they can walk out); bx, by its middle. A car that flooded is out of the way.
+car_in_way      jsr q_is_n
                 ldx #SLOTS - 1
 next_car        stx car_no
                 lda traffic.on,x
@@ -1227,19 +1244,6 @@ blocked_way     sec
                 rts
                 .send
                 .section people_more    ; (and here: waiting.asm)
-; C set if the difference A (high), Y (low) is more than CAR_LONG either way.
-far_car         sta body_x              ; (spare)
-                tya
-                clc
-                adc #CAR_LONG
-                tay
-                lda body_x
-                adc #0
-                bne +
-                cpy #2 * CAR_LONG + 1
-                rts
-+               sec
-                rts
 ; C set if person who is not within the same body as the point was (limits in body_x, body_y).
 under           ldx who
                 lda xl,x
@@ -1254,14 +1258,7 @@ under           ldx who
                 ldy body_y
                 jsr in_body
                 php                     ; and the point back, for the next car
-                lda nx
-                sta qx
-                lda nx + 1
-                sta qx + 1
-                lda ny
-                sta qy
-                lda ny + 1
-                sta qy + 1
+                jsr q_is_n
                 plp
                 rts
 ; C clear if qx, qy is within A across and Y down of bx, by.

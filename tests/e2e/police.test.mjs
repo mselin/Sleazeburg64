@@ -9,7 +9,7 @@ import { ARROW_SPRITE, CAR_SPRITE, SIGN_SPRITE, arrowFrame, assemble, readPanel,
 import { LIGHT_BLUE, LIGHT_RED, LIT_SPRITES, OVER, plan } from './traffic-model.mjs';
 import { BUSTED, HURT, OFFICERS, PAINT, RAM, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { P, putPerson } from './people-model.mjs';
-import { DONUT } from './pickups-model.mjs';
+import { DONUT, K as PICKUPS } from './pickups-model.mjs';
 import { JOY } from './vice.mjs';
 import { H, putHeat } from './heat-model.mjs';
 
@@ -272,6 +272,12 @@ async function jailTillFire(vice, w) {
   assert.equal((await vice.read(Q['status.ammo'], 1))[0], 0, 'no ammo');
   assert.equal((await vice.read(Q['status.knife'], 1))[0], 0, 'no knife');
   assert.equal(w.heat.level, 0, 'no heat');
+  // A fresh city, as at the start (mselin/Sleazeburg64#219): no traffic, no car left, no one about, nothing
+  // dropped, and the pickups placed again (as the model has them: pass compares them).
+  assert.deepEqual([...(await vice.read(Q['traffic.on'], w.traffic.n))], Array(w.traffic.n).fill(0), 'no traffic');
+  assert.equal((await vice.read(Q['traffic.mine'], 1))[0], 0xff, 'no car left');
+  assert.deepEqual([...(await vice.read(Q['people.on'], w.people.people.length))], Array(w.people.people.length).fill(0), 'no one about');
+  assert.deepEqual([...(await vice.read(Q['pickups.dkind'], PICKUPS.DROPS))], Array(PICKUPS.DROPS).fill(PICKUPS.AWAY), 'nothing dropped');
   for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `the new game, ${i} frames`);
   await assertPicture(vice, Q, w, 'the new game, at the police station');
 }
