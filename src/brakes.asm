@@ -2172,9 +2172,10 @@ spread                                  ; touches tile j, cell 2 j + 1 tiles j a
                 .byte spread_of(w)
                 .next
 ; The tiles' walls: bit j of byte k * 98 + r set for the tile in row r, column 8 k + j, if it is a wall (car.asm's
-; tile_kind, WALL, from the map and tiles the game is built from) or off the map.
-MAP             = binary("map.bin")
-KIND            = binary("tiles.bin", game.BRAKES_KIND_AT, 256)
+; tile_kind, WALL, from the map and tiles the game is built from: main.asm's CITY_MAP_FILE and CITY_TILES_FILE,
+; Sleazeburg128's) or off the map.
+MAP             = binary(game.CITY_MAP_FILE)
+KIND            = binary(game.CITY_TILES_FILE, game.BRAKES_KIND_AT, 256)
 off_map         .function tr, tc
                 .endf tr < 0 || tr >= MAP_SIZE || tc < 0 || tc >= MAP_SIZE
 wall            .function tr, tc

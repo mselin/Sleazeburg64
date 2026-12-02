@@ -17,6 +17,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BLD, CITY_CHECKSUM, FOUNT, GRASS, LOT, MW, PB, PLAZA, ROAD, TREE, WALK, WATER, checksum, generate, hash } from './city.mjs';
 import { FONT } from './font.mjs';
+import { cityWithCams } from './cams.mjs';
 
 const WHITE = 1, RED = 2, CYAN = 3, PURPLE = 4, GREEN = 5, BLUE = 6, YELLOW = 7;
 const FIRST_TILE_CHAR = 64; // characters 0-63 are the font
@@ -235,6 +236,23 @@ mkdirSync(dir, { recursive: true });
 writeFileSync(join(dir, 'chars.bin'), charset);
 writeFileSync(join(dir, 'tiles.bin'), tileData);
 writeFileSync(join(dir, 'map.bin'), out);
+// Sleazeburg128's city has the modern difficulty's GAGGLE cameras (tools/cams.mjs): tiles and characters of their
+// own where they stand, and their looks for bank 1 (src/cams.asm). The C64 build uses the files above.
+const c128 = cityWithCams({
+  types: map,
+  map: out,
+  tileData,
+  charset,
+  walk: DESIGN.walk(),
+  tileCount: tiles.length,
+  room: TILE_ROOM,
+  firstFree: FIRST_TILE_CHAR + chars.length,
+  radio: RADIO_FIRST_CHAR,
+});
+writeFileSync(join(dir, 'chars128.bin'), c128.chars128);
+writeFileSync(join(dir, 'tiles128.bin'), c128.tiles128);
+writeFileSync(join(dir, 'map128.bin'), c128.map128);
+writeFileSync(join(dir, 'cams128.bin'), c128.looks);
 
 // ---------- the car: a two-colour sprite in 16 directions ----------
 // Sprite pixel (i, j) is the city pixel (x + i - 12, y + j - 10) for a car whose centre is at (x, y). The car

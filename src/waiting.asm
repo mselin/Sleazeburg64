@@ -3,7 +3,7 @@
 ; the code it runs once, which video.init later writes the colour routines over. Included once, either as it is
 ; or, in a packed build, only for where everything will be.
 
-city_map        .binary "map.bin"               ; one tile number per tile, row by row
+city_map        .binary CITY_MAP_FILE           ; one tile number per tile, row by row
 map_end
 .if MUSIC != 0
 ; The tune waits here and is copied to the address it was written for when the program starts. Padded with
