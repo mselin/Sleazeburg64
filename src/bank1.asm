@@ -5,7 +5,7 @@
 ; to an rti (nothing): no interrupt comes while it runs (it runs in the bottom interrupt), but RESTORE may.
 ;
 ; The bridge: src/dial.asm's irq has A = the tune wanted, X = the flags, and calls bridge, whose
-; `sta MMU_LOAD_C` puts RAM bank 1 everywhere but I/O and the common bottom 1K (zero page and stack). The next
+; `sta MMU_LOAD_C` puts RAM bank 1 everywhere but I/O and the common bottom 4K (the game's variables there). The next
 ; byte the processor reads is bank 1's, at bridge + 3: here, `jsr entry`, then `sta MMU_LOAD_A`, which puts
 ; bank 0 back, and the processor goes on in bank 0, at bridge + 9, its rts. A = 1 if the tune has ended, else 0.
 ;
@@ -69,6 +69,7 @@ play_it         ldx playing
                 lda plays_hi,x
                 sta call_play + 2
 call_play       jsr $ffff               ; (the tune's player)
+                jsr assist.frame        ; and modern's driver assistance (src/assist.asm)
                 lda ended
                 rts
 
@@ -80,3 +81,5 @@ ended           .byte 0
 
                 .include "radio128-bank1.inc"
                 .bend
+
+                .include "assist.asm"

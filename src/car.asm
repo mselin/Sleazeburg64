@@ -318,7 +318,11 @@ update          tay
 +               #mul vel_y, cs, lat     ; sideways = vy cos - vx sin
                 #mul vel_x, sn, mr
                 #sub16 lat, mr, lat
+.if C128 != 0
+                jsr radio.engine        ; (engine, and anti-theft: dial.asm)
+.else
                 jsr engine
+.endif
                 jsr tyres
                 #sub16 nf, fwd, nf      ; the changes ...
                 #sub16 nl, lat, nl

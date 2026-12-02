@@ -31,6 +31,13 @@ init            lda #0                  ; voices 2 and 3's pulse width $0800, fo
                 lda #8
                 sta SID + 10
                 sta SID + 17
+                lda #0                  ; no driver assistance anywhere yet (after video.init, which fills where
+                ldx #assists_end - hold - 1 ; the bytes are with spaces)
+-               sta hold,x
+                dex
+                bpl -
+                lda #$80                ; (car.update has not run)
+                sta fast
                 rts
                 .send
 
@@ -179,6 +186,81 @@ text            lda texts,y             ; texts from Y to its $ff at column X on
                 iny
                 bne text
 +               rts
+
+; Modern's driver assistance (the design's "Cursed driver assistance"): anti-theft, which stops the car for
+; good after a while, and lane assist, which now and then takes the wheel. These are the game's half; the rest
+; is bank 1's (src/assist.asm), once a frame after the main loop's pass, at 2 MHz, which rolls each new car's,
+; counts them down while the player drives, takes the wheel and says so in the panel. They share these bytes,
+; in the 4K at the bottom that both banks see (src/c128.asm), in the panel's screen where it is never shown.
+                .virtual panel_end + 2  ; (after police.asm's rk, where video.init fills with spaces: init)
+hold            .byte ?                 ; lane assist's hands on the wheel: the stick's LEFT and RIGHT held ...
+flip            .byte ?                 ; ... and the one of them let go again: LEFT | RIGHT, then one: drive
+fast            .byte ?                 ; car.fwd + 1 if car.update has run since bank 1 last looked, else $80
+assist          .fill SLOTS             ; each traffic car's: 0 none; $7e, $7f (a police car) for bank 1 to roll;
+                                        ; else 1 stopped for good, or the 32-frame steps until it is, and bit 7
+                                        ; lane assist
+car_assist      .byte ?                 ; and the player's car's (assist, the car taken: got, park)
+assists_end
+                .endv
+                .cerror assists_end > status.PANEL, "the driver assistance's bytes reach the panel's rows"
+                .cerror car_assist != assist + SLOTS, "bank 1 counts car_assist as the slot after the last"
+
+; foot.update's car.update (C128): the stick, with lane assist's hands on it.
+drive           ora hold
+                eor flip
+                jmp car.update
+
+; car.update's engine (C128), its forward speed worked out: that, for lane assist, and anti-theft's stop. A car
+; it has stopped has a throttle that does nothing, and down held while it goes forward faster than BRAKING:
+; it brakes to a stop and never backs away.
+engine          lda car.fwd + 1
+                sta fast
+                lda car_assist
+                and #$7f
+                cmp #1
+                bne go
+                lda #0
+                sta car.thr
+                lda car.fwd + 1
+                bmi go
+                bne down
+                lda car.fwd
+                cmp #BRAKING + 1
+                bcc go
+down            dec car.thr
+go              jmp car.engine
+
+; traffic.update's police.new_car (C128): and then car X's driver assistance, none on classic; on modern bank 1
+; rolls it before anyone can take the car. A (the cruising speed) and X kept.
+fit             jsr police.new_car
+                pha
+                lda #0
+                ldy people.RIDER_COL    ; (the difficulty: title-page.asm)
+                cpy #people.SCOOTER
+                bne +
+                lda police.cop,x
+                ora police.patrol,x
+                ora #$7e
++               sta assist,x
+                pla
+                rts
+
+; take_io's end (C128): the car's driver assistance comes with it, and the panel's hint, but for a car anti-theft
+; has stopped, whose message bank 1 shows (foot.hint's other half here).
+got             lda assist,x
+                sta car_assist
+                and #$7f
+                cmp #1
+                beq +
+                jmp foot.hint
++               lda #1
+                sta status.car_shown
+                rts
+
+; out_here's park (C128): the car left keeps its driver assistance as far as it has counted. A = 0 after.
+park            lda car_assist
+                sta assist,x
+                jmp foot.park
                 .send
 
                 .section radio_data

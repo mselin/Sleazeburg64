@@ -9,7 +9,8 @@
 ; - takes the machine: interrupts off, then RAM bank 0 everywhere with I/O at $d000 ($ff00 = $3e, the C64's
 ;   $35), and the MMU's presets that the game's io_in and all_ram (c64.inc) load with one write: A = $3e,
 ;   B = $3f (all RAM, the C64's $34), C = $7e (RAM bank 1 with I/O, for later);
-; - common RAM as the KERNAL leaves it, the bottom 1K, and the video chip in RAM bank 0 ($d506 = $04);
+; - the bottom 4K common RAM, where RAM bank 1's code reads and writes the game's variables, and the video chip
+;   in RAM bank 0 ($d506 = $05);
 ; - $01 = $34: colour memory bank 0 for the processor and the video chip both, and RAM, not the character ROM,
 ;   where the video chip would see it at $1000 and $9000 (in C128 mode $01 maps no memory: the MMU does);
 ; - copies the car radio's tunes and players (src/bank1.asm, after the game in this file) to RAM bank 1, with a
@@ -54,7 +55,7 @@ take            sei
                 sta MMU_PCRB
                 lda #$7e
                 sta MMU_PCRC
-                lda #$04
+                lda #$05
                 sta MMU_RCR
                 lda #$34
                 sta CPU_PORT
@@ -128,4 +129,4 @@ BANK1_PAGES     = (bank1_end - bank1_image + 255) / 256
                 .cerror game.file_end - GAME_HOME != image_end - image, "the game file is not the game"
                 .cerror to_bank1_end - to_bank1 > 256, "the copy to bank 1 is more than COMMON_AT's page"
                 .cerror BANK1_AT + BANK1_PAGES * 256 > $d000, "the copy to bank 1 runs into I/O"
-                .cerror BANK1_AT < $0400, "bank 1 starts under the common RAM"
+                .cerror BANK1_AT < $1000, "bank 1 starts under the common RAM"
