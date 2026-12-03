@@ -119,7 +119,7 @@ rolled          dex
 ; The player's car's.
 count           lda FOOT
                 beq driving
-                lda #0                  ; on foot: lane assist lets go, and starts afresh in the next car
+afoot           lda #0                  ; on foot: lane assist lets go, and starts afresh in the next car
                 sta wait
                 sta swerve
                 sta pull

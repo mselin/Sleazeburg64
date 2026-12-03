@@ -71,26 +71,26 @@ seen            .byte ?                 ; show: bit 7 set if he was on the scree
                 .send
 
                 .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
-init            ldx #5
--               lda start_pos,x
+init            ldx #AFRESH_LEN - 1     ; as a game starts (and a new one: police.new_game)
+-               lda afresh,x
                 sta pos,x
                 dex
-                bpl -
-                lda #1                  ; facing south, picking a way at once
-                sta way
-                sta wait
-                lda #0
-                sta flap
-                sta jay
-                lda #$5a
-                sta seed
-                lda #0
+                bpl -                   ; (A = 0)
                 sta SID + 14            ; his honk's voice (the third): pitches by the top byte alone ...
                 sta SID + 20            ; ... no sustain, the quickest release ...
                 lda #VOICE_AD           ; ... no attack, and a decay as long as a blast
                 sta SID + 19
+                lda #$5a                ; his random numbers from here (a new game leaves them going on)
+                sta seed
                 rts
-start_pos       .byte 0, <HONK_START_X, >HONK_START_X, 0, <HONK_START_Y, >HONK_START_Y
+                .send
+
+                .section low_code       ; (lasting: police.new_game copies it again)
+; pos to jay as a game starts: on the west bank, facing south and picking a way at once, not flapping.
+afresh          .byte 0, <HONK_START_X, >HONK_START_X, 0, <HONK_START_Y, >HONK_START_Y
+                .byte 1, 1, 0, 0        ; way, wait, flap, jay
+AFRESH_LEN      = * - afresh
+                .cerror jay != pos + AFRESH_LEN - 1, "honk.afresh's order"
                 .send
 
 ; A random byte: an 8-bit linear feedback shift register, which goes through every value but 0.

@@ -27,14 +27,15 @@ export class Brakes {
     Object.assign(this, { way: 0, ulo: 0, uhi: 0, vlo: 0, vhi: 0, seen: 0, sees: 0, forget: 0, told: 0, left: 0, aborts: 0 });
     Object.assign(this, { found: 0, dist: 0, what: 0, moving: 0, reach: 0 });
   }
+  /** brakes.afoot: on foot, none of it, and afresh in the next car (and in a new game: assist-model.mjs's afresh). */
+  afoot(car) {
+    Object.assign(car, { wayOn: 0, brakeBy: 0, latch: 0, released: 0, tell: 0 });
+    Object.assign(this, { seen: 0, forget: 0, told: 0, left: 0 });
+  }
   /** brakes.frame: after a pass of World `w`'s, `assist` the Assist (its rnd, msg). */
   frame(w, assist) {
     const car = w.car;
-    if (w.player.on) {
-      Object.assign(car, { wayOn: 0, brakeBy: 0, latch: 0, released: 0, tell: 0 });
-      Object.assign(this, { seen: 0, forget: 0, told: 0, left: 0 });
-      return;
-    }
+    if (w.player.on) return this.afoot(car);
     if (!(car.assist & 0x40) || car.fast === 0x80) return;
     if (car.tell) {
       car.tell = 0;

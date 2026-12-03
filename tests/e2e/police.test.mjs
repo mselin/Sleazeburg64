@@ -5,13 +5,14 @@
 // to it frame by frame, as everywhere else.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ARROW_SPRITE, CAR_SPRITE, SIGN_SPRITE, arrowFrame, assemble, readPanel, screenText, withProgram } from './game.mjs';
+import { ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, SIGN_SPRITE, arrowFrame, assemble, readPanel, screenText, withProgram } from './game.mjs';
 import { LIGHT_BLUE, LIGHT_RED, LIT_SPRITES, OVER, plan } from './traffic-model.mjs';
-import { BUSTED, HURT, OFFICERS, PAINT, RAM, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
+import { BUSTED, HURT, OFFICERS, PAINT, RAM, START, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { P, putPerson } from './people-model.mjs';
 import { DONUT, K as PICKUPS } from './pickups-model.mjs';
 import { JOY } from './vice.mjs';
 import { H, putHeat } from './heat-model.mjs';
+import { H as HONK, putHonk } from './honk-model.mjs';
 
 const game = assemble('police', { defs: { HONK: 0 } });
 const L = game.labels;
@@ -153,6 +154,18 @@ test('boxed in by a police car for two seconds, the player is busted: on foot at
     assert.equal(await missed(vice, Q) - after, 0, 'no frame was late after it');
   }));
 
+test('boxed in in a stolen police car with less than the fine: jail, and fire for a new game in the car at the start, no longer a police car', () =>
+  boxedIn(20, async (vice, w) => {
+    w.traffic.stolen = 1;
+    await vice.write(Q['police.stolen'], [1]);
+    w.money = 99;
+    await vice.write(Q['status.money'], bcd(99));
+    let i = 0;
+    while (!w.paused && i < BUSTED.AFTER + 10) await pass(vice, Q, w, 0, `boxed in, ${++i} frames`);
+    assert.equal(w.downKind, 'jail', `busted with $99, short of the fine (${i} frames)`);
+    await jailTillFire(vice, w);
+  }));
+
 /**
  * Ramming (police.shove): the player's car standing at the top of the city, facing east, a chasing police car
  * coming east from 30 pixels behind it, at heat `level`; four officers down out of sight, so none gets out.
@@ -247,53 +260,62 @@ async function bannerAndPause(vice, w, title, reason) {
 }
 /**
  * Just gone to jail (busted, or wasted short of the bill, with less than the fine): no title, the band's four
- * lines, the pause, and then still, till fire: a new game, with full health, no money, no weapons and no heat,
- * on foot at the police station.
+ * lines, the pause, and then still, till fire: a new game, as a game starts (mselin/Sleazeburg64#225), with full
+ * health, no money, no weapons and no heat, in the car at the start with the first message.
  */
-async function jailTillFire(vice, w) {
-  assert.equal((await vice.read(Q['police.banner_n'], 1))[0], 0, 'no title: the band says it');
-  const [front] = await vice.read(Q['video.front'], 1);
+async function jailTillFire(vice, w, L = Q) {
+  assert.equal((await vice.read(L['police.banner_n'], 1))[0], 0, 'no title: the band says it');
+  const [front] = await vice.read(L['video.front'], 1);
   const rows = [];
-  for (let r = 9; r < 14; r++) rows.push(screenText(await vice.read((front ? Q.SCREEN_B : Q.SCREEN_A) + r * 40, 40)).trim());
+  for (let r = 9; r < 14; r++) rows.push(screenText(await vice.read((front ? L.SCREEN_B : L.SCREEN_A) + r * 40, 40)).trim());
   assert.deepEqual(rows, ['BUSTED AND BROKE', '', 'NO MONEY. NO BAIL. NO LAWYER.', 'THE SYSTEM WORKS. FOR SOMEBODY.', 'FIRE: NEW GAME']);
-  assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 0, 'no money');
+  assert.equal(unbcd([...(await vice.read(L['status.money'], 3))]), 0, 'no money');
   const still = JSON.stringify(w.player.state);
   for (let i = 1; i <= BUSTED.DOWN + 50; i++) {
-    await pass(vice, Q, w, 0, `in jail, ${i} frames`);
+    await pass(vice, L, w, 0, `in jail, ${i} frames`);
     assert.equal(JSON.stringify(w.player.state), still, 'everything still');
   }
-  assert.equal((await vice.read(Q['police.paused'], 1))[0], 1, 'waiting for fire');
-  await pass(vice, Q, w, JOY.FIRE, 'fire: a new game');
+  assert.equal((await vice.read(L['police.paused'], 1))[0], 1, 'waiting for fire');
+  await pass(vice, L, w, JOY.FIRE, 'fire: a new game');
   assert.equal(w.paused, 0);
-  assert.equal(w.player.on, 1, 'on foot');
-  assert.deepEqual([w.player.x >> 8, w.player.y >> 8], BUSTED.STATION, 'at the police station');
-  assert.equal(await hp(vice), 100, 'full health');
-  assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 0, 'no money');
-  assert.equal((await vice.read(Q['status.ammo'], 1))[0], 0, 'no ammo');
-  assert.equal((await vice.read(Q['status.knife'], 1))[0], 0, 'no knife');
+  // In the car at the start, as a game starts: standing still, facing east, red, the window on it (and fire,
+  // held from jail, does not get them out: pass compares the player).
+  assert.equal(w.player.on, 0, 'in the car');
+  assert.deepEqual([w.car.px, w.car.py], [START[0] + CENTRE_X, START[1] + CENTRE_Y], 'at the start');
+  assert.deepEqual([w.car.vx, w.car.vy, w.car.angle, w.car.colour], [0, 0, 0, RED], 'standing still, facing east, red');
+  assert.deepEqual([w.cam.x, w.cam.y], START, 'the window at the start');
+  assert.equal(w.traffic.stolen, 0, 'not a stolen police car');
+  assert.equal(await hp(vice, L), 100, 'full health');
+  assert.equal(unbcd([...(await vice.read(L['status.money'], 3))]), 0, 'no money');
+  assert.equal((await vice.read(L['status.ammo'], 1))[0], 0, 'no ammo');
+  assert.equal((await vice.read(L['status.knife'], 1))[0], 0, 'no knife');
   assert.equal(w.heat.level, 0, 'no heat');
   // A fresh city, as at the start (mselin/Sleazeburg64#219): no traffic, no car left, no one about, nothing
   // dropped, and the pickups placed again (as the model has them: pass compares them).
-  assert.deepEqual([...(await vice.read(Q['traffic.on'], w.traffic.n))], Array(w.traffic.n).fill(0), 'no traffic');
-  assert.equal((await vice.read(Q['traffic.mine'], 1))[0], 0xff, 'no car left');
-  assert.deepEqual([...(await vice.read(Q['people.on'], w.people.people.length))], Array(w.people.people.length).fill(0), 'no one about');
-  assert.deepEqual([...(await vice.read(Q['pickups.dkind'], PICKUPS.DROPS))], Array(PICKUPS.DROPS).fill(PICKUPS.AWAY), 'nothing dropped');
-  for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `the new game, ${i} frames`);
-  await assertPicture(vice, Q, w, 'the new game, at the police station');
+  assert.deepEqual([...(await vice.read(L['traffic.on'], w.traffic.n))], Array(w.traffic.n).fill(0), 'no traffic');
+  assert.equal((await vice.read(L['traffic.mine'], 1))[0], 0xff, 'no car left');
+  assert.deepEqual([...(await vice.read(L['people.on'], w.people.people.length))], Array(w.people.people.length).fill(0), 'no one about');
+  assert.deepEqual([...(await vice.read(L['pickups.dkind'], PICKUPS.DROPS))], Array(PICKUPS.DROPS).fill(PICKUPS.AWAY), 'nothing dropped');
+  await pass(vice, L, w, JOY.FIRE, 'the new game, fire held');
+  assert.equal(w.player.on, 0, 'still in the car');
+  for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `the new game, ${i} frames`);
+  // (The panel's row 3 says it from the next pass with the time: not the one that drew the new screen.)
+  assert.equal((await readPanel(vice))[2], 'FIRE: HANDBRAKE. STANDING STILL: GET OUT', 'the first message');
+  await assertPicture(vice, L, w, 'the new game, at the start');
 }
 
 // ---------- officers on foot ----------
 const officers = (w) => w.people.people.filter((p) => p.on && p.officer);
 
 /** A police car standing `gap` pixels east of the player (in their car, or on foot), with heat 1. */
-async function copNear(vice, w, gap, { onFoot = false } = {}) {
-  if (onFoot) await putOnFoot(vice, Q, w, 200, 24, 0);
-  else await putCar(vice, Q, w, 200, 24, 0);
-  for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
-  const cop = await putTrafficCar(vice, Q, w, 0, { x: 200 + gap, y: 24, dir: 2, cruise: 0, col: WHITE });
+async function copNear(vice, w, gap, { onFoot = false, L = Q } = {}) {
+  if (onFoot) await putOnFoot(vice, L, w, 200, 24, 0);
+  else await putCar(vice, L, w, 200, 24, 0);
+  for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `put there, ${i} frames`);
+  const cop = await putTrafficCar(vice, L, w, 0, { x: 200 + gap, y: 24, dir: 2, cruise: 0, col: WHITE });
   cop.cop = 1;
-  await vice.write(Q['police.cop'], [1]);
-  await putHeat(vice, Q, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
+  await vice.write(L['police.cop'], [1]);
+  await putHeat(vice, L, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
   return cop;
 }
 const quietRun = (body) =>
@@ -762,7 +784,7 @@ async function carOnThem(vice, w, i = 0) {
   const c = await putTrafficCar(vice, Q, w, i, { x: w.player.px - 4, y: 24, dir: 0, cruise: 255, col: 5 });
   return c;
 }
-const hp = async (vice) => (await vice.read(Q['status.hp'], 1))[0];
+const hp = async (vice, L = Q) => (await vice.read(L['status.hp'], 1))[0];
 
 test('a car going fast hurts the player on foot for its speed, and not again for 0.4 seconds', () =>
   quietRun(async (vice, w) => {
@@ -915,6 +937,28 @@ test(`busted at heat 1 with $${money}: ${jail ? 'less than the $100 fine, jail, 
     assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 0, 'the $100 paid');
   }));
 }
+
+// Big Honk in the new game (mselin/Sleazeburg64#225): the other jail tests' build leaves him out.
+const honking = assemble('busted-honk', { defs: { SPAWN: 0 } });
+test('busted with less than the fine, and fire for a new game: Big Honk back on the west bank, as a game starts', () =>
+  withProgram(honking.prg, async (vice) => {
+    const L = honking.labels;
+    await vice.runTo(L.ready);
+    const w = new World({ traffic: { spawn: false } });
+    await pass(vice, L, w, 0, 'first');
+    await copNear(vice, w, 30, { onFoot: true, L });
+    w.money = 99;
+    await vice.write(L['status.money'], bcd(99));
+    let i = 0;
+    while (w.heat.level && i < 400) await pass(vice, L, w, 0, `the officer comes, ${++i} frames`);
+    assert.equal(w.heat.level, 0, `busted (${i} frames)`);
+    // Somewhere else on the bank, flapping, a way picked and a while to go, his random numbers further on.
+    await putHonk(vice, L, w.honk, { x: 900 << 8, y: 1000 << 8, way: 2, wait: 40, flap: 20, jay: 3, seed: 0x33 });
+    await jailTillFire(vice, w, L);
+    // (pass has held him to the model all along: here he is where a game starts him, a step or so on.)
+    assert.ok(Math.abs(w.honk.px - HONK.X) <= 2 && Math.abs(w.honk.py - HONK.Y) <= 2, `at (${w.honk.px}, ${w.honk.py})`);
+    assert.equal(w.honk.flap, 0, 'not flapping');
+  }));
 
 // ---------- officers shoot ----------
 /** On foot in the street, heat `level`, an officer 60 pixels east, coming; the player walking west, away. */

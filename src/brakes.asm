@@ -430,7 +430,7 @@ dir_each        stx dk
 ; ---------- once a pass ----------
 frame           lda FOOT
                 beq +
-                lda #0                  ; on foot: none of it, and afresh in the next car
+afoot           lda #0                  ; on foot: none of it, and afresh in the next car
                 sta WAY_ON
                 sta BRAKE
                 sta LATCH

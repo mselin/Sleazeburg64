@@ -505,23 +505,27 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   with less than it the money goes to $0 and `police.down_kind` is 2. The screen is text only, in the band
   (`police.BAND`, rows 9-13) with no title sprites: `BUSTED AND BROKE`, `NO MONEY. NO BAIL. NO LAWYER.`,
   `THE SYSTEM WORKS. FOR SOMEBODY.` and `FIRE: NEW GAME`. After the pause (`police.downed`) it waits for fire,
-  then a new game: $0, full health, no weapons, no heat, on foot at the police station with the BUSTED line
-  (`busted_io`, `station_at`), in a fresh city (below). Where the C64 differs: the behind-bars picture is #11
-  (below).
+  then a new game: $0, full health, no weapons, no heat, as a game starts (#225, below), in a fresh city
+  (below). Where the C64 differs: the behind-bars picture is #11 (below).
 - **A fresh city for the new game** (#219, done): after the jail ending, the city is set up again as at the
   start, as the browser game does: no traffic and no one about (they come as ever), no car left, nothing
   dropped, and the pickups placed again in the order start places them (`police.jail_io`, `fresh_city`,
   `pickups.place_all`). The C64 has no jobs, so there is nothing to set up for them. The room came from the
   packed copy's home and shared code (`docs/NOTES.md`, the fresh city). On Sleazeburg128 the GAGGLE cameras
   are put back up too (#223, `cams.renew`).
-- **The new game after jail starts as a game starts** (#225): two things still differ from the browser game,
-  whose new game is a whole new start (`resetGame` then `startGame` in mselin/gta-c64's `js/game.js`). Big Honk
-  goes back to the west bank at (808, 840), as the design's
-  [Big Honk](https://github.com/mselin/gta-c64/blob/main/specs/design.md) says; on the C64 `honk.init` runs once,
-  at start (`once_sq`), so he stays where he was. And the new game starts as any game starts: in a car at the
-  start tile with `status.init`'s first message, not on foot at the police station with the BUSTED line, as the
-  browser game starts its new one at St. Invoice hospital with its first message. Room is tight
-  (`docs/NOTES.md`, the fresh city): keeping what start runs once somewhere that lasts may be the way.
+- **The new game after jail starts as a game starts** (#225, done): the browser game's new game is a whole new
+  start (`resetGame` then `startGame` in mselin/gta-c64's `js/game.js`), and so is the C64's now. After fire in
+  jail (`police.jail_io`, then `new_game`): in the player's car at the start tile, standing still, facing east,
+  red, the window on it (`start_state`, which start copies too), not a stolen police car, with the first
+  message (`foot.hint`: `FIRE: HANDBRAKE. STANDING STILL: GET OUT`), and Big Honk back on the west bank at (808,
+  840) as the design's [Big Honk](https://github.com/mselin/gta-c64/blob/main/specs/design.md) says
+  (`honk.afresh`, which `honk.init` copies too; his random numbers go on). Fire, held from jail, does not get
+  the player out at once. On Sleazeburg128 the car is the start's too: no driver assistance, lane assist and
+  emergency braking afresh, its alarm silent, no hazard lights (src/bank1.asm's `afresh`). Where the C64
+  differs: the browser starts its new game at St. Invoice hospital, the C64 where any C64 game starts.
+  Its test found an old bug, fixed here: busted (boxed in) or wasted in a stolen police car with the police
+  near, `police.cruiser` put the heat back to 2 in the pass that went down, so the player came back with it; now
+  it waits while `paused`.
 - Title screen, game-over and victory pictures.
   - **Changed in the browser game** (mselin/gta-c64#58): the title screen shows its text page for 10 seconds,
     then a sunset picture for 8, in turn: the owner's artwork with the SLEAZEBURG 64 logo, made C64-like, 320 ×

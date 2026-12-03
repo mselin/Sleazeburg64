@@ -1025,8 +1025,11 @@ next_patrol     ldx looked
 
                 .section tile_room5     ; (room for a police car's frame at $0800: COP_FRAMES)
 ; A stolen police car (watch, after boxed_in): driven with heat 1, the police around, the heat goes up to 2 (no
-; crime: straight to the level's start), and the panel says they know it. Again whenever that holds.
-cruiser         lda stolen
+; crime: straight to the level's start), and the panel says they know it. Again whenever that holds; but not in
+; the frame that goes down (paused), busted or wasted with the car still the player's: the heat stays gone.
+cruiser         lda paused
+                bne +
+                lda stolen
                 beq +
                 lda around
                 ora patrol_near
@@ -1114,6 +1117,34 @@ no_officer      rts
                 .send
 
                 .section tile_room4
+                .send
+
+                .section low_code       ; (where there is room: main.asm)
+; The rest of jail_io's new game, as a game starts: in the car at the start, the window there, the first message
+; (foot.hint, as foot.init's status.init has it), Big Honk on the west bank (honk.afresh).
+new_game        lda #0
+                sta foot.on
+                sta car.spin
+.if C128 != 0
+                sta HAZARD_LIT          ; (no hazard lights in the pass before bank 1's: src/bank1.asm's afresh)
+.endif
+                jsr foot.hint           ; (foot.on 0: status.MSG_CAR); A = 1 after
+                sta foot.fire_was       ; (fire, held from jail, is not to get out at once: foot.update)
+                ldx #START_LEN - 1
+-               lda start_state,x
+                sta cam_lo,x
+                dex
+                bpl -
+.if WITH_HONK
+                ldx #honk.AFRESH_LEN - 1
+-               lda honk.afresh,x
+                sta honk.pos,x
+                dex
+                bpl -                   ; (A = 0, his fraction)
+.else
+                lda #0
+.endif
+                jmp fresh_city
                 .send
 
                 .section io_late        ; (under the I/O area too: main.asm)
@@ -1509,11 +1540,12 @@ pay             sed
 billed          ldy #9
                 ldx said
                 jmp put_at
-; In jail, after fire, a new game in a fresh city, as at the start (back_io): busted, then no traffic and no one
-; about (they come as ever), nothing dropped, and the pickups somewhere new (pickups.place_all). In three
-; pieces, where there is room: here, in io_late and at MORE_CODE.
-jail_io         jsr busted_io
-                lda #0
+; In jail, after fire, a new game in a fresh city, as a game starts (back_io; the browser's resetGame, then
+; startGame): in the car at the start, its first message, and Big Honk on the west bank (new_game); then no
+; traffic and no one about (they come as ever), nothing dropped, and the pickups somewhere new
+; (pickups.place_all). In four pieces, where there is room: here, in low_code, in io_late and at MORE_CODE.
+jail_io         lda #0
+                sta stolen
                 ldx #SLOTS - 1
 -               sta traffic.on,x
                 dex
@@ -1521,11 +1553,11 @@ jail_io         jsr busted_io
 .if C128 != 0
                 stx CAMS_FRESH          ; ($ff) and on Sleazeburg128, bank 1 puts the cameras up again (cams.renew)
 .endif
-                jmp fresh_city
+                jmp new_game
 ; Back from the pause (downed, the gate): busted, at the police station; wasted, full health, and the
 ; hospital's bill of $500, at the hospital, or with less than the bill, at the police station, the hospital
-; having handed them to the police; and in jail, after fire, a new game: full health, at the police station (the
-; money, the weapons and the heat are gone already: down_io).
+; having handed them to the police; and in jail, after fire, a new game: full health, in the car at the start
+; (the money, the weapons and the heat are gone already: down_io).
 back_io         lda down_kind
                 beq busted_io
                 ldx #100
@@ -1858,6 +1890,8 @@ backup_tick     lda backup_wait
                 dec backup_wait + 1
 +               dec backup_wait
 +               rts
+                .send
+                .section low_more       ; (where there is room: main.asm)
 backup_wait     .word 0                 ; frames with heat before an officer may radio for backup again
 b_officer       .byte 0                 ; backup: the officer calling
 b_left          .byte 0                 ; ... and how many cars are still to send

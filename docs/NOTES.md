@@ -212,6 +212,19 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     placing them all again in `init`'s order). The car radio's page and the tile tables' pages have no room
     left for it. Left: `io_code` 1 byte (12 in Sleazeburg128), the texts 5 (3), `MORE_CODE` 1 (1), `HIGH_CODE`
     1 (0).
+  - The new game after jail (3 December 2026, #225) needed about 70 bytes that last, where what start runs once
+    is long gone. Start itself is in `boot` now: it pushes `inits_done - 1` and boot ends with `jmp inits`,
+    whose `car.init` comes back to `inits_done` in the main code. The window and the player's car are set from
+    one table, `start_state` (`low_code`), which boot and `police.new_game` copy (`cam_lo` and `cam_hi` moved
+    in zero page so that `car.pos_x` to `car.colour` follow them; a `.cerror` checks the order), so
+    `car.place` is gone. Big Honk's start is a table too, `honk.afresh` (`low_code`), which `honk.init` and
+    `new_game` copy. The multiplications' signed ends share one tail (`car.signed`). Pickups' `turn`, `looks`
+    and `rounds` went to tile room 1, `who`, `last_col` and `last_row` to 3, `keep_x`, `col_now` and `row_now`
+    to 4; on Sleazeburg128 `traffic.lanes` went to tile room 2. The fix in `police.cruiser` (`paused`) took
+    tile room 5's last bytes on the C64, so the drops' timers (`pickups.dlife_lo`, `_hi`) are in `extra_late`
+    there (bss is full, and in `low_code` they ran the autopilot build 5 bytes into the passers-by's frames).
+    On Sleazeburg128, bank 1 does its part (`afresh` in src/bank1.asm, when `CAMS_FRESH` is set). Left: the
+    main code 11 bytes (1 in the autopilot build and in Sleazeburg128), `extra_late` 2 (1).
   - Officer down (28 November 2026, #8) needed about 150 bytes where there were few, so the inits that start
     runs once moved into three places written only later: the police cars' frames at `COP_FRAMES` (`$0f80`,
     128 bytes, written only once a lit car's frame is made there: `status.init`, `people.init` and `gun.init`,
@@ -602,7 +615,9 @@ Done on 2 December 2026, in VICE's x128 only, in eleven pull requests (#204, #20
   none flashing, a line free at once, as the browser game's new game places them afresh; the cameras' clock goes
   on, as the browser's does. `police.jail_io` stores $ff at CAMS_FRESH ($07ff, the never-shown last byte of the
   helicopter's fifth frame, in the common RAM); bank 1's next entry sees it before the driver assistance and calls
-  `cams.renew`, which clears it.
+  `afresh` (src/bank1.asm): `cams.renew`, which clears it, and the player's car as the start's (#225): no driver
+  assistance, lane assist and emergency braking afresh (`assist.afoot`, `brakes.afoot`), its alarm silent
+  (`sounds.gone`), not a police car. `police.new_game` clears `HAZARD_LIT` itself, for the pass before.
 - **Still to check**: by ear, the alarm, the chime, the beeps and the cameras' warble (#212); by eye, the hazard
   lights (#215) and the cameras, up, flashing and down (#218); the late frame getting out just after a screen
   swap, on classic too (#205); all of it on the C128D.

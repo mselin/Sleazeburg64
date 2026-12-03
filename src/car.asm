@@ -247,30 +247,6 @@ init            lda #0
                 rts
                 .send
 
-; Put the car at pixel (A low, X high) across and (Y low, sum high) down, facing east, standing still.
-; The tests do the same through memory, then set `inside` to 1. (Only start does: it runs once, from boot.)
-                .section boot
-place           sta pos_x + 1
-                stx pos_x + 2
-                sty pos_y + 1
-                lda sum
-                sta pos_y + 2
-                lda #0
-                sta pos_x
-                sta pos_y
-                sta vel_x
-                sta vel_x + 1
-                sta vel_y
-                sta vel_y + 1
-                sta angle
-                sta angle + 1
-                lda #1
-                sta inside
-                lda #RED
-                sta colour
-                rts
-                .send
-
 ; One frame of driving. In: A = joystick bits.
 update          tay
                 and #JOY_UP | JOY_DOWN  ; thr: 1 up, $ff down, 0 neither or both (stick)
@@ -1519,13 +1495,11 @@ kind_at         lda py
 ; squares (see init): trig moves the table's addresses along by |s| (the low bytes of p1, p3, p5, p7) and back
 ; by it (p2, p4, p6, p8, both bytes: the table goes on below), which leaves a * |s| = p1[a] - p2[a], 16 bits.
 times           .macro at
-                lda size_hi + \at       ; |s| = 256: mr = mv, or -mv
-                beq ++
+                lda size_hi + \at       ; |s| = 256: mr = mv, or -mv (no multiply: the jmp costs nothing at worst)
+                beq +
                 #mov16 mv, mr
                 lda sign_of + \at
-                bpl +
-                #neg16 mr
-+               rts
+                jmp signed
 +               lda mv + 1
                 eor sign_of + \at
                 sta msign
@@ -1557,12 +1531,13 @@ p8              sbc SQUARES_HI,x
                 bcc +
                 inc mr + 1
 +               lda msign
-                bpl +
+                .endm
+mul_s           #times 2
+                jmp signed
+mul_c           #times 0
+signed          bpl +                   ; (both share this end)
                 #neg16 mr
 +               rts
-                .endm
-mul_c           #times 0
-mul_s           #times 2
 
                 .section car_extra      ; (where there is room)
 ; The sprite registers for the next frame, from where the car and the window will be.
