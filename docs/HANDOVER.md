@@ -25,8 +25,8 @@ or to a measured worst case; play from the bottom interrupt (never holds, adds i
 5. The model (tools/radio.mjs) and tests: SKIP's derivation, the radio test's lines; a test that fails on main.
    Check: they pass, and the new ones fail on main: done.
 6. Notes (radio.asm, tools/radio.mjs, NOTES' radio and frame budget, ROADMAP), issues #232 (holding by the
-   tick, the owner's) and #233 (late frames in circles at heat 5): done. The full e2e run, then the PR (closes
-   #198), merged when green: in progress.
+   tick, the owner's) and #233 (late frames in circles at heat 5): done. The full e2e run: done. PR #234
+   (closes #198), merged when green: in progress.
 
 ## Established
 
@@ -90,7 +90,7 @@ handy for the next task on top of that:
 
 - Sleazeburg64, branch `claude/confident-euler-70sqzi` (from main c182462): SKIP 25 in src/radio.asm and
   tools/radio.mjs (with BOTTOM, MOST, READ, spare), a unit test of SKIP's derivation, an e2e test flat out at
-  heat 5 (radio-game), NOTES, ROADMAP and this file. PR closes #198. Issues #232 and #233 filed.
+  heat 5 (radio-game), NOTES, ROADMAP and this file: PR #234, closes #198. Issues #232 and #233 filed.
 
 ## Verification
 
@@ -98,7 +98,7 @@ handy for the next task on top of that:
   radio-game): 5/5.
 - On main, with the branch's tests: the SKIP unit test fails (no READ export), and the flat-out test fails
   ("played from below the city's picture in 0 frames").
-- The full e2e run and tools/emulator-test.sh: in progress.
+- e2e, all files: 234/234 pass. tools/emulator-test.sh: OK.
 - Not checked: real hardware; by ear, the tune holding a third of the frames flat out.
 
 ## Dead ends
