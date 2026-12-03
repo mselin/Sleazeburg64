@@ -31,7 +31,7 @@ Keep jail_io's `stx CAMS_FRESH` (Sleazeburg128's cameras put back up).
    stolen-car jail test, a Big Honk jail test in a build with him; cams128's jail test (the car's assist, alarm
    and hazard bytes); each fails with its change taken out. Status: done.
 5. Docs (ROADMAP #225 done, NOTES room note and Sleazeburg128 note, this file), make e2e, PR closing #225 (it
-   changes the C64 prg), merge when green. Status: docs done; e2e running (pack.test fixed, to rerun); PR to do.
+   changes the C64 prg), merge when green. Status: docs done; e2e passed; PR #230 open, CI to pass.
 
 ## Established
 
@@ -81,8 +81,9 @@ handy for the next task on top of that:
   game"); jail_io's `sta stolen` (the stolen-car jail test, "the traffic fire: a new game"); new_game's
   `sta foot.fire_was` (busted $99, "the player fire: a new game"); cruiser's paused check (the stolen test);
   bank 1's afresh and the HAZARD_LIT clear (cams128's jail test).
-- make e2e: running (log $S/e2e.log). It found pack.test still stopping at the removed `car.place`: now it
-  stops at police.init's entry (after the unpacking and the copies up, before anything is set up); to rerun.
+- make e2e: 231/232; the one fail was pack.test still stopping at the removed `car.place`. Now it stops at
+  police.init's entry (after the unpacking and the copies up, before anything is set up): pack.test 2/2.
+  tools/emulator-test.sh RC 0.
 - Unverified: anything on a real C64 or C128D; by eye, the new game's first picture (the tests compare it with
   the model's).
 
@@ -103,7 +104,8 @@ handy for the next task on top of that:
 
 ## Next
 
-Push, open the PR (closes #225), merge when green. Then candidate tasks; ask the owner which:
+Merge PR #230 (closes #225) when green; merge main in if it falls behind.
+Then candidate tasks; ask the owner which:
 - #205: a get-out pass just after a screen swap can be late, on classic too.
 - The owner's checks: #212 (ear), #215 and #218 (eye), the C128D, #200 (the play page's shape in a browser).
 - #198 and the rest of `docs/ROADMAP.md`.
