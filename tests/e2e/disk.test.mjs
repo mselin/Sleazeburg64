@@ -22,7 +22,7 @@ for (const [as, name] of Object.entries(files)) {
   rmSync(join(ROOT, DIR, as), { force: true });
   execFileSync('c1541', ['-silent', '-attach', 'build/sleazeburg64.d64', '-read', name, `${DIR}/${as}`], { cwd: ROOT, stdio: 'ignore' });
 }
-const G = assemble('disk-game', { defs: { TITLE: 1 } }).labels; // the game on the disk: its labels, all of them
+const G = assemble('disk-game', { defs: { TITLE: 1, WAKE: 1 } }).labels; // the game on the disk (Makefile): its labels
 const loader = assemble('loader', { source: 'src/loader.asm' });
 const png = readPng(readFileSync(join(ROOT, 'assets/title-sunset.png')));
 const tune = readFileSync(join(ROOT, 'music/sunset.txt'), 'utf8');

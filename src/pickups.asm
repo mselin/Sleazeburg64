@@ -35,8 +35,8 @@ NEAR_TILES      = 5                     ; tiles round the window (19 by 10 of th
                                         ; window moves at most 4 pixels a frame, 68 before a pickup's turn again
 BACK_MIN        = 83                    ; back after this many of every fourth round of turns, 24 frames (40 seconds)
 BACK_SPREAD     = 63                    ; ... and up to this many more (70)
-START_COL       = (START_X * 16 + CENTRE_X) / 16        ; the tile the player starts on
-START_ROW       = (START_Y * 16 + CENTRE_Y) / 16
+START_COL       = START_CX / 16          ; the tile the player starts on (with WAKE, the hospital's: main.asm)
+START_ROW       = START_CY / 16
 CLEAR           = 2                     ; none within this many tiles of it, either way (32 pixels)
 PAVEMENT        = 4                     ; a tile's kind (tools/assets.mjs): pavements and plazas ...
 GRASS           = 2                     ; ... and grass

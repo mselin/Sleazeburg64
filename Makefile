@@ -87,7 +87,7 @@ disk: $(DISK)
 
 # The game as it is shipped starts with the title page.
 $(PRG): $(SOURCES) $(ASSETS) $(TITLE_PIC) $(SONG) $(RADIO) tools/pack.mjs tools/build-game.sh
-	tools/build-game.sh $@ build/labels.txt -D TITLE=1 $(DEFS)
+	tools/build-game.sh $@ build/labels.txt -D TITLE=1 -D WAKE=1 $(DEFS)
 	@ls -l $@
 
 build/tune-%.bin build/tune-%.inc &: tools/sid.mjs tools/font.mjs music/tunes.json
@@ -108,7 +108,7 @@ test-music: music
 
 # Sleazeburg128: the game built for the C128 (C128=1), behind a BASIC 7 line and a mover (src/c128.asm).
 $(C128_GAME): $(SOURCES) $(ASSETS) $(C128_PIC) $(SONG) $(RADIO) $(RADIO128) tools/pack.mjs tools/build-game.sh
-	tools/build-game.sh $@ build/labels128.txt -D TITLE=1 -D C128=1 $(DEFS)
+	tools/build-game.sh $@ build/labels128.txt -D TITLE=1 -D C128=1 -D WAKE=1 $(DEFS)
 
 $(C128_PRG): src/c128.asm src/bank1.asm src/assist.asm src/alarm.asm src/brakes.asm src/cams.asm src/radio-player.asm \
 		src/c64.inc $(C128_GAME) $(RADIO128) build/map128.bin build/tiles128.bin build/hazard.bin build/cams128.bin \

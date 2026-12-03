@@ -31,6 +31,10 @@ const TRAFFIC_COLOURS = [4, 5, 8, 10, 13, 14, 3, 7]; // (traffic.colours)
 export const PAVE = { KIND: 4, FAST: 77, AGAIN: 150 };
 /** Hurt, and wasted (police.hits, police.wasted). */
 export const HURT = { FAST: 115, LONG: 12, SHORT: 7, WAIT: 20, HOSPITAL: [(1 * 12 + 7) * 16, (1 * 12 + 2) * 16 + 8] };
+// A game's start at the hospital (police.fresh_city; with WAKE, the first game's too: main.asm): the window's top
+// left corner at start; and the car parked beside it, 40 pixels east (WAKE_CAR_X), facing east, light blue.
+export const WAKE = [HURT.HOSPITAL[0] - CENTRE_X, HURT.HOSPITAL[1] - CENTRE_Y];
+export const WAKE_CAR = { at: [HURT.HOSPITAL[0] + 40, HURT.HOSPITAL[1]], colour: 14 };
 /** Officers on foot (police.get_out, police.on_foot). */
 export const OFFICERS = {
   NEAR: 36, CAR_STILL: 77, STILL: 154, MOST: 4, BESIDE: 12, NOTICE: 120, ARREST: 7, WINDOW: 13, WINDOW_SLOW: 113, WINDOW_AFTER: 35,
@@ -111,11 +115,13 @@ export const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.a
  * assistance's model (cams-model.mjs): they draw on the city, so the picture is Sleazeburg128's.
  */
 export class World {
-  constructor({ honk = true, traffic = {}, pickups = true, assist = null, cams = null } = {}) {
+  /** `wake`: built with WAKE (as shipped), the game starts at the hospital (wake). */
+  constructor({ honk = true, traffic = {}, pickups = true, assist = null, cams = null, wake = false } = {}) {
+    const start = wake ? WAKE : START; // (main.asm's START_CX, START_CY, less the centre)
     this.people = new People({ arrive: traffic.spawn !== false });
-    this.car = new Car(START[0] + CENTRE_X, START[1] + CENTRE_Y);
+    this.car = new Car(start[0] + CENTRE_X, start[1] + CENTRE_Y);
     this.player = new Player(this.car);
-    this.cam = new Camera(...START);
+    this.cam = new Camera(...start);
     this.traffic = new Traffic({ ...traffic, modern: !!assist });
     if (assist) Object.assign((this.assist = new Assist()), { F: assist }); // (after each pass: bank 1's)
     const c128 = cams ?? (assist ? { F: assist, modern: true } : null);
@@ -146,6 +152,7 @@ export class World {
     this.paused = 0; // (police.paused: frames of the pause, busted or wasted)
     this.downKind = null;
     this.money = 0; // (only for busted's fine: the tests that use it put it in)
+    if (wake) this.wake(true); // (main.asm's inits, at the end: police.fresh_city)
   }
   /**
    * police.officer_down: police officer `p` killed (after its 28 heat). Seen by an officer on foot who is not down
@@ -508,34 +515,43 @@ export class World {
   }
   /**
    * police.jail_io, after busted: the new game's city as at the start: no traffic and no one about (they come as
-   * ever), no car left, nothing dropped, and the pickups placed again in init's order (pickups.place_all), from
-   * where the random numbers are. Then the start as a game starts (police.fresh_city): the player in a red car
-   * standing still in the middle of the window at START, facing east, fire counted as held, and Big Honk back
-   * where he starts. On Sleazeburg128, the cameras put up afresh (cams.renew), and the last car's driver
-   * assistance and alarm gone (bank 1's assist.afresh).
+   * ever), nothing dropped, and the pickups placed again in init's order (pickups.place_all), from where the
+   * random numbers are. Then the start as a game starts (police.fresh_city): fire counted as held, Big Honk back
+   * where he starts, and the player at the hospital (wake). On Sleazeburg128, the cameras put up afresh
+   * (cams.renew), and the last car's driver assistance and alarm gone (bank 1's assist.afresh).
    */
   freshCity() {
-    const { traffic, people, pickups, player, car } = this;
+    const { traffic, people, pickups, player } = this;
     for (const c of traffic.cars) c.on = 0;
-    traffic.mine = 0xff;
     for (const p of people?.people ?? []) p.on = 0;
     this.cams?.renew();
     if (pickups) {
       for (const d of pickups.drops) d.kind = PICKUPS.AWAY;
       for (let i = PICKUPS.COUNT - 1; i >= 0; i--) pickups.place(i);
     }
-    const start = new Car(START[0] + CENTRE_X, START[1] + CENTRE_Y);
-    for (const k of ['x', 'y', 'vx', 'vy', 'angle', 'colour', 'spin', 'assist', 'hold', 'flip', 'fast']) car[k] = start[k];
-    Object.assign(player, { on: 0, fireWas: 1 });
-    const { cell, busy } = this.cam; // (the screen drawn afresh as put_at has it)
-    this.cam = Object.assign(new Camera(...START), { cell, busy });
+    player.fireWas = 1;
     if (this.honk) this.honk = new Honk();
+    this.wake(true);
     if (this.assist) {
       Object.assign(this.assist, { wait: 0, swerve: 0, pull: 0, wasOn: 0, msg: 0 });
       this.assist.sound.left = 0;
       traffic.alarmCar = 0xff;
       this.assist.fresh = true; // (bank 1 does it after this pass's car.update: see step)
     }
+  }
+  /**
+   * police.fresh_city's end (awake): the car beside St. Invoice hospital (WAKE_CAR), standing, with no driver
+   * assistance; the player out of it, as busted_io gets them out (police.step_out); then on foot at the hospital,
+   * the window there (put_at, `early` as putAt has it).
+   */
+  wake(early) {
+    const { traffic, player, car } = this;
+    const start = new Car(...WAKE_CAR.at);
+    for (const k of ['x', 'y', 'vx', 'vy', 'angle', 'spin', 'assist', 'hold', 'flip', 'fast']) car[k] = start[k];
+    car.colour = WAKE_CAR.colour;
+    player.on = 0; // (in it first: jail_io, foot.init)
+    player.out(traffic, Player.place(traffic), [car.px, car.py], 0);
+    this.putAt(HURT.HOSPITAL, early);
   }
   /** police.back_io, wasted with the bill paid: full health, $500 less, at the hospital. */
   billed() {

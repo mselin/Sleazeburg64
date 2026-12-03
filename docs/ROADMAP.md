@@ -516,23 +516,25 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   are put back up too (#223, `cams.renew`).
 - **The new game after jail starts as a game starts** (#225, done): as the browser game's new game is a whole
   new start (`resetGame` then `startGame` in mselin/gta-c64's `js/game.js`), the C64's starts as any game
-  starts: in the red car standing still in the middle of the window at the start tile (9, 8), facing east, with
-  the car's message (`foot.hint`), not on foot at the police station. Big Honk goes back to the west bank at
-  (808, 840), facing south, as the design's
+  starts, at St. Invoice hospital (#228, below), not at the police station. Big Honk goes back to the west bank
+  at (808, 840), facing south, as the design's
   [Big Honk](https://github.com/mselin/gta-c64/blob/main/specs/design.md) says. `police.fresh_city` copies the
-  start's car, Big Honk and the window from a table, as start sets them. Where the C64 differs: the browser game
-  starts its new game at St. Invoice hospital; the C64 starts at its own start, as its first game does. On
-  Sleazeburg128 the last car's driver assistance and alarm go too (`assist.afresh`). Busted or wasted in a stolen
-  police car, the new game starts with no heat: the stolen police car's heat no longer comes back in the frame
-  that goes down (#230).
-- **Every game starts at St. Invoice hospital** (#228): the browser game starts each game, the first and each
-  new one, on foot outside St. Invoice hospital, with a sedan parked 40 pixels east of it that has none of the
-  cursed driver assistance, and the first message YOU WAKE UP OUTSIDE ST. INVOICE HOSPITAL (`initWorld` and
-  `startGame` in mselin/gta-c64's `js/game.js`; the design's "the car beside the hospital"). The C64 starts at
-  its own start tile in the red car (#225). To do: start on foot at the hospital (`police.HOSPITAL_X`,
-  `HOSPITAL_Y`), the window on it, for the first game and the new game after jail (`police.fresh_city`'s
-  table); the car beside it; the first message in the hospital's words, without the jobs, which the C64 has
-  not; and the pickups kept away from the hospital rather than the start tile. Room is tight (`docs/NOTES.md`).
+  start's car and Big Honk from a table. On Sleazeburg128 the last car's driver assistance and alarm go too
+  (`assist.afresh`). Busted or wasted in a stolen police car, the new game starts with no heat: the stolen
+  police car's heat no longer comes back in the frame that goes down (#230).
+- **Every game starts at St. Invoice hospital** (#228, done): as the browser game starts each game, the first
+  and each new one (`initWorld` and `startGame` in mselin/gta-c64's `js/game.js`; the design's "the car beside
+  the hospital"), the C64's starts on foot outside St. Invoice hospital (304, 232), the window on it, with a light
+  blue car standing 40 pixels east of it, facing east, parked as the player leaves one, with none of the
+  driver assistance on Sleazeburg128. No pickup is placed by it. `police.fresh_city` sets the car and Big Honk,
+  gets the player out as busted does (`police.step_out`) and puts them at the hospital (`put_at`). The game as
+  shipped does it for the first game too: the build option `WAKE` (the Makefile sets it) starts the window and
+  the car there (`main.asm`'s `START_CX`, `START_CY`) and runs `fresh_city` at the end of the start-up; a
+  build without it, as most of the tests', starts the first game in the red car at the start tile (9, 8).
+  Where the C64 differs: the first message is YOU WAKE UP OUTSIDE ST. INVOICE HOSPITAL alone, with no fund
+  (the message row shows ELECTION FUND on foot once it has gone) and no jobs, which the C64 has not; the
+  browser's whole line does not fit the room or the message buffer. The player faces east, as they get out of
+  the car, where the browser's face south.
 - Title screen, game-over and victory pictures.
   - **Changed in the browser game** (mselin/gta-c64#58): the title screen shows its text page for 10 seconds,
     then a sunset picture for 8, in turn: the owner's artwork with the SLEAZEBURG 64 logo, made C64-like, 320 ×

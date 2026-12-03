@@ -9,31 +9,45 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 3 December 2026: "do #225, the new game after jail". #225: the new game after jail starts as a game
-starts: Big Honk back at (808, 840), the player in the red car at the start with the car's message; keep
-jail_io's `stx CAMS_FRESH`.
+The owner, 3 December 2026: "do #228, every game starts at the hospital". #228: start on foot at St. Invoice
+hospital (`police.HOSPITAL_X`, `HOSPITAL_Y`), the window on it, for the first game and the new game after jail
+(`police.fresh_city`); a sedan parked 40 px east, standing, no driver assistance on Sleazeburg128; a first
+message in the hospital's words, without the jobs; the pickups' "never where the player starts" follows the
+hospital. Room is tight (io_code 1 byte on the C64, 9 on Sleazeburg128).
 
 ## Plan
 
-1. Do #225: done, but by another session first (#227, merged; #225 closed). This branch's own version was put
-   aside for main's (merge ee1c637). Check: main has Big Honk's reset, the start's car and message.
-2. Find what main's #225 still misses, with tests run on main first: done. Big Honk, the car and the message
-   were right. The gap: busted or wasted in a stolen police car with the police around, the new game began
-   with heat 2 (`police.cruiser` ran after `boxed_in` in the pass that goes down). Check: a test failing on main.
-3. Fix it and tighten the tests (#230): done. Check: the tests pass, builds clean, no new warnings.
-4. Docs, PR #230 retitled, merged when green: in progress.
+1. Rewrite this file for #228: done.
+2. Find room. Check: the room script (`$S/room/room.sh [-D WAKE=1] [-D C128=1]`) shows no negatives: done.
+3. Implement (design below). Check: make, make c128 RC 0; no new warnings vs main: done (warnings SAME).
+4. Tests: police.test's jail tests, cams128's jail test, play.mjs's freshCity (wake()); new WAKE=1 first-game
+   tests (police.test, c128.test); a failing test on main. Check: they pass. Status: police.test 51/51 (the
+   WAKE test after a fix); the rest running (`$S/e2e-rest.sh`, `$S/e2e/summary.txt`); main's failure not yet.
+5. Docs (ROADMAP #228 and #225's "Where the C64 differs", NOTES' room, memory map, come_back), PR (closes
+   #228), merge when green.
 
 ## Established
 
-- `police.cruiser` now returns while `paused` (the pass that goes down; `go_down` sets it, and `downed` pops
-  ready so a paused pass runs no main loop). play.mjs's model does the same.
-- Its 5 bytes filled the C64's `tile_room5`: `pickups.dlife_lo`/`dlife_hi` moved to `extra_late` on the C64
-  only (a `.segment` in pickups.asm). Room after: C64 tile_room5 1, extra_late 2; C128 0 and 1 (room script).
-- Not fixed, unreachable: `stolen` staying 1 after jail if no traffic slot were free (`busted_io` runs
-  `foot.out_here` when one is; busted in a car always frees the police car's slot; wasted is on foot only).
-- Not a bug: `radio.alarm_car+1` (carCop) left set after jail on Sleazeburg128: set again whenever a car is
-  taken, and only anti-theft starts the player's car alarm. The hazard light: `alarm.lit_y` writes HAZARD_LIT
-  only on a change from bank 1's `sounds.lit`, so a test that sets one must set both.
+- Browser game: the player at HOSP (304, 232) facing south; `mkCar(sedan, HOSP.x+40, HOSP.y, angle 0, colour
+  14)`, parked, never assisted (design.md:501, 925); pickups none within 32 px of the hospital (design.md:239).
+- Design as built: weak `WAKE` (main.asm, default 0; the Makefile's two shipped builds pass `-D WAKE=1`).
+  main.asm's START_CX/CY = the hospital with WAKE, else START_X/Y's middle: boot puts the window and the car
+  there, pickups' START_COL/ROW follow (hospital tile 19, 14). inits with WAKE: `jsr status.init` then
+  `#io_gate police.fresh_city`. fresh_city copies car_start ((344, 232), angle 0, LIGHT_BLUE, standing) and
+  honk_start, `jmp awake`: `jsr step_out` (out of the car, as busted_io does: a free slot from SLOTS-1 down,
+  k from the angle, `water.at_car` → `foot.out_here`: parks it, traffic.mine, foot.on), then MSG_WAKE and
+  `put_at` with Y = 9 (on foot at the hospital, the window there). jail_io keeps `jsr busted_io` (it clears
+  police.stolen), sets foot.on 0, car.spin 0, C128 `radio.car_assist` 0, fire_was 1. At boot foot.init,
+  radio.init give the same. The player faces east (k 0, from the car's angle): the browser faces south.
+- Room for it: come_back/come_back2 gone (back_io restores `ready`; downed's back does `jsr gate_back; jmp
+  input.read`); gate_officer moved to low_code; busted_io's exit code shared as step_out/water.at_car; m0/m2,
+  m3/m15, m11/m1 share a letter; m23 is "you wake up outside " running into m10's first 20 (said copies 40).
+- The message: "you wake up outside st. invoice hospital" (40). The browser's 66-character text doesn't fit
+  msg_buf (64) or the room; the fund is row 3's line. Owner's call: flag the wording and facing east in the PR.
+- Room now (C64/C128, WAKE or not): io_code $d600 1/6; io_late+text $e000 3/1; extra_late 9/≥16; main code
+  ≥16/2; low_more 4/4; tile_room3 $4300 0/0; once_sq has ~480 left.
+- Build variants: AUTOPILOT=1 (±SPAWN=0), VIEWER=1, WAKE=1 ITEMS=0, C128 WAKE HONK=0 assemble. CROWD=0 fails
+  on main too (pre-existing, no test uses it).
 
 The durable facts are in `docs/NOTES.md` ("Sleazeburg128's modern difficulty", "Sleazeburg128's radio", the
 memory map) and in each bank-1 file's header (`src/assist.asm`, `alarm.asm`, `cams.asm`, `brakes.asm`). What is
@@ -66,18 +80,18 @@ handy for the next task on top of that:
 
 ## Changes
 
-- Sleazeburg64, PR #230 (branch `claude/confident-euler-70sqzi`): `src/police.asm` (cruiser's paused check),
-  `src/pickups.asm` (the drop timers), `tests/e2e/play.mjs` (the model); tests: police.test.mjs's stolen-car
-  jail test and a `busted-honk` build test (Big Honk back from elsewhere), jailTillFire checking fire held
-  stays in the car and the first message; cams128.test.mjs's jail test starting from a dirty car (assist,
-  alarm, hazard light). Docs: NOTES (room), ROADMAP (#225's entry). The C64 prg and Sleazeburg128's change.
+- Sleazeburg64, branch `claude/confident-euler-70sqzi` (from main c160b9f), uncommitted: src/main.asm (WAKE,
+  START_CX/CY), police.asm, status.asm, water.asm, pickups.asm, Makefile; tests/e2e play.mjs (World's `wake`
+  option and `wake()`, used by freshCity), pickups-model.mjs (start from the cam), police.test (jailTillFire,
+  the new WAKE test), cams128.test, c128.test (WAKE, intoTheCar), disk.test (WAKE); docs ROADMAP (#225, #228),
+  NOTES (come_back, #225's table, a #228 room note).
 
 ## Verification
 
-- On main (07782ad8's tree), the stolen-car jail test fails: "no heat", 2 !== 0. With the fix it passes.
-- make and make c128 RC 0; the warnings the same as main's (line numbers aside); tools' unit tests 78/78;
-  cams128's "new game after jail" passes.
-- Unverified: real hardware; the full e2e locally (CI runs it).
+- make, make c128: OK; warnings identical to main's (`$S/warn-main.txt`, `$S/warn-new.txt`).
+- tools unit tests 78/78. police.test 50/51, then the WAKE test alone passes: it pressed fire after a release
+  (a punch, arm 10) where it meant fire held from the title page (foot.init's fire_was 1); fixed.
+- Not yet: the other e2e files, tools/emulator-test.sh, a test failing on main.
 
 ## Dead ends
 
@@ -88,13 +102,14 @@ handy for the next task on top of that:
 - cams.asm after brakes.asm: braking's init wrote over the cameras' looks.
 - Packing the tests' programs with tools/pack.mjs: every C128 test hung at the title page.
 
+- Dropping `jsr busted_io` from jail_io: police.stolen stays set, so the hospital car becomes a police car.
+- heli_font has no room for a message (m4 30 + the title tables 10 = 40).
+- Never `cd /home/user/gta-c64`: read it with `git -C /home/user/gta-c64 show origin/main:<path>`.
+
 ## Next
 
-Candidate tasks; ask the owner which:
-- #228: every game starts at St. Invoice hospital, on foot, the car beside it (ROADMAP has the to-do).
-- #205: a get-out pass just after a screen swap can be late, on classic too.
-- The owner's checks: #212 (ear), #215 and #218 (eye), the C128D, #200 (the play page's shape in a browser).
-- #198 and the rest of `docs/ROADMAP.md`.
+When `$S/e2e/summary.txt` says DONE: fix failures; run tools/emulator-test.sh; show the WAKE test failing on
+main ($S/basewt); comments (assist.asm afresh, bank1.asm:77, jail_io); then commit, PR (closes #228), merge.
 
 ## Subagent files
 
