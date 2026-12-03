@@ -49,7 +49,8 @@ A briefing for whoever picks this project up next, person or assistant. Written 
   raster interrupts a frame (lines 213, 221 and 250); `src/irq.asm` explains the split.
 - Build options: `VIEWER=1` has no car and no traffic and lets the stick move the view, as in 1b (the
   scrolling tests use it); `CARS` sets how many traffic cars (6); `SPAWN=0` stops traffic appearing by
-  itself, for tests that place their own; `HONK=0` leaves Big Honk out (the car tests use it).
+  itself, for tests that place their own; `HONK=0` leaves Big Honk out (the car tests use it); `WAKE=1` starts
+  the first game on foot outside St. Invoice hospital, as the shipped builds do (#228).
 - Frame budget: with traffic, the tests' drives are done at worst 235 raster lines after the bottom
   interrupt with the car flat out, 266 with a tune too, of 312; the tests fail if any frame is late in
   their drives. A frame that moves the screen a character and the one after it, which works out colour

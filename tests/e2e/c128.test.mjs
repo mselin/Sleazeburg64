@@ -194,10 +194,11 @@ test('Sleazeburg128 in C128 mode: the title picture, then fire starts the game i
     assert.equal((await vice.read(0xfffa, 2, 'ram00')).readUInt16LE(0), L.ignore, "RESTORE's NMI vector");
     assert.ok(L.ignore >= 0x1000 && L.ignore < 0x2000, 'in the common bottom 8K, not in the 4K at $0000');
     assert.equal((await vice.read(L.ignore, 1, 'ram00'))[0], 0x40, 'an rti');
-    assert.equal((await readPanel(vice))[0], '$000000 HEAT ***** HP????? CAR???   FIST', 'the game, running');
+    assert.equal((await readPanel(vice))[0], '$000000 HEAT ***** HP?????          FIST', 'the game, running, on foot');
     await intoTheCar(vice, w);
     for (let i = 1; i <= 100; i++) await pass(vice, L, w, i < 60 ? JOY.UP : JOY.UP | JOY.RIGHT, `driving, frame ${i}`);
     assert.ok(Math.abs(w.car.vx) + Math.abs(w.car.vy) > 0, 'the car moved');
+    assert.equal((await readPanel(vice))[0], '$000000 HEAT ***** HP????? CAR???   FIST', 'in the car');
     await screenshot(vice, 'screenshot-c128.png');
   }, { machine: 'c128' }));
 
