@@ -8,8 +8,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  BOTTOM, BUSY, Bank1, Dial, KEY, MINUTE, NOTE_FREQS, PAUSED, PW, RESTORE, Radio, Radio128, SKIP, VARS, compileRadio, emitBank1, emitDial,
-  emitRadio, newSid, parseStations, tuneLength,
+  BOTTOM, BUSY, Bank1, Dial, KEY, MINUTE, MOST, NOTE_FREQS, PAUSED, PW, READ, RESTORE, Radio, Radio128, SKIP, VARS,
+  compileRadio, emitBank1, emitDial, emitRadio, newSid, parseStations, spare, tuneLength,
 } from './radio.mjs';
 import { REST, TOP_NOTE, compile, frequency, noteNumber, parseTune } from './tune.mjs';
 
@@ -103,6 +103,14 @@ test('the model\'s waves: the first entry for a note\'s first frame, the second 
   const s = play(up, 12), a = noteNumber('a-3'), b = noteNumber('b-3');
   assert.deepEqual([1, 2, 9, 10, 11].map((f) => [s[f][4], freq(s[f])]),
     [[0x41, frequency(a + 12)], [0x21, frequency(a)], [0x20, frequency(a)], [0x41, frequency(b + 12)], [0x21, frequency(b)]]);
+});
+
+test('SKIP is the fewest lines before the bottom interrupt that leave a frame of the radio room in front of it', () => {
+  // From the end of line 224 the lines 225-249 are left, less the panel's bad lines 231, 239 and 247.
+  assert.equal(spare(224), 25 * 63 - 3 * 43);
+  assert.equal(spare(BOTTOM - 1), 0);
+  assert.ok(spare(BOTTOM - SKIP - 1) >= MOST - READ, `from line ${BOTTOM - SKIP - 1}, the last it plays from`);
+  assert.ok(spare(BOTTOM - SKIP) < MOST - READ, `from line ${BOTTOM - SKIP}, the first it holds on`);
 });
 
 test('the radio holds near the bottom interrupt, and on foot; a sound\'s voice is the sound\'s', () => {

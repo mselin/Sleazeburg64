@@ -113,7 +113,8 @@ A briefing for whoever picks this project up next, person or assistant. Written 
       about 450 cycles where it was about 580, and a new tile comes every 4 frames flat out east.
     The police test holds every frame of that drive to time again. The margin is small (the busiest colour
     memory frame publishes at line 245, late at 249): the next thing that runs every frame at the wheel has to
-    bring its own time. The radio holding in about a third of the frames flat out is #198.
+    bring its own time. The radio holds in about a third of the frames flat out ("When it plays", below).
+    Driving flat out in circles at heat 5 has many late frames (#233).
   - The status panel (`src/status.asm`) writes only what changed, and only in a frame that does not move the
     screen: row 3 about 8 lines, 16 when its colour changes, and row 1 whole about 25, which also waits for a
     frame with no colour memory. The city viewer keeps the old readout (`src/panel.asm`, `src/digits.asm`).
@@ -527,9 +528,17 @@ on the title page and NEON MILE on the car radio. Both are text files in `music/
   freed by keying tile characters by their pixels only; the tune and its 47 bytes of variables in the page at
   $4400, the old `char_colour`, which play never read). `tools/radio.mjs` compiles it and refuses what that
   player cannot do (filter, volume, pulse width or sweep, a wave of more than two entries, speed under 3).
-- **When it plays**: at the end of the main loop, in the time a frame has left, unless that is in lines
-  216-249, where its 1,261 cycles at most could run into the bottom interrupt; then the tune holds a frame
-  (about one in forty on the long drive). The late-frame and frame-budget tests pass with it playing.
+- **When it plays**: at the end of the main loop, in the time a frame has left, unless that is in the `SKIP`
+  lines before the bottom interrupt (225-249), where a frame of it could run into that interrupt; then the tune
+  holds a frame. `tools/radio.mjs` works `SKIP` out from `MOST` (1,400 cycles; the dearest frame is 1,261):
+  read on line 224 it has 1,446 cycles to the interrupt, on 225 1,383, less the panel's bad lines. Flat out the
+  frames go by twos: one that colours the city mostly ends in 225-249, so the tune holds; one that copies the
+  screen ends about line 249, and it plays after the interrupt. So it holds in about a third of the frames at
+  heat 5 flat out (1,840 of 5,600 on 14 straight drives; 1,943 with the old 216-249) and a quarter at heat 3
+  (1,427). Late frames are the same either way (#198). Holding by the tick (a cheap tick 2-4 plays nearer the
+  interrupt) would hold a quarter at heat 5, but adds late frames: the owner's call (#232). Playing it from
+  the bottom interrupt would make the copy frames late (their pass has no slack). The late-frame and
+  frame-budget tests pass with it playing.
 - **Sharing the SID**: the siren has voice 1, the helicopter's chop voice 2 and Big Honk voice 3. While one of
   them sounds the radio puts back only what that sound set up, and its own note there stays silent till its
   next. The siren's `quiet` used to gate voice 1 off every frame with no heat; it now does so only as the siren

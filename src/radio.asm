@@ -10,12 +10,13 @@
 ;
 ; It plays in the time a frame has left: the main loop ends here (frame), after video.ahead (and the pause
 ; after going down, police.asm's downed), and this goes on to main_loop. It plays unless the raster is in the
-; SKIP lines before the bottom interrupt, below the city's picture (216-249), where it could run into that
-; interrupt and make the next frame start late; then the tune holds a frame (so it is a little slower in a busy
-; part of the city: about one frame in forty on the long drive). As tools/tune.mjs's player, a step is SPEED
-; frames, and each voice reads one event ahead, in the step's last frame, with a hard restart before a note. An
-; instrument's first wave entry is its note's first frame, the second the rest of it, and from the third frame
-; its frequency's top byte slides.
+; SKIP lines before the bottom interrupt (225-249, in the panel), where a frame of it might run into that
+; interrupt and make the next pass start late (tools/radio.mjs works out SKIP); then the tune holds a frame, so
+; it is slower in a busy part of the city. Flat out, every other frame (one that colours the city) mostly ends
+; in those lines: the tune holds in about a third of frames at heat 5 (docs/NOTES.md, #198). As
+; tools/tune.mjs's player, a step is SPEED frames, and each voice reads one event ahead, in the step's last
+; frame, with a hard restart before a note. An instrument's first wave entry is its note's first frame, the
+; second the rest of it, and from the third frame its frequency's top byte slides.
 ;
 ; In a car, when the panel has no message, its row 3 says what is playing (idle, from status.asm's draw_row3).
 ;
@@ -27,7 +28,7 @@
 
 radio           .block
 REST            = $60                   ; (tools/tune.mjs)
-SKIP            = 34                    ; (tools/radio.mjs)
+SKIP            = 25                    ; (tools/radio.mjs)
 BOTTOM          = 250                   ; (irq.asm: the bottom interrupt)
 
                 .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
@@ -43,7 +44,7 @@ init            lda #0                  ; voices 2 and 3's pulse width $0800, fo
                 .section radio_code
 frame           lda VIC_CTRL1           ; raster lines 256-311: the bottom interrupt has been
                 bmi play
-                lda VIC_RASTER          ; and 0-215, 250-255
+                lda VIC_RASTER          ; and 0-224, 250-255
                 sec
                 sbc #BOTTOM - SKIP
                 cmp #SKIP
