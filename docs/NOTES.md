@@ -49,7 +49,8 @@ A briefing for whoever picks this project up next, person or assistant. Written 
   raster interrupts a frame (lines 213, 221 and 250); `src/irq.asm` explains the split.
 - Build options: `VIEWER=1` has no car and no traffic and lets the stick move the view, as in 1b (the
   scrolling tests use it); `CARS` sets how many traffic cars (6); `SPAWN=0` stops traffic appearing by
-  itself, for tests that place their own; `HONK=0` leaves Big Honk out (the car tests use it).
+  itself, for tests that place their own; `HONK=0` leaves Big Honk out (the car tests use it); `WAKE=1` starts
+  the first game on foot outside St. Invoice hospital, as the shipped builds do (#228).
 - Frame budget: with traffic, the tests' drives are done at worst 235 raster lines after the bottom
   interrupt with the car flat out, 266 with a tune too, of 312; the tests fail if any frame is late in
   their drives. A frame that moves the screen a character and the one after it, which works out colour
@@ -187,20 +188,18 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     `status.add_heat`: a second gate would switch the I/O area back in under it. Left: `io_more` 19 bytes, the
     texts 55 (to `$dfff`), `EXTRA_CODE` 34 (moving `hunting` out gave it 14, and #123 10 more).
   - The jail ending (2 December 2026, #194) needed about 120 bytes with almost none anywhere. Where they came from:
-    the panel's messages are no longer padded to 40 characters (`status.say` blanks `msg_buf` first, in
-    `MORE_CODE` as `say_more`, which is now full, and `status.most_of` is negative for one shorter than the
-    row: nothing to scroll); `m6` stays in `io_more` and the rest of those there moved to `io_text`; the title's
-    tables (`police.title_lo` to `title_colour`) are in the last 10 bytes of the font's spare room
-    (`heli_font`); `status.goal_text` is in `radio_data`; BUSTED is the jail's first line (`police.r2`); and
-    `IO_LATE` went down 3 bytes, as the boot image's copy of `io_late` and the texts must end by
-    `heli.ROWS_B`. The band's lines are one table (`police.line`: each line's place, its last character with
-    bit 7 set, bit 6 too on the last line). The end of the pause (`police.come_back`) is in two pieces: the
-    first in `low_code` here but in `extra_late` in Sleazeburg128, whose `low_code` has no room, as the C64's
-    packed copy had 1 byte too few for it in `extra_late`. Left: the packed copy a few bytes (28370 unpacked, of
-    28416), the texts 3, `MORE_CODE` none, the font's spare room none. The autopilot build's `input.read` is 10
-    bytes longer, so it ran 9 into `PEOPLE_FRAMES`: on the C64, `gun.own`, `who` and `high` went to `tile_room5`
-    and `police.io_open` to `tile_room2` (both now full), which leaves `low_code` 12 bytes, 2 in the autopilot
-    build.
+    the panel's messages are no longer padded to 40 characters (`status.say` blanks `msg_buf` first, in `MORE_CODE`
+    as `say_more`, which is now full, and `status.most_of` is negative for one shorter than the row: nothing to
+    scroll); `m6` stays in `io_more` and the rest of those there moved to `io_text`; the title's tables
+    (`police.title_lo` to `title_colour`) are in the last 10 bytes of the font's spare room (`heli_font`);
+    `status.goal_text` is in `radio_data`; BUSTED is the jail's first line (`police.r2`); and `IO_LATE` went down 3
+    bytes, as the boot image's copy of `io_late` and the texts must end by `heli.ROWS_B`. The band's lines are one
+    table (`police.line`: each line's place, its last character with bit 7 set, bit 6 too on the last line). The
+    end of the pause was `police.come_back`, in two pieces; since #228 `back_io` puts `ready` back itself and
+    downed's `back` gates to it. Left: the packed copy a few bytes (28370 unpacked, of 28416), the texts 3,
+    `MORE_CODE` none, the font's spare room none. The autopilot build's `input.read` is 10 bytes longer, so it ran
+    9 into `PEOPLE_FRAMES`: on the C64, `gun.own`, `who` and `high` went to `tile_room5` and `police.io_open` to
+    `tile_room2` (both now full), which leaves `low_code` 12 bytes, 2 in the autopilot build.
   - The fresh city for the new game (2 December 2026, #219) needed about 50 bytes more. The packed copy now
     sits as high as it goes (`PACK_HOME = (COPY_END - size) & $ff00`, the C64's and Sleazeburg128's alike), so
     it may overlap the end of where it unpacks to (a `.cerror` checks the margin) and stops limiting the
@@ -212,19 +211,29 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     placing them all again in `init`'s order). The car radio's page and the tile tables' pages have no room
     left for it. Left: `io_code` 1 byte (12 in Sleazeburg128), the texts 5 (3), `MORE_CODE` 1 (1), `HIGH_CODE`
     1 (0).
-  - The new game as a game starts (3 December 2026, #225) needed about 40 bytes more in `io_code`. The start's
-    car, Big Honk and the window are one table after `police.fine_hi`, copied by `fresh_city`'s loop (the table's
-    tail in `io_late`, as `io_code` had no room for it all). Room came from: the heat's level as a subroutine
-    (`status.level_at`, used by the paint and calm code and the fine), `officer_out` reusing `foot.park`, the
-    side check as one routine (`police.side_by`), the scare reusing `nudge_point`, and jail clearing the cars and
-    people in one loop where the people's flags follow the cars' (`people.on + SLOTS <= people.yf`; the 16-car
-    build keeps two). On Sleazeburg128 the driver assistance's reset would not fit `radio_code`, nor `car_extra`
-    (whose copy is under 256 bytes), so bank 1 does it when it sees CAMS_FRESH (`assist.afresh`). Left:
-    `io_code` 1 byte (9 in Sleazeburg128), the texts 7 (5), Sleazeburg128's `radio_code` and `toplow` none.
-    Then `police.cruiser` skips the pass that goes down (#230: a stolen police car's heat came back to 2 there,
-    after jail_io had taken it away). Its 5 bytes took the C64's `tile_room5`, so the pickups' drop timers
-    (`dlife_lo`, `dlife_hi`) moved to `extra_late` on the C64 only. Left: the C64's `tile_room5` 1 byte and
-    `extra_late` 2; Sleazeburg128's 0 and 1.
+  - The new game as a game starts (3 December 2026, #225) needed about 40 bytes more in `io_code`. The start's car
+    and Big Honk are tables after `police.fine_hi` (`car_start`, `honk_start`, in `io_late`), copied by
+    `fresh_city`'s loop; the window was in that table too until #228. Room came from: the heat's level as a
+    subroutine (`status.level_at`, used by the paint and calm code and the fine), `officer_out` reusing
+    `foot.park`, the side check as one routine (`police.side_by`), the scare reusing `nudge_point`, and jail
+    clearing the cars and people in one loop where the people's flags follow the cars' (`people.on + SLOTS <=
+    people.yf`; the 16-car build keeps two). On Sleazeburg128 the driver assistance's reset would not fit
+    `radio_code`, nor `car_extra` (whose copy is under 256 bytes), so bank 1 does it when it sees CAMS_FRESH
+    (`assist.afresh`). Left: `io_code` 1 byte (9 in Sleazeburg128), the texts 7 (5), Sleazeburg128's `radio_code`
+    and `toplow` none. Then `police.cruiser` skips the pass that goes down (#230: a stolen police car's heat came
+    back to 2 there, after jail_io had taken it away). Its 5 bytes took the C64's `tile_room5`, so the pickups'
+    drop timers (`dlife_lo`, `dlife_hi`) moved to `extra_late` on the C64 only. Left: the C64's `tile_room5` 1 byte
+    and `extra_late` 2; Sleazeburg128's 0 and 1.
+  - Every game starts at the hospital (3 December 2026, #228). The shipped builds pass `-D WAKE=1` (the
+    Makefile); a test build without it starts where it did, at START_X/Y. With WAKE, boot puts the window and
+    the car at the hospital (`START_CX`, `START_CY` in main.asm, which the pickups' START_COL/ROW follow), and
+    `inits` ends with `police.fresh_city`, as the new game after jail does: the car to the hospital
+    (`car_start`), then `awake`: `step_out` (getting out as busted does: a free place, `water.at_car`, which
+    parks the car as `traffic.mine`), MSG_WAKE and `put_at` the hospital. Room came from: `come_back` gone
+    (above), `gate_officer` moved to `low_code`, busted_io's way out of the car shared as `step_out`, and three
+    pairs of messages sharing a letter (m0/m2, m3/m15, m11/m1); m23 is "you wake up outside " running into m10.
+    Left (C64/Sleazeburg128): `io_code` 1/6, the texts 3/1, `extra_late` 9/16 or more, `low_more` 4/4,
+    `tile_room3` 0/0.
   - Officer down (28 November 2026, #8) needed about 150 bytes where there were few, so the inits that start
     runs once moved into three places written only later: the police cars' frames at `COP_FRAMES` (`$0f80`,
     128 bytes, written only once a lit car's frame is made there: `status.init`, `people.init` and `gun.init`,

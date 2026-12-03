@@ -22,7 +22,7 @@ for (const [as, name] of Object.entries(files)) {
   rmSync(join(ROOT, DIR, as), { force: true });
   execFileSync('c1541', ['-silent', '-attach', 'build/sleazeburg64.d64', '-read', name, `${DIR}/${as}`], { cwd: ROOT, stdio: 'ignore' });
 }
-const G = assemble('disk-game', { defs: { TITLE: 1 } }).labels; // the game on the disk: its labels, all of them
+const G = assemble('disk-game', { defs: { TITLE: 1, WAKE: 1 } }).labels; // the game on the disk (Makefile): its labels
 const loader = assemble('loader', { source: 'src/loader.asm' });
 const png = readPng(readFileSync(join(ROOT, 'assets/title-sunset.png')));
 const tune = readFileSync(join(ROOT, 'music/sunset.txt'), 'utf8');
@@ -66,5 +66,7 @@ test('the loader: the picture says LOADING while the game loads, then PRESS FIRE
     await vice.runTo(G.ready);
     await vice.joystick(0);
     await vice.runTo(G.ready);
-    assert.equal((await readPanel(vice))[0], '$000000 HEAT ***** HP????? CAR???   FIST', 'the game, running');
+    const panel = await readPanel(vice); // (on foot at St. Invoice hospital, as every game starts: #228)
+    assert.equal(panel[0], '$000000 HEAT ***** HP?????          FIST', 'the game, running, on foot');
+    assert.equal(panel[2], 'YOU WAKE UP OUTSIDE ST. INVOICE HOSPITAL', 'at the hospital');
   }, { extra: ['-iecdevice8', '-device8', '1', '-fs8', DIR] }));

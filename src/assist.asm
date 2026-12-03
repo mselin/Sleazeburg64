@@ -70,10 +70,10 @@ frame           lda FRESH               ; after a pass of the main loop, not a f
                 jsr sounds.cue          ; (what it is to say starts a sound: src/alarm.asm)
                 jmp say
 
-; A new game after jail (bank1.asm, as cams.FRESH says): the player is in the start's car, which has no driver
-; assistance, and the last car's goes, with its lane assist's hands on the wheel and its alarm; then the
-; GAGGLE cameras afresh (cams.renew). The game did not stop for them: the jail's pause runs no pass of the main
-; loop, so frame never saw the player on foot (count).
+; A new game after jail (bank1.asm, as cams.FRESH says): the player is on foot at the hospital beside the start's
+; car, parked (police.step_out), which has no driver assistance; the last car's goes, with its lane assist's
+; hands on the wheel and its alarm; then the GAGGLE cameras afresh (cams.renew). The game did not stop for them:
+; the jail's pause runs no pass of the main loop, so frame never saw the player on foot (count).
 afresh          lda #0
                 sta CAR
                 sta HOLD

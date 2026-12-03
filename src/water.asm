@@ -130,19 +130,19 @@ flood           ldx #SLOTS - 1          ; a place for it (there always is one wh
 +               stx foot.slot
                 lda dir
                 sta foot.k
-                lda car.pos_x + 1
-                sta foot.tx
-                lda car.pos_x + 2
-                sta foot.tx + 1
-                lda car.pos_y + 1
-                sta foot.ty
-                lda car.pos_y + 2
-                sta foot.ty + 1
                 lda #1                  ; swimming, and the car going down
                 sta foot.swim
                 sta foot.sinking
                 lda #0
                 sta wet
+; The player out at the car's middle, its car left there (police.step_out too): foot.slot, k and sinking set.
+at_car          ldy #1
+-               lda car.pos_x + 1,y
+                sta foot.tx,y
+                lda car.pos_y + 1,y
+                sta foot.ty,y
+                dey
+                bpl -
                 jmp foot.out_here
 
 ; Wading: in car.engine, the acceleration and the top speeds; then the drag and the grip.

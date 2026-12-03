@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
 import { assemble, readPanel, withProgram } from './game.mjs';
-import { World, pass, putCar, putTrafficCar } from './play.mjs';
+import { HURT, WAKE_CAR, World, pass, putCar, putTrafficCar } from './play.mjs';
 import { putPerson } from './people-model.mjs';
 import { HEIGHT, LINE_ROW, PALETTE, WIDTH, readPng, title128, writePng } from '../../tools/picture.mjs';
 import { region } from '../../tools/pack.mjs';
@@ -21,7 +21,7 @@ import { bitunpack } from '../../tools/bitpack.mjs';
 const made = title128(readPng(readFileSync(join(ROOT, 'assets/title-sunset.png'))), readFileSync(join(ROOT, 'music/sunset.txt'), 'utf8'));
 const { picture } = made;
 writeFileSync(join(ROOT, 'build/title128.bin'), made.bin);
-const game = assemble('c128/game', { defs: { TITLE: 1, C128: 1 } });
+const game = assemble('c128/game', { defs: { TITLE: 1, C128: 1, WAKE: 1 } }); // (as the Makefile builds it)
 const L = game.labels;
 const file = assemble('c128/sleazeburg128', {
   source: 'src/c128.asm', include: ['build/e2e/c128'], defs: { GAME_FILE: '"game.prg"', GAME_LABELS: '"game.labels.txt"' },
@@ -36,6 +36,15 @@ const RIDER_COL = 0xff; // people.RIDER_COL: the riders' colour, zero page
 const SKATER = 15, SCOOTER = 13, SKATE_SPEED = 235, SCOOT_SPEED = 255; // src/people.asm
 const LINE_TIME = 20, CREDIT_TIME = 16; // blinks of 25 frames: 10 and 8 seconds
 const skaters = () => readFileSync(join(ROOT, 'build/skaters.bin')), scooters = () => readFileSync(join(ROOT, 'build/scooters.bin'));
+
+/** From the start at the hospital, east to the car beside it, and in (pass compares the player and the car). */
+async function intoTheCar(vice, w) {
+  let i = 0;
+  while (w.player.reach(w.traffic) < 0 && i < 60) await pass(vice, L, w, JOY.RIGHT, `to the car, ${++i} frames`);
+  await pass(vice, L, w, 0, 'at the car');
+  await pass(vice, L, w, JOY.FIRE, 'fire: in');
+  assert.equal(w.player.on, 0, `in the car (${i} frames to it)`);
+}
 
 /** Pixels of the picture shown wrong, its text lit or not (as in title-page.test.mjs). */
 async function wrong(vice) {
@@ -156,9 +165,13 @@ test('Sleazeburg128 in C128 mode: the title picture, then fire starts the game i
     await vice.joystick(JOY.FIRE);
     await vice.runTo(L.ready);
     // From here as the C64's: the program held to the models (play.mjs) frame by frame; on classic, the GAGGLE
-    // cameras' characters the pavement (cams-model.mjs).
-    const w = new World({ cams: { F: file.labels, modern: false } });
+    // cameras' characters the pavement (cams-model.mjs). As every game starts (mselin/Sleazeburg64#228): on foot
+    // outside St. Invoice hospital, the car beside it, with no driver assistance.
+    const w = new World({ cams: { F: file.labels, modern: false }, wake: true });
     await pass(vice, L, w, 0, 'first');
+    assert.deepEqual([w.player.on, w.player.x >> 8, w.player.y >> 8], [1, ...HURT.HOSPITAL], 'on foot at the hospital');
+    assert.deepEqual([w.car.px, w.car.py, w.traffic.assist[w.traffic.n - 1]], [...WAKE_CAR.at, 0], 'the car beside it');
+    assert.equal((await readPanel(vice))[2], 'YOU WAKE UP OUTSIDE ST. INVOICE HOSPITAL', 'the first message');
     assert.equal((await vice.read(MMU_CR))[0], 0x3e, 'RAM bank 0 everywhere, I/O at $d000');
     assert.equal((await vice.read(MMU_MCR))[0] & 0x40, 0, 'still in C128 mode');
     // The car radio's code in RAM bank 1 as the file has it (its variables and tunes change as it plays). Bank 1
@@ -181,9 +194,11 @@ test('Sleazeburg128 in C128 mode: the title picture, then fire starts the game i
     assert.equal((await vice.read(0xfffa, 2, 'ram00')).readUInt16LE(0), L.ignore, "RESTORE's NMI vector");
     assert.ok(L.ignore >= 0x1000 && L.ignore < 0x2000, 'in the common bottom 8K, not in the 4K at $0000');
     assert.equal((await vice.read(L.ignore, 1, 'ram00'))[0], 0x40, 'an rti');
-    assert.equal((await readPanel(vice))[0], '$000000 HEAT ***** HP????? CAR???   FIST', 'the game, running');
+    assert.equal((await readPanel(vice))[0], '$000000 HEAT ***** HP?????          FIST', 'the game, running, on foot');
+    await intoTheCar(vice, w);
     for (let i = 1; i <= 100; i++) await pass(vice, L, w, i < 60 ? JOY.UP : JOY.UP | JOY.RIGHT, `driving, frame ${i}`);
     assert.ok(Math.abs(w.car.vx) + Math.abs(w.car.vy) > 0, 'the car moved');
+    assert.equal((await readPanel(vice))[0], '$000000 HEAT ***** HP????? CAR???   FIST', 'in the car');
     await screenshot(vice, 'screenshot-c128.png');
   }, { machine: 'c128' }));
 
@@ -239,8 +254,9 @@ test('Sleazeburg128 runs at 2 MHz in the border, the main loop too, and at 1 MHz
     await vice.runTo(L['title_page.frame_up']); // fire seen let go (src/title-page.asm), so a press starts
     await vice.joystick(JOY.FIRE);
     await vice.runTo(L.ready);
-    const w = new World();
+    const w = new World({ wake: true });
     await pass(vice, L, w, 0, 'first');
+    await intoTheCar(vice, w);
     const clock = async () => (await vice.read(VIC_CLOCK))[0] & 1, line = async () => (await vice.registers()).LIN;
     let muxes = 0, latest = 0;
     const frame = async (bits, what) => {

@@ -19,6 +19,9 @@
 ;   ITEMS              0 leaves the pickups out (pickups.asm), for tests about something else
 ;   PACKED             1 carries the map and the code that is copied up packed, from PACK_FILE (the Makefile)
 ;   C128               1 builds the game for Sleazeburg128 (c128.asm): the same game, in the C128's RAM bank 0
+;   WAKE               1 starts the first game on foot outside St. Invoice hospital (police.fresh_city), as the
+;                      game is shipped; else in the car at START_X, START_Y. A new game after jail starts at the
+;                      hospital either way
 
         .cpu "6502"
         .include "c64.inc"
@@ -36,7 +39,15 @@ PACKED          = 0
 PACK_FILE       = "packed.bin"
 TITLE           = 0                     ; 1: the title page first (title-page.asm), as the game is shipped
 C128            = 0                     ; 1: Sleazeburg128, for the Commodore 128 in C128 mode (c128.asm)
+WAKE            = 0                     ; 1: the first game starts at the hospital, as the game is shipped
                 .endweak
+.if WAKE != 0                           ; where the car is at start, the window on it: with WAKE, the hospital,
+START_CX        = police.HOSPITAL_X     ; where police.fresh_city then has the player get out of it (inits)
+START_CY        = police.HOSPITAL_Y
+.else
+START_CX        = START_X * 16 + CENTRE_X
+START_CY        = START_Y * 16 + CENTRE_Y
+.endif
 WITH_HONK       = VIEWER == 0 && HONK != 0
 MEMORY          = C128 != 0 ? MMU_CR : CPU_PORT ; where the memory configuration is read and put back
 COPY_END        = C128 != 0 ? MMU_CR : $fffa ; what start copies a page at a time ends before this
@@ -191,7 +202,12 @@ inits           jsr video.init          ; draws the first picture and sets up th
                 jsr gun.init            ; (after the passers-by's frames are copied up)
 .endif
 .endif
+  .if WAKE != 0
+                jsr status.init         ; after foot.init: the car's part of it depends on where the player is
+                #io_gate police.fresh_city      ; (out of the car at the hospital: after the rest of it)
+  .else
                 jmp status.init         ; after foot.init: the car's part of it depends on where the player is
+  .endif
                 .send
 .endif
 
@@ -293,23 +309,23 @@ boot            cld
                 lda #>ignore
                 sta $fffb
 
-                lda #<(START_X * 16)
+                lda #<(START_CX - CENTRE_X)
                 sta cam_lo
-                lda #>(START_X * 16)
+                lda #>(START_CX - CENTRE_X)
                 sta cam_hi
-                lda #<(START_Y * 16)
+                lda #<(START_CY - CENTRE_Y)
                 sta cam_lo + 1
-                lda #>(START_Y * 16)
+                lda #>(START_CY - CENTRE_Y)
                 sta cam_hi + 1
                 lda #0
                 sta busy
 .if VIEWER == 0
                 clc                     ; the car in the middle of the window
-                lda #<(START_X * 16 + CENTRE_X)
-                ldx #>(START_X * 16 + CENTRE_X)
-                ldy #>(START_Y * 16 + CENTRE_Y)
+                lda #<START_CX
+                ldx #>START_CX
+                ldy #>START_CY
                 sty car.sum
-                ldy #<(START_Y * 16 + CENTRE_Y)
+                ldy #<START_CY
                 jsr car.place
 .endif
 .if MUSIC != 0

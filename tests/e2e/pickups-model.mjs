@@ -2,11 +2,11 @@
 // A model of the pickups (src/pickups.asm), worked out again here so the tests can hold the program to it frame
 // by frame: where they are, which kind, which are away and for how long, and what is shown. The rules are the
 // program's: see the comments there for why they are what they are.
-import { assets, MAP_SIZE, arrowFrame, ARROW_SPRITE, SIGN_SPRITE } from './game.mjs';
+import { assets, CENTRE_X, CENTRE_Y, MAP_SIZE, arrowFrame, ARROW_SPRITE, SIGN_SPRITE } from './game.mjs';
 
 export const K = {
   COUNT: 12, REACH: 11, TURN_EACH: 2, NEAR_TILES: 5, BACK_MIN: 83, BACK_SPREAD: 63, CLEAR: 2,
-  START_COL: 18, START_ROW: 13, SPRITE: 0x0c40 / 64, AWAY: 0xff,
+  START_COL: 18, START_ROW: 13, SPRITE: 0x0c40 / 64, AWAY: 0xff, // (the start tile at START: see Pickups)
   SHARES: [87, 159, 205, 241], // a random byte at or above each: cash, donut, bandage, knife (below the first: ammo)
   COLOURS: [8, 5, 10, 1, 15], // orange, green, light red, white, light grey
   // What someone the player kills drops: DROPS at once, for LIFE frames, blinking in the last BLINK; a random
@@ -29,9 +29,10 @@ const kindOfTile = (col, row) => assets.tiles[1280 + assets.map[row * MAP_SIZE +
 const w16 = (v) => v & 0xffff;
 
 export class Pickups {
-  /** `cam`: the window as it is at start (game.mjs's Camera). */
+  /** `cam`: the window as it is at start (game.mjs's Camera), whose middle is the tile kept clear (START_COL, ROW). */
   constructor(cam) {
     Object.assign(this, { seed: 0xa7e1, clock: 0, turn: 0, rounds: 0, lastCol: 0, lastRow: 0 });
+    this.start = [(cam.x + CENTRE_X) >> 4, (cam.y + CENTRE_Y) >> 4];
     this.list = []; // the near ones, in the order the program keeps them (near_list)
     this.items = Array.from({ length: K.COUNT }, () => ({ col: 0, row: 0, kind: 0, back: 0, near: 0 }));
     for (let i = K.COUNT - 1; i >= 0; i--) this.place(i);
@@ -73,7 +74,7 @@ export class Pickups {
       while ((col = this.rnd()) >= MAP_SIZE);
       while ((row = this.rnd()) >= MAP_SIZE);
       const near = (v, at) => ((v - (at - K.CLEAR)) & 255) <= 2 * K.CLEAR;
-      if (near(col, K.START_COL) && near(row, K.START_ROW)) continue;
+      if (near(col, this.start[0]) && near(row, this.start[1])) continue;
       const k = kindOfTile(col, row);
       if (k !== PAVEMENT && k !== GRASS) continue;
       const r = this.rnd();
