@@ -368,6 +368,16 @@ test('modern: a new game after jail puts every camera back up, as the browser pl
     w.cams.sawWait[THIRD] = 150;
     await vice.write(F['cams.line_wait'], [1000 & 255, 1000 >> 8], 'ram01');
     w.cams.lineWait = 1000;
+    // The player's car as the jail left it, not as a game starts: a stolen police car's, with emergency braking and
+    // lane assist, its alarm going and its hazard lights lit.
+    const n = w.traffic.n;
+    await vice.write(L['radio.assist'] + n, [0x41]);
+    await vice.write(L['radio.alarm_car'], [n, 1]);
+    await vice.write(L.HAZARD_LIT, [1]);
+    await vice.write(F['sounds.drawn'] + 1, [1], 'ram01'); // (bank 1's copy: the program writes HAZARD_LIT on a change)
+    Object.assign(w.car, { assist: 0x41 });
+    Object.assign(w.traffic, { alarmCar: n, carCop: 1 });
+    Object.assign(w.assist.sound, { lit: 1, frameLit: 1 });
     // Fire: a new game, every camera up and working (pass compares bank 1's bytes with the model's).
     await pass(vice, L, w, JOY.FIRE, 'fire: a new game');
     assert.equal(w.downKind, null, 'a new game');
@@ -377,6 +387,7 @@ test('modern: a new game after jail puts every camera back up, as the browser pl
     // As a game starts (mselin/Sleazeburg64#225): in the red car at the start, and the last car's
     // driver assistance and alarm gone (pass compares the program's with the model's).
     assert.deepEqual([w.player.on, w.car.px, w.car.py, w.car.assist, w.traffic.alarmCar], [0, START[0] + CENTRE_X, START[1] + CENTRE_Y, 0, 0xff], 'in the car at the start');
+    assert.equal(w.assist.sound.frameLit, 0, 'no hazard lights');
     for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `the new game, ${i} frames`);
     await assertPicture(vice, L, w, 'the new game, at the start');
     await pass(vice, L, w, 0, 'the new game, after the picture'); // (assertPicture stops partway into a pass)

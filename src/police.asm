@@ -1025,8 +1025,11 @@ next_patrol     ldx looked
 
                 .section tile_room5     ; (room for a police car's frame at $0800: COP_FRAMES)
 ; A stolen police car (watch, after boxed_in): driven with heat 1, the police around, the heat goes up to 2 (no
-; crime: straight to the level's start), and the panel says they know it. Again whenever that holds.
-cruiser         lda stolen
+; crime: straight to the level's start), and the panel says they know it. Again whenever that holds; but not in
+; the frame that goes down (paused), busted or wasted with the car still the player's: the heat stays gone.
+cruiser         lda paused
+                bne +
+                lda stolen
                 beq +
                 lda around
                 ora patrol_near

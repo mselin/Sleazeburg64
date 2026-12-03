@@ -1175,8 +1175,17 @@ dy_lo           .fill DROPS, 0
                 .section tile_room6     ; (where there is room: main.asm)
 dy_hi           .fill DROPS, 0
                 .send
-                .section tile_room5     ; (the same)
+drop_timers     .segment                ; (a macro whose labels are pickups' own)
 dlife_lo        .fill DROPS, 0          ; frames left
 dlife_hi        .fill DROPS, 0
+                .endm
+.if C128 != 0
+                .section tile_room5     ; (the same)
+                #drop_timers
                 .send
+.else
+                .section extra_late     ; (tile_room5 has none on the C64 since police.cruiser: waiting.asm)
+                #drop_timers
+                .send
+.endif
                 .bend
