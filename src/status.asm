@@ -460,7 +460,8 @@ cooling         lda cool
                 sta cool + 1
                 dec heat
                 ldx heat
-                lda level_lo,x
+; The points at the start of level X, and the stars coloured again. A = 1.
+level_at        lda level_lo,x
                 sta points
                 lda level_hi,x
                 sta points + 1

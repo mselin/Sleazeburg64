@@ -30,18 +30,10 @@ export function honkTone(flap) {
 
 export class Honk {
   constructor() {
-    this.seed = 0x5a;
-    this.afresh();
+    // Positions in 1/256 pixel, 24 bits, as the program keeps them.
+    Object.assign(this, { x: H.X << 8, y: H.Y << 8, way: 1, wait: 1, flap: 0, jay: 0, seed: 0x5a });
     this.seen = false; // shown the frame before (show)
     this.sound = undefined; // what honking played this frame: the SID's top pitch byte, null with the gate off
-  }
-  /**
-   * honk.afresh, as a game starts, and a new one after jail (play.mjs's newGame): on the west bank, facing south
-   * and picking a way at once, not flapping. Positions in 1/256 pixel, 24 bits, as the program keeps them. His
-   * random numbers go on.
-   */
-  afresh() {
-    Object.assign(this, { x: H.X << 8, y: H.Y << 8, way: 1, wait: 1, flap: 0, jay: 0 });
   }
   get px() {
     return (this.x >> 8) & 0xffff;

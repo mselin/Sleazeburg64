@@ -146,7 +146,6 @@ export class World {
     this.paused = 0; // (police.paused: frames of the pause, busted or wasted)
     this.downKind = null;
     this.money = 0; // (only for busted's fine: the tests that use it put it in)
-    this.fresh = 0; // (Sleazeburg128: a new game after jail, for bank 1 after the pass: newGame)
   }
   /**
    * police.officer_down: police officer `p` killed (after its 28 heat). Seen by an officer on foot who is not down
@@ -175,6 +174,12 @@ export class World {
     this.pass(bits);
     const cams = this.cams;
     if (cams) cams.done(this.heat);
+    if (this.assist?.fresh) {
+      // Bank 1's assist.afresh, at its first look after the new game: after the pass, so the car.update that
+      // ran in it goes uncounted (radio.fast back to $80).
+      this.assist.fresh = false;
+      this.car.fast = 0x80;
+    }
     if (this.assist) this.assist.step(this, late); // (its late frames have the cameras' too, after the sounds')
     else if (cams) {
       for (let i = 0; i < late; i++) cams.frame(this);
@@ -184,7 +189,6 @@ export class World {
       }
     }
     cams?.frame(this);
-    this.fresh = 0;
   }
   pass(bits) {
     if (this.paused && --this.paused) return; // (busted or wasted: the pause, everything still)
@@ -325,13 +329,10 @@ export class World {
     if (TRAFFIC_COLOURS[i] === this.car.colour) i = (i + 1) & 7;
     this.car.colour = TRAFFIC_COLOURS[i];
   }
-  /**
-   * police.cruiser: a stolen police car, the police around or a patrol car near, heat below 2: level 2's start.
-   * Not in the frame that goes down (paused): busted or wasted, the heat stays gone.
-   */
+  /** police.cruiser: a stolen police car, the police around or a patrol car near, heat below 2: level 2's start. */
   cruiser() {
     const t = this.traffic;
-    if (this.paused || !t.stolen || !(t.around || t.patrolNear) || this.heat.level >= 2) return;
+    if (!t.stolen || !(t.around || t.patrolNear) || this.heat.level >= 2) return;
     this.heat.add(H.LEVELS[2] - this.heat.points, true);
     this.cams?.said(); // (MSG_CRUISER)
   }
@@ -491,51 +492,47 @@ export class World {
   /**
    * police.back_io, at the start of the pass the pause ends in (before foot.update): busted, out of the car
    * where it is, at the police station; wasted, full health and the hospital's bill, at the hospital, or with
-   * less than the bill, full health and as busted; in jail, after fire, a new game: full health, as a game starts
-   * (the money, the weapons and the heat went at the arrest).
+   * less than the bill, full health and as busted; in jail, after fire, a new game: full health, as busted (the
+   * money, the weapons and the heat went at the arrest).
    */
   back() {
     const { traffic, player, car } = this;
     if (this.downKind === 'jail' || (this.downKind === 'wasted' && this.money < 500)) this.hp = 100; // (a new game; the hospital hands them to the police)
     else if (this.downKind === 'wasted') return this.billed();
-    if (this.downKind === 'jail') return this.newGame();
     if (!player.on) player.out(traffic, Player.place(traffic), [car.px, car.py], 0);
     this.putAt(BUSTED.STATION, true);
-  }
-  /**
-   * police.jail_io and new_game: a new game as a game starts (the browser's resetGame, then startGame): in the
-   * car at the start (main.asm's start_state: facing east, standing still, red, no longer a stolen police car),
-   * the window there, the first message (foot.hint: MSG_CAR), fire counted as held, Big Honk on the west bank
-   * (honk.afresh), and a fresh city. On Sleazeburg128, no hazard lights shown in this pass (HAZARD_LIT), and bank
-   * 1 puts the car's driver assistance and alarm as the start's after it (assist-model.mjs's afresh).
-   */
-  newGame() {
-    const { car, player, traffic } = this;
-    Object.assign(player, { on: 0, fireWas: 1 });
-    const { x, y, vx, vy, angle, colour } = new Car(START[0] + CENTRE_X, START[1] + CENTRE_Y);
-    Object.assign(car, { x, y, vx, vy, angle, colour, spin: 0 });
-    traffic.stolen = 0;
-    this.cams?.said(); // (MSG_CAR)
-    const { cell, busy } = this.cam; // (the window then follows the car as ever, from the character it was in)
-    this.cam = Object.assign(new Camera(...START), { cell, busy });
-    this.honk?.afresh();
-    if (this.assist) [this.assist.sound.frameLit, this.fresh] = [0, 1];
-    this.freshCity();
+    if (this.downKind === 'jail') this.freshCity();
   }
   /**
    * police.jail_io, after busted: the new game's city as at the start: no traffic and no one about (they come as
    * ever), no car left, nothing dropped, and the pickups placed again in init's order (pickups.place_all), from
-   * where the random numbers are. On Sleazeburg128, the cameras put up afresh (cams.renew).
+   * where the random numbers are. Then the start as a game starts (police.fresh_city): the player in a red car
+   * standing still in the middle of the window at START, facing east, fire counted as held, and Big Honk back
+   * where he starts. On Sleazeburg128, the cameras put up afresh (cams.renew), and the last car's driver
+   * assistance and alarm gone (bank 1's assist.afresh).
    */
   freshCity() {
-    const { traffic, people, pickups } = this;
+    const { traffic, people, pickups, player, car } = this;
     for (const c of traffic.cars) c.on = 0;
     traffic.mine = 0xff;
     for (const p of people?.people ?? []) p.on = 0;
     this.cams?.renew();
-    if (!pickups) return;
-    for (const d of pickups.drops) d.kind = PICKUPS.AWAY;
-    for (let i = PICKUPS.COUNT - 1; i >= 0; i--) pickups.place(i);
+    if (pickups) {
+      for (const d of pickups.drops) d.kind = PICKUPS.AWAY;
+      for (let i = PICKUPS.COUNT - 1; i >= 0; i--) pickups.place(i);
+    }
+    const start = new Car(START[0] + CENTRE_X, START[1] + CENTRE_Y);
+    for (const k of ['x', 'y', 'vx', 'vy', 'angle', 'colour', 'spin', 'assist', 'hold', 'flip', 'fast']) car[k] = start[k];
+    Object.assign(player, { on: 0, fireWas: 1 });
+    const { cell, busy } = this.cam; // (the screen drawn afresh as put_at has it)
+    this.cam = Object.assign(new Camera(...START), { cell, busy });
+    if (this.honk) this.honk = new Honk();
+    if (this.assist) {
+      Object.assign(this.assist, { wait: 0, swerve: 0, pull: 0, wasOn: 0, msg: 0 });
+      this.assist.sound.left = 0;
+      traffic.alarmCar = 0xff;
+      this.assist.fresh = true; // (bank 1 does it after this pass's car.update: see step)
+    }
   }
   /** police.back_io, wasted with the bill paid: full health, $500 less, at the hospital. */
   billed() {

@@ -108,6 +108,8 @@ heli_zp_end                             ; (Sleazeburg128's riders' colour is pas
 .endif
 
                 .section zp
+cam_lo          .byte ?, ?      ; the window's top left corner in city pixels: [0] across, [1] down
+cam_hi          .byte ?, ?
 cell            .byte ?, ?      ; the character of the city in the top left corner of the shown screen
 step            .byte ?, ?      ; signed movement this frame, in pixels
 busy            .byte ?         ; 1 when this frame's time has gone on colour memory: stay in the cell
@@ -152,16 +154,18 @@ COP_FRAME_0     = $0800                 ; third is where the BASIC line was, onc
                 .cerror * != $1000, "the police cars' frames end where the code starts"
 .endif
 
-.if VIEWER != 0
 start           sei
                 ldx #$ff
                 txs
-                jsr boot                ; what runs once
+                jsr boot                ; what runs once, before video.init (from where the screens will be, in
+                                        ; the game: video.init then draws them over it)
+.if VIEWER != 0
                 jsr video.init
                 jsr panel.init
                 jsr panel.update
 .else
-inits_done                              ; (start, which runs once, comes back here: boot)
+                jsr inits               ; the others, from where the multiplications' table goes (once_sq)
+                jsr car.init            ; last: its table goes over what start runs once (once_sq)
 .endif
 .if MUSIC != 0
                 jsr tune.init
@@ -187,8 +191,7 @@ inits           jsr video.init          ; draws the first picture and sets up th
                 jsr gun.init            ; (after the passers-by's frames are copied up)
 .endif
 .endif
-                jsr status.init         ; after foot.init: the car's part of it depends on where the player is
-                jmp car.init            ; last: its table goes over what start runs once (once_sq); then inits_done
+                jmp status.init         ; after foot.init: the car's part of it depends on where the player is
                 .send
 .endif
 
@@ -247,42 +250,9 @@ ready           jsr input.read          ; A = which directions are held
 
 ignore          rti
 
-; As a game starts (boot), and a new one after jail (police.new_game): the window, cam_lo to cam_hi + 1, then in
-; the game the player's car, which follows it in zero page: car.pos_x to car.colour, at the start tile in the
-; middle of the window, facing east, standing still, and red.
-start_table     .segment                ; (a macro: its labels are main's own)
-start_state     .byte <(START_X * 16), <(START_Y * 16), >(START_X * 16), >(START_Y * 16)
-.if VIEWER == 0
-                .byte 0, <(START_X * 16 + CENTRE_X), >(START_X * 16 + CENTRE_X)        ; pos_x
-                .byte 0, <(START_Y * 16 + CENTRE_Y), >(START_Y * 16 + CENTRE_Y)        ; pos_y
-                .word 0, 0, 0           ; vel_x, vel_y, angle
-                .byte 1, RED            ; inside (to look), colour
-                .cerror car.pos_x != cam_hi + 2 || car.colour != cam_lo + START_LEN - 1, "start_state's order"
-.endif
-START_LEN       = * - start_state
-                .endm
-.if VIEWER == 0
-                .section low_code
-                #start_table
-                .send
-.else
-                #start_table            ; (the viewer has no low_code)
-.endif
-
                 .section boot
 ; What start does once, before video.init: the title page and unpacking (in the game), copying code up to
-; where it runs, and setting up what video.init needs. In the game, start is here too (from where the screens
-; will be: video.init draws them over it), and goes on to the rest of what runs once (inits, from where the
-; multiplications' table goes, then car.init), which comes back to inits_done, in the main code, and the main loop.
-.if VIEWER == 0
-start           sei                     ; (the BASIC line, the disk's loader, Sleazeburg128's mover, src/title.asm)
-                ldx #$ff
-                txs
-                lda #>(inits_done - 1)
-                pha
-                lda #<(inits_done - 1)
-                pha
-.endif
+; where it runs, and setting up what video.init needs.
 boot            cld
                 lda #$7f                ; no timer interrupts from either CIA
                 sta CIA1_IRQ
@@ -323,21 +293,29 @@ boot            cld
                 lda #>ignore
                 sta $fffb
 
-                ldx #START_LEN - 1      ; the window at the start, and in the game the player's car in it
--               lda start_state,x
-                sta cam_lo,x
-                dex
-                bpl -
-                inx
-                stx busy
+                lda #<(START_X * 16)
+                sta cam_lo
+                lda #>(START_X * 16)
+                sta cam_hi
+                lda #<(START_Y * 16)
+                sta cam_lo + 1
+                lda #>(START_Y * 16)
+                sta cam_hi + 1
+                lda #0
+                sta busy
+.if VIEWER == 0
+                clc                     ; the car in the middle of the window
+                lda #<(START_X * 16 + CENTRE_X)
+                ldx #>(START_X * 16 + CENTRE_X)
+                ldy #>(START_Y * 16 + CENTRE_Y)
+                sty car.sum
+                ldy #<(START_Y * 16 + CENTRE_Y)
+                jsr car.place
+.endif
 .if MUSIC != 0
                 jsr tune.copy           ; out of the way of a colour routine (video.asm) before it is written
 .endif
-.if VIEWER == 0
-                jmp inits
-.else
                 rts
-.endif
                 .send
 
 .if VIEWER == 0
@@ -741,10 +719,6 @@ char_of         lda cam_hi,x
                 .dsection tile_room5
                 .dsection tile_room6
 .endif
-                .section zp     ; (here, so that in the game the player's car follows: start_state sets both)
-cam_lo          .byte ?, ?      ; the window's top left corner in city pixels: [0] across, [1] down
-cam_hi          .byte ?, ?
-                .send
 .if VIEWER == 0
                 .include "car.asm"
                 .include "pickups.asm"

@@ -427,12 +427,7 @@ donut           ldx status.heat         ; a level of heat less, its points to th
                 beq +
                 dex
                 stx status.heat
-                lda status.level_lo,x
-                sta status.points
-                lda status.level_hi,x
-                sta status.points + 1
-                lda #1
-                sta status.stars_shown  ; (none left: take quiets the police, near or not)
+                jmp status.level_at     ; (none left: take quiets the police, near or not)
 +               rts
 bandage         lda status.hp           ; 40 health back, to at most 100, for $20 (as far as the money goes)
                 clc
@@ -643,25 +638,19 @@ close           .fill COUNT, 0          ; 1: near the window (near_one) ...
 near_list       .fill COUNT, 0          ; ... and those, listed
 listed          .byte 0                 ; how many
 list_at         .byte 0
+keep_x          .byte 0
 p_col           .byte 0                 ; show: the player's tile
 p_row           .byte 0
 seed            .word $a7e1
 clock           .byte 0
-                .section tile_room1     ; (where there is room: main.asm)
 turn            .byte 0
 looks           .byte 0
 rounds          .byte 0                 ; of turns, all of them looked at once each
-                .send
-                .section tile_room3     ; (the same)
 who             .byte 0
 last_col        .byte 0
 last_row        .byte 0
-                .send
-                .section tile_room4     ; (the same)
-keep_x          .byte 0
 col_now         .byte 0
 row_now         .byte 0
-                .send
 mid_x           .word 0
 mid_y           .word 0
 mid_hi          .byte 0
@@ -1186,17 +1175,8 @@ dy_lo           .fill DROPS, 0
                 .section tile_room6     ; (where there is room: main.asm)
 dy_hi           .fill DROPS, 0
                 .send
-drop_timers     .segment                ; (a macro whose labels are pickups' own)
+                .section tile_room5     ; (the same)
 dlife_lo        .fill DROPS, 0          ; frames left
 dlife_hi        .fill DROPS, 0
-                .endm
-.if C128 != 0
-                .section tile_room5     ; (the same)
-                #drop_timers
                 .send
-.else
-                .section extra_late     ; (tile_room5 has none on the C64 since police.cruiser: waiting.asm)
-                #drop_timers
-                .send
-.endif
                 .bend

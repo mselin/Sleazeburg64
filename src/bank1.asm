@@ -74,26 +74,14 @@ play_it         ldx playing
                 lda plays_hi,x
                 sta call_play + 2
 call_play       jsr $ffff               ; (the tune's player)
-                lda cams.FRESH          ; a new game after jail (src/police.asm's jail_io): as at the start
+                lda cams.FRESH          ; a new game after jail (src/police.asm's jail_io): the cameras afresh
                 beq +
-                jsr afresh
+                jsr assist.afresh       ; (and the driver assistance and car alarm: src/assist.asm)
 +               jsr assist.frame        ; and modern's driver assistance (src/assist.asm) ...
                 jsr sounds.frame        ; ... and its sounds and car alarms (src/alarm.asm) ...
                 jsr sounds.hazard       ; ... and the alarmed car's hazard lights ...
                 jsr cams.frame          ; ... and the GAGGLE cameras' look (src/cams.asm)
                 jmp dial.after          ; (the next tune if this one has ended, and row 3: A = off)
-
-; A new game after jail (src/police.asm's jail_io sets cams.FRESH), before the rest of the pass's work: the
-; cameras afresh, and the player's car as the start's: lane assist and emergency braking as after getting out
-; (afresh in the next car), its alarm silent, no driver assistance and not a police car (src/dial.asm's
-; car_assist and car_cop, as the image has them at start).
-afresh          jsr cams.renew
-                jsr sounds.gone
-                jsr assist.afoot
-                jsr brakes.afoot        ; (A = 0 after)
-                sta assist.CAR
-                sta sounds.CAR_COP
-                rts
 
 flags           .byte 0
 current         .byte $ff               ; the tune last wanted, or $ff for none: the next starts from its start

@@ -70,6 +70,27 @@ frame           lda FRESH               ; after a pass of the main loop, not a f
                 jsr sounds.cue          ; (what it is to say starts a sound: src/alarm.asm)
                 jmp say
 
+; A new game after jail (bank1.asm, as cams.FRESH says): the player is in the start's car, which has no driver
+; assistance, and the last car's goes, with its lane assist's hands on the wheel and its alarm; then the
+; GAGGLE cameras afresh (cams.renew). The game did not stop for them: the jail's pause runs no pass of the main
+; loop, so frame never saw the player on foot (count).
+afresh          lda #0
+                sta CAR
+                sta HOLD
+                sta FLIP
+                sta wait
+                sta swerve
+                sta pull
+                sta was_on
+                sta msg
+                sta sounds.left
+                sta sounds.left + 1
+                lda #$80                ; (car.update has not run)
+                sta FAST
+                lda #sounds.NONE
+                sta game.ALARM_CAR
+                jmp cams.renew
+
 ; Each new car's.
 roll            ldx #SLOTS - 1
 roll_one        lda AT,x
@@ -119,7 +140,7 @@ rolled          dex
 ; The player's car's.
 count           lda FOOT
                 beq driving
-afoot           lda #0                  ; on foot: lane assist lets go, and starts afresh in the next car
+                lda #0                  ; on foot: lane assist lets go, and starts afresh in the next car
                 sta wait
                 sta swerve
                 sta pull

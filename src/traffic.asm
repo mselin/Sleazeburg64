@@ -1272,22 +1272,16 @@ road_lo         .byte <(range(9) * 192) ; where each road starts
 road_hi         .byte >(range(9) * 192)
 aim             .byte 0, 4, 8, 12       ; the picture for each direction
 koff            .char -1, 0, 1, 0
-lanes_table     .segment                ; (macros whose labels are traffic's own)
+lanes_colours   .segment                ; (a macro whose labels are traffic's own)
 lanes           .byte 24, 8, 8, 24      ; each direction's lane, from the road's edge
-                .endm
-colours_table   .segment
 colours         .byte PURPLE, GREEN, ORANGE, LIGHT_RED, LIGHT_GREEN, LIGHT_BLUE, CYAN, YELLOW
                 .endm
 .if C128 != 0                           ; (Sleazeburg128: TOP_CODE is five bytes shorter, for the MMU)
-                .section tile_room2     ; (where there is room: main.asm; the C64's io_open is there, police.asm)
-                #lanes_table
-                .send
                 .section low_code
-                #colours_table
+                #lanes_colours
                 .send
 .else
-                #lanes_table
-                #colours_table
+                #lanes_colours
 .endif
 
                 .bend

@@ -1025,11 +1025,8 @@ next_patrol     ldx looked
 
                 .section tile_room5     ; (room for a police car's frame at $0800: COP_FRAMES)
 ; A stolen police car (watch, after boxed_in): driven with heat 1, the police around, the heat goes up to 2 (no
-; crime: straight to the level's start), and the panel says they know it. Again whenever that holds; but not in
-; the frame that goes down (paused), busted or wasted with the car still the player's: the heat stays gone.
-cruiser         lda paused
-                bne +
-                lda stolen
+; crime: straight to the level's start), and the panel says they know it. Again whenever that holds.
+cruiser         lda stolen
                 beq +
                 lda around
                 ora patrol_near
@@ -1119,50 +1116,32 @@ no_officer      rts
                 .section tile_room4
                 .send
 
-                .section low_code       ; (where there is room: main.asm)
-; The rest of jail_io's new game, as a game starts: in the car at the start, the window there, the first message
-; (foot.hint, as foot.init's status.init has it), Big Honk on the west bank (honk.afresh).
-new_game        lda #0
-                sta foot.on
-                sta car.spin
-.if C128 != 0
-                sta HAZARD_LIT          ; (no hazard lights in the pass before bank 1's: src/bank1.asm's afresh)
-.endif
-                jsr foot.hint           ; (foot.on 0: status.MSG_CAR); A = 1 after
-                sta foot.fire_was       ; (fire, held from jail, is not to get out at once: foot.update)
-                ldx #START_LEN - 1
--               lda start_state,x
-                sta cam_lo,x
-                dex
-                bpl -
-.if WITH_HONK
-                ldx #honk.AFRESH_LEN - 1
--               lda honk.afresh,x
-                sta honk.pos,x
-                dex
-                bpl -                   ; (A = 0, his fraction)
-.else
-                lda #0
-.endif
-                jmp fresh_city
-                .send
-
                 .section io_late        ; (under the I/O area too: main.asm)
-; The rest of jail_io's fresh city (A = 0, X = $ff).
-fresh_city
-.if CROWD != 0
-                ldx #CROWD - 1
--               sta people.on,x
-                dex
+; The rest of jail_io's new game, as a game starts (boot, car.place, honk.init): the player in a red car standing
+; still at the start, facing east, the window on it, and Big Honk back where he starts, facing south.
+fresh_city      ldx #START_BYTES - 1
+-               lda car_start,x
+                sta car.pos_x,x
+  .if WITH_HONK
+                lda honk_start,x
+                sta honk.pos,x
+  .endif
+                cpx #4
+                bcs +
+                lda cam_start,x
+                sta cam_lo,x
++               dex
                 bpl -
-.endif
-                stx traffic.mine        ; ($ff: no car left)
-                txa
-                ldx #pickups.DROPS - 1
--               sta pickups.dkind,x     ; (AWAY)
-                dex
-                bpl -
-                jmp pickups.place_all
+                jmp foot.hint           ; (fire: handbrake ...; on Sleazeburg128, bank 1 drops the last car's
+                                        ; driver assistance and alarm: CAMS_FRESH, src/assist.asm's afresh)
+cam_start       .byte <(START_X * 16), <(START_Y * 16), >(START_X * 16), >(START_Y * 16)        ; (as boot has it)
+START_CX        = START_X * 16 + CENTRE_X
+START_CY        = START_Y * 16 + CENTRE_Y
+                .cerror car.colour - car.pos_x != 13, "fresh_city expects the car's bytes in a row"
+  .if WITH_HONK
+                .cerror honk.nx - honk.pos != 13, "fresh_city expects Big Honk's bytes in a row"
+  .endif
+                .cerror cam_hi - cam_lo != 2, "fresh_city expects cam_hi two bytes after cam_lo"
 ; The heat for a police car taken from its officer (foot.take_io, through the gate): 16, and with heat below 2,
 ; enough for 2 in the one rise (mselin/gta-c64#126). In A. On Sleazeburg128, 16 for heat_a to boost if a camera
 ; sees it, and the least it adds, boosted or not, in cam_least (status.asm's boost).
@@ -1291,13 +1270,9 @@ side_by         ldy #0
                 tya
                 adc people.nx + 1,x
                 sta people.nx + 1,x
-                txa
-                pha
+                stx reach               ; (spare)
                 jsr people.kind
-                sta reach               ; (spare)
-                pla
-                tax
-                lda reach
+                ldx reach
                 rts
 ; The officer stands at people.nx, ny, in place people.who; police car looked is left empty.
 officer_out     jsr people.set_up
@@ -1313,11 +1288,8 @@ officer_out     jsr people.set_up
                 lda #2                  ; (empty, not a wreck: its lights stay as they are)
                 sta traffic.wreck,x
                 lda #0
-                sta traffic.sp,x
                 sta traffic.cruise,x
-                sta traffic.dlo,x
-                sta traffic.dhi,x
-                rts
+                jmp foot.park           ; (standing)
 ; Person X: C set if out of sight (in no part of the window or 12 pixels round it). X kept.
 unseen          stx people.who
                 sec
@@ -1474,28 +1446,15 @@ pave_io         lda #PAVE_AGAIN
 ; unless the car is a police car; else nothing but the line that says so.
 paint_io        lda #PAINT_AGAIN
                 sta paint_wait
-                lda status.money + 2    ; $200 or more?
-                bne +
-                lda status.money + 1
-                cmp #>PAINT_COST
+                lda #>PAINT_COST        ; $200 or more? Then $200 less
+                jsr spend
                 bcs +
                 ldx #status.MSG_NO_CASH
                 jmp status.say
-+               sed
-                sec
-                lda status.money + 1
-                sbc #>PAINT_COST
-                sta status.money + 1
-                lda status.money + 2
-                sbc #0
-                sta status.money + 2
-                cld
-                lda #0
++               lda #0
                 sta status.heat
-                sta status.points
-                sta status.points + 1
-                lda #1
-                sta status.stars_shown
+                tax
+                jsr status.level_at     ; (A = 1)
                 sta status.changed
                 lda stolen              ; (a police car stays one)
                 bne painted
@@ -1528,44 +1487,75 @@ cant_pay        lda status.money + 1
                 lda status.money + 2    ; (and set with any thousands: + $ff)
                 adc #$ff
                 rts
-pay             sed
+; With at least A hundred dollars (binary-coded decimal), that much less, and carry set; else carry clear.
+spend           sta less + 1
+                sed
                 sec
                 lda status.money + 1
-                sbc #>BILL
-                sta status.money + 1
+less            sbc #0
+                tax
                 lda status.money + 2
                 sbc #0
-                sta status.money + 2
                 cld
+                bcc +
+                stx status.money + 1
+                sta status.money + 2
++               rts
 billed          ldy #9
                 ldx said
                 jmp put_at
-; In jail, after fire, a new game in a fresh city, as a game starts (back_io; the browser's resetGame, then
-; startGame): in the car at the start, its first message, and Big Honk on the west bank (new_game); then no
-; traffic and no one about (they come as ever), nothing dropped, and the pickups somewhere new
-; (pickups.place_all). In four pieces, where there is room: here, in low_code, in io_late and at MORE_CODE.
-jail_io         lda #0
-                sta stolen
+; In jail, after fire, a new game in a fresh city, as a game starts (back_io): busted (out of the car, which
+; then goes with the rest), then no traffic and no one about (they come as ever), and the rest in io_late
+; (fresh_city).
+jail_io         jsr busted_io
+                lda #0
+.if CROWD == 0 || people.on + SLOTS <= people.yf
+                ldx #SLOTS - 1
+-               sta traffic.on,x
+.if CROWD != 0
+                sta people.on,x         ; (and past them, people.down: no one lies anywhere now; with more cars,
+.endif                                  ; where they are across too, which set_up sets for someone new)
+                dex
+                bpl -
+.else
                 ldx #SLOTS - 1
 -               sta traffic.on,x
                 dex
                 bpl -
+                ldx #CROWD - 1
+-               sta people.on,x
+                dex
+                bpl -
+.endif
 .if C128 != 0
                 stx CAMS_FRESH          ; ($ff) and on Sleazeburg128, bank 1 puts the cameras up again (cams.renew)
 .endif
-                jmp new_game
+                stx traffic.mine        ; no car left ...
+                txa
+                ldx #pickups.DROPS - 1
+-               sta pickups.dkind,x     ; ... nothing dropped (AWAY) ...
+                dex
+                bpl -
+                inx
+                stx foot.on             ; ... in the car, not spinning ...
+                stx car.spin
+                inx
+                stx foot.fire_was       ; ... fire counted as held (the press that started it gets no one out) ...
+                jsr pickups.place_all   ; ... and the pickups somewhere new; then the start (fresh_city)
+                jmp fresh_city
 ; Back from the pause (downed, the gate): busted, at the police station; wasted, full health, and the
 ; hospital's bill of $500, at the hospital, or with less than the bill, at the police station, the hospital
-; having handed them to the police; and in jail, after fire, a new game: full health, in the car at the start
-; (the money, the weapons and the heat are gone already: down_io).
+; having handed them to the police; and in jail, after fire, a new game: full health, at the police station (the
+; money, the weapons and the heat are gone already: down_io).
 back_io         lda down_kind
                 beq busted_io
                 ldx #100
                 stx status.hp
                 lsr
                 bcc jail_io             ; (jail)
-                jsr cant_pay
-                bcs pay
+                lda #>BILL
+                jsr spend
+                bcs billed
 busted_io       lda foot.on             ; (on foot already: straight to the station)
                 bne station_at
                 ldx #SLOTS - 1          ; out of the car, as getting out does, where it is, into a free place
@@ -1634,10 +1624,8 @@ calm            lda #0
 +               dex
                 bpl -
                 sta status.heat         ; ... and the heat (A is 0)
-                sta status.points
-                sta status.points + 1
-                lda #1
-                sta status.stars_shown
+                tax
+                jsr status.level_at     ; (A = 1)
                 sta status.changed
                 ldx #CROWD - 1          ; and the officers on foot
 -               lda people.officer,x
@@ -1692,6 +1680,13 @@ said_it         stx said
 ; The fine by the heat, 0 to 5, in binary-coded decimal: $100, $100, $250, $500, $750, $1000.
 fine_lo         .byte $00, $00, $50, $00, $50, $00
 fine_hi         .byte $01, $01, $02, $05, $07, $10
+; What fresh_city puts in the car and Big Honk: as car.place and honk.init have them, but for try, tries and nx's
+; low byte, which pick and ahead set before they are read (here, the car's first three).
+START_BYTES     = 14
+  .if WITH_HONK
+honk_start      .byte 0, <HONK_START_X, >HONK_START_X, 0, <HONK_START_Y, >HONK_START_Y, 1, 1, 0, 0, $5a
+  .endif
+car_start       .byte 0, <START_CX, >START_CX, 0, <START_CY, >START_CY, 0, 0, 0, 0, 0, 0, 1, RED
                 .send
 
                 .section extra_late     ; (where there is room: waiting.asm)
@@ -1890,8 +1885,6 @@ backup_tick     lda backup_wait
                 dec backup_wait + 1
 +               dec backup_wait
 +               rts
-                .send
-                .section low_more       ; (where there is room: main.asm)
 backup_wait     .word 0                 ; frames with heat before an officer may radio for backup again
 b_officer       .byte 0                 ; backup: the officer calling
 b_left          .byte 0                 ; ... and how many cars are still to send

@@ -223,7 +223,6 @@ export class Assist {
       this.sound.hazard(w);
       w.cams?.frame(w); // (a camera's beep from the next frame on)
     }
-    if (w.fresh) this.afresh(w);
     this.roll(w.traffic);
     this.brakes.frame(w, this);
     w.cams?.watch(w, this); // (the GAGGLE cameras', before count too)
@@ -254,27 +253,13 @@ export class Assist {
       t.assist[x] = steps;
     }
   }
-  /** assist.afoot: on foot, lane assist lets go, and starts afresh in the next car. */
-  afoot(car) {
-    Object.assign(this, { wait: 0, swerve: 0, pull: 0, wasOn: 1 });
-    car.fast = 0x80;
-  }
-  /**
-   * src/bank1.asm's afresh, in the pass of a new game after jail (play.mjs's newGame; the cameras' renew is
-   * freshCity's): the player's car as the start's: lane assist and emergency braking as after getting out (afresh
-   * in the next car), its alarm silent (sounds.gone), no driver assistance and not a police car.
-   */
-  afresh(w) {
-    const { car, traffic } = w;
-    this.sound.left = 0;
-    traffic.alarmCar = 0xff;
-    this.afoot(car);
-    this.brakes.afoot(car);
-    car.assist = traffic.carCop = 0;
-  }
   /** The player's car's, in the steps of the tick car.update had (one before the traffic's now). */
   count(player, car, tick) {
-    if (player.on) return this.afoot(car);
+    if (player.on) {
+      Object.assign(this, { wait: 0, swerve: 0, pull: 0, wasOn: 1 });
+      car.fast = 0x80;
+      return;
+    }
     if (this.wasOn) {
       this.wasOn = 0;
       if ((car.assist & 0x3f) === ASSIST.STOPPED) this.msg = 2; // just got in: the immobiliser says no
