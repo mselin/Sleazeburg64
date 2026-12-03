@@ -174,6 +174,12 @@ export class World {
     this.pass(bits);
     const cams = this.cams;
     if (cams) cams.done(this.heat);
+    if (this.assist?.fresh) {
+      // Bank 1's assist.afresh, at its first look after the new game: after the pass, so the car.update that
+      // ran in it goes uncounted (radio.fast back to $80).
+      this.assist.fresh = false;
+      this.car.fast = 0x80;
+    }
     if (this.assist) this.assist.step(this, late); // (its late frames have the cameras' too, after the sounds')
     else if (cams) {
       for (let i = 0; i < late; i++) cams.frame(this);
@@ -525,6 +531,7 @@ export class World {
       Object.assign(this.assist, { wait: 0, swerve: 0, pull: 0, wasOn: 0, msg: 0 });
       this.assist.sound.left = 0;
       traffic.alarmCar = 0xff;
+      this.assist.fresh = true; // (bank 1 does it after this pass's car.update: see step)
     }
   }
   /** police.back_io, wasted with the bill paid: full health, $500 less, at the hospital. */
