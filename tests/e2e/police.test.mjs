@@ -5,9 +5,9 @@
 // to it frame by frame, as everywhere else.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ARROW_SPRITE, CAR_SPRITE, SIGN_SPRITE, arrowFrame, assemble, readPanel, screenText, withProgram } from './game.mjs';
+import { ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, SIGN_SPRITE, arrowFrame, assemble, readPanel, screenText, withProgram } from './game.mjs';
 import { LIGHT_BLUE, LIGHT_RED, LIT_SPRITES, OVER, plan } from './traffic-model.mjs';
-import { BUSTED, HURT, OFFICERS, PAINT, RAM, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
+import { BUSTED, HURT, OFFICERS, PAINT, RAM, START, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { P, putPerson } from './people-model.mjs';
 import { DONUT, K as PICKUPS } from './pickups-model.mjs';
 import { JOY } from './vice.mjs';
@@ -248,7 +248,8 @@ async function bannerAndPause(vice, w, title, reason) {
 /**
  * Just gone to jail (busted, or wasted short of the bill, with less than the fine): no title, the band's four
  * lines, the pause, and then still, till fire: a new game, with full health, no money, no weapons and no heat,
- * on foot at the police station.
+ * as a game starts: in a red car standing still in the middle of the window at the start, facing east
+ * (mselin/Sleazeburg64#225; Big Honk back where he starts: play.mjs's freshCity, which pass compares).
  */
 async function jailTillFire(vice, w) {
   assert.equal((await vice.read(Q['police.banner_n'], 1))[0], 0, 'no title: the band says it');
@@ -265,8 +266,12 @@ async function jailTillFire(vice, w) {
   assert.equal((await vice.read(Q['police.paused'], 1))[0], 1, 'waiting for fire');
   await pass(vice, Q, w, JOY.FIRE, 'fire: a new game');
   assert.equal(w.paused, 0);
-  assert.equal(w.player.on, 1, 'on foot');
-  assert.deepEqual([w.player.x >> 8, w.player.y >> 8], BUSTED.STATION, 'at the police station');
+  assert.equal((await vice.read(Q['foot.on'], 1))[0], 0, 'in the car');
+  const [x0, x1, x2, y0, y1, y2] = await vice.read(Q['car.pos_x'], 6);
+  assert.deepEqual([x0, x1 | (x2 << 8), y0, y1 | (y2 << 8)], [0, START[0] + CENTRE_X, 0, START[1] + CENTRE_Y], 'at the start');
+  assert.deepEqual([...(await vice.read(Q['car.vel_x'], 6))], [0, 0, 0, 0, 0, 0], 'standing still, facing east');
+  assert.equal((await vice.read(Q['car.colour'], 1))[0], 2, 'a red car');
+  assert.deepEqual([...(await vice.read(Q.cam_lo, 4))], [START[0] & 0xff, START[1] & 0xff, START[0] >> 8, START[1] >> 8], 'the window as at the start');
   assert.equal(await hp(vice), 100, 'full health');
   assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 0, 'no money');
   assert.equal((await vice.read(Q['status.ammo'], 1))[0], 0, 'no ammo');
@@ -279,7 +284,7 @@ async function jailTillFire(vice, w) {
   assert.deepEqual([...(await vice.read(Q['people.on'], w.people.people.length))], Array(w.people.people.length).fill(0), 'no one about');
   assert.deepEqual([...(await vice.read(Q['pickups.dkind'], PICKUPS.DROPS))], Array(PICKUPS.DROPS).fill(PICKUPS.AWAY), 'nothing dropped');
   for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `the new game, ${i} frames`);
-  await assertPicture(vice, Q, w, 'the new game, at the police station');
+  await assertPicture(vice, Q, w, 'the new game, at the start');
 }
 
 // ---------- officers on foot ----------

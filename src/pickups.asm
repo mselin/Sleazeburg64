@@ -427,12 +427,7 @@ donut           ldx status.heat         ; a level of heat less, its points to th
                 beq +
                 dex
                 stx status.heat
-                lda status.level_lo,x
-                sta status.points
-                lda status.level_hi,x
-                sta status.points + 1
-                lda #1
-                sta status.stars_shown  ; (none left: take quiets the police, near or not)
+                jmp status.level_at     ; (none left: take quiets the police, near or not)
 +               rts
 bandage         lda status.hp           ; 40 health back, to at most 100, for $20 (as far as the money goes)
                 clc

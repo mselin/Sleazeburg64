@@ -11,8 +11,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
-import { MAP_PIXELS, MAP_SIZE, ROWS, assemble, assets, assets128, frontScreen, pictureMismatches, readPanel, screenMismatches, withProgram } from './game.mjs';
-import { BUSTED, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
+import { MAP_PIXELS, MAP_SIZE, ROWS, assemble, assets, assets128, CENTRE_X, CENTRE_Y, frontScreen, pictureMismatches, readPanel, screenMismatches, withProgram } from './game.mjs';
+import { BUSTED, START, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { CAMS, CAM_AT, camSeeing } from './cams-model.mjs';
 import { SOUND } from './assist-model.mjs';
 import { H, putHeat } from './heat-model.mjs';
@@ -374,8 +374,11 @@ test('modern: a new game after jail puts every camera back up, as the browser pl
     for (const k of ['alarm', 'down', 'sawWait']) assert.ok(w.cams[k].every((n) => n === 0), `no ${k}`);
     assert.deepEqual(w.cams.troubles, [], 'none down');
     assert.ok(w.cams.lineWait <= CAMS.SAY_GAP, 'a line free (unless one sees the player now)');
+    // As a game starts (mselin/Sleazeburg64#225): in the red car at the start, and the last car's
+    // driver assistance and alarm gone (pass compares the program's with the model's).
+    assert.deepEqual([w.player.on, w.car.px, w.car.py, w.car.assist, w.traffic.alarmCar], [0, START[0] + CENTRE_X, START[1] + CENTRE_Y, 0, 0xff], 'in the car at the start');
     for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `the new game, ${i} frames`);
-    await assertPicture(vice, L, w, 'the new game, at the police station');
+    await assertPicture(vice, L, w, 'the new game, at the start');
     await pass(vice, L, w, 0, 'the new game, after the picture'); // (assertPicture stops partway into a pass)
     await putOnFoot(vice, L, w, STAND.x, STAND.y, 0);
     for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `at the camera, ${i} frames`);
