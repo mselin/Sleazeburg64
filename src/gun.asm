@@ -97,14 +97,12 @@ fire_io         lda people.punch_left
                 adc foot.pos + 5
                 sta yh,x
                 jsr set_v
-scare           lda foot.pos + 1        ; anyone within SCARE_SHOT of the player runs
-                sta people.cx
-                lda foot.pos + 2
-                sta people.cx + 1
-                lda foot.pos + 4
-                sta people.cy
-                lda foot.pos + 5
-                sta people.cy + 1
+scare           lda #0                  ; anyone within SCARE_SHOT of the player runs
+                tay
+                jsr people.nudge_point  ; (people.cx, cy: where the player is)
+                lda #0
+                ldy #2
+                jsr people.nudge_point
                 ldx #CROWD - 1
 -               lda people.on,x
                 beq +

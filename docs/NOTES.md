@@ -212,6 +212,15 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     placing them all again in `init`'s order). The car radio's page and the tile tables' pages have no room
     left for it. Left: `io_code` 1 byte (12 in Sleazeburg128), the texts 5 (3), `MORE_CODE` 1 (1), `HIGH_CODE`
     1 (0).
+  - The new game as a game starts (3 December 2026, #225) needed about 40 bytes more in `io_code`. The start's
+    car, Big Honk and the window are one table after `police.fine_hi`, copied by `fresh_city`'s loop (the table's
+    tail in `io_late`, as `io_code` had no room for it all). Room came from: the heat's level as a subroutine
+    (`status.level_at`, used by the paint and calm code and the fine), `officer_out` reusing `foot.park`, the
+    side check as one routine (`police.side_by`), the scare reusing `nudge_point`, and jail clearing the cars and
+    people in one loop where the people's flags follow the cars' (`people.on + SLOTS <= people.yf`; the 16-car
+    build keeps two). On Sleazeburg128 the driver assistance's reset would not fit `radio_code`, nor `car_extra`
+    (whose copy is under 256 bytes), so bank 1 does it when it sees CAMS_FRESH (`assist.afresh`). Left:
+    `io_code` 1 byte (9 in Sleazeburg128), the texts 7 (5), Sleazeburg128's `radio_code` and `toplow` none.
   - Officer down (28 November 2026, #8) needed about 150 bytes where there were few, so the inits that start
     runs once moved into three places written only later: the police cars' frames at `COP_FRAMES` (`$0f80`,
     128 bytes, written only once a lit car's frame is made there: `status.init`, `people.init` and `gun.init`,
@@ -602,7 +611,8 @@ Done on 2 December 2026, in VICE's x128 only, in eleven pull requests (#204, #20
   none flashing, a line free at once, as the browser game's new game places them afresh; the cameras' clock goes
   on, as the browser's does. `police.jail_io` stores $ff at CAMS_FRESH ($07ff, the never-shown last byte of the
   helicopter's fifth frame, in the common RAM); bank 1's next entry sees it before the driver assistance and calls
-  `cams.renew`, which clears it.
+  `assist.afresh` (#225: the player is in the start's car, so the last car's driver assistance, lane assist's hands
+  on the wheel and alarm go), which goes on to `cams.renew`, which clears it.
 - **Still to check**: by ear, the alarm, the chime, the beeps and the cameras' warble (#212); by eye, the hazard
   lights (#215) and the cameras, up, flashing and down (#218); the late frame getting out just after a screen
   swap, on classic too (#205); all of it on the C128D.
