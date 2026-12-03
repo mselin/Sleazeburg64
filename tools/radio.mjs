@@ -19,14 +19,20 @@ import { dirname, join } from 'node:path';
 import { FONT } from './font.mjs';
 import { REST, TABLE, VOICES, bytes, frequency, label, parseTune, sequence } from './tune.mjs';
 
-// The player holds the tune when the main loop ends this many lines before the bottom interrupt, or nearer: below
-// the city's picture (lines 216-249). From line 215, the last it plays from, to the bottom interrupt are 35 lines,
-// 2,205 cycles; less the split's interrupt (to line 216 and a little), the panel's (lines 221-223, about 150),
-// and the bad lines at 215, 223, 231, 239 and 247 (about 43 each), about 1,750 are the player's. MOST is the most
-// it takes in a frame (tests/e2e/radio.test.mjs holds it to that).
-export const SKIP = 34;
+// The player holds the tune when the main loop ends this many lines before the bottom interrupt, or nearer (lines
+// 225-249, in the panel), where a frame of it might run into that interrupt and start the next pass late. A frame
+// of it takes at most MOST cycles from the main loop's jmp to it (tests/e2e/radio.test.mjs holds it to that),
+// READ of them before it reads the line. Read at the end of line BOTTOM - SKIP - 1, the last it plays from, the
+// rest have the lines from there to the bottom interrupt less what the panel's bad lines take (spare): 1,446
+// cycles from line 224, 1,383 from 225, for 1,387. SKIP is the fewest that leave them room (tools/radio.test.mjs).
+// Flat out, a pass that colours the city mostly ends in those lines all the same (#198, docs/NOTES.md).
+export const SKIP = 25;
 export const BOTTOM = 250; // (the bottom interrupt's line: src/irq.asm)
 export const MOST = 1400;
+export const READ = 13; // (jmp 3, lda VIC_CTRL1 4, bmi 2, and lda VIC_RASTER reads on its fourth)
+const PANEL_BAD = [223, 231, 239, 247]; // (the panel's rows, fine scroll 7: src/irq.asm)
+/** The cycles from the end of line `line`, after the panel's interrupt (222 on), to the bottom interrupt. */
+export const spare = (line) => (BOTTOM - 1 - line) * 63 - 43 * PANEL_BAD.filter((bad) => bad > line).length;
 // src/radio.asm's variables, in the tune's page after it, each a byte or one for each voice. They start as
 // they are in the file: as the model's after it is made (Radio's constructor).
 export const VAR_LIST = [

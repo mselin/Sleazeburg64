@@ -9,33 +9,53 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 3 December 2026: "do #228, every game starts at the hospital". #228: start on foot at St. Invoice
-hospital (`police.HOSPITAL_X`, `HOSPITAL_Y`), the window on it, for the first game and the new game after jail
-(`police.fresh_city`); a sedan parked 40 px east, standing, no driver assistance on Sleazeburg128; a first
-message in the hospital's words, without the jobs; the pickups' "never where the player starts" follows the
-hospital. Room is tight (io_code 1 byte on the C64, 9 on Sleazeburg128).
+The owner, 3 December 2026: "do #198". #198: the car radio holds in about a third of frames flat out, not one in
+forty as src/radio.asm and NOTES say (188 holds in 600 frames at heat 5). Its options, the owner's call because
+they change how the tune sounds: leave it and correct the notes; a smaller SKIP sized to the step being played
+or to a measured worst case; play from the bottom interrupt (never holds, adds interrupt time every frame).
 
 ## Plan
 
-1. Rewrite this file for #228: done.
-2. Find room. Check: the room script shows no negatives: done.
-3. Implement. Check: make, make c128 RC 0; no new warnings vs main: done (warnings the same).
-4. Tests. Check: they pass, and the new one fails on main: done.
-5. Docs (ROADMAP #225, #228; NOTES' room, build options, come_back), PR (closes #228), merge when green:
-   PR open, waiting on CI.
+1. Rewrite this file for #198: done.
+2. Measure. Check: holds per drive on main, and each frame's cycles by tick: done (below).
+3. Prototype a per-tick SKIP table; measure the holds. Check: holds and late frames vs main over many drives:
+   done. It adds late frames (below), so it is the owner's call (#232), not this PR's.
+4. A uniform smaller SKIP (25, sized to MOST over lines 225-249): measure as in 3. Check: no more late frames
+   than main: done (the same 354).
+5. The model (tools/radio.mjs) and tests: SKIP's derivation, the radio test's lines; a test that fails on main.
+   Check: they pass, and the new ones fail on main: done.
+6. Notes (radio.asm, tools/radio.mjs, NOTES' radio and frame budget, ROADMAP), issues #232 (holding by the
+   tick, the owner's) and #233 (late frames in circles at heat 5): done. The full e2e run, then the PR (closes
+   #198), merged when green: in progress.
 
 ## Established
 
-- Every game starts on foot at the hospital in the shipped builds (`WAKE=1`, the Makefile): `inits` ends with
-  `police.fresh_city`, as the new game after jail does; `awake` → `step_out` (shared with `busted_io`), MSG_WAKE,
-  `put_at` Y = 9. Test builds without `WAKE` start in the red car at START_X, START_Y. Details: NOTES' "Every
-  game starts at the hospital" bullet, and main.asm's header.
-- In a WAKE test, the first pass holds fire (foot.init's fire_was 1, as from the title page): pass 0 then FIRE
-  is a fresh press, a punch.
-- Panel row 0 on foot: `'$000000 HEAT ***** HP?????          FIST'`; row 1 is redrawn a frame after getting in.
-- Owner's calls, flagged in the PR: the first message is shorter (no fund, no jobs) and the player faces east.
-- Room left (C64/Sleazeburg128): `io_code` 1/6, the texts 3/1, `extra_late` 9/≥16, `low_more` 4/4,
-  `tile_room3` 0/0. The next feature needing I/O-area room has to find it first.
+- Main c182462, heat 5, flat out north with the arrow (scratch probe198.mjs, 300 frames): 0 late, held 161.
+  Frames go by twos: a colour-memory frame's pass ends at 220-249 and the radio holds; the copy frame's pass
+  ends about 249, the bottom interrupt runs, and the radio plays at 264-268. So it plays about every other frame.
+- The radio's cycles by entry tick (scratch cyc198.mjs, the radio test's program, the whole tune twice):
+  ticks 2-4, and tick 5 with no voice in its first two frames, 388 always; tick 5 388 + about 155 a voice in its
+  first two frames (at most 848); tick 0 437 + about 210 a voice starting (at most 1071); tick 1 (reading on)
+  at most 1261. MOST is 1400. The frequency's octave loop is about 90 of each 155.
+- A C64 note table (as Sleazeburg128's) would need about 144 bytes (notes 24-95): no room for it.
+- Playing from the bottom interrupt (option 3) would make frames late: the copy frame has no slack (NOTES'
+  frame budget, about 600 of 608 lines a two-frame pair at heat 5).
+- Sleazeburg128 plays its radio from the bottom interrupt at 2 MHz (dial.asm): #198 is the C64's only.
+- radio_code ($3bc0-$3dbf) holds police's siren_off (22 bytes) and the radio (489); 1 byte free. extra_late
+  (C64) ends at $f2f7, TOP_CODE $f300: 9 free. `lda VIC_CTRL1 / bmi play` in radio.frame is redundant: lines
+  256-311 read as 0-55, never in the hold window (5 bytes).
+- Many drives (scratch probe198m.mjs: 5 starts x 4 angles x 3 sticks, 400 frames each, heats 3 and 5, the
+  police test's quiet build; held = frames the tick stayed, which counts every frame on foot): main has 354
+  late frames, nearly all at heat 5 turning (stick UP|LEFT 113, UP|RIGHT 215); the straight drives 16. Held on
+  the drives not on foot: heat 3 straight 1432 of 5600, heat 5 straight 1943 of 5600.
+- A per-tick SKIP (20, 24, 8, 8, 8, 17 by the entry tick, from each tick's cycles) holds 1079 and 1387 there,
+  but heat 5's straight drives have 21 late frames, not 16 (all 359 vs 354): it plays the cheap ticks (2-4) in
+  a colour frame's spare lines, so more of the ticks played after the bottom interrupt are the dear ones (0, 1,
+  5), and they eat into the next pass. A trade-off: the owner's (#232).
+- SKIP 25 (READ 13 cycles to the raster read; spare(224) 1446 >= 1387 = MOST - READ > spare(225) 1383): late
+  354, the same as main (six drives moved by one, three each way); held 3963 of main's 4231, heat 5 straight
+  1840, heat 3 straight 1427. It hardly holds less because a colour frame's pass mostly ends in 225-249 anyway.
+  The C64 prg changes in two bytes (`sbc #BOTTOM - SKIP`, `cmp #SKIP`); the C128 prgs are byte-identical.
 
 The durable facts are in `docs/NOTES.md` ("Sleazeburg128's modern difficulty", "Sleazeburg128's radio", the
 memory map) and in each bank-1 file's header (`src/assist.asm`, `alarm.asm`, `cams.asm`, `brakes.asm`). What is
@@ -68,19 +88,18 @@ handy for the next task on top of that:
 
 ## Changes
 
-- Sleazeburg64, branch `claude/confident-euler-70sqzi` (from main c160b9f): 2b80294 (the asm, Makefile, tests,
-  NOTES, ROADMAP), then the C128 and disk tests on foot, assist.asm's afresh comment, NOTES' build options and
-  this file. PR closes #228.
+- Sleazeburg64, branch `claude/confident-euler-70sqzi` (from main c182462): SKIP 25 in src/radio.asm and
+  tools/radio.mjs (with BOTTOM, MOST, READ, spare), a unit test of SKIP's derivation, an e2e test flat out at
+  heat 5 (radio-game), NOTES, ROADMAP and this file. PR closes #198. Issues #232 and #233 filed.
 
 ## Verification
 
-- make, make c128: OK, warnings the same as main's. Tool unit tests 78/78. tools/emulator-test.sh: OK.
-- e2e, all files: pass (police 51, cams128 10, c128 6, disk 2, foot 18, pickups 9, honk 8, assist128 14, car 15,
-  water 5, traffic 21, panel 5, people 11, gun 4, heat 3, riders 3, riders128 3, radio128 4, radio-game 2,
-  title-page 2, pack 2, player 1, screen 2, city-viewer 22, music 8, radio 2).
-- On main, with the branch's tests: the WAKE test fails at "the player first, fire held from the start" (the
-  player starts in the car).
-- Not checked: real hardware; by eye, the start picture beyond `assertPicture`.
+- make, make c128: OK, warnings the same as main's. Tool unit tests 79/79. The radio e2e files (radio,
+  radio-game): 5/5.
+- On main, with the branch's tests: the SKIP unit test fails (no READ export), and the flat-out test fails
+  ("played from below the city's picture in 0 frames").
+- The full e2e run and tools/emulator-test.sh: in progress.
+- Not checked: real hardware; by ear, the tune holding a third of the frames flat out.
 
 ## Dead ends
 
@@ -94,13 +113,15 @@ handy for the next task on top of that:
 - Dropping `jsr busted_io` from jail_io: police.stolen stays set, so the hospital car becomes a police car.
 - heli_font has no room for a message (m4 30 + the title tables 10 = 40).
 - Never `cd /home/user/gta-c64`: read it with `git -C /home/user/gta-c64 show origin/main:<path>`.
+- #198: a per-tick SKIP adds late frames (#232); a C64 note table has no room; playing from the bottom
+  interrupt makes the copy frames late.
 
 ## Next
 
-#228 is done once its PR merges. Candidates, for the owner to pick: #198 (the car radio holds in about a third
-of frames flat out), #205 (a late frame after a screen swap on Sleazeburg128), #187 (banners along the top of the
-view), #46 (car handling from the design), #35 (fighting on foot: fists and the knife). Room is the first thing
-to check for any of them.
+#198 is done once its PR merges. Candidates, for the owner to pick: #232 (holding the radio by the tick: the
+owner's trade-off), #233 (late frames flat out in circles at heat 5), #205 (a late frame after a screen swap on
+Sleazeburg128), #187 (banners along the top of the view), #46 (car handling from the design), #35 (fighting on
+foot). Room is the first thing to check for any of them.
 
 ## Subagent files
 

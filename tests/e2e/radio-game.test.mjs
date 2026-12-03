@@ -6,6 +6,8 @@
 // that no sound of the game's has, the volume 15. In a car it plays on all three voices; on foot it lets them go
 // and the tune holds; back in a car it goes on. While the siren wails, voice 1 is the siren's, and the radio has
 // it back once the siren stops. (radio.test.mjs holds it to the model with the helicopter and Big Honk too.)
+// Flat out with the police after the player, it plays from below the city's picture as near the bottom interrupt
+// as a frame of it has room for, and is back in the main loop before that interrupt; nearer, it holds.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,14 +15,16 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { JOY, ROOT } from './vice.mjs';
 import { assemble, withProgram } from './game.mjs';
-import { World, pass, putOnFoot, putTrafficCar } from './play.mjs';
-import { PW, Radio, VAR_LIST, VARS, compileRadio } from '../../tools/radio.mjs';
+import { World, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
+import { H, putHeat } from './heat-model.mjs';
+import { BOTTOM, PW, Radio, SKIP, VAR_LIST, VARS, compileRadio } from '../../tools/radio.mjs';
 import { parseTune } from '../../tools/tune.mjs';
 
 const game = assemble('radio-game', { defs: { HONK: 0, SPAWN: 0 } });
 const G = game.labels;
 const compiled = compileRadio(parseTune(readFileSync(join(ROOT, 'music/neon-mile.txt'), 'utf8')));
 const WHITE = 1;
+const BLACK_LINE = 216; // (the first line below the city's picture: src/irq.asm)
 const SID = 0xd400;
 const NAMES = VAR_LIST.map(([name]) => name).filter((name) => name !== 'shift'); // (shift is scratch)
 
@@ -146,4 +150,35 @@ test('in the game, while the siren wails voice 1 is the siren\'s; the radio keep
       back = gates(sid)[0] && i;
     }
     assert.ok(back > 1, `voice 1 the radio's again: silent, then its next note (after ${back} frames)`);
+  }));
+
+test('in the game flat out at heat 5, the radio plays from below the city\'s picture as near the bottom interrupt as a frame of it has room for, and is back in the main loop before it; nearer, it holds', () =>
+  withProgram(game.prg, async (vice) => {
+    await vice.runTo(G.ready);
+    const w = new World({ honk: false, traffic: { spawn: false } });
+    await pass(vice, G, w, 0, 'first');
+    await putCar(vice, G, w, 200, 24, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, G, w, 0, `put there, ${i} frames`);
+    await putHeat(vice, G, w.heat, { level: 5, points: H.LEVELS[5], cool: 60000 });
+    for (let i = 0; i < 250; i++) await vice.runTo(G.ready); // (the police come)
+    await vice.joystick(JOY.UP);
+    let below = 0, held = 0;
+    for (let i = 1; i <= 300; i++) {
+      // The line the main loop ends on (the radio reads it a few cycles on, so maybe the next), and the one it is
+      // back in the main loop on. The tick changes every frame the tune plays.
+      await vice.runTo(G['radio.frame']);
+      const at = (await vice.registers()).LIN, [tick] = await vice.read(G['radio.tick'], 1);
+      await vice.runTo(G.main_loop);
+      const back = (await vice.registers()).LIN, [now] = await vice.read(G['radio.tick'], 1);
+      if (now === tick) {
+        held++;
+        assert.ok(at >= BOTTOM - SKIP - 1 && at < BOTTOM, `frame ${i}: held from line ${at}`);
+      } else if (at < BOTTOM - 1) {
+        assert.ok(at < BOTTOM - SKIP, `frame ${i}: played from line ${at}`);
+        assert.ok(back > at && back < BOTTOM, `frame ${i}: played from line ${at}, back on line ${back}`);
+        if (at >= BLACK_LINE) below++;
+      }
+    }
+    assert.ok(below >= 10, `played from below the city's picture in ${below} frames`);
+    assert.ok(held >= 50, `held in ${held} frames`);
   }));

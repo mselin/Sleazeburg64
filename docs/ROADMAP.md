@@ -688,11 +688,11 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     pulse sweep, every voice's pulse width the siren's. Its code is in the city's characters 120-183 (the tile
     characters are now keyed by their pixels only, 54 of them), the tune and its variables in the page at $4400
     (the characters' colours, never read in play). It plays at the end of the main loop, in the time a frame has
-    left, and holds a frame when that ends below the city's picture (lines 216-249), too near the bottom
-    interrupt: at most 1,261 cycles, about 20 lines. A voice the siren, the helicopter or Big Honk has is
-    theirs: the radio puts back only what that sound set up, and its note there is silent till its next. In a
-    car with no message, the panel's last row says `RADIO SID FM: NEON MILE` in light blue (it fits: no
-    scrolling).
+    left, and holds a frame when that ends in the 25 lines before the bottom interrupt (225-249), too near it
+    for the 1,400 cycles a frame of it may take: about a third of the frames at heat 5 flat out (#198; holding
+    by the tick is #232). A voice the siren, the helicopter or Big Honk has is theirs: the radio puts back only
+    what that sound set up, and its note there is silent till its next. In a car with no message, the panel's
+    last row says `RADIO SID FM: NEON MILE` in light blue (it fits: no scrolling).
 - Loading from disk for anything that does not fit in memory at once.
 - NTSC support, if wanted.
 
