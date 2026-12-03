@@ -9,25 +9,31 @@ in it: it is committed and public.
 
 ## Task
 
-Finished. The owner, 1 December 2026: "do #175, the modern difficulty". #175 (part of #173): Sleazeburg128 gets
-the browser game's two difficulties, CLASSIC (where a visit starts) and MODERN, set on the title page; modern
-brings driver assistance (lane assist, emergency braking, anti-theft, their status lines), car alarms, GAGGLE
-cameras at crossings, and scooter riders in place of skaters. The C64 build stays classic only (#123).
+The owner, 3 December 2026: "do #225, the new game after jail". #225: the new game after jail starts as a game
+starts: Big Honk back at (808, 840), the player in the red car at the start with the car's message; keep
+jail_io's `stx CAMS_FRESH`.
 
 ## Plan
 
-All done, one pull request per stage, each merged when green.
-
-1-4. The setting and the riders (#204); the bank-1 call path, anti-theft and lane assist (#206); the main loop
-   at 2 MHz in the border (#208; #207); emergency braking (#210); the sounds through voice 3, bank 1 carried
-   packed (#211); the radio's dial into bank 1 (#213); hazard lights on an alarmed car (#216).
-5. GAGGLE cameras: places and look (#217); sight, reports, reckless driving, the heat held (#221); bank 1
-   packed by tools/bitpack.mjs (#222); tampering, the alarm, down and back up (#223).
-6. Docs (ROADMAP's #175 entry, NOTES' "Sleazeburg128's modern difficulty"), this file, CI's time limit; closes
-   #175: in #223 as well, since an Actions outage held 5c's run. Then main's #224 (#219's fresh city after jail)
-   merged in, and with it the cameras put back up for the new game (`cams.renew`), as the browser does.
+1. Do #225: done, but by another session first (#227, merged; #225 closed). This branch's own version was put
+   aside for main's (merge ee1c637). Check: main has Big Honk's reset, the start's car and message.
+2. Find what main's #225 still misses, with tests run on main first: done. Big Honk, the car and the message
+   were right. The gap: busted or wasted in a stolen police car with the police around, the new game began
+   with heat 2 (`police.cruiser` ran after `boxed_in` in the pass that goes down). Check: a test failing on main.
+3. Fix it and tighten the tests (#230): done. Check: the tests pass, builds clean, no new warnings.
+4. Docs, PR #230 retitled, merged when green: in progress.
 
 ## Established
+
+- `police.cruiser` now returns while `paused` (the pass that goes down; `go_down` sets it, and `downed` pops
+  ready so a paused pass runs no main loop). play.mjs's model does the same.
+- Its 5 bytes filled the C64's `tile_room5`: `pickups.dlife_lo`/`dlife_hi` moved to `extra_late` on the C64
+  only (a `.segment` in pickups.asm). Room after: C64 tile_room5 1, extra_late 2; C128 0 and 1 (room script).
+- Not fixed, unreachable: `stolen` staying 1 after jail if no traffic slot were free (`busted_io` runs
+  `foot.out_here` when one is; busted in a car always frees the police car's slot; wasted is on foot only).
+- Not a bug: `radio.alarm_car+1` (carCop) left set after jail on Sleazeburg128: set again whenever a car is
+  taken, and only anti-theft starts the player's car alarm. The hazard light: `alarm.lit_y` writes HAZARD_LIT
+  only on a change from bank 1's `sounds.lit`, so a test that sets one must set both.
 
 The durable facts are in `docs/NOTES.md` ("Sleazeburg128's modern difficulty", "Sleazeburg128's radio", the
 memory map) and in each bank-1 file's header (`src/assist.asm`, `alarm.asm`, `cams.asm`, `brakes.asm`). What is
@@ -60,43 +66,32 @@ handy for the next task on top of that:
 
 ## Changes
 
-- Sleazeburg64, #175: #204, #206, #208, #210, #211, #213, #216, #217, #221, #222 merged; #223 (stages 5c and
-  6, branch `claude/confident-euler-70sqzi`) closes #175, with main's #224 merged in and the cameras put back
-  up in its fresh city (police.asm's jail_io, cams.asm's renew, bank1.asm; the model's renew, play.mjs's
-  freshCity; cams128's "a new game after jail" test). The C64 prg is unchanged throughout.
-- CI: the build job's limit is 25 minutes (was 15). main's run for 6ee1310 was cancelled at 15 on a slow
-  runner; a run is 9-16 minutes.
-- Web (the owner's "c128 sleazeburg web display proportions are wrong"): #209 merged (d8a6f82): play.html's
-  EJS_ready wraps getRetroArchCfg to add RetroArch's 4:3. Unverified in a browser; asked on #200.
+- Sleazeburg64, PR #230 (branch `claude/confident-euler-70sqzi`): `src/police.asm` (cruiser's paused check),
+  `src/pickups.asm` (the drop timers), `tests/e2e/play.mjs` (the model); tests: police.test.mjs's stolen-car
+  jail test and a `busted-honk` build test (Big Honk back from elsewhere), jailTillFire checking fire held
+  stays in the car and the first message; cams128.test.mjs's jail test starting from a dirty car (assist,
+  alarm, hazard light). Docs: NOTES (room), ROADMAP (#225's entry). The C64 prg and Sleazeburg128's change.
 
 ## Verification
 
-- Every stage: make and make c128 RC 0, the C64 prg byte-identical to main's, tools' unit tests green (78),
-  `make test-c128` green (37/37 with the jail test, 2m27s), and CI green before merging.
-- The jail test fails with jail_io's flag taken out (at "fire: a new game": bank 1's bytes against the model's).
-- #223's CI: a run started by hand on 0ecc3b6 went green (build in 9 minutes, under the new limit of 25).
-- c128.test's test 2: bank 1 after the 6502 unpacker equals the unpacked build.
-- Unverified: by ear the sounds and the cameras' warble (#212); by eye the hazard lights (#215) and the
-  cameras up, flashing and down (#218; screenshots in CI's artifact); #205's late frame; anything on a real
-  C128D; the play page in a browser (#200).
+- On main (07782ad8's tree), the stolen-car jail test fails: "no heat", 2 !== 0. With the fix it passes.
+- make and make c128 RC 0; the warnings the same as main's (line numbers aside); tools' unit tests 78/78;
+  cams128's "new game after jail" passes.
+- Unverified: real hardware; the full e2e locally (CI runs it).
 
 ## Dead ends
 
+- bss is full; the drop timers in `low_code` overflow the autopilot build; `pla`/`pla` in boxed_in breaks
+  Sleazeburg128's panel room; clearing `stolen` in down_io breaks `foot.out_here`; a label `rest` shadows
+  REST (64tass is case-insensitive); the warnings diff without touching src/main.asm first is empty.
 - Brakes' timing: a multiply per bisect probe, wc_of by a ror loop, a jsr guard per probe: all too slow.
-- cams.asm after brakes.asm: braking's init wrote over the cameras' looks; the release build hid it.
-- The cameras looking at all 17 each pass: 18-26 lines, 19 late passes in 1500. Tile box for everything:
-  still 18-25. Sight over all 17: about 4 lines more than the column lists.
-- More bank-1 room by shuffling tables: packing bank 1 whole is what made room.
+- cams.asm after brakes.asm: braking's init wrote over the cameras' looks.
 - Packing the tests' programs with tools/pack.mjs: every C128 test hung at the title page.
-- CI in GitHub's Actions outage (2 December 2026): #223's pull request event was lost. A `workflow_dispatch`
-  run on the branch went green, but the ruleset still said "Required status check "build" is expected" for
-  30 minutes after. GitHub's advice was a new commit; never an empty one, nor closing and reopening.
 
 ## Next
 
 Candidate tasks; ask the owner which:
-- #225: the new game after jail to start as a game starts (Big Honk, the start); if it changes jail_io, keep its
-  `stx CAMS_FRESH`, or Sleazeburg128's cameras stay as they were.
+- #228: every game starts at St. Invoice hospital, on foot, the car beside it (ROADMAP has the to-do).
 - #205: a get-out pass just after a screen swap can be late, on classic too.
 - The owner's checks: #212 (ear), #215 and #218 (eye), the C128D, #200 (the play page's shape in a browser).
 - #198 and the rest of `docs/ROADMAP.md`.

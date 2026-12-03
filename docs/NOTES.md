@@ -221,6 +221,10 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     build keeps two). On Sleazeburg128 the driver assistance's reset would not fit `radio_code`, nor `car_extra`
     (whose copy is under 256 bytes), so bank 1 does it when it sees CAMS_FRESH (`assist.afresh`). Left:
     `io_code` 1 byte (9 in Sleazeburg128), the texts 7 (5), Sleazeburg128's `radio_code` and `toplow` none.
+    Then `police.cruiser` skips the pass that goes down (#230: a stolen police car's heat came back to 2 there,
+    after jail_io had taken it away). Its 5 bytes took the C64's `tile_room5`, so the pickups' drop timers
+    (`dlife_lo`, `dlife_hi`) moved to `extra_late` on the C64 only. Left: the C64's `tile_room5` 1 byte and
+    `extra_late` 2; Sleazeburg128's 0 and 1.
   - Officer down (28 November 2026, #8) needed about 150 bytes where there were few, so the inits that start
     runs once moved into three places written only later: the police cars' frames at `COP_FRAMES` (`$0f80`,
     128 bytes, written only once a lit car's frame is made there: `status.init`, `people.init` and `gun.init`,

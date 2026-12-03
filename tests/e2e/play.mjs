@@ -329,10 +329,13 @@ export class World {
     if (TRAFFIC_COLOURS[i] === this.car.colour) i = (i + 1) & 7;
     this.car.colour = TRAFFIC_COLOURS[i];
   }
-  /** police.cruiser: a stolen police car, the police around or a patrol car near, heat below 2: level 2's start. */
+  /**
+   * police.cruiser: a stolen police car, the police around or a patrol car near, heat below 2: level 2's start;
+   * but not in the pass that goes down (paused: busted or wasted, the car still theirs), whose heat stays gone.
+   */
   cruiser() {
     const t = this.traffic;
-    if (!t.stolen || !(t.around || t.patrolNear) || this.heat.level >= 2) return;
+    if (this.paused || !t.stolen || !(t.around || t.patrolNear) || this.heat.level >= 2) return;
     this.heat.add(H.LEVELS[2] - this.heat.points, true);
     this.cams?.said(); // (MSG_CRUISER)
   }

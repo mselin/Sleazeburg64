@@ -522,7 +522,9 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   [Big Honk](https://github.com/mselin/gta-c64/blob/main/specs/design.md) says. `police.fresh_city` copies the
   start's car, Big Honk and the window from a table, as start sets them. Where the C64 differs: the browser game
   starts its new game at St. Invoice hospital; the C64 starts at its own start, as its first game does. On
-  Sleazeburg128 the last car's driver assistance and alarm go too (`assist.afresh`).
+  Sleazeburg128 the last car's driver assistance and alarm go too (`assist.afresh`). Busted or wasted in a stolen
+  police car, the new game starts with no heat: the stolen police car's heat no longer comes back in the frame
+  that goes down (#230).
 - **Every game starts at St. Invoice hospital** (#228): the browser game starts each game, the first and each
   new one, on foot outside St. Invoice hospital, with a sedan parked 40 pixels east of it that has none of the
   cursed driver assistance, and the first message YOU WAKE UP OUTSIDE ST. INVOICE HOSPITAL (`initWorld` and
