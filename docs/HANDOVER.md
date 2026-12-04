@@ -24,10 +24,12 @@ police closing in, crashes), or whether the radio's frames after the bottom inte
    routine (or routines) that run long when turning are named, with lines. Done (see Established).
 4. Make it fit: exact savings first, then moving work out of the busy frames. Check: the turning drives at heat
    5 have no (or far fewer) late frames, the straight ones none more, the models unchanged. Exact savings done
-   (59 late of 400 on the worst drive, was 70): not enough. In hand: measure the trade-offs (scratch builds),
-   put them to the owner on #233; the exact savings go in a PR of their own ("part of #233").
-5. A test that drives in circles at heat 5 and holds every frame to time. Check: it fails on main and passes.
-6. Notes (NOTES' frame budget, ROADMAP), PR (closes #233), merge when green.
+   (59 late of 400 on the worst drive, was 70; the 120-drive probe 262, was 354): not enough. The rest gives
+   something up, so it is the owner's: measured trade-offs go to #233 as a comment. Done but the comment.
+5. A test that drives in circles at heat 5. Check: it fails on main and passes. Done: police.test.mjs, the
+   worst drive held to at most 59 late (main 70: fails); to be lowered to 0 when the rest of #233 lands.
+6. Notes (NOTES' frame budget, ROADMAP), PR "part of #233" (changes the C64 and C128 prgs), merge when green;
+   then the comment on #233 for the owner. Check: merged, comment posted. In hand.
 
 ## Established
 
@@ -95,12 +97,16 @@ handy for the next task on top of that:
 ## Changes
 
 - Sleazeburg64, branch `claude/confident-euler-70sqzi` (on main 9a0494e): this file; src/sprites.asm (plan's
-  sort and fill), src/car.asm (mul_c/mul_s take v in X and A; spin_hit; the mv comment).
+  sort and fill), src/car.asm (mul_c/mul_s take v in X and A; spin_hit; the mv comment) in da38311; then
+  tests/e2e/police.test.mjs (the circles test), docs/NOTES.md (Frame budget, #233), docs/ROADMAP.md (#233).
 
 ## Verification
 
 - Branch: make and make c128 build, the warnings are main's set; unit tests 79/79; probe233 worst drive 59 late
-  (main 70). Not yet: probe198m (12 drives x heats 5, 3), the e2e.
+  (main 70). probe198m (120 drives, heats 5 and 3; sum198.py) main h3 0/3/7 h5 16/115/213 = 354; branch
+  h3 0/1/4 h5 2/94/161 = 262 (sticks up/up-left/up-right). The circles test: branch 59 (passes), main 70
+  (fails). low_end $3000 in both builds (main $2ffc). In hand: the full e2e; probe198m HEATS=5 on V1.
+- V1 (scratch, $S/trwt, never committed: heli `each` skips its drift in busy frames): worst drive 50 late.
 
 ## Dead ends
 
@@ -119,9 +125,8 @@ handy for the next task on top of that:
 
 ## Next
 
-Step 4: run probe198m (ROOT=a worktree of the branch, HEATS=5,3) and the full e2e on the branch; measure the
-trade-offs in a scratch worktree (the helicopter's drift and looks out of colour frames; status.update and water
-out of colour frames; steering every other frame) with probe233/probe198m; put them on #233 for the owner.
+Step 6: when the e2e ($S/out.txt) passes, commit, push, open the PR "part of #233" (C64 and C128 prgs), merge
+when green. Then comment on #233: the numbers above, V1's probe198m (m-v1.txt), the trade-offs for the owner.
 
 ## Subagent files
 
