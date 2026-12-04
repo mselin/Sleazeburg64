@@ -42,6 +42,10 @@ A briefing for whoever picks this project up next, person or assistant. Written 
   in both repositories). The workflow's actions are pinned to release commits, kept up to date by Dependabot,
   the same way as in the browser game's repository. Branch protection should require the one check "All checks
   passed", so jobs can be added or renamed without changing the repository settings.
+- `.github/workflows/ci-rerun.yml` re-runs the failed jobs of a "Build and test" run, at most twice, when a job
+  was cancelled without ever getting a runner ("not acquired by Runner", no steps run) and nothing failed by
+  itself, and only while that run is the newest for its branch. The same workflow guards the browser game's CI,
+  where macOS jobs ran into this. Renaming "Build and test" means changing `workflows:` there too.
 - `make test` also runs end-to-end tests (`tests/e2e/`) that drive the program in VICE through its binary
   monitor: joystick in, memory out, one frame at a time. Add to them with every feature.
 - Read `README.md` and `docs/ROADMAP.md` first. The issues cover the roadmap.

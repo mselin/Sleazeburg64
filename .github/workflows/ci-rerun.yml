@@ -1,0 +1,59 @@
+name: Re-run when a runner never came
+
+# Sometimes GitHub has no machine to spare: a job waits, is cancelled with "The job was not acquired by Runner of
+# type hosted even after multiple attempts", and has run no steps. Then "All checks passed" fails and the disk image
+# is not published, or a pull request cannot merge, though nothing was wrong with the commit. When that happens to
+# "Build and test", on main or on a pull request, this re-runs its failed jobs, at most twice, and only while the run
+# is still the newest for its branch (a newer push has its own run, and re-running an old one would cancel it
+# through the workflow's concurrency group). Publishing and merging still wait for every check.
+# The same workflow as in mselin/gta-c64, where macOS jobs ran into this.
+
+on:
+  workflow_run:
+    workflows: [Build and test]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  rerun:
+    name: Re-run jobs that never got a runner
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+      EVENT: ${{ github.event.workflow_run.event }}
+      # From a fork, the branch name is the fork's to choose: it is only ever passed as a query value.
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      FROM: ${{ github.event.workflow_run.head_repository.full_name }}
+    steps:
+      - name: Re-run if a job never got a runner and nothing else failed
+        run: |
+          set -euo pipefail
+          newest=$(gh api -X GET "repos/$REPO/actions/workflows/$WORKFLOW/runs" -f branch="$BRANCH" -f event="$EVENT" \
+            -F per_page=20 --jq "[.workflow_runs[] | select(.head_repository.full_name == env.FROM)][0].id")
+          if [ "$newest" != "$RUN" ]; then echo "a newer run ($newest) is on this branch: not re-running"; exit 0; fi
+          jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --jq '.jobs[]')
+          # A job that failed by itself is a real failure: leave it to a person.
+          if jq -e 'select(.conclusion == "failure" and .name != "All checks passed")' <<<"$jobs" >/dev/null; then
+            echo "a job failed: not re-running"; exit 0
+          fi
+          stuck=0
+          for id in $(jq -r 'select(.conclusion == "cancelled" and .runner_name == "" and (.steps | length) == 0) | .id' <<<"$jobs"); do
+            if gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message' | grep -q 'not acquired by Runner'; then
+              stuck=1
+            fi
+          done
+          if [ "$stuck" = 0 ]; then echo "no job was left without a runner: not re-running"; exit 0; fi
+          echo "a job never got a runner: re-running the failed jobs of run $RUN"
+          # Someone may have re-run it already, by hand or from a script: that is not a failure here.
+          gh api -X POST "repos/$REPO/actions/runs/$RUN/rerun-failed-jobs" || echo "could not re-run: already re-running?"
