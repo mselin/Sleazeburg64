@@ -29,7 +29,8 @@ police closing in, crashes), or whether the radio's frames after the bottom inte
 5. A test that drives in circles at heat 5. Check: it fails on main and passes. Done: police.test.mjs, the
    worst drive held to at most 59 late (main 70: fails); to be lowered to 0 when the rest of #233 lands.
 6. Notes (NOTES' frame budget, ROADMAP), PR "part of #233" (changes the C64 and C128 prgs), merge when green;
-   then the comment on #233 for the owner. Check: merged, comment posted. In hand.
+   the comment on #233 for the owner. Check: merged, comment posted. PR #236 open (merging when green); the
+   comment is posted (issuecomment-7416132683). Then #233 waits for the owner's choice of trade-off.
 
 ## Established
 
@@ -98,15 +99,17 @@ handy for the next task on top of that:
 
 - Sleazeburg64, branch `claude/confident-euler-70sqzi` (on main 9a0494e): this file; src/sprites.asm (plan's
   sort and fill), src/car.asm (mul_c/mul_s take v in X and A; spin_hit; the mv comment) in da38311; then
-  tests/e2e/police.test.mjs (the circles test), docs/NOTES.md (Frame budget, #233), docs/ROADMAP.md (#233).
+  tests/e2e/police.test.mjs (the circles test), docs/NOTES.md (Frame budget, #233), docs/ROADMAP.md (#233)
+  in d21212c. PR #236 ("part of #233").
 
 ## Verification
 
 - Branch: make and make c128 build, the warnings are main's set; unit tests 79/79; probe233 worst drive 59 late
   (main 70). probe198m (120 drives, heats 5 and 3; sum198.py) main h3 0/3/7 h5 16/115/213 = 354; branch
   h3 0/1/4 h5 2/94/161 = 262 (sticks up/up-left/up-right). The circles test: branch 59 (passes), main 70
-  (fails). low_end $3000 in both builds (main $2ffc). In hand: the full e2e; probe198m HEATS=5 on V1.
-- V1 (scratch, $S/trwt, never committed: heli `each` skips its drift in busy frames): worst drive 50 late.
+  (fails). low_end $3000 in both builds (main $2ffc). Full e2e on d21212c: 235/235.
+- V1 (scratch only, never committed: heli `each` skips its drift in busy frames, no making up): worst drive 50
+  late; probe198m heat 5: 1/74/128 = 203 (branch 2/94/161 = 257, main 16/115/213 = 344).
 
 ## Dead ends
 
@@ -125,8 +128,10 @@ handy for the next task on top of that:
 
 ## Next
 
-Step 6: when the e2e ($S/out.txt) passes, commit, push, open the PR "part of #233" (C64 and C128 prgs), merge
-when green. Then comment on #233: the numbers above, V1's probe198m (m-v1.txt), the trade-offs for the owner.
+#233 waits for the owner: the comment on #233 offers (1) the helicopter's drift skipped in colour memory frames,
+(2) steering and the tyres likewise with a double step, (3) the helicopter's look every other frame, (4) accept.
+On their answer: build it on a new branch, measure with probe233/probe198m (rewrite them from the notes above
+if the scratchpad is gone), lower the circles test's limit (59) to what it reaches, 0 if it fits.
 
 ## Subagent files
 
