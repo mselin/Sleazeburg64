@@ -9,53 +9,48 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 3 December 2026: "do #198". #198: the car radio holds in about a third of frames flat out, not one in
-forty as src/radio.asm and NOTES say (188 holds in 600 frames at heat 5). Its options, the owner's call because
-they change how the tune sounds: leave it and correct the notes; a smaller SKIP sized to the step being played
-or to a measured worst case; play from the bottom interrupt (never holds, adds interrupt time every frame).
+The owner, 4 December 2026: "do #233". #233: late frames at heat 5 driving flat out in circles (found measuring
+#198, not caused by it). Main had 113 late frames with the stick up and left and 215 up and right over 12 drives
+of 400 frames each, against 16 driving straight; the worst, from (600,24) heading north, up and right: 69 late.
+Not looked into: which part of the pass runs long while turning (new tiles at a corner in two directions, the
+police closing in, crashes), or whether the radio's frames after the bottom interrupt add to it.
 
 ## Plan
 
-1. Rewrite this file for #198: done.
-2. Measure. Check: holds per drive on main, and each frame's cycles by tick: done (below).
-3. Prototype a per-tick SKIP table; measure the holds. Check: holds and late frames vs main over many drives:
-   done. It adds late frames (below), so it is the owner's call (#232), not this PR's.
-4. A uniform smaller SKIP (25, sized to MOST over lines 225-249): measure as in 3. Check: no more late frames
-   than main: done (the same 354).
-5. The model (tools/radio.mjs) and tests: SKIP's derivation, the radio test's lines; a test that fails on main.
-   Check: they pass, and the new ones fail on main: done.
-6. Notes (radio.asm, tools/radio.mjs, NOTES' radio and frame budget, ROADMAP), issues #232 (holding by the
-   tick, the owner's) and #233 (late frames in circles at heat 5): done. The full e2e run: done. PR #234
-   (closes #198), merged when green: in progress.
+1. Rewrite this file for #233: done.
+2. Reproduce the worst drive and see each frame: its kind (screen move, colour memory, other), where its pass
+   ends, which are late. Check: a scratch probe gives main's late count on that drive. Done.
+3. Time each routine of the main loop in the late passes against the same kind of pass in time. Check: the
+   routine (or routines) that run long when turning are named, with lines. Done (see Established).
+4. Make it fit: exact savings first, then moving work out of the busy frames. Check: the turning drives at heat
+   5 have no (or far fewer) late frames, the straight ones none more, the models unchanged.
+5. A test that drives in circles at heat 5 and holds every frame to time. Check: it fails on main and passes.
+6. Notes (NOTES' frame budget, ROADMAP), PR (closes #233), merge when green.
 
 ## Established
 
-- Main c182462, heat 5, flat out north with the arrow (scratch probe198.mjs, 300 frames): 0 late, held 161.
-  Frames go by twos: a colour-memory frame's pass ends at 220-249 and the radio holds; the copy frame's pass
-  ends about 249, the bottom interrupt runs, and the radio plays at 264-268. So it plays about every other frame.
-- The radio's cycles by entry tick (scratch cyc198.mjs, the radio test's program, the whole tune twice):
-  ticks 2-4, and tick 5 with no voice in its first two frames, 388 always; tick 5 388 + about 155 a voice in its
-  first two frames (at most 848); tick 0 437 + about 210 a voice starting (at most 1071); tick 1 (reading on)
-  at most 1261. MOST is 1400. The frequency's octave loop is about 90 of each 155.
-- A C64 note table (as Sleazeburg128's) would need about 144 bytes (notes 24-95): no room for it.
-- Playing from the bottom interrupt (option 3) would make frames late: the copy frame has no slack (NOTES'
-  frame budget, about 600 of 608 lines a two-frame pair at heat 5).
-- Sleazeburg128 plays its radio from the bottom interrupt at 2 MHz (dial.asm): #198 is the C64's only.
-- radio_code ($3bc0-$3dbf) holds police's siren_off (22 bytes) and the radio (489); 1 byte free. extra_late
-  (C64) ends at $f2f7, TOP_CODE $f300: 9 free. `lda VIC_CTRL1 / bmi play` in radio.frame is redundant: lines
-  256-311 read as 0-55, never in the hold window (5 bytes).
-- Many drives (scratch probe198m.mjs: 5 starts x 4 angles x 3 sticks, 400 frames each, heats 3 and 5, the
-  police test's quiet build; held = frames the tick stayed, which counts every frame on foot): main has 354
-  late frames, nearly all at heat 5 turning (stick UP|LEFT 113, UP|RIGHT 215); the straight drives 16. Held on
-  the drives not on foot: heat 3 straight 1432 of 5600, heat 5 straight 1943 of 5600.
-- A per-tick SKIP (20, 24, 8, 8, 8, 17 by the entry tick, from each tick's cycles) holds 1079 and 1387 there,
-  but heat 5's straight drives have 21 late frames, not 16 (all 359 vs 354): it plays the cheap ticks (2-4) in
-  a colour frame's spare lines, so more of the ticks played after the bottom interrupt are the dear ones (0, 1,
-  5), and they eat into the next pass. A trade-off: the owner's (#232).
-- SKIP 25 (READ 13 cycles to the raster read; spare(224) 1446 >= 1387 = MOST - READ > spare(225) 1383): late
-  354, the same as main (six drives moved by one, three each way); held 3963 of main's 4231, heat 5 straight
-  1840, heat 3 straight 1427. It hardly holds less because a colour frame's pass mostly ends in 225-249 anyway.
-  The C64 prg changes in two bytes (`sbc #BOTTOM - SKIP`, `cmp #SKIP`); the C128 prgs are byte-identical.
+- Main cde02a1 (#198 merged: the radio holds in lines 225-249). Scratch probe198m.mjs (5 starts x 4 angles x
+  3 sticks, 400 frames each, heats from HEATS, the police test's quiet build HONK 0 SPAWN 0; putCar, putHeat
+  with cool 60000, 60 frames, then the stick): it counts each drive's late frames and lists them.
+- Scratch probe233.mjs (one drive, AT/ANGLE/STICK/HEAT/N; per pass: kind, the raster at each main-loop call
+  site, the end): the worst drive (600,24) angle 0 stick 9 heat 5 has 70 late in 400; stick 1: 8; heat 3: 6.
+  probe233c.mjs times car.update's parts; probe233w.mjs any routine's parts (SITES '@label' or '+label' after
+  a jsr, FROM/TO/RET, NOSORT=1).
+- Where the time goes (lines; worst drive, colour pass / move pass): the colour pass reaches `ready` at ~70-80
+  and must publish by 250 (~172 lines). Its game part before video.follow: median 190, 90th pct 204, max 208.
+  Move pass (starts ~266, publishes, copies 55-125 lines): median end 233, 90th pct 306. A late colour pass
+  waits a whole frame (stuck regime). Total work per two frames > 624 lines.
+- By routine (turning h5 colour/move; straight h5 colour; turning h3 colour): foot (car.update) 73/65, 37, 70;
+  police.watch 37/31, 33, 17; sprites.plan 24/20, 21, 11; pickups.show 16/14, 18, 16; water 8/1; status 5/3.
+- Turning adds ~36 to car.update: steer 13 (0.5 straight), trig + fwd/lat muls 16 (7), tyres + muls 12 (5),
+  move_y 8 (3: angle 0 is east, straight changes only x); move_x 11 either way (an axis whose pixel changes
+  runs `lead` + traffic.bump, ~8-10 lines). mul is a quarter-square table multiply (~70-90 cycles), ~10 a
+  frame when turning plus a trig recompute.
+- Heat 5 adds the helicopter: ~20 lines in police.watch (paint_heli on: drift `each` both axes 6.5, in_view +
+  3 sprites.add 7.3, lit+face 2.8, about 1.9, paint_look 1.7, siren 2.1) and ~12 in sprites.plan (sort).
+- Already waiting in busy (colour) frames: car.asm:569 sprite step turn, pickups.update, taking, drops reached,
+  traffic.rest, people.update, frames.make, make_lit, status (row 3), main.asm `stay`. water.update skips
+  screen-move frames, so at speed it runs only in colour passes.
 
 The durable facts are in `docs/NOTES.md` ("Sleazeburg128's modern difficulty", "Sleazeburg128's radio", the
 memory map) and in each bank-1 file's header (`src/assist.asm`, `alarm.asm`, `cams.asm`, `brakes.asm`). What is
@@ -88,18 +83,11 @@ handy for the next task on top of that:
 
 ## Changes
 
-- Sleazeburg64, branch `claude/confident-euler-70sqzi` (from main c182462): SKIP 25 in src/radio.asm and
-  tools/radio.mjs (with BOTTOM, MOST, READ, spare), a unit test of SKIP's derivation, an e2e test flat out at
-  heat 5 (radio-game), NOTES, ROADMAP and this file: PR #234, closes #198. Issues #232 and #233 filed.
+- Sleazeburg64, branch `claude/confident-euler-70sqzi` (from main cde02a1; main is now 9a0494e): this file.
 
 ## Verification
 
-- make, make c128: OK, warnings the same as main's. Tool unit tests 79/79. The radio e2e files (radio,
-  radio-game): 5/5.
-- On main, with the branch's tests: the SKIP unit test fails (no READ export), and the flat-out test fails
-  ("played from below the city's picture in 0 frames").
-- e2e, all files: 234/234 pass. tools/emulator-test.sh: OK.
-- Not checked: real hardware; by ear, the tune holding a third of the frames flat out.
+- None yet.
 
 ## Dead ends
 
@@ -118,10 +106,9 @@ handy for the next task on top of that:
 
 ## Next
 
-#198 is done once its PR merges. Candidates, for the owner to pick: #232 (holding the radio by the tick: the
-owner's trade-off), #233 (late frames flat out in circles at heat 5), #205 (a late frame after a screen swap on
-Sleazeburg128), #187 (banners along the top of the view), #46 (car handling from the design), #35 (fighting on
-foot). Room is the first thing to check for any of them.
+Step 4: time `lead`/survey/traffic.bump per axis and pickups.show's parts with probe233w.mjs on the worst drive,
+then pick exact savings; measure each with probe233.mjs and probe198m.mjs (ROOT, HEATS=5,3). Trade-offs that
+give something up (the helicopter or turning every other frame, physics) are the owner's: flag with numbers.
 
 ## Subagent files
 
