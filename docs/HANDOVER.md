@@ -23,7 +23,9 @@ police closing in, crashes), or whether the radio's frames after the bottom inte
 3. Time each routine of the main loop in the late passes against the same kind of pass in time. Check: the
    routine (or routines) that run long when turning are named, with lines. Done (see Established).
 4. Make it fit: exact savings first, then moving work out of the busy frames. Check: the turning drives at heat
-   5 have no (or far fewer) late frames, the straight ones none more, the models unchanged.
+   5 have no (or far fewer) late frames, the straight ones none more, the models unchanged. Exact savings done
+   (59 late of 400 on the worst drive, was 70): not enough. In hand: measure the trade-offs (scratch builds),
+   put them to the owner on #233; the exact savings go in a PR of their own ("part of #233").
 5. A test that drives in circles at heat 5 and holds every frame to time. Check: it fails on main and passes.
 6. Notes (NOTES' frame budget, ROADMAP), PR (closes #233), merge when green.
 
@@ -48,6 +50,15 @@ police closing in, crashes), or whether the radio's frames after the bottom inte
   frame when turning plus a trig recompute.
 - Heat 5 adds the helicopter: ~20 lines in police.watch (paint_heli on: drift `each` both axes 6.5, in_view +
   3 sprites.add 7.3, lit+face 2.8, about 1.9, paint_look 1.7, siren 2.1) and ~12 in sprites.plan (sort).
+- Late colour passes on main's worst drive: 44 on time with too long a game part, 26 starting late after a long
+  copy. Colour game part (start to video.follow) pct 10/25/50/75/90: 171/181/190/195/204, max 208; ~172 lines
+  there (start ~75, publish by ~248). No plain passes turning flat out, so video.ahead gets no time.
+- sprites.plan (probe233s.mjs): n about 5.8 things a pass; the sort 7-8 lines, the fill 13-15.
+- Exact savings made (branch): the sort with no init loop and a fast path for one in place (stable as before),
+  the fill with a down-counter and fewer stores; mul takes v in X/A (no copy into mv). Colour pass means:
+  plan 23.5 -> 17.1, foot 73.4 -> 71.9; game part pct 164/170/183/190/198, max 202. low_more has 0 bytes left
+  (spin_hit loads its operand through ldy for the test). The colour routine (video.asm, ~6800 cycles) and mul
+  are already near the floor.
 - Already waiting in busy (colour) frames: car.asm:569 sprite step turn, pickups.update, taking, drops reached,
   traffic.rest, people.update, frames.make, make_lit, status (row 3), main.asm `stay`. water.update skips
   screen-move frames, so at speed it runs only in colour passes.
@@ -83,11 +94,13 @@ handy for the next task on top of that:
 
 ## Changes
 
-- Sleazeburg64, branch `claude/confident-euler-70sqzi` (from main cde02a1; main is now 9a0494e): this file.
+- Sleazeburg64, branch `claude/confident-euler-70sqzi` (on main 9a0494e): this file; src/sprites.asm (plan's
+  sort and fill), src/car.asm (mul_c/mul_s take v in X and A; spin_hit; the mv comment).
 
 ## Verification
 
-- None yet.
+- Branch: make and make c128 build, the warnings are main's set; unit tests 79/79; probe233 worst drive 59 late
+  (main 70). Not yet: probe198m (12 drives x heats 5, 3), the e2e.
 
 ## Dead ends
 
@@ -106,9 +119,9 @@ handy for the next task on top of that:
 
 ## Next
 
-Step 4: time `lead`/survey/traffic.bump per axis and pickups.show's parts with probe233w.mjs on the worst drive,
-then pick exact savings; measure each with probe233.mjs and probe198m.mjs (ROOT, HEATS=5,3). Trade-offs that
-give something up (the helicopter or turning every other frame, physics) are the owner's: flag with numbers.
+Step 4: run probe198m (ROOT=a worktree of the branch, HEATS=5,3) and the full e2e on the branch; measure the
+trade-offs in a scratch worktree (the helicopter's drift and looks out of colour frames; status.update and water
+out of colour frames; steering every other frame) with probe233/probe198m; put them on #233 for the owner.
 
 ## Subagent files
 
