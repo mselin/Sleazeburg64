@@ -50,12 +50,10 @@ sp              .byte ?
 sc              .byte ?
 i               .byte ?                 ; plan
 key             .byte ?
-v               .byte ?
 o               .byte ?
-kept            .byte ?
+left            .byte ?
 w               .byte ?
 f               .byte ?
-hw              .byte ?
                 .send
 
                 .section bss
@@ -105,51 +103,48 @@ add             ldx n
 +               rts
 
 ; Sort the list by y and fill the buffer nxt with the plan for the next frame. Empties the list.
-plan            ldx n
-                beq sorted
-                dex
--               txa                     ; in the order listed ...
-                sta order,x
-                dex
-                bpl -
-                lda #1
-                sta i
-sort_next       lda i                   ; ... then sorted by y, by insertion, keeping that order among equals
-                cmp n
+plan            lda #0                  ; sorted by y, by insertion, keeping the order listed among equals: those
+                sta order               ; not reached yet are still in that order, so thing X is the next
+                ldx #1
+sort_next       cpx n
                 bcs sorted
-                tax                     ; x: the gap
-                ldy order,x
-                sty v
-                lda u_y,y
-                sta key
--               ldy order - 1,x         ; the one before the gap: after this one?
-                lda u_y,y
-                cmp key
-                beq +
-                bcc +
-                tya                     ; yes: it moves up into the gap
+                lda u_y,x               ; its y: level with or below the last of those sorted, it stays
+                ldy order - 1,x
+                cmp u_y,y
+                bcc shift
+                txa
+                sta order,x
+                inx
+                bne sort_next
+shift           sta key                 ; else those below it move up into the gap, one by one
+                stx i
+-               tya
                 sta order,x
                 dex
-                bne -
-+               lda v
+                beq +
+                ldy order - 1,x
+                lda key
+                cmp u_y,y
+                bcc -
++               lda i                   ; and it goes in the gap
                 sta order,x
-                inc i
+                tax
+                inx
                 bne sort_next
 sorted          lda #0
                 sta o
-                sta kept
                 sta w
+                lda #7
+                sta left
                 ldx nxt                 ; x: the next entry of the plan
-entry           lda o
-                cmp n
+entry           ldy o
+                cpy n
                 bcs done
                 inc o
-                tay
                 lda order,y
                 tay                     ; y: the thing
-                lda kept
-                cmp #7
-                bcc first
+                lda left
+                bne first
                 lda b_y - 7,x           ; a reuse: of the sprite of the one seven before
                 clc
                 adc #FREE
@@ -172,11 +167,9 @@ entry           lda o
                 jmp wrap                ; (7: after a 1)
 first           lda #0                  ; one of the first seven: no line to wait for (a reuse's is never 0) ...
                 sta b_free,x
-                lda #7                  ; ... and sprite 7-1, counting down: of two on the same line, the one
-                sec                     ; listed later is in front (a lower sprite is), but where the count
-                sbc kept                ; goes round (wrap)
-fill            sta b_hw,x
-                sta hw
+                lda left                ; ... and sprite 7-1, counting down: of two on the same line, the one
+                dec left                ; listed later is in front (a lower sprite is), but where the count
+fill            sta b_hw,x              ; goes round (wrap)
                 lda u_y,y
                 sta b_y,x
                 lda u_xl,y
@@ -187,11 +180,10 @@ fill            sta b_hw,x
                 sta b_c,x
                 lda u_xh,y
                 beq +
-                ldy hw
+                ldy b_hw,x
                 lda bit_set,y
 +               sta b_hi,x
                 inx
-                inc kept
                 bne entry
 done            stx next_end
                 lda #0

@@ -65,7 +65,7 @@ fwd             .word ?
 lat             .word ?
 nf              .word ?
 nl              .word ?
-mv              .word ?                 ; mul_c, mul_s: mr = mv * cs or sn / 256, rounded towards 0
+mv              .word ?                 ; mul_c, mul_s: scratch (|v|); traffic.hit: v, for spin_hit
 mr              .word ?
 msign           .byte ?
 ta              .byte ?
@@ -166,7 +166,8 @@ asr_to          .macro v, n             ; mr = v >> n, the shift keeping the sig
 .next
                 .endm
 mul             .macro v, s, to         ; to = v * s / 256, rounded towards 0, for s = cs or sn
-                #mov16 \v, mv
+                ldx \v
+                lda \v + 1
 .if \s == cs
                 jsr mul_c
 .else
@@ -998,7 +999,9 @@ spin_hit        tya
                 beq spun
                 eor pos_off             ; which way: clockwise (bit 7 clear) for v s > 0 at the front moving
                 pha                     ; across, or at the back moving down; else the other way
-                lda vel_off
+                ldx mv
+                lda mv + 1
+                ldy vel_off
                 bne +
                 jsr mul_s
                 jmp ++
@@ -1515,26 +1518,34 @@ kind_at         lda py
 
                 .send
 
-; mr = mv * s / 256, rounded towards 0, for s = cs (mul_c) or sn (mul_s), as trig left them. With quarter
-; squares (see init): trig moves the table's addresses along by |s| (the low bytes of p1, p3, p5, p7) and back
-; by it (p2, p4, p6, p8, both bytes: the table goes on below), which leaves a * |s| = p1[a] - p2[a], 16 bits.
+; mr = v * s / 256, rounded towards 0, v in X (low byte) and A (high), for s = cs (mul_c) or sn (mul_s), as trig
+; left them. With quarter squares (see init): trig moves the table's addresses along by |s| (the low bytes of p1,
+; p3, p5, p7) and back by it (p2, p4, p6, p8, both bytes: the table goes on below), which leaves a * |s| = p1[a]
+; - p2[a], 16 bits. mv + 1 is left |v|'s high byte.
 times           .macro at
-                lda size_hi + \at       ; |s| = 256: mr = mv, or -mv
+                ldy size_hi + \at       ; |s| = 256: mr = v, or -v
                 beq ++
-                #mov16 mv, mr
+                stx mr
+                sta mr + 1
                 lda sign_of + \at
                 bpl +
                 #neg16 mr
 +               rts
-+               lda mv + 1
++               sta mv + 1
                 eor sign_of + \at
                 sta msign
-                lda mv + 1
+                bit mv + 1
                 bpl +
-                #neg16 mv
-+               ldx mv                  ; the low byte times |s|: the high byte of that, the low only for its
-                sec                     ; borrow
-p1              lda SQUARES,x
+                stx mv                  ; |v|
+                sec
+                lda #0
+                sbc mv
+                tax
+                lda #0
+                sbc mv + 1
+                sta mv + 1
++               sec                     ; the low byte (X) times |s|: the high byte of that, the low only for
+p1              lda SQUARES,x           ; its borrow
 p2              cmp SQUARES,x
 p3              lda SQUARES_HI,x
 p4              sbc SQUARES_HI,x

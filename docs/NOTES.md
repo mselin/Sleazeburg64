@@ -118,7 +118,23 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     The police test holds every frame of that drive to time again. The margin is small (the busiest colour
     memory frame publishes at line 245, late at 249): the next thing that runs every frame at the wheel has to
     bring its own time. The radio holds in about a third of the frames flat out ("When it plays", below).
-    Driving flat out in circles at heat 5 has many late frames (#233).
+  - Flat out in circles at heat 5 (#233, 4 December 2026) frames are late. The worst drive found, from (600,24)
+    heading east, the stick up and right: 70 of 400 on main. The colour memory pass reaches `ready` at about
+    line 75 and must be done by about 248; its game part (to `video.follow`) took 171/190/204 lines (10th,
+    50th and 90th percentile), at most 208. The copy pass (from about 266, 55-125 lines of copy) ends at 233
+    (median) to 306 (90th pct), so moving work from one to the other does not help: together they need more
+    than the 624 lines of two frames. In the colour pass, by routine: the car 73 lines turning, 37 straight
+    (turning: steering 13, the trig and multiplies 16, the tyres 12, `move_y` 8), `police.watch` 37 (the
+    helicopter about 20 of it), `sprites.plan` 24 (its sort about 12 with the helicopter's 3 sprites),
+    `pickups.show` 16, water 8, status 5. Exact savings (part of #233): `sprites.plan`'s sort with no init loop
+    and a fast way for a thing that keeps its place (as stable as before), its fill counting down; `mul_c` and
+    `mul_s` take the value in X and A (which took `low_more`'s last 4 bytes, C64 and Sleazeburg128). The game
+    part 164/183/198, at most 202; that drive 59 late; the probe of 120 drives (5 places, 4 headings, the stick
+    up, up-left, up-right; heats 5 and 3) 262 late where main had 354, straight at heat 5 2 where it had 16.
+    The police test holds that drive to at most 59. Still short in the colour pass: about 11 lines at the
+    median, 26 at the 90th percentile. What is left gives something up, and that is the owner's to choose
+    (#233): the helicopter drifting only in copy frames (50 late on that drive), or other work at half rate.
+    The colour memory routine (`video.colour`, about 6,800 cycles) and `mul` are near the floor.
   - The status panel (`src/status.asm`) writes only what changed, and only in a frame that does not move the
     screen: row 3 about 8 lines, 16 when its colour changes, and row 1 whole about 25, which also waits for a
     frame with no colour memory. The city viewer keeps the old readout (`src/panel.asm`, `src/digits.asm`).
