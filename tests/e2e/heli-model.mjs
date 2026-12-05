@@ -60,23 +60,34 @@ export class Heli {
     this.fs = x ? HELI.GO : -HELI.GO;
     this.about = true;
   }
-  /** heli.about: straight on below heat 5; else each way, then no cooling while over the player; the ring. */
+  /**
+   * heli.about: straight on below heat 5; else each way (heli.drift: in a frame that moves the colour memory,
+   * w.drift 0, where it is from the player kept, and nears as it was; the frame before one closes twice as much),
+   * then no cooling while over the player; the ring.
+   */
   fly(w) {
     if (w.heat.level < HELI.HEAT) this.h[1] = (this.h[1] + this.fs) & 0xffff;
     else {
       this.h ??= [0, 0];
-      const down = this.each(w, 1), across = this.each(w, 0);
-      this.over = down && across; // (heli.nears)
+      const by = w.drift ?? 8;
+      if (!by) for (const axis of [1, 0]) this.h[axis] = (w.at[axis] + s8(this.d[axis] >> 8)) & 0xffff;
+      else {
+        const down = this.each(w, 1, by), across = this.each(w, 0, by);
+        this.over = down && across; // (heli.nears)
+      }
       if (this.over && !w.traffic.around) w.heat.cool = (w.heat.cool + 1) & 0xffff;
     }
     this.light(w);
   }
-  /** heli.each: the drift (a triangle, -4 to 4), a thirty-second of the gap closed; whether within OVER. */
-  each(w, axis) {
+  /**
+   * heli.each: the drift (a triangle, -4 to 4), a thirty-second of the gap closed (by 8, in 1/256 pixel; a
+   * sixteenth by 16); whether within OVER.
+   */
+  each(w, axis, by = 8) {
     const a = ((w.pickups.clock >> 4) + (axis ? 0 : 4)) & 15;
     const t = a < 8 ? a - 4 : 12 - a;
     const gap = s8((this.d[axis] >> 8) - t);
-    this.d[axis] = (this.d[axis] - gap * 8) & 0xffff;
+    this.d[axis] = (this.d[axis] - gap * by) & 0xffff;
     const hi = this.d[axis] >> 8;
     this.h[axis] = (w.at[axis] + s8(hi)) & 0xffff;
     return ((hi + HELI.OVER - 1) & 255) < 2 * HELI.OVER - 1;

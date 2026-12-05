@@ -8,8 +8,9 @@
 ; (police.calm).
 ;
 ; How the C64 does it (docs/ROADMAP.md): where it is is kept from the player, each axis on its own, and a
-; thirty-second of the gap to where it drifts to is closed each frame; distances are boxes, not circles; the
-; ring is one frame. tests/e2e/heli-model.mjs does the same in JavaScript.
+; thirty-second of the gap to where it drifts to is closed each frame (none in a frame that moves the colour
+; memory, and a sixteenth in the frame before); distances are boxes, not circles; the ring is one frame.
+; tests/e2e/heli-model.mjs does the same in JavaScript.
 ;
 ; Where it is: in pieces, where there is room (main.asm), joined by jmp: the city screens' rows 21-24, which the
 ; panel hides (screen B's in the program file where they are, screen A's copied there at start), the font's
@@ -39,7 +40,7 @@ last            .byte ?, ?, ?, ?        ; ... and where it was 8 frames before (
 h               .word ?, ?              ; where it is in the city
 fs              .byte ?                 ; leaving: pixels a frame down (up: negative)
 nears           .byte ?                 ; whether it is within OVER each way this frame (each)
-t               .byte ?                 ; where it drifts to from the player, this way
+t               .byte ?                 ; bit 7: twice as much of the gap closed this frame (drift); face's u
 closing         .word ?                 ; how much of the gap it closes this frame
                 .send
 
@@ -93,10 +94,7 @@ leave           clc
                 bcc light
                 inc h + 3
                 bcs light               ; (always)
-+               ldx #2
-                jsr each
-                ldx #0
-                jsr each
++               jsr drift
                 lda nears               ; over the player both ways with heat 5, and no police car near: no
                 and #$c0                ; cooling (status.update cools after this, by one frame)
                 ora police.around
@@ -104,13 +102,32 @@ leave           clc
                 inc status.cool
                 bne light
                 inc status.cool + 1
-                bne light               ; (always)
+light           jmp lit
                 .send
 
+; With heat 5, from about: the drift both ways, but in a frame that moves the colour memory (busy), which has no
+; time to spare (#233). There it keeps where it is from the player, so it takes the player's step alone, and
+; the frame before one, the screen moving a character, closes twice as much of the gap (t, for each).
+drift           lda busy
+                bne keep
+                jsr screen_moves
+                ror t
+                ldx #2
+                jsr each
+                ldx #0
+                jmp each
+keep            ldx #2                  ; (where keeps X; nears stays as it was, d being the same)
+-               clc
+                jsr where
+                dex
+                dex
+                bpl -
+                rts
+
 ; Each way (X): where it drifts to, a triangle of 4 either way every 256 frames, and a thirty-second of the gap
-; to there closed, the player's own step being kept by keeping where it is from them.
+; to there closed (a sixteenth with bit 7 of t set: drift), the player's own step being kept by keeping where
+; it is from them.
                 .section heli_b2        ; (screen B's hidden rows: main.asm)
-light           jmp lit                 ; (in reach of about's branches)
 each            lda pickups.clock
                 lsr
                 lsr
@@ -123,11 +140,10 @@ each            lda pickups.clock
                 bcc +
                 eor #15
 +               sbc #3                  ; (-4 to 4)
-                sta t
                 ldy #0
-                lda d + 1,x             ; the gap, in pixels
+                eor #$ff                ; the gap, in pixels: d less that
                 sec
-                sbc t
+                adc d + 1,x
                 bpl +
                 dey
 +               sty closing + 1
@@ -137,7 +153,11 @@ each            lda pickups.clock
                 rol closing + 1
                 asl
                 rol closing + 1
-                sta closing
+                bit t                   ; (or 16)
+                bpl +
+                asl
+                rol closing + 1
++               sta closing
                 lda d,x
                 jmp close
                 .send

@@ -9,28 +9,23 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 4 December 2026: "do #233". #233: late frames at heat 5 driving flat out in circles (found measuring
-#198, not caused by it). Main had 113 late frames with the stick up and left and 215 up and right over 12 drives
-of 400 frames each, against 16 driving straight; the worst, from (600,24) heading north, up and right: 69 late.
-Not looked into: which part of the pass runs long while turning (new tiles at a corner in two directions, the
-police closing in, crashes), or whether the radio's frames after the bottom interrupt add to it.
+The owner, 5 December 2026: "do option 1", the first choice in the comment on #233 (issuecomment-7416132683):
+"The helicopter skips its drift in colour memory frames: at speed that halves its drift, unless the next frame
+makes up the step (no extra time; it moves 2 pixels every other frame, which may look jerkier). Measured in a
+scratch build, with no making up: 203 (straight 1, up-left 74, up-right 128); the worst drive 50."
 
 ## Plan
 
-1. Rewrite this file for #233: done.
-2. Reproduce the worst drive and see each frame: its kind (screen move, colour memory, other), where its pass
-   ends, which are late. Check: a scratch probe gives main's late count on that drive. Done.
-3. Time each routine of the main loop in the late passes against the same kind of pass in time. Check: the
-   routine (or routines) that run long when turning are named, with lines. Done (see Established).
-4. Make it fit: exact savings first, then moving work out of the busy frames. Check: the turning drives at heat
-   5 have no (or far fewer) late frames, the straight ones none more, the models unchanged. Exact savings done
-   (59 late of 400 on the worst drive, was 70; the 120-drive probe 262, was 354): not enough. The rest gives
-   something up, so it is the owner's: measured trade-offs go to #233 as a comment. Done but the comment.
-5. A test that drives in circles at heat 5. Check: it fails on main and passes. Done: police.test.mjs, the
-   worst drive held to at most 59 late (main 70: fails); to be lowered to 0 when the rest of #233 lands.
-6. Notes (NOTES' frame budget, ROADMAP), PR "part of #233" (changes the C64 and C128 prgs), merge when green;
-   the comment on #233 for the owner. Check: merged, comment posted. PR #236 open (merging when green); the
-   comment is posted (issuecomment-7416132683). Then #233 waits for the owner's choice of trade-off.
+1. heli.asm: `about` calls `drift`, which in a busy (colour memory) frame keeps d and works out h alone; in the
+   frame before one (screen_moves) each closes a sixteenth, else a thirty-second. Check: make and make c128
+   build, warnings as main's. Done: drift in the main code ($1e76/$1e74), `light` moved into heli_b1, each's gap
+   by eor/adc (t free), heli_b2 full; warnings the same 26.
+2. The model: heli-model.mjs fly/each (w.drift 0, 8 or 16), play.mjs pass sets this.drift. Check: the police
+   tests pass (they compare the helicopter every pass). Done: 52/52.
+3. Measure probe233 (worst drive) and probe198m (120 drives). Check: numbers recorded here. Done.
+4. Lower the circles test's limit (police.test.mjs) 59 -> 50; full e2e. Check: 235/235 pass. Done.
+5. Notes (heli.asm header, NOTES' frame budget #233 bullet, ROADMAP #233 and the helicopter: done), this file;
+   PR "part of #233" (draft $S/pr-opt1.md), merge when green; results on #233. Check: merged, comment posted.
 
 ## Established
 
@@ -97,19 +92,18 @@ handy for the next task on top of that:
 
 ## Changes
 
-- Sleazeburg64, branch `claude/confident-euler-70sqzi` (on main 9a0494e): this file; src/sprites.asm (plan's
-  sort and fill), src/car.asm (mul_c/mul_s take v in X and A; spin_hit; the mv comment) in da38311; then
-  tests/e2e/police.test.mjs (the circles test), docs/NOTES.md (Frame budget, #233), docs/ROADMAP.md (#233)
-  in d21212c. PR #236 ("part of #233").
+- Sleazeburg64, branch `claude/confident-euler-70sqzi` (on main 06a17b0, #236 merged): src/heli.asm (drift,
+  each, about), tests/e2e/heli-model.mjs, tests/e2e/play.mjs; this file (7bb3e67, 17c3234, pushed). Then
+  police.test.mjs (50), the heli.asm header, NOTES, ROADMAP (9188012, pushed). PR: opening.
 
 ## Verification
 
-- Branch: make and make c128 build, the warnings are main's set; unit tests 79/79; probe233 worst drive 59 late
-  (main 70). probe198m (120 drives, heats 5 and 3; sum198.py) main h3 0/3/7 h5 16/115/213 = 354; branch
-  h3 0/1/4 h5 2/94/161 = 262 (sticks up/up-left/up-right). The circles test: branch 59 (passes), main 70
-  (fails). low_end $3000 in both builds (main $2ffc). Full e2e on d21212c: 235/235.
-- V1 (scratch only, never committed: heli `each` skips its drift in busy frames, no making up): worst drive 50
-  late; probe198m heat 5: 1/74/128 = 203 (branch 2/94/161 = 257, main 16/115/213 = 344).
+- Main 06a17b0 (#236): probe233 worst drive 59 late; probe198m h3 0/1/4 h5 2/94/161 (sticks up/up-left/
+  up-right); the circles test holds the worst drive to 59. Full e2e there 235/235.
+- V1 (scratch, no making up): worst drive 50; probe198m heat 5 1/74/128 = 203.
+- Option 1 (branch 7bb3e67): builds fit, warnings main's 26; unit 79/79; police e2e 52/52. probe233 worst
+  drive 50; probe198m h3 0/1/4 h5 1/74/133 = 208 (main 257), 213 in all. Room (room2.sh): 48 left below
+  PEOPLE_FRAMES (C64; was 78), 29 C128 (was 59); heli_b1 6, heli_b2 0. Full e2e with the limit 50: 235/235.
 
 ## Dead ends
 
@@ -128,10 +122,8 @@ handy for the next task on top of that:
 
 ## Next
 
-#233 waits for the owner: the comment on #233 offers (1) the helicopter's drift skipped in colour memory frames,
-(2) steering and the tyres likewise with a double step, (3) the helicopter's look every other frame, (4) accept.
-On their answer: build it on a new branch, measure with probe233/probe198m (rewrite them from the notes above
-if the scratchpad is gone), lower the circles test's limit (59) to what it reaches, 0 if it fits.
+Open the PR from $S/pr-opt1.md (part of #233), subscribe, merge when green (then unsubscribe), comment on #233
+with the numbers (worst drive 59 -> 50; heat 5 over 60 drives 257 -> 208) and that options 2 and 3 are left.
 
 ## Subagent files
 
