@@ -43,6 +43,9 @@ nears           .byte ?                 ; whether it is within OVER each way thi
 t               .byte ?                 ; bit 7: twice as much of the gap closed this frame (drift); face's u
 closing         .word ?                 ; how much of the gap it closes this frame
                 .send
+                .section zp
+kept            .byte ?                 ; how many things were listed once its sprites were (look)
+                .send
 
 ; Once a frame from police.sound with heat, and through police.hook (a jmp to about while it is about) without.
                 .section tile_room2     ; (where there is room: main.asm)
@@ -98,11 +101,12 @@ leave           clc
                 lda nears               ; over the player both ways with heat 5, and no police car near: no
                 and #$c0                ; cooling (status.update cools after this, by one frame)
                 ora police.around
-                bne light
+                bne seen
                 inc status.cool
-                bne light
+                bne seen
                 inc status.cool + 1
-light           jmp lit
+seen            jmp look                ; (with heat 5: perhaps as listed the frame before)
+light           jmp fresh
                 .send
 
 ; With heat 5, from about: the drift both ways, but in a frame that moves the colour memory (busy), which has no
@@ -122,6 +126,22 @@ keep            ldx #2                  ; (where keeps X; nears stays as it was,
                 dex
                 dex
                 bpl -
+                rts
+
+; Its sprites with heat 5, from about: in a frame that moves the colour memory (busy), which has no time to spare
+; (#233), once it has been in view (said), not listed afresh but those listed the frame before again (kept): it
+; is listed first, so they are still first in the list (sprites.plan leaves the list alone), and near where they
+; were on the screen, as it keeps where it is from the player then (drift) and the window follows the player. It
+; still turns the way it goes (face). Otherwise, and below heat 5, listed afresh (lit).
+look            lda busy
+                and said
+                beq fresh
+                lda kept
+                sta sprites.n
+                jmp face
+fresh           jsr lit
+                lda sprites.n
+                sta kept
                 rts
 
 ; Each way (X): where it drifts to, a triangle of 4 either way every 256 frames, and a thirty-second of the gap

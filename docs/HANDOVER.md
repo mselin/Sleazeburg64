@@ -9,23 +9,22 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 5 December 2026: "do option 1", the first choice in the comment on #233 (issuecomment-7416132683):
-"The helicopter skips its drift in colour memory frames: at speed that halves its drift, unless the next frame
-makes up the step (no extra time; it moves 2 pixels every other frame, which may look jerkier). Measured in a
-scratch build, with no making up: 203 (straight 1, up-left 74, up-right 128); the worst drive 50."
+The owner, 5 December 2026: "Option 3", the third choice in the comment on #233 (issuecomment-7416132683):
+"**The helicopter's look (its sprites listed and lit) every other frame**: ~10 lines. Its sprites would flicker
+or lag a frame. Not measured." Implement, measure, test, document; PR "part of #233", merge when green; results
+on #233, which stays open (options 2 and 4 are the owner's).
 
 ## Plan
 
-1. heli.asm: `about` calls `drift`, which in a busy (colour memory) frame keeps d and works out h alone; in the
-   frame before one (screen_moves) each closes a sixteenth, else a thirty-second. Check: make and make c128
-   build, warnings as main's. Done: drift in the main code ($1e76/$1e74), `light` moved into heli_b1, each's gap
-   by eor/adc (t free), heli_b2 full; warnings the same 26.
-2. The model: heli-model.mjs fly/each (w.drift 0, 8 or 16), play.mjs pass sets this.drift. Check: the police
-   tests pass (they compare the helicopter every pass). Done: 52/52.
-3. Measure probe233 (worst drive) and probe198m (120 drives). Check: numbers recorded here. Done.
-4. Lower the circles test's limit (police.test.mjs) 59 -> 50; full e2e. Check: 235/235 pass. Done.
-5. Notes (heli.asm header, NOTES' frame budget #233 bullet, ROADMAP #233 and the helicopter: done), this file;
-   PR "part of #233" (draft $S/pr-opt1.md), merge when green; results on #233. Check: merged, comment posted.
+1. heli.asm: with heat 5 in a busy (colour memory) frame, once `said`, the helicopter's sprites listed the frame
+   before listed again (sprites.n = kept: they are first in the list, which plan leaves alone), face still run;
+   else lit, then kept = sprites.n. Below heat 5 always lit (and kept). Check: make, make c128 build; warnings
+   main's 26; room fits. Done: 21 bytes of main code (27 left C64, 8 C128), heli_b1 3 left, zp $df 1 left.
+2. The model (heli-model.mjs light, play.mjs) does the same. Check: unit tests and police e2e pass.
+3. Measure probe233 (worst drive) and probe198m (120 drives). Check: numbers here.
+4. The circles test's limit (police.test.mjs) to the new worst; full e2e. Check: 235/235.
+5. heli.asm header, NOTES (#233 bullet), ROADMAP (#233, the helicopter), this file; PR, merge when green;
+   results on #233. Check: merged, comment posted.
 
 ## Established
 
@@ -92,9 +91,9 @@ handy for the next task on top of that:
 
 ## Changes
 
-- Sleazeburg64, branch `claude/confident-euler-70sqzi` (on main 06a17b0, #236 merged): src/heli.asm (drift,
-  each, about), tests/e2e/heli-model.mjs, tests/e2e/play.mjs; this file (7bb3e67, 17c3234, pushed). Then
-  police.test.mjs (50), the heli.asm header, NOTES, ROADMAP (9188012, pushed). PR: opening.
+- Option 1 merged as #237 (main 4312649). Option 3: branch `claude/confident-euler-70sqzi` restarted from
+  4312649: src/heli.asm (look, fresh, kept in zp; heli_b1's `seen`/`light`), tests/e2e/heli-model.mjs (light
+  re-lists kept, show), this file.
 
 ## Verification
 
@@ -122,8 +121,7 @@ handy for the next task on top of that:
 
 ## Next
 
-Open the PR from $S/pr-opt1.md (part of #233), subscribe, merge when green (then unsubscribe), comment on #233
-with the numbers (worst drive 59 -> 50; heat 5 over 60 drives 257 -> 208) and that options 2 and 3 are left.
+Plan step 2: the police e2e run ($S/police-o3.log); then step 3, the probes (one VICE at a time).
 
 ## Subagent files
 
