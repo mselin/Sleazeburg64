@@ -280,7 +280,8 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     **The searchlight (part 1, done, mselin/Sleazeburg64#151):** `src/heli.asm`. At heat 5 it comes from 120
     pixels straight above or below (the window shows 84), picked at random, and follows the player anywhere. How
     the C64 does it: where it is is kept from the player, each axis on its own, so it keeps up with any speed,
-    and a thirty-second of the gap to where it drifts to is closed each frame; the drift is a triangle of up to
+    and a thirty-second of the gap to where it drifts to is closed each frame (at speed, a frame that moves the
+    colour memory closes none and the frame before it a sixteenth, #233); the drift is a triangle of up to
     4 pixels either way every 256 frames, across a quarter on from down. "Over the player" is within 21 pixels
     either way (a box, not the design's circle). The ring is one yellow sprite frame of 16 dots, listed first,
     before the cars. The panel says HELICOPTER OVERHEAD. SMILE the first time it is in view. While it is over

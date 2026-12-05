@@ -21,7 +21,7 @@ scratch build, with no making up: 203 (straight 1, up-left 74, up-right 128); th
    build, warnings as main's. Done: drift in the main code ($1e76/$1e74), `light` moved into heli_b1, each's gap
    by eor/adc (t free), heli_b2 full; warnings the same 26.
 2. The model: heli-model.mjs fly/each (w.drift 0, 8 or 16), play.mjs pass sets this.drift. Check: the police
-   tests pass (they compare the helicopter every pass). Done; running.
+   tests pass (they compare the helicopter every pass). Done: 52/52.
 3. Measure probe233 (worst drive) and probe198m (120 drives). Check: numbers recorded here.
 4. Lower the circles test's limit (police.test.mjs, now 59) to the result; full e2e. Check: 235/235 pass.
 5. Notes (heli.asm header done; NOTES' frame budget #233 bullet, ROADMAP #233), this file; PR ("part of #233"
@@ -93,14 +93,14 @@ handy for the next task on top of that:
 ## Changes
 
 - Sleazeburg64, branch `claude/confident-euler-70sqzi` (on main 06a17b0, #236 merged): src/heli.asm (drift,
-  each, about), tests/e2e/heli-model.mjs, tests/e2e/play.mjs; this file. Not committed yet.
+  each, about), tests/e2e/heli-model.mjs, tests/e2e/play.mjs; this file. Committed 7bb3e67, pushed; no PR yet.
 
 ## Verification
 
 - Main 06a17b0 (#236): probe233 worst drive 59 late; probe198m h3 0/1/4 h5 2/94/161 (sticks up/up-left/
   up-right); the circles test holds the worst drive to 59. Full e2e there 235/235.
 - V1 (scratch, no making up): worst drive 50; probe198m heat 5 1/74/128 = 203.
-- Option 1 (branch): builds fit, warnings main's. Police tests: running. Probes: not yet.
+- Option 1 (branch 7bb3e67): builds fit, warnings main's 26; unit 79/79; police e2e 52/52. Probes: running.
 
 ## Dead ends
 
@@ -119,7 +119,7 @@ handy for the next task on top of that:
 
 ## Next
 
-When the police tests pass: run $S/probe233.mjs (AT 600,24 ANGLE 0 STICK 9 HEAT 5) and $S/probe198m.mjs (sum
+probe233 is running (into $S/opt1-233.txt); then run $S/probe233.mjs (AT 600,24 ANGLE 0 STICK 9 HEAT 5) and $S/probe198m.mjs (sum
 with sum198.py), then lower the circles test's 59 to the worst drive's count.
 
 ## Subagent files
