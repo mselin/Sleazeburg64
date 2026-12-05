@@ -307,9 +307,10 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
       swap, the helicopter's look and `car.survey`; `docs/NOTES.md`, Frame budget), and the police test holds
       every frame of that drive to time again.
     - Frames late driving flat out in circles at heat 5 (#233, open): exact savings in the sprite plan and the
-      multiply took the worst drive found from 70 late frames of 400 to 59, and the police test holds it there.
-      The rest needs something given up (the helicopter's drift, or other work at half rate): the owner's call,
-      with the numbers on #233 (`docs/NOTES.md`, Frame budget).
+      multiply took the worst drive found from 70 late frames of 400 to 59; then, as the owner chose, the
+      helicopter's drift skipping the frames that move the colour memory, to 50, and the police test holds it
+      there. The rest needs other work at half rate (the steering and tyres, or the helicopter's sprites): the
+      owner's call, with the numbers on #233 (`docs/NOTES.md`, Frame budget).
   - **Changed in the browser game: the police and the pavement** (mselin/gta-c64#107). Driving faster than 15
     px/s on a pavement or plaza where a chasing car, a patrol car or an officer on foot notices the player is a
     crime of 4 points, at most every 3 seconds, with a line from the police ("OFFICER: THAT IS A SIDEWALK, NOT A

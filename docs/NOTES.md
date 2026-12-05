@@ -131,10 +131,16 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     `mul_s` take the value in X and A (which took `low_more`'s last 4 bytes, C64 and Sleazeburg128). The game
     part 164/183/198, at most 202; that drive 59 late; the probe of 120 drives (5 places, 4 headings, the stick
     up, up-left, up-right; heats 5 and 3) 262 late where main had 354, straight at heat 5 2 where it had 16.
-    The police test holds that drive to at most 59. Still short in the colour pass: about 11 lines at the
-    median, 26 at the 90th percentile. What is left gives something up, and that is the owner's to choose
-    (#233): the helicopter drifting only in copy frames (50 late on that drive), or other work at half rate.
-    The colour memory routine (`video.colour`, about 6,800 cycles) and `mul` are near the floor.
+    Still short in the colour pass: about 11 lines at the median, 26 at the 90th percentile. What is left gives
+    something up, and the owner chose (5 December 2026) the helicopter's drift: at heat 5, in a frame that moves
+    the colour memory (`busy`) it keeps its place from the player, taking the player's step alone, and the frame
+    before one (`screen_moves`) closes a sixteenth of the gap where the others close a thirty-second, so it drifts
+    as far, in steps every other frame (`heli.drift`, 30 bytes of main code: 48 are left below `PEOPLE_FRAMES`, 29
+    on Sleazeburg128; `heli_b1` has 6 left, `heli_b2` none). That drive 50 late; the 120 drives 213 (heat 5 208
+    where it was 257: straight 1, up-left 74, up-right 133; heat 3 5 as before). The police test holds that drive
+    to at most 50. The rest would be other work at half rate (the steering and tyres, or the helicopter's sprites),
+    each also the owner's call. The colour memory routine (`video.colour`, about 6,800 cycles) and `mul` are near
+    the floor.
   - The status panel (`src/status.asm`) writes only what changed, and only in a frame that does not move the
     screen: row 3 about 8 lines, 16 when its colour changes, and row 1 whole about 25, which also waits for a
     frame with no colour memory. The city viewer keeps the old readout (`src/panel.asm`, `src/digits.asm`).

@@ -22,10 +22,10 @@ scratch build, with no making up: 203 (straight 1, up-left 74, up-right 128); th
    by eor/adc (t free), heli_b2 full; warnings the same 26.
 2. The model: heli-model.mjs fly/each (w.drift 0, 8 or 16), play.mjs pass sets this.drift. Check: the police
    tests pass (they compare the helicopter every pass). Done: 52/52.
-3. Measure probe233 (worst drive) and probe198m (120 drives). Check: numbers recorded here.
-4. Lower the circles test's limit (police.test.mjs, now 59) to the result; full e2e. Check: 235/235 pass.
-5. Notes (heli.asm header done; NOTES' frame budget #233 bullet, ROADMAP #233), this file; PR ("part of #233"
-   or closes it at 0), merge when green; results on #233. Check: merged, comment posted.
+3. Measure probe233 (worst drive) and probe198m (120 drives). Check: numbers recorded here. Done.
+4. Lower the circles test's limit (police.test.mjs) 59 -> 50; full e2e. Check: 235/235 pass. Running.
+5. Notes (heli.asm header, NOTES' frame budget #233 bullet, ROADMAP #233 and the helicopter: done), this file;
+   PR "part of #233" (draft $S/pr-opt1.md), merge when green; results on #233. Check: merged, comment posted.
 
 ## Established
 
@@ -93,14 +93,18 @@ handy for the next task on top of that:
 ## Changes
 
 - Sleazeburg64, branch `claude/confident-euler-70sqzi` (on main 06a17b0, #236 merged): src/heli.asm (drift,
-  each, about), tests/e2e/heli-model.mjs, tests/e2e/play.mjs; this file. Committed 7bb3e67, pushed; no PR yet.
+  each, about), tests/e2e/heli-model.mjs, tests/e2e/play.mjs; this file (7bb3e67, 17c3234, pushed). Then
+  police.test.mjs (50), the heli.asm header, NOTES, ROADMAP: not committed yet (full e2e running). No PR yet.
 
 ## Verification
 
 - Main 06a17b0 (#236): probe233 worst drive 59 late; probe198m h3 0/1/4 h5 2/94/161 (sticks up/up-left/
   up-right); the circles test holds the worst drive to 59. Full e2e there 235/235.
 - V1 (scratch, no making up): worst drive 50; probe198m heat 5 1/74/128 = 203.
-- Option 1 (branch 7bb3e67): builds fit, warnings main's 26; unit 79/79; police e2e 52/52. Probes: running.
+- Option 1 (branch 7bb3e67): builds fit, warnings main's 26; unit 79/79; police e2e 52/52. probe233 worst
+  drive 50; probe198m h3 0/1/4 h5 1/74/133 = 208 (main 257), 213 in all. Room (room2.sh): 48 left below
+  PEOPLE_FRAMES (C64; was 78), 29 C128 (was 59); heli_b1 6, heli_b2 0. Full e2e with the limit 50: running
+  ($S/opt1-full.txt).
 
 ## Dead ends
 
@@ -119,8 +123,9 @@ handy for the next task on top of that:
 
 ## Next
 
-probe233 is running (into $S/opt1-233.txt); then run $S/probe233.mjs (AT 600,24 ANGLE 0 STICK 9 HEAT 5) and $S/probe198m.mjs (sum
-with sum198.py), then lower the circles test's 59 to the worst drive's count.
+When $S/opt1-full.txt ends 235/235: commit (police.test.mjs, heli.asm, NOTES, ROADMAP, this file), push, open
+the PR from $S/pr-opt1.md (fill WORST 50, H5 208 (1 / 74 / 133), H3 5 (0 / 1 / 4), FULL), subscribe, merge when
+green, comment on #233.
 
 ## Subagent files
 
