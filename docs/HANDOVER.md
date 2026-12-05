@@ -26,7 +26,8 @@ on #233, which stays open (options 2 and 4 are the owner's).
 4. The circles test's limit (police.test.mjs) to the new worst; full e2e. Check: 235/235. Done: limit 39,
    235/235.
 5. heli.asm header, NOTES (#233 bullet), ROADMAP (#233, the helicopter), this file; PR, merge when green;
-   results on #233. Check: merged, comment posted. Docs done (header: warnings main's 26); PR next.
+   results on #233. Check: merged, comment posted. Done: #238 merged (main abcc217); results on #233
+   (issuecomment-7442516521), which stays open.
 
 ## Established
 
@@ -93,9 +94,9 @@ handy for the next task on top of that:
 
 ## Changes
 
-- Option 1 merged as #237 (main 4312649). Option 3: branch `claude/confident-euler-70sqzi` restarted from
-  4312649: src/heli.asm (look, fresh, kept in zp; heli_b1's `seen`/`light`), tests/e2e/heli-model.mjs (light
-  re-lists kept, show), this file.
+- Option 1 merged as #237 (main 4312649). Option 3 merged as #238 (main abcc217): src/heli.asm (look, fresh,
+  kept in zp; heli_b1's `seen`/`light`), tests/e2e/heli-model.mjs (light re-lists kept, show), the circles
+  test's limit 39 (police.test.mjs), NOTES (#233 bullet), ROADMAP (the helicopter, #233), this file.
 
 ## Verification
 
@@ -129,8 +130,9 @@ handy for the next task on top of that:
 
 ## Next
 
-Plan step 5: open the PR from $S/pr-opt3.md (E2E_RESULT -> 235/235), subscribe, merge when green; then
-comment on #233 from $S/c233-opt3.md (PR_LINK), unsubscribe, delete the check-in.
+Done. #233 stays open for the owner: option 2 (the steering and tyres every other frame) or option 4 (living
+with the 39 late frames of the worst drive). Option 3's look (up to 4 px behind, the rotor and the body's way a
+frame late at times) is not judged by eye yet. Candidates otherwise: the open issues and `docs/ROADMAP.md`.
 
 ## Subagent files
 
