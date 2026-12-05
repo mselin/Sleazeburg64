@@ -137,9 +137,20 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     before one (`screen_moves`) closes a sixteenth of the gap where the others close a thirty-second, so it drifts
     as far, in steps every other frame (`heli.drift`, 30 bytes of main code: 48 are left below `PEOPLE_FRAMES`, 29
     on Sleazeburg128; `heli_b1` has 6 left, `heli_b2` none). That drive 50 late; the 120 drives 213 (heat 5 208
-    where it was 257: straight 1, up-left 74, up-right 133; heat 3 5 as before). The police test holds that drive
-    to at most 50. The rest would be other work at half rate (the steering and tyres, or the helicopter's sprites),
-    each also the owner's call. The colour memory routine (`video.colour`, about 6,800 cycles) and `mul` are near
+    where it was 257: straight 1, up-left 74, up-right 133; heat 3 5 as before). Then, as the owner chose (5
+    December 2026), its sprites: with heat 5, in a frame that moves the colour memory, once it has been in view
+    (`said`), those listed the frame before are listed again (`heli.look`: `sprites.n` is set to `heli.kept`, as
+    it is listed first and `sprites.plan` leaves the list alone), still turning the way it goes (`face`); in
+    other frames, and below heat 5, listed afresh (`lit`). 21 bytes of main code (27 are left below
+    `PEOPLE_FRAMES`, 8 on Sleazeburg128), `heli_b1` has 3 left, and one byte of zero page (`heli.kept`; `$df` is
+    the last free one below `$e0`). Where they are then is where listing them afresh would put them in most of
+    those frames, and at most 4 pixels off (the worst drive: 76 frames listed again, 40 of them exact, mean 0.9
+    pixels; straight on, 101 of 102 exact; measured on the model, which the program matched every frame),
+    never shown or gone a frame late; the rotor's blades and the way the body faces are as the frame before, so
+    either can change a frame late. Not judged by eye. That drive 39
+    late; the 120 drives 144 (heat 5 139: straight 1, up-left 45, up-right 93; heat 3 5 as before). The police
+    test holds that drive to at most 39. What is left would be the steering and tyres at half rate, or living
+    with it: the owner's call. The colour memory routine (`video.colour`, about 6,800 cycles) and `mul` are near
     the floor.
   - The status panel (`src/status.asm`) writes only what changed, and only in a frame that does not move the
     screen: row 3 about 8 lines, 16 when its colour changes, and row 1 whole about 25, which also waits for a

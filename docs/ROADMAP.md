@@ -284,7 +284,8 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     colour memory closes none and the frame before it a sixteenth, #233); the drift is a triangle of up to
     4 pixels either way every 256 frames, across a quarter on from down. "Over the player" is within 21 pixels
     either way (a box, not the design's circle). The ring is one yellow sprite frame of 16 dots, listed first,
-    before the cars. The panel says HELICOPTER OVERHEAD. SMILE the first time it is in view. While it is over
+    before the cars (at speed, in a frame that moves the colour memory, its sprites as listed the frame before,
+    #233). The panel says HELICOPTER OVERHEAD. SMILE the first time it is in view. While it is over
     them with no police car near, the heat does not cool. Below heat 5 it flies on the way it came, up or down,
     4 pixels a frame, lighting nobody, and is gone once out of view; wasted or busted, it is gone at once.
     Tests: `tests/e2e/heli-model.mjs`, held to the program every frame.
@@ -308,9 +309,10 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
       every frame of that drive to time again.
     - Frames late driving flat out in circles at heat 5 (#233, open): exact savings in the sprite plan and the
       multiply took the worst drive found from 70 late frames of 400 to 59; then, as the owner chose, the
-      helicopter's drift skipping the frames that move the colour memory, to 50, and the police test holds it
-      there. The rest needs other work at half rate (the steering and tyres, or the helicopter's sprites): the
-      owner's call, with the numbers on #233 (`docs/NOTES.md`, Frame budget).
+      helicopter's drift skipping the frames that move the colour memory, to 50; then its sprites listed again
+      in those frames, to 39, and the police test holds it there. What is left would be the steering and tyres
+      at half rate, or living with it: the owner's call, with the numbers on #233 (`docs/NOTES.md`, Frame
+      budget).
   - **Changed in the browser game: the police and the pavement** (mselin/gta-c64#107). Driving faster than 15
     px/s on a pavement or plaza where a chasing car, a patrol car or an officer on foot notices the player is a
     crime of 4 points, at most every 3 seconds, with a line from the police ("OFFICER: THAT IS A SIDEWALK, NOT A

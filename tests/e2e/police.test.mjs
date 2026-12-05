@@ -1319,7 +1319,7 @@ test('at heat 5 driving flat out in circles, the program held to the models ever
     // #233: turning flat out with the helicopter about, the pass that writes colour memory can overrun. The
     // worst drive found: from the top of the city heading east, the stick up and right. Main had 70 late frames
     // of these 400; the faster sprite plan and multiply, 59; the helicopter not drifting in colour memory frames,
-    // 50. Lower this as the rest of #233 lands; none is the aim.
+    // 50; its sprites listed again in them, 39. Lower this as the rest of #233 lands; none is the aim.
     await putCar(vice, Q, w, 600, 24, 0);
     await putHeat(vice, Q, w.heat, { level: 5, points: H.LEVELS[5], cool: 60000 });
     for (let i = 1; i <= 60; i++) await pass(vice, Q, w, 0, `heat 5, standing, ${i} frames`);
@@ -1328,7 +1328,7 @@ test('at heat 5 driving flat out in circles, the program held to the models ever
     for (let k = 1; k <= 400; k++) await pass(vice, Q, w, JOY.UP | JOY.RIGHT, `in circles, ${k} frames`);
     assert.ok(w.heli.about && w.heat.level === 5, 'still at heat 5 with the helicopter');
     const n = await missed(vice, Q) - late;
-    assert.ok(n <= 50, `${n} late frames of 400 (at most 50)`);
+    assert.ok(n <= 39, `${n} late frames of 400 (at most 39)`);
   }));
 
 test('below heat 5 the helicopter flies straight on the way it came, facing that way and lighting nobody up, and is gone out of view; at heat 5 again it comes again', () =>
