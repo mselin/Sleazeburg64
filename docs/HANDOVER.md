@@ -23,7 +23,7 @@ scratch build, with no making up: 203 (straight 1, up-left 74, up-right 128); th
 2. The model: heli-model.mjs fly/each (w.drift 0, 8 or 16), play.mjs pass sets this.drift. Check: the police
    tests pass (they compare the helicopter every pass). Done: 52/52.
 3. Measure probe233 (worst drive) and probe198m (120 drives). Check: numbers recorded here. Done.
-4. Lower the circles test's limit (police.test.mjs) 59 -> 50; full e2e. Check: 235/235 pass. Running.
+4. Lower the circles test's limit (police.test.mjs) 59 -> 50; full e2e. Check: 235/235 pass. Done.
 5. Notes (heli.asm header, NOTES' frame budget #233 bullet, ROADMAP #233 and the helicopter: done), this file;
    PR "part of #233" (draft $S/pr-opt1.md), merge when green; results on #233. Check: merged, comment posted.
 
@@ -94,7 +94,7 @@ handy for the next task on top of that:
 
 - Sleazeburg64, branch `claude/confident-euler-70sqzi` (on main 06a17b0, #236 merged): src/heli.asm (drift,
   each, about), tests/e2e/heli-model.mjs, tests/e2e/play.mjs; this file (7bb3e67, 17c3234, pushed). Then
-  police.test.mjs (50), the heli.asm header, NOTES, ROADMAP: not committed yet (full e2e running). No PR yet.
+  police.test.mjs (50), the heli.asm header, NOTES, ROADMAP (9188012, pushed). PR: opening.
 
 ## Verification
 
@@ -103,8 +103,7 @@ handy for the next task on top of that:
 - V1 (scratch, no making up): worst drive 50; probe198m heat 5 1/74/128 = 203.
 - Option 1 (branch 7bb3e67): builds fit, warnings main's 26; unit 79/79; police e2e 52/52. probe233 worst
   drive 50; probe198m h3 0/1/4 h5 1/74/133 = 208 (main 257), 213 in all. Room (room2.sh): 48 left below
-  PEOPLE_FRAMES (C64; was 78), 29 C128 (was 59); heli_b1 6, heli_b2 0. Full e2e with the limit 50: running
-  ($S/opt1-full.txt).
+  PEOPLE_FRAMES (C64; was 78), 29 C128 (was 59); heli_b1 6, heli_b2 0. Full e2e with the limit 50: 235/235.
 
 ## Dead ends
 
@@ -123,9 +122,8 @@ handy for the next task on top of that:
 
 ## Next
 
-When $S/opt1-full.txt ends 235/235: commit (police.test.mjs, heli.asm, NOTES, ROADMAP, this file), push, open
-the PR from $S/pr-opt1.md (fill WORST 50, H5 208 (1 / 74 / 133), H3 5 (0 / 1 / 4), FULL), subscribe, merge when
-green, comment on #233.
+Open the PR from $S/pr-opt1.md (part of #233), subscribe, merge when green (then unsubscribe), comment on #233
+with the numbers (worst drive 59 -> 50; heat 5 over 60 drives 257 -> 208) and that options 2 and 3 are left.
 
 ## Subagent files
 
