@@ -20,7 +20,8 @@ on #233, which stays open (options 2 and 4 are the owner's).
    before listed again (sprites.n = kept: they are first in the list, which plan leaves alone), face still run;
    else lit, then kept = sprites.n. Below heat 5 always lit (and kept). Check: make, make c128 build; warnings
    main's 26; room fits. Done: 21 bytes of main code (27 left C64, 8 C128), heli_b1 3 left, zp $df 1 left.
-2. The model (heli-model.mjs light, play.mjs) does the same. Check: unit tests and police e2e pass.
+2. The model (heli-model.mjs light, play.mjs) does the same. Check: unit tests and police e2e pass. Done:
+   79/79, 52/52 (play.mjs needed no change: w.drift is 0 in a busy frame).
 3. Measure probe233 (worst drive) and probe198m (120 drives). Check: numbers here.
 4. The circles test's limit (police.test.mjs) to the new worst; full e2e. Check: 235/235.
 5. heli.asm header, NOTES (#233 bullet), ROADMAP (#233, the helicopter), this file; PR, merge when green;
@@ -100,6 +101,8 @@ handy for the next task on top of that:
 - Main 06a17b0 (#236): probe233 worst drive 59 late; probe198m h3 0/1/4 h5 2/94/161 (sticks up/up-left/
   up-right); the circles test holds the worst drive to 59. Full e2e there 235/235.
 - V1 (scratch, no making up): worst drive 50; probe198m heat 5 1/74/128 = 203.
+- Option 3 (f49fb1f): builds fit, warnings main's 26; unit 79/79; police e2e 52/52 (the model held every pass).
+  probe233 worst drive 39 (was 50). probe198m: running ($S/opt3-198m.txt); then $S/probe-lag.mjs (how far off).
 - Option 1 (branch 7bb3e67): builds fit, warnings main's 26; unit 79/79; police e2e 52/52. probe233 worst
   drive 50; probe198m h3 0/1/4 h5 1/74/133 = 208 (main 257), 213 in all. Room (room2.sh): 48 left below
   PEOPLE_FRAMES (C64; was 78), 29 C128 (was 59); heli_b1 6, heli_b2 0. Full e2e with the limit 50: 235/235.
@@ -121,7 +124,7 @@ handy for the next task on top of that:
 
 ## Next
 
-Plan step 2: the police e2e run ($S/police-o3.log); then step 3, the probes (one VICE at a time).
+Plan step 3: read the probes' results ($S/opt3-233.txt last lines; $S/opt3-198m.txt TOTAL), then step 4.
 
 ## Subagent files
 
