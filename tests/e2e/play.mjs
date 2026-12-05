@@ -212,7 +212,9 @@ export class World {
     if (this.player.on) this.hits();
     this.cam.follow(this.player.px, this.player.py);
     this.traffic.step(this.player.px, this.player.py, this.cam, busy);
-    this.policeWatch(!(((this.cam.x >> 3) ^ cell[0]) & 31 || ((this.cam.y >> 3) ^ cell[1]) & 31) && !busy, bits & JOY.SPACE);
+    const crosses = ((this.cam.x >> 3) ^ cell[0]) & 31 || ((this.cam.y >> 3) ^ cell[1]) & 31; // (screen_moves)
+    this.drift = busy ? 0 : crosses ? 16 : 8; // (heli.drift: none in a colour memory frame, twice before one)
+    this.policeWatch(!crosses && !busy, bits & JOY.SPACE);
     waterStep(this, cell);
     if (this.honk) this.honk.step(this.car, this.traffic, this.cam, cell);
     this.heat.tick(this.traffic.around); // (status.update)
