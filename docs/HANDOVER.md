@@ -23,10 +23,10 @@ on #233, which stays open (options 2 and 4 are the owner's).
 2. The model (heli-model.mjs light, play.mjs) does the same. Check: unit tests and police e2e pass. Done:
    79/79, 52/52 (play.mjs needed no change: w.drift is 0 in a busy frame).
 3. Measure probe233 (worst drive) and probe198m (120 drives). Check: numbers here. Done.
-4. The circles test's limit (police.test.mjs) to the new worst; full e2e. Check: 235/235. Limit 39; e2e
-   running ($S/e2e-o3.log).
+4. The circles test's limit (police.test.mjs) to the new worst; full e2e. Check: 235/235. Done: limit 39,
+   235/235.
 5. heli.asm header, NOTES (#233 bullet), ROADMAP (#233, the helicopter), this file; PR, merge when green;
-   results on #233. Check: merged, comment posted. NOTES, ROADMAP done; heli.asm header after the e2e.
+   results on #233. Check: merged, comment posted. Docs done (header: warnings main's 26); PR next.
 
 ## Established
 
@@ -107,7 +107,7 @@ handy for the next task on top of that:
   probe-lag.mjs (the model, held to the program every pass; off = re-listed vs afresh, the larger axis): worst
   drive 76 of 400 frames re-listed, 40 exact, mean 0.89 px, max 4; up 101/102 exact (one 4); up-left 4, max 1;
   (296,208) c000 up-right 56, 44 exact, max 3. Never shown or gone a frame late. Rotor and body pointers are
-  last frame's, so either can change a frame late. Not judged by eye.
+  last frame's, so either can change a frame late. Not judged by eye. Full e2e (limit 39) 235/235.
 - Option 1 (branch 7bb3e67): builds fit, warnings main's 26; unit 79/79; police e2e 52/52. probe233 worst
   drive 50; probe198m h3 0/1/4 h5 1/74/133 = 208 (main 257), 213 in all. Room (room2.sh): 48 left below
   PEOPLE_FRAMES (C64; was 78), 29 C128 (was 59); heli_b1 6, heli_b2 0. Full e2e with the limit 50: 235/235.
@@ -129,8 +129,8 @@ handy for the next task on top of that:
 
 ## Next
 
-Plan step 4: wait for the e2e ($S/e2e-o3.log, expect 235/235); then the heli.asm header (lines 10-13: in a
-busy frame with heat 5, once said, its sprites as listed the frame before), make + make c128, commit, push, PR.
+Plan step 5: open the PR from $S/pr-opt3.md (E2E_RESULT -> 235/235), subscribe, merge when green; then
+comment on #233 from $S/c233-opt3.md (PR_LINK), unsubscribe, delete the check-in.
 
 ## Subagent files
 

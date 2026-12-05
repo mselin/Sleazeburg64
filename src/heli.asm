@@ -9,7 +9,8 @@
 ;
 ; How the C64 does it (docs/ROADMAP.md): where it is is kept from the player, each axis on its own, and a
 ; thirty-second of the gap to where it drifts to is closed each frame (none in a frame that moves the colour
-; memory, and a sixteenth in the frame before); distances are boxes, not circles; the ring is one frame.
+; memory, and a sixteenth in the frame before); distances are boxes, not circles; the ring is one frame. With
+; heat 5, in a frame that moves the colour memory, its sprites are those listed the frame before (look, #233).
 ; tests/e2e/heli-model.mjs does the same in JavaScript.
 ;
 ; Where it is: in pieces, where there is room (main.asm), joined by jmp: the city screens' rows 21-24, which the
