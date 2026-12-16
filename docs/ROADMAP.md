@@ -707,7 +707,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     The game now carries copies of its stations' tunes and plays those when HVSC cannot be reached. See "Only in
     the browser and desktop versions" in the browser game's
     [design document](https://github.com/mselin/gta-c64/blob/main/specs/design.md). The C64 version's two tunes
-    are its own and need nothing from HVSC; this is for Sleazeburg128's radio of several tunes (#176) to know.
+    are its own and need nothing from HVSC; this is for Sleazeburg128's radio of several tunes (#176) to know (#241).
 - Loading from disk for anything that does not fit in memory at once.
 - NTSC support, if wanted.
 
