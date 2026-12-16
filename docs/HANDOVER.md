@@ -9,25 +9,26 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 5 December 2026: "Option 3", the third choice in the comment on #233 (issuecomment-7416132683):
-"**The helicopter's look (its sprites listed and lit) every other frame**: ~10 lines. Its sprites would flicker
-or lag a frame. Not measured." Implement, measure, test, document; PR "part of #233", merge when green; results
-on #233, which stays open (options 2 and 4 are the owner's).
+The owner, 16 December 2026: "Option 2", the second choice in the comment on #233 (issuecomment-7416132683):
+"**Steering and the tyres skip colour memory frames, the next frame taking a double step**: no extra time there,
+~25 lines less in the colour frame when turning. The car would handle in steps of two frames, unlike the browser
+game's physics, and its model would change. Not measured." Implement, measure, test, document; PR "part of #233",
+merge when green; results on #233, which stays open unless the late frames are gone (option 4 is the owner's).
 
 ## Plan
 
-1. heli.asm: with heat 5 in a busy (colour memory) frame, once `said`, the helicopter's sprites listed the frame
-   before listed again (sprites.n = kept: they are first in the list, which plan leaves alone), face still run;
-   else lit, then kept = sprites.n. Below heat 5 always lit (and kept). Check: make, make c128 build; warnings
-   main's 26; room fits. Done: 21 bytes of main code (27 left C64, 8 C128), heli_b1 3 left, zp $df 1 left.
-2. The model (heli-model.mjs light, play.mjs) does the same. Check: unit tests and police e2e pass. Done:
-   79/79, 52/52 (play.mjs needed no change: w.drift is 0 in a busy frame).
-3. Measure probe233 (worst drive) and probe198m (120 drives). Check: numbers here. Done.
-4. The circles test's limit (police.test.mjs) to the new worst; full e2e. Check: 235/235. Done: limit 39,
-   235/235.
-5. heli.asm header, NOTES (#233 bullet), ROADMAP (#233, the helicopter), this file; PR, merge when green;
-   results on #233. Check: merged, comment posted. Done: #238 merged (main abcc217); results on #233
-   (issuecomment-7442516521), which stays open.
+1. car.asm: in a busy (colour memory) frame no steer or settle, no sideways speed or tyres (grip_of still, for
+   the spin); `owed` set; the next update steers twice the rate (settle twice its step, to at most the rest of
+   the way) and runs the tyres' grip and 1/64 twice, then clears owed. car.place clears it at boot (zero page
+   is not cleared); taken and fresh_city leave it, as the model does. Check: make, make c128 build; warnings
+   main's 26; room fits. **Done.**
+2. car-model.mjs the same (owed); the tests that put a car in memory clear car.owed and compare it. Check: unit
+   tests, car, foot, police, traffic, honk, people, pickups e2e pass. **Done: unit 79/79, car 15/15, the group
+   (honk, traffic, foot, people, pickups, police) 119/119.**
+3. Measure probe233 (worst drive) and probe198m (120 drives). Check: numbers here. **Done (Verification).**
+4. The circles test's limit (police.test.mjs) to the new worst; full e2e. Check: all pass. **Done: 9; 235/235.**
+5. car.asm header, NOTES (#233 bullet, the car), ROADMAP (#233), this file; PR, merge when green; results on
+   #233. Check: merged, comment posted.
 
 ## Established
 
@@ -94,24 +95,33 @@ handy for the next task on top of that:
 
 ## Changes
 
-- Option 1 merged as #237 (main 4312649). Option 3 merged as #238 (main abcc217): src/heli.asm (look, fresh,
-  kept in zp; heli_b1's `seen`/`light`), tests/e2e/heli-model.mjs (light re-lists kept, show), the circles
-  test's limit 39 (police.test.mjs), NOTES (#233 bullet), ROADMAP (the helicopter, #233), this file.
+- Option 1 merged as #237, option 3 as #238 (main abcc217), the handover docs as #239.
+- Option 2 (branch claude/confident-euler-70sqzi from 70c53fa): src/car.asm (zp `owed`, the last byte below
+  `$e0`; `update` steers only when not `busy`; `steer` and `settle` double when owed; new `tyres`: grip_of
+  always, then if busy `sta owed`, else the 1/64 and grip loop once or twice; shared X-indexed `less_6`/`less_7`;
+  `asr_to` gone; `place` clears owed), tests/e2e/car-model.mjs (owed), play.mjs, car/honk/traffic tests (read,
+  compare and clear owed; car.test's putCar keeps the old cell and takes the program's busy while a far redraw
+  comes late; the flat-out turn test turns twice after a colour frame), police.test.mjs circles limit 9, NOTES
+  (#233), ROADMAP (#233, the handling), this file.
 
 ## Verification
 
+- Option 2 (the branch): builds fit, warnings main's 26 (10 + 16); room (room2.sh, C64 and
+  C128 with TITLE, C128, WAKE): zp 1 -> 0, main code 27 -> 43 (C64), 8 -> 24 (C128), boot 28 -> 26, 17 -> 15.
+  Unit 79/79; car e2e 15/15; honk, traffic, foot, people, pickups, police 119/119. probe233 worst drive 9 (was
+  39), straight 0. probe198m h3 0/0/0 h5 0/8/31 = 39 (was 144); the worst of the 120 is now (600,24) c000
+  up-right, 20 (was 21). Circles test at limit 9 passes. Handling (scratch cmp/, main's model vs this, no
+  VICE): flat out turning 1000, 0, 1000, ... where main turns 500 a frame; a one-frame tap ends within 2 px and
+  2 directions, a short slalom within 5 px; long circles drift apart (chaotic). Not judged by eye.
+  Full e2e (circles limit 9) 235/235, unit 79/79.
 - Main 06a17b0 (#236): probe233 worst drive 59 late; probe198m h3 0/1/4 h5 2/94/161 (sticks up/up-left/
   up-right); the circles test holds the worst drive to 59. Full e2e there 235/235.
-- V1 (scratch, no making up): worst drive 50; probe198m heat 5 1/74/128 = 203.
 - Option 3 (f49fb1f): builds fit, warnings main's 26; unit 79/79; police e2e 52/52 (the model held every pass).
   probe233 worst drive 39 (was 50). probe198m h3 0/1/4 h5 1/45/93 = 139 (was 208), 144 in all (was 213).
   probe-lag.mjs (the model, held to the program every pass; off = re-listed vs afresh, the larger axis): worst
   drive 76 of 400 frames re-listed, 40 exact, mean 0.89 px, max 4; up 101/102 exact (one 4); up-left 4, max 1;
   (296,208) c000 up-right 56, 44 exact, max 3. Never shown or gone a frame late. Rotor and body pointers are
   last frame's, so either can change a frame late. Not judged by eye. Full e2e (limit 39) 235/235.
-- Option 1 (branch 7bb3e67): builds fit, warnings main's 26; unit 79/79; police e2e 52/52. probe233 worst
-  drive 50; probe198m h3 0/1/4 h5 1/74/133 = 208 (main 257), 213 in all. Room (room2.sh): 48 left below
-  PEOPLE_FRAMES (C64; was 78), 29 C128 (was 59); heli_b1 6, heli_b2 0. Full e2e with the limit 50: 235/235.
 
 ## Dead ends
 
@@ -130,9 +140,8 @@ handy for the next task on top of that:
 
 ## Next
 
-Done. #233 stays open for the owner: option 2 (the steering and tyres every other frame) or option 4 (living
-with the 39 late frames of the worst drive). Option 3's look (up to 4 px behind, the rotor and the body's way a
-frame late at times) is not judged by eye yet. Candidates otherwise: the open issues and `docs/ROADMAP.md`.
+Step 5: PR "part of #233" open; merge when green, then post the results on #233 (draft scratch c233-opt2.md).
+After that, #233 waits for the owner (option 4: living with what is left).
 
 ## Subagent files
 

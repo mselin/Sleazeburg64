@@ -67,9 +67,10 @@ async function readCar(vice, L) {
   return {
     x: b[0] | (b[1] << 8) | (b[2] << 16), y: b[3] | (b[4] << 8) | (b[5] << 16), vx: signed(b[6], b[7]), vy: signed(b[8], b[9]),
     angle: b[10] | (b[11] << 8), spin: spin[0], spinWay: spin[1] & 0x80, // (only spin_way's top bit is the way)
+    owed: (await vice.read(L['car.owed'], 1))[0],
   };
 }
-const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, spin: c.spin, spinWay: c.spinWay });
+const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, spin: c.spin, spinWay: c.spinWay, owed: c.owed });
 
 /** A pass in the models and in the program, and check they agree. */
 async function pass(vice, L, m, bits, what) {
@@ -361,6 +362,7 @@ async function putPlayer(vice, m, x, y) {
   m.cam.cell = cell; // the program finds the window in another character and draws a new screen, as this will
   await vice.write(M['car.pos_x'], [0, x & 255, x >> 8, 0, y & 255, y >> 8, 0, 0, 0, 0, 0, 0]);
   await vice.write(M['car.inside'], [1]);
+  await vice.write(M['car.owed'], [0]);
   await vice.write(M.cam_lo, [cx & 255, cy & 255]);
   await vice.write(M.cam_hi, [cx >> 8, cy >> 8]);
   await vice.write(M.busy, [0]);

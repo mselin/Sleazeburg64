@@ -16,6 +16,12 @@
 ; changes are put back rather than the whole velocity rebuilt, so the rounding of the sine table never
 ; makes the car speed up or slow down by itself.
 ;
+; In a frame that works out colour memory (`busy`) the car neither steers nor settles onto a line, and the
+; sideways part is left as it is (the grip is still looked up, for the spin): `owed` says so, and the next
+; frame turns twice as far, settles twice its step and wears the sideways part down twice. Flat out the
+; screen moves every other frame, so there the car handles in steps of two frames, unlike the browser game:
+; the colour memory frames had no time for it (#233).
+;
 ; Numbers per frame at 50 frames a second, from the browser game's sports car (per second there):
 ; acceleration 18 (180 px/s/s), braking 40, reverse 11, handbrake 22, coasting 5, top speed 1024 (4 pixels
 ; a frame, as fast as the screen can scroll; the browser's is 4.3) and backwards 410, grip 50, 30 while
@@ -92,6 +98,7 @@ sign_of         .byte ?, ?, ?           ; and their signs
 nx              .byte ?, ?, ?
 d16             .byte ?
 held_grip       .byte ?
+owed            .byte ?                 ; 1: the last frame had no steering or tyres (colour memory): twice now
 ground          .byte ?                 ; the kind of tile under the car's middle this frame
 open_col        .byte ?                 ; open: the tile last asked about, and whether it is walled
 open_row        .byte ?
@@ -150,20 +157,6 @@ asr16           .macro v                ; arithmetic shift right: rounds down, a
                 cmp #$80
                 ror \v + 1
                 ror \v
-                .endm
-asr_to          .macro v, n             ; mr = v >> n, the shift keeping the sign (as asr16 n times), n = 1-7:
-                ldy #0                  ; v as 24 bits, shifted left 8 - n times, the top two bytes kept
-                lda \v + 1
-                bpl +
-                dey
-+               sty mr + 1
-                sta mr
-                lda \v
-.for i = 0, i < 8 - \n, i += 1
-                asl
-                rol mr
-                rol mr + 1
-.next
                 .endm
 mul             .macro v, s, to         ; to = v * s / 256, rounded towards 0, for s = cs or sn
                 ldx \v
@@ -265,6 +258,7 @@ place           sta pos_x + 1
                 sta vel_y + 1
                 sta angle
                 sta angle + 1
+                sta owed                ; (zero page is not cleared at start)
                 lda #1
                 sta inside
                 lda #RED
@@ -304,8 +298,10 @@ update          tay
                 lda #0                  ; the grip: not worked out yet this frame
                 sta held_grip
                 sta fwd_set
+                lda busy                ; steering: not in a frame of colour memory, twice in the next (owed)
+                bne +
                 jsr steer
-                jsr trig
++               jsr trig
                 lda fwd_set             ; forward = vx cos + vy sin: as steer worked it out, if the direction
                 beq +                   ; is still the one it was for
                 lda fwd_dir
@@ -316,30 +312,20 @@ update          tay
 +               #mul vel_x, cs, fwd
                 #mul vel_y, sn, mr
                 #add16 fwd, mr, fwd
-+               #mul vel_y, cs, lat     ; sideways = vy cos - vx sin
-                #mul vel_x, sn, mr
-                #sub16 lat, mr, lat
++
 .if C128 != 0
                 jsr radio.engine        ; (engine, and anti-theft: dial.asm)
 .else
                 jsr engine
 .endif
-                jsr tyres
-                #sub16 nf, fwd, nf      ; the changes ...
-                #sub16 nl, lat, nl
+                jsr tyres               ; (the sideways speed, and its change into the velocity)
+                #sub16 nf, fwd, nf      ; the change ...
                 lda nf                  ; ... back into the velocity (what is multiplied by 0 adds nothing):
-                ora nf + 1              ; vx += dF cos - dL sin, vy += dF sin + dL cos
+                ora nf + 1              ; vx += dF cos, vy += dF sin
                 beq +
                 #mul nf, cs, mr
                 #add16 vel_x, mr, vel_x
                 #mul nf, sn, mr
-                #add16 vel_y, mr, vel_y
-+               lda nl
-                ora nl + 1
-                beq +
-                #mul nl, sn, mr
-                #sub16 vel_x, mr, vel_x
-                #mul nl, cs, mr
                 #add16 vel_y, mr, vel_y
 +
                 lda spin                ; spinning after a crash (spin_hit): the tyres slow it by the grip,
@@ -547,6 +533,10 @@ hold            jsr hold_turn
                 lsr mr + 1
                 ror mr
                 #add16 fwd, mr, fwd
++               lda owed                ; twice the turn after a frame of colour memory, which had none
+                beq +
+                asl fwd
+                rol fwd + 1
 +               lda turn                ; which way: the stick's, the other way when going backwards
                 plp
                 bpl way
@@ -634,6 +624,9 @@ settle          plp                     ; (which way it is going: not wanted)
 +               cmp tb
                 bcc +
                 lda tb
++               ldx owed                ; twice after a frame of colour memory (at most 208)
+                beq +
+                asl
 +               ldx nl + 1              ; or the rest of the way, if no more
                 bne +
                 cmp nl
@@ -687,7 +680,8 @@ drag            lda hand
                 beq +
                 ldx #HANDBRAKE
                 jsr shrink_nf
-+               jsr nf_less_7           ; nf -= nf >> 7
++               ldx #0                  ; nf -= nf >> 7
+                jsr less_7
                 lda thr
                 bne +
                 ldx #COAST
@@ -696,7 +690,8 @@ drag            lda hand
                 lda ground              ; and on grass, hard going: nf -= nf >> 6, the design's 0.8 of the
                 cmp #GRASS              ; speed a second
                 bne +
-                jsr nf_less_6
+                ldx #0
+                jsr less_6
 +
                 ldy water.wet           ; no faster than TOP forwards or TOP_BACK backwards, less in the water
                 lda nf + 1
@@ -722,17 +717,34 @@ backwards       lda nf
                 sta nf + 1
 limited         rts
 
-; nl = the sideways speed after the tyres' grip: towards 0 by the grip, then 1/64 less.
+; The sideways speed (lat) after the tyres' grip (nl): towards 0 by the grip, then 1/64 less; the change into
+; the velocity. Not in a frame of colour memory, but twice in the next (owed): steps of two frames, as steer.
 tyres           lda held_grip           ; (worked out already if the car turned)
                 bne +
-                jsr grip_of
-+
-                #mov16 lat, nl
-                ldx held_grip
-                jsr shrink_nl
-                #asr_to nl, 6              ; nl -= nl >> 6
-                #sub16 nl, mr, nl
+                jsr grip_of             ; (the spin wants it in every frame)
++               lda busy
+                beq +
+                sta owed
                 rts
++               #mul vel_y, cs, lat     ; sideways = vy cos - vx sin
+                #mul vel_x, sn, mr
+                #sub16 lat, mr, lat
+                #mov16 lat, nl
+-               ldx held_grip
+                jsr shrink_nl
+                ldx #nl - nf            ; nl -= nl >> 6
+                jsr less_6
+                lsr owed                ; once more if owed (and paid)
+                bcs -
+                #sub16 nl, lat, nl      ; the change ...
+                lda nl                  ; ... into the velocity: vx -= dL sin, vy += dL cos
+                ora nl + 1
+                beq +
+                #mul nl, sn, mr
+                #sub16 vel_x, mr, vel_x
+                #mul nl, cs, mr
+                #add16 vel_y, mr, vel_y
++               rts
 
                 .section top_low        ; (where there is room, below $ff00: waiting.asm)
 ; held_grip = what the tyres hold sideways now, for the forward speed in fwd: less on the handbrake, braking,
@@ -768,15 +780,32 @@ grip_set        jmp water.grip          ; and less in the water
 
                 .send
 
-; nf -= nf >> 7, or >> 6, the shift keeping the sign (asr_to, the >> 6 a shift further).
-nf_less_6       #asr_to nf, 7
-                asl
+; nf (X = 0) or nl (X = nl - nf) -= itself >> 7, or >> 6: the shift keeping the sign (v as 24 bits,
+; shifted left 8 - n times, the top two bytes kept).
+less_6          ldy #2
+                .byte $2c               ; (bit: skips the next)
+less_7          ldy #1
+                lda #0
+                sta mr + 1
+                lda nf + 1,x
+                bpl +
+                dec mr + 1
++               sta mr
+                lda nf,x
+-               asl
                 rol mr
                 rol mr + 1
-                jmp less
-nf_less_7       #asr_to nf, 7
-less            #sub16 nf, mr, nf
+                dey
+                bne -
+                sec
+                lda nf,x
+                sbc mr
+                sta nf,x
+                lda nf + 1,x
+                sbc mr + 1
+                sta nf + 1,x
                 rts
+                .cerror nl != nf + 2
 
                 .section car_extra
 ; Turning at rate (in fwd) asks the tyres for the speed times it sideways; never more than they hold, so

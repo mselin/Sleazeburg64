@@ -149,8 +149,20 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     never shown or gone a frame late; the rotor's blades and the way the body faces are as the frame before, so
     either can change a frame late. Not judged by eye. That drive 39
     late; the 120 drives 144 (heat 5 139: straight 1, up-left 45, up-right 93; heat 3 5 as before). The police
-    test holds that drive to at most 39. What is left would be the steering and tyres at half rate, or living
-    with it: the owner's call. The colour memory routine (`video.colour`, about 6,800 cycles) and `mul` are near
+    test held that drive to at most 39. Then, as the owner chose (16 December 2026), the steering and the tyres:
+    in a frame that moves the colour memory (`busy`) the car neither steers nor settles onto a line, and its
+    sideways speed is left as it is (the grip is still looked up, for the spin); `car.owed` says so, and the next
+    frame turns at twice the rate, settles twice its step (at most the rest of the way) and wears the sideways
+    speed down twice (`car.tyres`). Flat out the window crosses a character every other frame, so the car turns
+    1,000 in one frame and none in the next where it turned 500 in each: the same turn, in steps of two frames,
+    unlike the browser game's physics (`tests/e2e/car-model.mjs` does the same, and the tests hold the two to
+    each other). A tap of the stick or a short slalom comes out within a few pixels of the old sums; over a long
+    drive the small differences grow, as they do with any change to the sums. Not judged by eye. 16 bytes of
+    main code fewer (43 left below `PEOPLE_FRAMES`, 24 on Sleazeburg128) and the last byte of zero page below
+    `$e0` (`car.owed`). That drive 9 late; the 120 drives 39, all at heat 5 (straight 0, up-left 8, up-right
+    31; heat 3 none). The worst of them is now the one from there heading north, the stick up and right: 20
+    (21 before). The police test holds the drive heading east to at most 9. What is left is living with it:
+    the owner's call. The colour memory routine (`video.colour`, about 6,800 cycles) and `mul` are near
     the floor.
   - The status panel (`src/status.asm`) writes only what changed, and only in a frame that does not move the
     screen: row 3 about 8 lines, 16 when its colour changes, and row 1 whole about 25, which also waits for a
