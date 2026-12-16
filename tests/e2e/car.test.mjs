@@ -32,9 +32,10 @@ async function readCar(vice) {
   return {
     x: b[0] | (b[1] << 8) | (b[2] << 16), y: b[3] | (b[4] << 8) | (b[5] << 16),
     vx: signed(b[6], b[7]), vy: signed(b[8], b[9]), angle: b[10] | (b[11] << 8),
+    owed: (await vice.read(L['car.owed'], 1))[0], // (the last frame's steering and tyres, owed: car.tyres)
   };
 }
-const state = (car) => ({ x: car.x, y: car.y, vx: car.vx, vy: car.vy, angle: car.angle });
+const state = (car) => ({ x: car.x, y: car.y, vx: car.vx, vy: car.vy, angle: car.angle, owed: car.owed });
 
 /** The sprite as the model says the program should show it, for the picture model. */
 const spriteFor = (car, cam) => ({
@@ -78,14 +79,24 @@ async function putCar(vice, m, x, y, angle = 0) {
   m.car = new Car(x, y);
   m.car.angle = angle;
   const cx = Math.min(MAX_X, Math.max(0, x - CENTRE_X)), cy = Math.min(MAX_Y, Math.max(0, y - CENTRE_Y));
+  const cell = m.cam.cell;
   m.cam = new Camera(cx, cy);
+  m.cam.cell = cell; // the program finds the window in another character and draws a new screen, as this will
   await vice.write(L['car.pos_x'], [0, x & 255, x >> 8, 0, y & 255, y >> 8, 0, 0, 0, 0, angle & 255, angle >> 8]);
   await vice.write(L['car.inside'], [1]);
+  await vice.write(L['car.owed'], [0]);
   await vice.write(L.cam_lo, [cx & 255, cy & 255]);
   await vice.write(L.cam_hi, [cx >> 8, cy >> 8]);
   await vice.write(L.busy, [0]);
   await vice.joystick(0);
-  for (let i = 0; i < 2; i++) await pass(vice, m, 0, 'after being put there'); // draw, then swap and colour
+  // Draw, then swap and colour; a whole new screen can come a frame late (video.late), so until it has, the
+  // model's window takes the program's word for which passes go on colour memory (busy: car.owed's steering).
+  const busy = async () => (await vice.read(L.busy, 1))[0];
+  for (let i = 0; i < 2 || (i < 6 && (await busy())); i++) {
+    m.cam.busy = !!(await busy());
+    await pass(vice, m, 0, 'after being put there');
+  }
+  m.cam.busy = !!(await busy());
 }
 
 test('the sine table, the car\'s axis, the steering limit and the multiplication tables are the ones the model uses', () =>
@@ -241,16 +252,21 @@ test('flat out, steering is held to what the tyres hold: a wider line; the handb
     // Turning at 4 pixels a frame would ask the tyres for more than their grip: the turn is held to grip / speed,
     // 50 * most_turn[64] / 4 = 500 a frame rather than the 630 it is from 1.1 pixels a frame up.
     const turnFrom = (bits) => {
-      const probe = new Car(0, 0);
+      const probe = new Car(0, 0); // (a frame not after one of colour memory, nor one: car.owed)
       Object.assign(probe, { x: m.car.x, y: m.car.y, vx: m.car.vx, vy: m.car.vy, angle: m.car.angle });
-      probe.step(bits, null, m.cam.busy);
+      probe.step(bits);
       return (probe.angle - m.car.angle) & 0xffff;
     };
     assert.equal(turnFrom(JOY.UP | JOY.RIGHT), 500, 'held to the grip');
     assert.equal(turnFrom(JOY.UP | JOY.RIGHT | JOY.FIRE), 630 + (630 >> 2), 'on the handbrake: a quarter more, and no limit');
+    // The window crosses a character every other frame at this speed, and every other frame goes on colour
+    // memory: no steering in that one, twice the turn in the next (car.owed).
+    if (m.cam.busy) await pass(vice, m, JOY.UP, 'flat out, a frame of colour memory');
+    assert.ok(!m.cam.busy && m.car.owed, 'a frame after one of colour memory');
     const before = m.car.angle;
     await pass(vice, m, JOY.UP | JOY.RIGHT, 'turning flat out');
-    assert.equal(m.car.angle - before, 500, 'the program turns the same');
+    assert.equal(m.car.angle - before, 2 * 500, 'the program turns the same, twice: the frame before had none');
+    assert.ok(m.cam.busy, 'and the next frame goes on colour memory');
     for (let i = 2; i <= 3; i++) await pass(vice, m, JOY.UP | JOY.RIGHT, `turning flat out, ${i} frames`);
     const speed = Math.hypot(m.car.vx, m.car.vy);
     assert.ok(speed >= 0.97 * C.TOP, `and it keeps its speed round the bend (${Math.round(speed)})`);

@@ -92,7 +92,10 @@ const signed = (lo, hi) => ((hi << 8) | lo) << 16 >> 16;
  * Traffic.litSwitch). Then, like one chasing already, it chases (police.join_io).
  */
 const respond = (c) => Object.assign(c, { lit: c.patrol ? 0x81 : c.lit, cop: 1, patrol: 0, cruise: 255 });
-/** The player's car in the program: where it is, how it moves, the way it faces, its colour, and its spin. */
+/**
+ * The player's car in the program: where it is, how it moves, the way it faces, its colour, its spin, and
+ * whether it owes the last frame's steering and tyres (car.owed).
+ */
 export async function readCar(vice, L) {
   if (L['car.colour'] - L['car.pos_x'] !== 13) throw new Error('readCar expects pos, vel, angle, inside and colour in a row');
   if (L['car.spin_way'] - L['car.spin'] !== 1) throw new Error('readCar expects spin and spin_way in a row');
@@ -102,9 +105,10 @@ export async function readCar(vice, L) {
     vx: signed(b[6], b[7]), vy: signed(b[8], b[9]), angle: b[10] | (b[11] << 8), colour: b[13],
     wet: (await vice.read(L['water.wet'], 1))[0],
     spin: spin[0], spinWay: spin[1] & 0x80, // (only its top bit is the way)
+    owed: (await vice.read(L['car.owed'], 1))[0],
   };
 }
-export const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, colour: c.colour, wet: c.wet, spin: c.spin, spinWay: c.spinWay });
+export const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, colour: c.colour, wet: c.wet, spin: c.spin, spinWay: c.spinWay, owed: c.owed });
 
 /**
  * The models of everything that moves, starting as the program does. `honk` false leaves Big Honk out (a
@@ -694,9 +698,10 @@ async function putWindow(vice, L, w, x, y) {
 
 /** Put the player's car somewhere, standing still and facing an angle (1/65536 of a turn), with the window on it. */
 export async function putCar(vice, L, w, x, y, angle = 0) {
-  Object.assign(w.car, { x: x << 8, y: y << 8, vx: 0, vy: 0, angle });
+  Object.assign(w.car, { x: x << 8, y: y << 8, vx: 0, vy: 0, angle, owed: 0 });
   await vice.write(L['car.pos_x'], [0, x & 255, x >> 8, 0, y & 255, y >> 8, 0, 0, 0, 0, angle & 255, angle >> 8]);
   await vice.write(L['car.inside'], [1]);
+  await vice.write(L['car.owed'], [0]);
   if (!w.player.on) await putWindow(vice, L, w, x, y);
 }
 

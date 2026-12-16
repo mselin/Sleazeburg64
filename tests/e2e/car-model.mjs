@@ -51,7 +51,9 @@ export class Car {
   constructor(x, y) {
     // wet: thirds of it in the water, as water-model.mjs last found (water.wet).
     // spin: spinning after a crash (car.spin), spinWay: anticlockwise if bit 7 is set (car.spin_way).
+    // owed: the last frame was busy, so had no steering or tyres, and this one has both twice (car.owed).
     Object.assign(this, { x: x * 256, y: y * 256, vx: 0, vy: 0, angle: 0, colour: 2, wet: 0, spin: 0, spinWay: 0 }); // red
+    this.owed = 0;
     // Sleazeburg128's driver assistance on modern (src/dial.asm, assist-model.mjs): the car's (radio.car_assist:
     // 0 none, 1 stopped for good, else anti-theft's steps, bit 6 emergency braking and bit 7 lane assist), lane
     // assist's hands on the stick (radio.hold, radio.flip), and the high byte of the forward speed if a frame has
@@ -72,7 +74,8 @@ export class Car {
   /**
    * One frame with the joystick held as given (JOY bits). `traffic`, if given, is the traffic model, which the
    * car can run into (traffic-model.mjs). `busy`: the frame works out colour memory (the window's `busy` before
-   * it moves), and then the car's picture does not turn a step.
+   * it moves): then the car neither steers nor has its tyres grip, the next frame doing both twice (owed), and a
+   * spin does not turn its picture a step.
    */
   step(bits, traffic = null, busy = false) {
     bits = (bits | this.hold) ^ this.flip; // (lane assist's hands: radio.drive)
@@ -83,7 +86,9 @@ export class Car {
     this.ground = kindAt(this.px, this.py); // (car.ground: what it is on this frame)
     let c = COS(this.angle >> 8), s = SIN[this.angle >> 8];
     let grip = null; // what the tyres hold: from the speed before turning if the car turns, as the design
-    if (turn) {
+    const k = this.owed ? 2 : 1; // after a busy frame, twice the turn, the settling and the tyres
+    if (busy);
+    else if (turn) {
       let f0 = mul(this.vx, c) + mul(this.vy, s);
       if (f0 !== 0) {
         grip = this.grip(f0, thr, hand);
@@ -92,6 +97,7 @@ export class Car {
         if (hand) rate += rate >> 2;
         // Never sharper than the tyres hold (not on the handbrake): rate <= grip * 10430 / speed, by the table.
         else rate = Math.min(rate, (grip * MOST_TURN[Math.min(Math.abs(f0) >> 4, 64)]) >> 2);
+        rate *= k;
         const next = (this.angle + turn * sign(f0) * rate) & 0xffff;
         this.swing(next, inside, busy);
       }
@@ -106,7 +112,7 @@ export class Car {
         const rate = 2 * m + (m >> 2);
         const r = this.angle & 0x1fff, off = r < 0x1000 ? r : 0x2000 - r;
         if (!hand && !this.spin && rate >= C.SETTLE_SLOW && off < C.SETTLE_NEAR) {
-          let d = Math.min(Math.max(off >> 4, C.SETTLE_LEAST), Math.min(rate, C.SETTLE_MOST));
+          let d = Math.min(Math.max(off >> 4, C.SETTLE_LEAST), Math.min(rate, C.SETTLE_MOST)) * k;
           if (off <= d) d = off;
           this.angle = (this.angle + (r < 0x1000 ? -d : d)) & 0xffff;
           c = COS(this.angle >> 8);
@@ -146,8 +152,15 @@ export class Car {
     if (kindAt(this.px, this.py) === C.GRASS) nf -= nf >> 6; // grass is hard going
     nf = Math.max(-WADE.BACK[wet], Math.min(WADE.TOP[wet], nf));
     const held = grip ?? this.grip(fwd, go, hand); // (car.held_grip)
-    let nl = shrink(lat, held);
-    nl -= nl >> 6;
+    let nl = lat;
+    if (busy) this.owed = 1; // the tyres wait for the next frame (car.tyres)
+    else {
+      for (let i = 0; i < k; i++) {
+        nl = shrink(nl, held);
+        nl -= nl >> 6;
+      }
+      this.owed = 0;
+    }
     const dF = nf - fwd, dL = nl - lat;
     this.vx += mul(dF, c) - mul(dL, s);
     this.vy += mul(dF, s) + mul(dL, c);

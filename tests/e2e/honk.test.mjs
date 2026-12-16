@@ -24,9 +24,10 @@ const kindAt = (x, y) => assets.tiles[1280 + assets.map[(y >> 4) * MAP_SIZE + (x
 const signed = (lo, hi) => ((hi << 8) | lo) << 16 >> 16;
 async function readCar(vice) {
   const b = await vice.read(L['car.pos_x'], 12);
-  return { x: b[0] | (b[1] << 8) | (b[2] << 16), y: b[3] | (b[4] << 8) | (b[5] << 16), vx: signed(b[6], b[7]), vy: signed(b[8], b[9]), angle: b[10] | (b[11] << 8) };
+  const owed = (await vice.read(L['car.owed'], 1))[0];
+  return { x: b[0] | (b[1] << 8) | (b[2] << 16), y: b[3] | (b[4] << 8) | (b[5] << 16), vx: signed(b[6], b[7]), vy: signed(b[8], b[9]), angle: b[10] | (b[11] << 8), owed };
 }
-const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle });
+const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, owed: c.owed });
 
 /** The models of everything that moves, starting as the program does. */
 function models() {
@@ -75,6 +76,7 @@ async function putCar(vice, m, x, y, angle = 0) {
   m.cam.cell = cell; // the program finds the window in another character and draws a new screen, as this will
   await vice.write(L['car.pos_x'], [0, x & 255, x >> 8, 0, y & 255, y >> 8, 0, 0, 0, 0, angle & 255, angle >> 8]);
   await vice.write(L['car.inside'], [1]);
+  await vice.write(L['car.owed'], [0]);
   await vice.write(L.cam_lo, [cx & 255, cy & 255]);
   await vice.write(L.cam_hi, [cx >> 8, cy >> 8]);
   await vice.write(L.busy, [0]);
