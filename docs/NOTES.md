@@ -161,9 +161,9 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     main code fewer (43 left below `PEOPLE_FRAMES`, 24 on Sleazeburg128) and the last byte of zero page below
     `$e0` (`car.owed`). That drive 9 late; the 120 drives 39, all at heat 5 (straight 0, up-left 8, up-right
     31; heat 3 none). The worst of them is now the one from there heading north, the stick up and right: 20
-    (21 before). The police test holds the drive heading east to at most 9. What is left is living with it:
-    the owner's call. The colour memory routine (`video.colour`, about 6,800 cycles) and `mul` are near
-    the floor.
+    (21 before). The police test holds the drive heading east to at most 9. The owner chose to live with what
+    is left (16 December 2026), and #233 is closed. The colour memory routine (`video.colour`, about 6,800
+    cycles) and `mul` are near the floor.
   - The status panel (`src/status.asm`) writes only what changed, and only in a frame that does not move the
     screen: row 3 about 8 lines, 16 when its colour changes, and row 1 whole about 25, which also waits for a
     frame with no colour memory. The city viewer keeps the old readout (`src/panel.asm`, `src/digits.asm`).
