@@ -701,6 +701,13 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     by the tick is #232). A voice the siren, the helicopter or Big Honk has is theirs: the radio puts back only
     what that sound set up, and its note there is silent till its next. In a car with no message, the panel's
     last row says `RADIO SID FM: NEON MILE` in light blue (it fits: no scrolling).
+  - **Changed in the browser game: the radio's tunes come with the game** (mselin/gta-c64#154, by
+    mselin/gta-c64#155). The browser game's radio streams HVSC tunes. Since 11 December 2026, HVSC's c64.org
+    addresses have answered with another site's certificate, so browsers refused them and the radio went silent.
+    The game now carries copies of its stations' tunes and plays those when HVSC cannot be reached. See "Only in
+    the browser and desktop versions" in the browser game's
+    [design document](https://github.com/mselin/gta-c64/blob/main/specs/design.md). The C64 version's two tunes
+    are its own and need nothing from HVSC; this is for Sleazeburg128's radio of several tunes (#176) to know.
 - Loading from disk for anything that does not fit in memory at once.
 - NTSC support, if wanted.
 
