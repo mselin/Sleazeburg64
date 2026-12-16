@@ -9,26 +9,14 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 16 December 2026: "Option 2", the second choice in the comment on #233 (issuecomment-7416132683):
-"**Steering and the tyres skip colour memory frames, the next frame taking a double step**: no extra time there,
-~25 lines less in the colour frame when turning. The car would handle in steps of two frames, unlike the browser
-game's physics, and its model would change. Not measured." Implement, measure, test, document; PR "part of #233",
-merge when green; results on #233, which stays open unless the late frames are gone (option 4 is the owner's).
+The owner, 16 December 2026: "Close issue 233", answering whether to close #233 and accept the remaining late
+frames (option 4 of issuecomment-7416132683, after options 1, 3 and 2 were done).
 
 ## Plan
 
-1. car.asm: in a busy (colour memory) frame no steer or settle, no sideways speed or tyres (grip_of still, for
-   the spin); `owed` set; the next update steers twice the rate (settle twice its step, to at most the rest of
-   the way) and runs the tyres' grip and 1/64 twice, then clears owed. car.place clears it at boot (zero page
-   is not cleared); taken and fresh_city leave it, as the model does. Check: make, make c128 build; warnings
-   main's 26; room fits. **Done.**
-2. car-model.mjs the same (owed); the tests that put a car in memory clear car.owed and compare it. Check: unit
-   tests, car, foot, police, traffic, honk, people, pickups e2e pass. **Done: unit 79/79, car 15/15, the group
-   (honk, traffic, foot, people, pickups, police) 119/119.**
-3. Measure probe233 (worst drive) and probe198m (120 drives). Check: numbers here. **Done (Verification).**
-4. The circles test's limit (police.test.mjs) to the new worst; full e2e. Check: all pass. **Done: 9; 235/235.**
-5. car.asm header, NOTES (#233 bullet, the car), ROADMAP (#233), this file; PR, merge when green; results on
-   #233. Check: merged, comment posted.
+1. Close #233 with a comment giving what is left. Check: closed. **Done (issuecomment-7788490562).**
+2. NOTES (#233 bullet), ROADMAP (#233 entry) and this file record the decision; PR, merge when green. Check:
+   merged.
 
 ## Established
 
@@ -95,33 +83,24 @@ handy for the next task on top of that:
 
 ## Changes
 
-- Option 1 merged as #237, option 3 as #238 (main abcc217), the handover docs as #239.
-- Option 2 (branch claude/confident-euler-70sqzi from 70c53fa): src/car.asm (zp `owed`, the last byte below
-  `$e0`; `update` steers only when not `busy`; `steer` and `settle` double when owed; new `tyres`: grip_of
-  always, then if busy `sta owed`, else the 1/64 and grip loop once or twice; shared X-indexed `less_6`/`less_7`;
-  `asr_to` gone; `place` clears owed), tests/e2e/car-model.mjs (owed), play.mjs, car/honk/traffic tests (read,
-  compare and clear owed; car.test's putCar keeps the old cell and takes the program's busy while a far redraw
-  comes late; the flat-out turn test turns twice after a colour frame), police.test.mjs circles limit 9, NOTES
-  (#233), ROADMAP (#233, the handling), this file.
+- #233 is done: exact savings #236, option 1 (the helicopter's drift skips colour memory frames) #237, option 3
+  (its sprites listed again in them) #238, the handover docs #239, option 2 (the car's steering and tyres skip
+  them, the next frame taking a double step; zp `car.owed`) #242, main ce9de15. #233 closed by the owner.
+- This branch (claude/confident-euler-70sqzi, from ce9de15): docs only. NOTES and ROADMAP say the owner chose
+  to live with what is left (16 December 2026) and #233 is closed; this file rewritten to the finished state.
 
 ## Verification
 
-- Option 2 (the branch): builds fit, warnings main's 26 (10 + 16); room (room2.sh, C64 and
-  C128 with TITLE, C128, WAKE): zp 1 -> 0, main code 27 -> 43 (C64), 8 -> 24 (C128), boot 28 -> 26, 17 -> 15.
-  Unit 79/79; car e2e 15/15; honk, traffic, foot, people, pickups, police 119/119. probe233 worst drive 9 (was
-  39), straight 0. probe198m h3 0/0/0 h5 0/8/31 = 39 (was 144); the worst of the 120 is now (600,24) c000
-  up-right, 20 (was 21). Circles test at limit 9 passes. Handling (scratch cmp/, main's model vs this, no
-  VICE): flat out turning 1000, 0, 1000, ... where main turns 500 a frame; a one-frame tap ends within 2 px and
-  2 directions, a short slalom within 5 px; long circles drift apart (chaotic). Not judged by eye.
-  Full e2e (circles limit 9) 235/235, unit 79/79.
-- Main 06a17b0 (#236): probe233 worst drive 59 late; probe198m h3 0/1/4 h5 2/94/161 (sticks up/up-left/
-  up-right); the circles test holds the worst drive to 59. Full e2e there 235/235.
-- Option 3 (f49fb1f): builds fit, warnings main's 26; unit 79/79; police e2e 52/52 (the model held every pass).
-  probe233 worst drive 39 (was 50). probe198m h3 0/1/4 h5 1/45/93 = 139 (was 208), 144 in all (was 213).
-  probe-lag.mjs (the model, held to the program every pass; off = re-listed vs afresh, the larger axis): worst
-  drive 76 of 400 frames re-listed, 40 exact, mean 0.89 px, max 4; up 101/102 exact (one 4); up-left 4, max 1;
-  (296,208) c000 up-right 56, 44 exact, max 3. Never shown or gone a frame late. Rotor and body pointers are
-  last frame's, so either can change a frame late. Not judged by eye. Full e2e (limit 39) 235/235.
+- Main ce9de15 (option 2): builds fit, warnings 10 + 16 = 26 as before; room: zp below `$e0` full, main code 43
+  left below PEOPLE_FRAMES (C64), 24 (C128). Unit 79/79, full e2e 235/235 (CI green on #242).
+- Late frames, worst drive (600,24) east, up-right, heat 5, 400 frames: 70 (old main) -> 59 (#236) -> 50
+  (option 1) -> 39 (option 3) -> 9 (option 2); the police circles test holds it to 9. 120 drives (probe198m):
+  354 -> 144 -> 39 (heat 5 straight 0, up-left 8, up-right 31; heat 3 0); worst of them (600,24) north,
+  up-right, 20.
+- Handling with option 2 (scratch model comparison, no VICE): flat out the car turns 1000, 0, 1000 where it
+  turned 500 a frame; a one-frame tap ends within 2 px and 2 directions, a slalom within 5 px. Not judged by eye
+  or on real hardware.
+- This branch: docs only; no build or test run needed beyond CI.
 
 ## Dead ends
 
@@ -140,8 +119,11 @@ handy for the next task on top of that:
 
 ## Next
 
-Step 5: PR "part of #233" open; merge when green, then post the results on #233 (draft scratch c233-opt2.md).
-After that, #233 waits for the owner (option 4: living with what is left).
+Merge this docs PR when green. Then candidate next tasks (open issues): #241 (Sleazeburg128 radio: the browser
+game now ships its radio tunes; check nothing here needs HVSC), #205 (Sleazeburg128: a late frame getting out
+just after the screen swaps), #187 (banners along the top of the view), #46 (car handling from the design).
+Waiting for the owner (eye, ear, hardware): #218, #215, #212; #232 (the radio by the tick) is a trade-off for
+the owner.
 
 ## Subagent files
 
