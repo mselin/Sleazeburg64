@@ -83,6 +83,11 @@ test('every tune in the manifest names its title, author, copyright and source, 
   const manifest = JSON.parse(readFileSync(new URL('../music/tunes.json', import.meta.url), 'utf8'));
   const readme = readFileSync(new URL('../music/README.md', import.meta.url), 'utf8');
   assert.ok(manifest.tunes.length > 0);
+  // HVSC's c64.org addresses showed browsers another site's certificate, www.hvsc.de's, from 11 December 2026
+  // (#241): the tunes come from www.hvsc.de, as the browser game's radio's do, and the credits link there too.
+  const hvsc = new URL(manifest.hvscBase);
+  assert.equal(hvsc.origin, 'https://www.hvsc.de', 'the tunes come from www.hvsc.de');
+  assert.ok(!readme.includes('hvsc.c64.org'), 'music/README.md links www.hvsc.de, not c64.org');
   for (const t of manifest.tunes) {
     for (const field of ['role', 'title', 'author', 'released', 'hvsc', 'format'])
       assert.equal(typeof t[field], 'string', `${t.title || t.hvsc}: ${field}`);
@@ -91,6 +96,6 @@ test('every tune in the manifest names its title, author, copyright and source, 
     creditLines(t);
     // The credits in music/README.md are kept in step with the manifest.
     assert.ok(readme.includes(`| ${t.title} | ${t.author} | ${t.released} |`), `music/README.md credits ${t.title}`);
-    assert.ok(readme.includes(`sid=${t.id}`), `music/README.md links ${t.title}`);
+    assert.ok(readme.includes(`(${hvsc.origin}/search?sid=${t.id})`), `music/README.md links ${t.title}`);
   }
 });

@@ -13,8 +13,10 @@ A briefing for whoever picks this project up next, person or assistant. Written 
 - A top-down crime satire styled as a C64 game. Original game, not a recreation of any existing one: keep it
   that way.
 - Plain ES modules under `js/`, no build step, published with GitHub Pages after CI passes on `main`.
-- Radio streams SID tunes from HVSC (https://www.hvsc.c64.org), played by USBSID-Player (WebAssembly,
-  GPL-2.0-or-later, vendored in `usbsid-player/`). Playlist in `radio/stations.json`.
+- Radio streams SID tunes from HVSC (https://www.hvsc.de since 11 December 2026, when the c64.org addresses
+  showed browsers another site's certificate), played by USBSID-Player (WebAssembly, GPL-2.0-or-later, vendored
+  in `usbsid-player/`), and plays its own copies of the tunes when HVSC cannot be reached (mselin/gta-c64#155).
+  Playlist in `radio/stations.json`.
 - Tests: `npm install && npm test` (66 unit tests including a headless soak test, 25 Playwright
   browser tests). A CI workflow runs them on pull requests.
 - Licence GPL-2.0-or-later. Its `README.md` describes the layout, and `specs/design.md` the game's rules and look.
@@ -547,12 +549,13 @@ Pages after every merge to `main`, at
 
 Decided: the two Rob Hubbard tunes are used in **test builds**, not in the published program.
 
-- *Skate or Die (intro)*, 1987 Electronic Arts (https://www.hvsc.c64.org/search?sid=139169), on the title
-  screen. *Nemesis the Warlock*, 1987 Martech (https://www.hvsc.c64.org/search?sid=130260), in the game until
+- *Skate or Die (intro)*, 1987 Electronic Arts (https://www.hvsc.de/search?sid=139169), on the title
+  screen. *Nemesis the Warlock*, 1987 Martech (https://www.hvsc.de/search?sid=130260), in the game until
   21 November 2026, when the game took `$e000`-`$f2ff`, where it plays from, for code (the owner's choice, to
   make room for pedestrians). The end-to-end tests still build a made-up tune into the city viewer.
 - `make music` builds them; `make test-music` runs them in the emulator. See the README and `music/README.md`.
-- **Rights.** The tune files are fetched from HVSC into `.cache/` at build time and are never committed. The
+- **Rights.** The tune files are fetched from HVSC (www.hvsc.de: its c64.org addresses showed browsers another
+  site's certificate from 11 December 2026, #241) into `.cache/` at build time and are never committed. The
   programs built with them are for my own machines and are not published; CI does not build them. Title,
   author and copyright are kept for every tune, both in `music/tunes.json` and on screen. The same goes for
   any tune that is ever stored in the repository as an asset.
@@ -701,9 +704,9 @@ apt-get update && apt-get install -y 64tass vice xvfb
   instead. Do not commit ROMs.
 - Emulator screenshots can be used to check graphics. An assistant cannot hear the SID or feel the controls,
   and should say so rather than guess.
-- Network access may be restricted. The cloud environment allows the HVSC hosts (`hvsc.c64.org`,
-  `www.hvsc.c64.org`, needed by `make music`) and `mselin.github.io`, and its setup script installs the
-  packages above. GitHub raw files were reachable too; other hosts may not be.
+- Network access may be restricted. The cloud environment allows the HVSC hosts (`www.hvsc.de`, from which
+  `make music` fetches its two tunes, and `hvsc.de`, `hvsc.c64.org`, `www.hvsc.c64.org`) and `mselin.github.io`,
+  and its setup script installs the packages above. GitHub raw files were reachable too; other hosts may not be.
 
 ## How I like to work
 

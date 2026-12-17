@@ -122,7 +122,7 @@ the picture's top row. Our tunes are text, compiled by `tools/tune.mjs` for our 
   has no room for a tune any more, as its code now runs from `$e000`, where the tune played from.
 
 The tunes are by Rob Hubbard and belong to their copyright holders. They are **not in this repository**: the
-build fetches them from the [High Voltage SID Collection](https://www.hvsc.c64.org) into `.cache/`, and the
+build fetches them from the [High Voltage SID Collection](https://www.hvsc.de) into `.cache/`, and the
 programs that contain them are not to be published. Each tune's title, author and copyright is recorded in
 [music/tunes.json](music/tunes.json) and shown on screen while it plays. [music/README.md](music/README.md)
 has the credits and the rules.

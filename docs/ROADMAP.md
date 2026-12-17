@@ -719,6 +719,9 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     the browser and desktop versions" in the browser game's
     [design document](https://github.com/mselin/gta-c64/blob/main/specs/design.md). The C64 version's two tunes
     are its own and need nothing from HVSC; this is for Sleazeburg128's radio of several tunes (#176) to know (#241).
+    Checked here (#241, closed 17 December 2026): no build, test or page that CI runs or publishes reaches HVSC.
+    Only the music test builds (`make music`, `make test-music`) fetch from it, and they and the credits'
+    links now use www.hvsc.de, as the browser game does (`docs/NOTES.md`, The two SID tunes).
 - Loading from disk for anything that does not fit in memory at once.
 - NTSC support, if wanted.
 

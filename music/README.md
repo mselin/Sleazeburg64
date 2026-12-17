@@ -24,8 +24,8 @@ licence**. They remain the property of their copyright holders.
 
 | Where it plays | Title | Author | Copyright | Source |
 |---|---|---|---|---|
-| Title screen | Skate or Die (intro) | Rob Hubbard | 1987 Electronic Arts | [HVSC 139169](https://www.hvsc.c64.org/search?sid=139169) |
-| In the game, until 21 November 2026 | Nemesis the Warlock | Rob Hubbard | 1987 Martech | [HVSC 130260](https://www.hvsc.c64.org/search?sid=130260) |
+| Title screen | Skate or Die (intro) | Rob Hubbard | 1987 Electronic Arts | [HVSC 139169](https://www.hvsc.de/search?sid=139169) |
+| In the game, until 21 November 2026 | Nemesis the Warlock | Rob Hubbard | 1987 Martech | [HVSC 130260](https://www.hvsc.de/search?sid=130260) |
 
 The game no longer plays a tune from the collection: its code now runs from `$e000`, where the in-game tune
 played from, and its car radio plays our own (above). Only the end-to-end tests still build a tune into the
@@ -34,7 +34,7 @@ game's city viewer, with a made-up tune of their own.
 ## The rules this project keeps
 
 - **The tune files are never committed.** `make music` downloads them from the
-  [High Voltage SID Collection](https://www.hvsc.c64.org) into `.cache/sid/`, which git ignores.
+  [High Voltage SID Collection](https://www.hvsc.de) into `.cache/sid/`, which git ignores.
 - **Programs built with them are test builds.** `build/sleazeburg64-music.prg` contains the title tune, so they are for trying things out on your own machine and
   are not to be published. CI does not build or upload them.
 - **Title, author and copyright always travel with the tune.** They are recorded in `tunes.json`, the build
