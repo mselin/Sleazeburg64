@@ -437,6 +437,15 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   had been built here, and #123 took both out again, with their status lines and the assist bytes in the
   traffic's tables and the car.
 - Jobs, starting with deliveries and the cult of 6-7.
+  - **Written down in the browser game's design: the jobs** (mselin/gta-c64#117, by mselin/gta-c64#158). The
+    jobs were only in the browser game's code; the design now has a section for them, describing the game as it
+    is, with no rule changes. It says where the five J markers are and how a job starts, the order of the nine
+    jobs and the 50 % more each pass round pays, each job's time, pay and text, how each type is done (the
+    delivery, the riders, the limo and the chop shop, the wrecks, the cult of 6-7, holding heat), the J, X and P
+    markers and the arrow, and what failing does to the pay and the order. Two rules that may surprise: a wreck
+    job counts every car that blows up, whoever did it, and a job lost to being wasted or busted has no banner of
+    its own. In the design's
+    [Jobs](https://github.com/mselin/gta-c64/blob/main/specs/design.md#jobs). The jobs here are #9.
 - Pickups, money, getting arrested, the hospital. Pickups include the knife (a **K**, also dropped now and then
   by someone the player kills), and ammo stops at 99 so the panel always shows two digits.
   - **Pickups on the C64** (started, `src/pickups.asm`): twelve at once rather than the design's 34, the
