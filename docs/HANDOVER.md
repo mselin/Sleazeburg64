@@ -9,17 +9,31 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 16 December 2026: "Close issue 233", answering whether to close #233 and accept the remaining late
-frames (option 4 of issuecomment-7416132683, after options 1, 3 and 2 were done).
+The owner, 17 December 2026: "do #241". #241 (from the browser game's sessions): the browser game's radio now
+fetches from www.hvsc.de, since HVSC's c64.org addresses answered with www.hvsc.de's certificate from 11
+December 2026, and ships copies of its tunes. "Asked of the sessions here: confirm that nothing in the C64 or
+C128 builds, tests or pages depends on reaching www.hvsc.c64.org. Examples are `make music` / `make
+test-music`, which fetch from HVSC into `.cache/sid/`, and the `hvsc.c64.org` links in `music/README.md` and
+`docs/NOTES.md`. Then close this issue."
 
 ## Plan
 
-1. Close #233 with a comment giving what is left. Check: closed. **Done (issuecomment-7788490562).**
-2. NOTES (#233 bullet), ROADMAP (#233 entry) and this file record the decision; PR, merge when green. Check:
-   merged.
+1. Survey what reaches HVSC. Check: list here. **Done (Established).**
+2. `music/tunes.json`'s `hvscBase` and the links to www.hvsc.de; tools/sid.test.mjs holds the README's links
+   to the manifest's host, www.hvsc.de. Check: unit tests pass; `make music` from an empty `.cache/sid/`
+   fetches the pinned files (sha256) and builds; `make test-music` passes. **Done (Verification).**
+3. NOTES, README, music/README, ROADMAP (#241 answered), this file; PR "Closes #241", merge when green; the
+   findings on #241. Check: merged, #241 closed.
 
 ## Established
 
+- #241 survey (git grep -i hvsc; Makefile; .github/workflows/build.yml): CI runs `make`, `make c128`, `make
+  test`; none builds `build/tune-*` (only `$(MUSIC_PRG)`, `make music`, via tools/sid.mjs:106, which curls
+  `hvscBase` + path when `.cache/sid/` lacks the file). music.test.mjs writes made-up tunes with its own
+  manifest, and sid.mjs never fetches then. ROMs come from raw.githubusercontent.com (vice.mjs, vice-lib.sh);
+  site/ has no HVSC link. www.hvsc.de/download/C64Music serves both pinned files byte for byte (sha256), and
+  www.hvsc.de/search?sid= the same page as c64.org's. Through this session's proxy www.hvsc.c64.org answered
+  too; the certificate it shows a browser was not seen from here.
 - Main cde02a1 (#198 merged: the radio holds in lines 225-249). Scratch probe198m.mjs (5 starts x 4 angles x
   3 sticks, 400 frames each, heats from HEATS, the police test's quiet build HONK 0 SPAWN 0; putCar, putHeat
   with cool 60000, 60 frames, then the stick): it counts each drive's late frames and lists them.
@@ -83,24 +97,23 @@ handy for the next task on top of that:
 
 ## Changes
 
-- #233 is done: exact savings #236, option 1 (the helicopter's drift skips colour memory frames) #237, option 3
-  (its sprites listed again in them) #238, the handover docs #239, option 2 (the car's steering and tyres skip
-  them, the next frame taking a double step; zp `car.owed`) #242, main ce9de15. #233 closed by the owner.
-- This branch (claude/confident-euler-70sqzi, from ce9de15): docs only. NOTES and ROADMAP say the owner chose
-  to live with what is left (16 December 2026) and #233 is closed; this file rewritten to the finished state.
+- #233 is done and closed (#236, #237, #238, #242; the decision #243, main 18c17b3).
+- #241 (branch claude/confident-euler-70sqzi, from main bcc3c9b): `music/tunes.json` `hvscBase`
+  www.hvsc.de; the credits' links in music/README.md, README.md and docs/NOTES.md to www.hvsc.de;
+  tools/sid.test.mjs (the manifest's origin is https://www.hvsc.de, music/README.md has no c64.org link, each
+  tune's link is `<origin>/search?sid=<id>`); NOTES (the browser radio, the tunes' rights, the cloud hosts),
+  ROADMAP (#241 answered), this file.
 
 ## Verification
 
-- Main ce9de15 (option 2): builds fit, warnings 10 + 16 = 26 as before; room: zp below `$e0` full, main code 43
-  left below PEOPLE_FRAMES (C64), 24 (C128). Unit 79/79, full e2e 235/235 (CI green on #242).
-- Late frames, worst drive (600,24) east, up-right, heat 5, 400 frames: 70 (old main) -> 59 (#236) -> 50
-  (option 1) -> 39 (option 3) -> 9 (option 2); the police circles test holds it to 9. 120 drives (probe198m):
-  354 -> 144 -> 39 (heat 5 straight 0, up-left 8, up-right 31; heat 3 0); worst of them (600,24) north,
-  up-right, 20.
-- Handling with option 2 (scratch model comparison, no VICE): flat out the car turns 1000, 0, 1000 where it
-  turned 500 a frame; a one-frame tap ends within 2 px and 2 directions, a slalom within 5 px. Not judged by eye
-  or on real hardware.
-- This branch: docs only; no build or test run needed beyond CI.
+- #241: unit tests 79/79; sid.test.mjs fails with main's manifest (origin www.hvsc.c64.org) and passes with
+  this one. `make music` with `.cache/sid/` emptied fetched Skate or Die from www.hvsc.de, the same bytes as
+  before, and built; `node tools/sid.mjs ingame` fetched Nemesis the Warlock, the same bytes. `make test-music`
+  passed (title screen, LOAD and RUN from a disk, the game from the title screen, the title tune 9.1 s of
+  sound). No code changes, so no e2e run beyond CI.
+- Main ce9de15 (#233 option 2): builds fit, warnings 10 + 16 = 26; unit 79/79, full e2e 235/235. Late frames
+  on the worst drive 9 of 400 (from 70), 39 over the 120 drives (from 354). Handling not judged by eye or on
+  real hardware.
 
 ## Dead ends
 
@@ -119,11 +132,10 @@ handy for the next task on top of that:
 
 ## Next
 
-Merge this docs PR when green. Then candidate next tasks (open issues): #241 (Sleazeburg128 radio: the browser
-game now ships its radio tunes; check nothing here needs HVSC), #205 (Sleazeburg128: a late frame getting out
-just after the screen swaps), #187 (banners along the top of the view), #46 (car handling from the design).
-Waiting for the owner (eye, ear, hardware): #218, #215, #212; #232 (the radio by the tick) is a trade-off for
-the owner.
+Merge the #241 PR when green and post the findings on #241 (it closes with the merge). Then candidate next
+tasks (open issues): #205 (Sleazeburg128: a late frame getting out just after the screen swaps), #187 (banners
+along the top of the view), #46 (car handling from the design). Waiting for the owner (eye, ear, hardware):
+#218, #215, #212; #232 (the radio by the tick) is a trade-off for the owner.
 
 ## Subagent files
 

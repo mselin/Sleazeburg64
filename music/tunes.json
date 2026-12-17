@@ -1,6 +1,6 @@
 {
   "about": "Credits for the tunes used by the music test builds. The tune files themselves are not in this repository: see music/README.md.",
-  "hvscBase": "https://www.hvsc.c64.org/download/C64Music",
+  "hvscBase": "https://www.hvsc.de/download/C64Music",
   "tunes": [
     {
       "role": "title",
