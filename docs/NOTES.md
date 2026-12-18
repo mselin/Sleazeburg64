@@ -169,6 +169,22 @@ A briefing for whoever picks this project up next, person or assistant. Written 
   - The status panel (`src/status.asm`) writes only what changed, and only in a frame that does not move the
     screen: row 3 about 8 lines, 16 when its colour changes, and row 1 whole about 25, which also waits for a
     frame with no colour memory. The city viewer keeps the old readout (`src/panel.asm`, `src/digits.asm`).
+  - Getting out of the car in the frame that works out colour memory, the one after the screen swaps (#205, 18
+    December 2026). It costs about what driving on does in `foot.update` (the car's frame is not worked out then),
+    but the panel's message (`status.say` and row 3, 13-14 lines where driving takes 2), the car left in the
+    traffic and the player's picture come on top, in the frame with the least time. Probed on the C64's game build
+    (traffic, Big Honk, passers-by, pickups), creeping at under 0.9 pixels a frame from 6 places in 4 headings and
+    fire pressed in that frame (a pass is late past about 300 lines from its start): on main it published 220-283
+    lines in at heat 0 (none late) and 199-451 at heat 5 (51 of 78 late). Now fire pressed in a frame of colour
+    memory (`busy`) counts as pressed in the next (`foot.update` stores `fire_was` as 0 and takes no press), which
+    never is one, as `stay` keeps the window in its cell then: getting out or in, a punch or a shot comes a frame
+    later in those frames (`tests/e2e/foot-model.mjs` does the same, and `tests/e2e/foot.test.mjs` holds the two to
+    it). The colour frame then drives on, 196-255 at heat 0, and getting out in the next takes 80-230. At heat 5
+    the colour frame is late about half the time creeping like that whether or not fire is pressed (43 of 75,
+    235-435), which is heat 5's own load in the game build, not the getting out (#247: none heading east); the
+    frame getting out is late only after a late one. Sleazeburg128 has the same code; #207's 2 MHz in the border
+    had already put that frame in time there. No room was taken: `HIGH_CODE` keeps its 1 byte, as `foot.update` no
+    longer loads the stick twice and `foot.hint` uses the A = 1 that `status.say` returns.
 - Room is short everywhere, and where things are is decided by what the video chip must see:
   - The paint shop's sprites (28 November 2026): the P at `$0ec0`, the S at `$0f00`, the arrow at `$0f40` (its
     way copied in when it changes, `pickups.arrow_copy`), then two of a lit police car's frames at `$0f80` and
@@ -688,8 +704,8 @@ Done on 2 December 2026, in VICE's x128 only, in eleven pull requests (#204, #20
   `assist.afresh` (#225: the player is in the start's car, so the last car's driver assistance, lane assist's hands
   on the wheel and alarm go), which goes on to `cams.renew`, which clears it.
 - **Still to check**: by ear, the alarm, the chime, the beeps and the cameras' warble (#212); by eye, the hazard
-  lights (#215) and the cameras, up, flashing and down (#218); the late frame getting out just after a screen
-  swap, on classic too (#205); all of it on the C128D.
+  lights (#215) and the cameras, up, flashing and down (#218); all of it on the C128D. (Getting out just after
+  a screen swap, #205, is in time: Frame budget.)
 
 ## Setting up the environment
 
