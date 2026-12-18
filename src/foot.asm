@@ -406,17 +406,16 @@ not_this        dex
 take            jsr police.take_cop
                 #io_gate take_io
 
-; C clear and A = the size of the 16-bit difference in A (high byte) and Y, if that is under 20; else C set.
-span            cmp #0
-                beq +
+; C clear and A = the size of the 16-bit difference in A (high byte, the flags as A) and Y, if that is under 20;
+; else C set.
+span            beq +
                 cmp #$ff
                 bne far
                 tya                     ; -256 to -1
                 eor #$ff
-                clc
-                adc #1
+                adc #0                  ; (the carry is set: + 1)
                 beq far                 ; (256)
-                jmp ++
+                bne ++                  ; (always)
 +               tya
 +               cmp #20
                 rts
@@ -462,17 +461,14 @@ spot            sty try
                 clc
                 adc turned,y
                 and #15
-                tax
-                cpy #2
-                bcs +
+                cpy #2                  ; (behind or in front: from beyond, 20 bytes on)
+                bcc +
+                adc #beyond_y - beside_y - 1    ; (the carry is set)
++               tax
                 lda beside_y,x
                 pha
                 lda beside_x,x
-                jmp ++
-+               lda beyond_y,x
-                pha
-                lda beyond_x,x
-+               ldy #0                  ; the car's middle moved by that
+                ldy #0                  ; the car's middle moved by that
                 cmp #0
                 bpl +
                 dey
@@ -541,6 +537,8 @@ out_here        lda #0
                 sta traffic.dir,x
                 lda car.colour
                 sta traffic.col,x
+                lda police.stolen       ; (a police car the player drove is one still, empty; no other is)
+                sta police.cop,x
 .if C128 != 0
                 jsr radio.park          ; (A = 0; and the car's driver assistance: dial.asm)
 .else
@@ -551,9 +549,6 @@ out_here        lda #0
                 sta traffic.held,x
                 sta traffic.ghost,x
                 sta traffic.blocked,x
-                lda police.stolen       ; (a police car the player drove is one still, empty; no other is)
-                sta police.cop,x
-                lda #0
                 sta police.patrol,x
                 sta police.lit_on,x     ; (its lights off: but for a police car's, police.left_car)
                 sta police.stolen
@@ -643,28 +638,35 @@ show            lda on
 
 ; The way the stick points, by its four direction bits; $ff for none. Opposite ones together are neither.
 way_of          .byte $ff, 6, 2, $ff, 4, 5, 3, 4, 0, 7, 1, 0, $ff, 6, 2, $ff
-way_x           .char 1, 1, 0, -1, -1, -1, 0, 1         ; each way's steps across and down
-way_y           .char 0, 1, 1, 1, 0, -1, -1, -1
+way_y           .char 0, 1                              ; each way's steps down (0, 1, 1, 1, 0, -1, -1, -1:
+way_x           .char 1, 1, 0, -1, -1, -1, 0, 1         ; running on into across, a quarter turn behind)
 amount_lo       .byte <WALK_SPEED, <WALK_DIAGONAL, <SWIM_SPEED, <SWIM_DIAGONAL
 amount_hi       .byte >WALK_SPEED, >WALK_DIAGONAL, >SWIM_SPEED, >SWIM_DIAGONAL
-cycle           .byte 2, 3, 4, 3, 2, 1, 0, 1    ; the walk: the pose for each part of its cycle
+.if CROWD != 0
+cycle           = people.cycle          ; the walk: the pose for each part of its cycle (the passers-by's too)
+.else
+cycle           .byte 2, 3, 4, 3, 2, 1, 0, 1
+.endif
 turned          .byte 4, 12, 8, 0               ; leave: right, left, behind, in front, in sixteenths of a turn
+; leave: 12 pixels from the car's middle (beside_x, beside_y) and 18 (beyond), by the car's picture, 0-15. The
+; sine at i is the cosine at i - 4, so each y table is the cosines from 12 on, running on into its x table.
+beside_y
+                .for i := 12, i < 16, i += 1
+                .char int(round(12 * cos(i * pi / 8)))
+                .next
 beside_x
                 .for i := 0, i < 16, i += 1
                 .char int(round(12 * cos(i * pi / 8)))
                 .next
-beside_y
-                .for i := 0, i < 16, i += 1
-                .char int(round(12 * sin(i * pi / 8)))
+beyond_y
+                .for i := 12, i < 16, i += 1
+                .char int(round(18 * cos(i * pi / 8)))
                 .next
 beyond_x
                 .for i := 0, i < 16, i += 1
                 .char int(round(18 * cos(i * pi / 8)))
                 .next
-beyond_y
-                .for i := 0, i < 16, i += 1
-                .char int(round(18 * sin(i * pi / 8)))
-                .next
+                .cerror beside_x - beside_y != 4 || beyond_x - beyond_y != 4, "leave expects each y table 4 bytes before its x"
                                 .section io_code        ; (under the I/O area, through the gate: main.asm)
 ; Car X of the traffic's tables becomes the player's: heat 4, if it is taken from its driver (one driving: a car
 ; left standing has none), and 16 for a police car's, with the heat up to 2 if it was below; a police car,
@@ -713,20 +715,19 @@ taken           lda traffic.pf,x
                 rol
                 asl
                 tay                     ; 0 for across, 2 for down
-                lda traffic.dir,x
-                and #2
-                bne +
                 lda traffic.dlo,x
                 sta car.vel_x,y
                 lda traffic.dhi,x
                 sta car.vel_x + 1,y
-                jmp ++
-+               sec
+                lda traffic.dir,x       ; (west or north: the other way)
+                and #2
+                beq +
+                sec
                 lda #0
-                sbc traffic.dlo,x
+                sbc car.vel_x,y
                 sta car.vel_x,y
                 lda #0
-                sbc traffic.dhi,x
+                sbc car.vel_x + 1,y
                 sta car.vel_x + 1,y
 +               lda traffic.col,x
                 sta car.colour

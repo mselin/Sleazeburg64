@@ -98,24 +98,11 @@ fire_io         lda people.punch_left
                 sta yh,x
                 jsr set_v
 scare           lda #0                  ; anyone within SCARE_SHOT of the player runs
-                tay
-                jsr people.nudge_point  ; (people.cx, cy: where the player is)
-                lda #0
-                ldy #2
-                jsr people.nudge_point
-                ldx #CROWD - 1
--               lda people.on,x
-                beq +
-                lda people.down,x
-                bne +
+                sta people.try
+                jsr people.nudge_both   ; (people.cx, cy: where the player is)
                 lda #SCARE_SHOT
-                ldy #0
-                jsr people.beside
-                bcs +
-                lda #FLEE_SHOT
-                sta people.flee,x
-+               dex
-                bpl -
+                ldy #FLEE_SHOT
+                jsr people.scare_all
                 lda #2 * 3 / 2          ; 1.5 heat (in halves)
                 jmp status.heat_a
                 .send
