@@ -394,12 +394,6 @@ chase_wait      .byte 0                 ; frames before another police car can a
 around          .byte 0                 ; 1: a police car within NOTICE of the player, this frame
 siren           .byte 0                 ; frames before the border changes colour
 flash           .byte 0                 ; the border's colour: 0 red, 1 blue
-dxl             .byte 0                 ; chase: from the car to the player, across and down (negate)
-dxh             .byte 0
-dyl             .byte 0
-dyh             .byte 0
-first           .byte 0                 ; the ways that close the gaps, the longer's first
-second          .byte 0
 looked          .byte 0                 ; watch: the car looked at
 patrol          .fill SLOTS, 0          ; 1: a police car on patrol in ordinary traffic
 patrol_near     .byte 0                 ; 1: one of them within PATROL_NOTICE of the player, this frame
@@ -756,14 +750,29 @@ rd_near         sta rk
                 rts
 ; Its variables, written before they are read, in the room left at the ends of places copied there at start
 ; (waiting.asm): nothing in the program file.
+; rd's bytes are others' too, as none of them runs while another is using them: chasing's and shoot_io's
+; gaps (negate), make_banner's and backup's variables.
                 .virtual stack_end
 rd              .fill 4                 ; shove: from the police car to the player's car, across and down
                 .endv
                 .cerror stack_end + 4 > $0200 - STACK_KEPT, "shove's rd reaches the stack"
+dxl             = rd                    ; chasing, shoot_io: from the car or the officer to the player, across
+dxh             = rd + 1
+dyl             = rd + 2                ; ... and down
+dyh             = rd + 3
+column          = rd                    ; make_banner: the title's column
+columns         = rd + 1                ; ... how many
+shifts          = rd + 2                ; ... the bits it shifts in a row
+glyph_bits      = rd + 3                ; ... and a row of the glyph
+b_officer       = rd                    ; backup: the officer calling ...
+b_left          = rd + 1                ; ... and how many cars are still to send
                 .virtual panel_end
 rk              .fill 2                 ; rd_near: how near, and the sum
+first           .byte ?                 ; chasing, shoot_io: the ways that close the gaps, the longer's first
+second          .byte ?
+bullet          .byte ?                 ; shoot_io: the gun's bullet
                 .endv
-                .cerror panel_end + 2 > PANEL_CLEAR, "rd_near's rk is where video.init clears"
+                .cerror panel_end + 5 > PANEL_CLEAR, "rd_near's rk, first, second and bullet are where video.init clears"
                 .virtual gap_end
 rm              .fill 1                 ; shove: $ff for a police car going back, else 0
                 .endv
@@ -865,14 +874,15 @@ own_switch      php                     ; Space: row 7 (port A bit 7 low), colum
                 sta space_down
                 tax
                 beq no_press            ; (let go)
-                lda mine_on             ; pressed: switched over
+                lda mine_on             ; pressed: switched over (0 or 1)
                 eor #1
                 sta mine_on
-                ldx #status.MSG_SIREN_OFF
-                and #1
-                beq +
-                ldx #status.MSG_SIREN_ON
-+               jmp status.say
+                eor #1                  ; on: MSG_SIREN_ON, off: the next
+                clc
+                adc #status.MSG_SIREN_ON
+                tax
+                jmp status.say
+                .cerror status.MSG_SIREN_OFF != status.MSG_SIREN_ON + 1, "own_switch's messages"
 no_press        rts
 ; foot.take: car X becomes the player's. A police car, chasing or on patrol, driven is a stolen one (cruiser),
 ; and its switch is the player's now (own_switch). X kept.
@@ -1412,7 +1422,6 @@ aimed           ldx bullet
                 ldx looked
                 sta aim,x
                 rts
-bullet          .byte 0
 ; Driving on the pavement where the police see it (pave_look, the gate): 4 heat, and one of the police's four
 ; lines, unless the heat goes up a level, whose own announcement is the line then. On Sleazeburg128 the line
 ; first, then the crime, as the browser has it (js/heat.js): a GAGGLE camera's line, or the rise's, says over it.
@@ -1452,11 +1461,7 @@ paint_io        lda #PAINT_AGAIN
                 bcs +
                 ldx #status.MSG_NO_CASH
                 jmp status.say
-+               lda #0
-                sta status.heat
-                tax
-                jsr status.level_at     ; (A = 1)
-                sta status.changed
++               jsr cool_off
                 lda stolen              ; (a police car stays one)
                 bne painted
                 jsr people.rnd
@@ -1612,6 +1617,13 @@ place           .function px, py        ; cam_lo to cam_hi + 1, then pos to + 5 
 places          .byte place(STATION_X, STATION_Y), place(HOSPITAL_X, HOSPITAL_Y)
                 .cerror cam_hi - cam_lo != 2, "put_at expects cam_hi two bytes after cam_lo"
 said            .byte 0
+; No heat (calm, paint_io).
+cool_off        lda #0
+                sta status.heat
+                tax
+                jsr status.level_at     ; (A = 1)
+                sta status.changed
+                rts
 ; Busted or wasted: the police go, and the heat, and the counts to an arrest.
 calm            lda #0
                 sta boxed_for
@@ -1623,10 +1635,7 @@ calm            lda #0
                 sta traffic.on,x
 +               dex
                 bpl -
-                sta status.heat         ; ... and the heat (A is 0)
-                tax
-                jsr status.level_at     ; (A = 1)
-                sta status.changed
+                jsr cool_off            ; ... and the heat
                 ldx #CROWD - 1          ; and the officers on foot
 -               lda people.officer,x
                 beq +
@@ -1857,8 +1866,6 @@ backup_tick     lda backup_wait
 +               dec backup_wait
 +               rts
 backup_wait     .word 0                 ; frames with heat before an officer may radio for backup again
-b_officer       .byte 0                 ; backup: the officer calling
-b_left          .byte 0                 ; ... and how many cars are still to send
                 .send
                 .section low_code       ; (where there is room: main.asm)
 ; Bullet gun.who, an officer's, not spent on a wall (gun.hits): it hits the player if it is within
@@ -1896,7 +1903,7 @@ cop_bullet      lda #gun.HIT_PERSON
                 .section tile_room2     ; (where there is room: main.asm)
 ; Busted (A: the reason, R_...), or wasted: go down, and the pause.
 busted          ldx #0
-                beq go_down
+                .byte $2c               ; (bit: skips the ldx)
 wasted          ldx #1
 ; Going down: what goes now (down_io: the weapons, the police, the heat; the banner), the siren off, and then
 ; DOWN_TIME frames with everything still (downed, which ready calls meanwhile), the banner over it all; in jail,
@@ -1937,7 +1944,6 @@ back            jsr gate_back           ; (back_io: ready as it was)
                 ldx banner_n            ; (none in jail)
                 beq planned
 -               dex
-                stx sprites.sp          ; (spare)
                 txa                     ; its x: 24 a sprite along
                 asl
                 asl
@@ -2114,10 +2120,6 @@ glyph           lda $ffff               ; (written above)
                 cpx columns
                 bne each_column
                 rts
-column          .byte 0
-columns         .byte 0
-shifts          .byte 0
-glyph_bits      .byte 0
                 .enc "screen"
 title_flat      .text "flatlined"               ; (BUSTED: the jail's first line, r2)
 title_n         .byte 4, 6, 0                   ; sprites: 16 pixels a letter, 24 a sprite (none in jail)
