@@ -9,19 +9,18 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 18 December 2026, answering "Whether to work on it, and what to give up for it, is your call" on #247:
-"Yes, please continue on it." #247 (filed with #205): on the C64's game build at heat 5, driving slowly (under
-0.9 pixels a frame), the frame that works out colour memory is often late: east 0 of 24, south 16 of 22, west 18
-of 20, north 9 of 9 (#205's probe). What may be given up was not said: anything that changes how the game plays
-or looks goes back to the owner as options (as #233's did).
+The owner, 18 December 2026, on #247 (issuecomment-7853324635: options 1 the police cars' own checks wait in
+colour memory frames, 2 Big Honk stands still in them too, 3 leave it): "Do option 1". #247: on the C64's game
+build at heat 5, driving slowly, the frame that works out colour memory is often late (87 of 204 in the probe).
 
 ## Plan
 
-1. Measure: colour passes at heat 5 creeping, by heading, per routine. Done (Established).
-2. Exact savings (no change in play or look). Done: none worth having (Established).
-3. Options for the owner on #247 (issuecomment-7853324635: 1 police checks wait in colour frames, 2 Big Honk
-   too, 3 leave it). **Waiting for the owner.** Then build the chosen one: room, tests, docs, PR, merge; or
-   for 3, a ROADMAP note and close #247. Check: merged, or #247 closed.
+1. Measure; exact savings (none worth having); options on #247. Done; the owner chose 1.
+2. Option 1: in a busy pass, lit_switch stops after backup_tick and own_switch; watch skips patrols and the
+   cars' loop; `around` and patrol_near kept. Model, a test that fails on main, docs. Done.
+3. Verify: builds and room, warnings 10 + 16, unit, full e2e, emulator-test.sh, the probe. Done.
+4. PR "Part of #247", merge when green; on #247 the result, and ask whether to live with what is left. Check:
+   merged, comment posted. **Next.**
 
 ## Established
 
@@ -85,13 +84,20 @@ handy for the next task on top of that:
 ## Changes
 
 - #205 is done and closed (#248, main f44f9ba).
-- #247 (branch claude/confident-euler-70sqzi, from main f44f9ba): this file only; no code yet. Findings and
-  options posted on #247.
+- #247 option 1 (branch claude/confident-euler-70sqzi, from main f44f9ba): src/police.asm (header; watch: the
+  no-heat path `stx around`, with heat `lda busy / bne cars_done` before the cars' loop, `inc around`;
+  lit_switch: after backup_tick and own_switch `ldx busy / beq + / rts / + stx around`; patrols after the
+  busy test), tests/e2e/play.mjs (policeWatch takes busy: ownSwitch alone, no patrols, no loop, chaseWait
+  only), tests/e2e/police.test.mjs (the new test), docs/NOTES.md (Frame budget), docs/ROADMAP.md (#247), this
+  file. The first full e2e: 236/237, the stolen car's one-frame Space press lost in a busy pass, so own_switch
+  runs every frame (before the busy test). patrols moved after the test (no bytes): 72 late → 69.
 
 ## Verification
 
-- #247: probes only (above); no change built. Estimates by cutting the skipped work's time from the same passes
-  ran optimistic (police 55 vs 66 really skipped). Not judged by hand or on real hardware.
+- Room: HIGH_CODE 1 byte as before, extra_late 1 (was 9); Sleazeburg128 builds; warnings 10 + 16. Unit 79/79.
+  The new test passes, and fails on main's police.asm (the officer out in the colour pass). Full e2e 237/237
+  (the final code); emulator-test.sh ok. Probe (probe247s.mjs, N=200): colour late 87 → 69 of 204,
+  publish p50 305 → 287; all 355 → 338 of 3598. Not judged by hand or on real hardware.
 
 ## Dead ends
 
@@ -116,11 +122,10 @@ handy for the next task on top of that:
 
 ## Next
 
-Wait for the owner's answer on #247 (1, 1 and 2, or leave it). For 1: find ~10 bytes (move a routine out of
-HIGH_CODE to extra_late), skip lit_switch's per-car part and the each loop in busy passes (keep backup_tick
-and `around`), mirror it in the tests' police model, test, docs, PR. Meanwhile candidates: #187 (banners
-along the top of the view), #46 (car handling from the design). Waiting for the owner (eye, ear, hardware):
-#218, #215, #212; #232 (the radio by the tick) is a trade-off for the owner.
+Commit, push, PR "Part of #247" (subscribe, send_later 25 min), merge when green,
+unsubscribe; on #247 the result and ask whether to live with what is left (close) or more (option 2). Then
+candidates: #187 (banners along the top of the view), #46 (car handling). Waiting for the owner (eye, ear,
+hardware): #218, #215, #212; #232 (the radio by the tick) is a trade-off for the owner.
 
 ## Subagent files
 
