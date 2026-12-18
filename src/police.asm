@@ -1996,7 +1996,7 @@ banner_colour   .byte ?                 ; ... and their colour
 ; run), centred; and across the screen shown, the band: its rows blank, the reason in the middle ones.
 text_at         = video.mp_loop         ; (a zero page word only start uses: free once it has run)
 make_banner     ldx video.front         ; the band, across the screen shown: blank, and its lines in it
-                lda screens,x
+                lda video.screen_hi,x
                 clc
                 adc #>(BAND * 40 - 1)
                 sta band_at + 2
@@ -2039,17 +2039,15 @@ line_at         sta BAND * 40,x         ; (the same)
                 sta letter + 1
                 lda title_hi,x
                 sta letter + 2
-                lda title_len,x
-                sta letters
-                lda video.front         ; the other screen: its sprites' frames
-                eor #1
-                tax
-                lda screens,x
+                lda title_columns,x
+                sta columns
+                ldx video.front         ; the other screen: its sprites' frames (the one after the front's)
+                lda video.screen_hi + 1,x
                 sta clear_at + 2
-                clc
-                adc #1
-                sta clear_next + 2
-                lda clear_at + 2
+                sta text_at + 1         ; (and the letters' first column, there)
+                tax
+                inx
+                stx clear_next + 2
                 asl                     ; (its pointer: the address / 64)
                 asl
                 sta banner_sprite
@@ -2059,9 +2057,22 @@ clear_at        sta $ff00,y             ; (the high bytes are written above)
 clear_next      sta $ff00,y
                 iny
                 bne clear_at
-                ldx #0                  ; the letters, each 16 pixels across
-each_letter     stx letter_no
-letter          lda $ffff,x             ; (the title: written above)
+; The letters, each 16 pixels across, by columns of 8 pixels, two a letter: a column's byte of each row of the
+; glyph is its left or right half, each pixel doubled, in two rows of the sprite (3 bytes apart). Sprite
+; frames are 64 bytes apart: column c is byte c % 3 of sprite c / 3.
+                sty text_at             ; (Y = 0)
+                ldx #0
+each_column     stx column
+                txa                     ; the half: bits shifted in, 4 for the left, 4 more first for the right
+                and #1
+                asl
+                asl
+                adc #4                  ; (no carry)
+                sta shifts
+                txa
+                lsr
+                tay
+letter          lda $ffff,y             ; (the title: written above)
                 asl                     ; its glyph: charset + 8 * the screen code
                 asl
                 asl
@@ -2070,95 +2081,47 @@ letter          lda $ffff,x             ; (the title: written above)
                 rol
                 adc #>charset
                 sta glyph + 2
-                lda #0
-                sta glyph_row
-each_row        ldy glyph_row
-glyph           lda $ffff,y
+                ldy #0                  ; each row of it, two of the sprite's
+glyph           lda $ffff               ; (written above)
+                inc glyph + 1
                 sta glyph_bits
-                lda letter_no           ; x: 16 a letter, 2 a bit
-                asl
-                asl
-                asl
-                asl
-                sta dot_x
-each_bit        asl glyph_bits
-                bcc +
-                lda glyph_row           ; y: 2 a row
-                asl
-                sta dot_y
-                jsr plot2
-                inc dot_y
-                jsr plot2
-+               inc dot_x
-                inc dot_x
-                lda glyph_bits
-                bne each_bit            ; (the rest of the row is clear)
-                inc glyph_row
-                lda glyph_row
-                cmp #8
-                bne each_row
-                ldx letter_no
-                inx
-                cpx letters
-                bne each_letter
-                rts
-; Pixels dot_x and dot_x + 1 of row dot_y of the title's sprites set.
-plot2           jsr plot
-                inc dot_x
-                jsr plot
-                dec dot_x
-                rts
-plot            lda dot_x                  ; sprite dot_x / 24, pixel dot_x % 24 in it
-                ldx #0
--               cmp #24
-                bcc +
-                sbc #24
-                inx
+                ldx shifts
+-               asl glyph_bits          ; each bit twice (only the last 8 shifted in are kept)
+                php
+                rol
+                plp
+                rol
+                dex
                 bne -
-+               pha
-                and #7
-                tay
-                pla
-                lsr
-                lsr
-                lsr
-                sta byte_of
-                txa                     ; 64 a sprite ...
-                lsr
-                lsr
-                sta plot_hi
-                txa
-                and #3
-                lsr
-                ror
-                ror
-                sta plot_lo
-                lda dot_y                  ; ... 3 a row, and the byte
-                asl
-                adc dot_y
-                adc byte_of
-                adc plot_lo             ; (no carry: at most 3 * 64 + 47)
-                sta plot_at + 1
-                sta plot_to + 1
-                lda clear_at + 2
-                adc plot_hi
-                sta plot_at + 2
-                sta plot_to + 2
-plot_at         lda $ffff
-                ora masks,y
-plot_to         sta $ffff
+                sta (text_at),y
+                iny
+                iny
+                iny
+                sta (text_at),y
+                iny
+                iny
+                iny
+                cpy #8 * 6
+                bne glyph
+                inc text_at             ; the next column: the next byte, or the next sprite's first
+                lda text_at
+                and #63
+                cmp #3
+                bne +
+                lda text_at
+                adc #64 - 3 - 1         ; (C set)
+                sta text_at
+                bcc +
+                inc text_at + 1
++               ldx column
+                inx
+                cpx columns
+                bne each_column
                 rts
-masks           .byte $80, $40, $20, $10, $08, $04, $02, $01
-screens         .byte >SCREEN_A, >SCREEN_B
-letter_no       .byte 0
-letters         .byte 0
-glyph_row       .byte 0
-glyph_bits            .byte 0
-dot_x              .byte 0
-dot_y              .byte 0
-byte_of         .byte 0
-plot_lo         .byte 0
-plot_hi         .byte 0
+column          .byte 0
+columns         .byte 0
+shifts          .byte 0
+glyph_bits      .byte 0
                 .enc "screen"
 title_flat      .text "flatlined"               ; (BUSTED: the jail's first line, r2)
 title_n         .byte 4, 6, 0                   ; sprites: 16 pixels a letter, 24 a sprite (none in jail)
@@ -2186,7 +2149,7 @@ reasons_hi      .byte >(r0, r1, r2, r3, r4, r5)
                 .section heli_font      ; (the rest of the title's, where there is room: main.asm; make_banner
 title_lo        .byte <title_busted, <title_flat        ; reads them with all RAM in)
 title_hi        .byte >title_busted, >title_flat
-title_len       .byte 6, 9
+title_columns   .byte 2 * 6, 2 * 9
 title_x         .byte 24 + (320 - 6 * 16) / 2, 24 + (320 - 9 * 16) / 2
 title_colour    .byte LIGHT_BLUE, RED           ; (hi-res sprites: bit 7 clear)
                 .send
