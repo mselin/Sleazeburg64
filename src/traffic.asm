@@ -71,8 +71,6 @@ tick            .byte ?                 ; passes of the main loop
 rot             .byte ?                 ; show: the car listed first
 spawn_wait      .byte ?
 i               .byte ?                 ; the car being moved
-ia              .byte ?                 ; its position on its axis, and across, as indexes into the tables
-ic              .byte ?
 dl              .byte ?
 dh              .byte ?
 old             .byte ?
@@ -81,8 +79,8 @@ t0              .byte ?
 t1              .byte ?
 ax              .word ?                 ; look: the car's position
 ay              .word ?
-ka              .byte ?                 ; enter: the crossing's number along the way and the road's across
-kc              .byte ?
+ka              .byte ?                 ; enter: the crossing's number along the way (and bump's)
+kc              .byte ?                 ; (bump's)
 ix              .byte ?
 iy              .byte ?
 cnt             .byte ?
@@ -594,20 +592,13 @@ tile_at         lda pl,y
 
 ; Car i has moved into another tile on its way. If that is the first tile of a crossing, decide which way to
 ; go from it.
-enter           ldx i                   ; the tables' indexes for its axis and the other
-                txa
-                sta ia
-                clc
-                adc #N1
-                sta ic
-                lda dir,x
+enter           ldy i                   ; its tile along its axis: the tables' index for that
+                lda dir,y
                 lsr
+                tya
                 bcc +
-                lda ia                  ; along y: the other way round
-                ldy ic
-                sta ic
-                sty ia
-+               ldy ia
+                adc #N1 - 1             ; (along y; the carry is set)
++               tay
                 jsr tile_at
                 tax
                 ldy i
@@ -617,24 +608,24 @@ enter           ldx i                   ; the tables' indexes for its axis and t
                 eor mod12,x
                 beq +
                 rts
-+               txa
-                jsr div12
-                sta ka
-                ldy ic
++               ldy i                   ; which crossing, across and down ...
                 jsr tile_at
                 jsr div12
-                sta kc
-                ldy i                   ; which crossing, across and down
+                sta ix
+                lda i
+                clc
+                adc #N1
+                tay
+                jsr tile_at
+                jsr div12
+                sta iy
+                ldy i                   ; ... and its number along the way
                 lda dir,y
                 lsr
-                lda ka
-                ldx kc
+                lda ix
                 bcc +
-                stx ix
-                sta iy
-                bcs ++
-+               sta ix
-                stx iy
+                lda iy
++               sta ka
 +               lda #0                  ; the ways it can go (east, south, west, north): not back, nor off
                                         ; the city
                 sta cnt
@@ -649,14 +640,9 @@ way             txa
                 lda ix
                 bcc +
                 lda iy
-+               cpx #2
-                bcs +
-                cmp #8                  ; east or south: not from the last crossing
-                bcs no_way
-                bcc ++
-+               cmp #0                  ; west or north: not from the first
-                beq no_way
-+               txa
++               cmp edge,x              ; east or south: not from the last crossing; west or north: not from
+                beq no_way              ; the first
+                txa
                 ldy cnt
                 sta ways,y
                 inc cnt
@@ -675,19 +661,18 @@ no_way          inx
                 beq +
                 jsr rnd
                 bpl go_on
-+               jsr rnd                 ; ... otherwise any way it can: ways[rnd * cnt / 256]
++               jsr rnd                 ; ... otherwise any way it can: ways[rnd * cnt / 256], the high byte in Y
                 sta t0
                 lda #0
-                sta t1
-                ldx cnt                 ; (A is still 0)
+                tay
+                ldx cnt
 -               clc
                 adc t0
                 bcc +
-                inc t1
+                iny
 +               dex
                 bne -
-                ldx t1
-                lda ways,x
+                lda ways,y
 chosen          ldy i
                 cmp dir,y
                 beq go_on
@@ -774,20 +759,14 @@ full            rts
                 sta t1
                 jsr rnd                 ; along it: within 384 pixels of the player, either way
                 sta dl
-                ldx #0
-                cmp #$80
+                ldx #0                  ; X = its high byte, signed: also 2 * rnd's
+                asl
                 bcc +
                 dex
-+               stx dh
-                asl
-                sta old
-                txa
-                rol
-                tax                     ; x:old = rnd * 2
-                clc
-                lda old
++               clc
                 adc dl
                 sta dl
+                stx dh
                 txa
                 adc dh
                 sta dh                  ; dh:dl = rnd * 3
@@ -1256,6 +1235,7 @@ road_lo         .byte <(range(9) * 192) ; where each road starts
 road_hi         .byte >(range(9) * 192)
 aim             .byte 0, 4, 8, 12       ; the picture for each direction
 koff            .char -1, 0, 1, 0
+edge            .byte 8, 8, 0, 0        ; the crossing at the city's edge, by direction (enter)
 lanes_colours   .segment                ; (a macro whose labels are traffic's own)
 lanes           .byte 24, 8, 8, 24      ; each direction's lane, from the road's edge
 colours         .byte PURPLE, GREEN, ORANGE, LIGHT_RED, LIGHT_GREEN, LIGHT_BLUE, CYAN, YELLOW
