@@ -19,8 +19,10 @@ job's lines on the message row until the top banners (#187) exist; if it still f
 1. Room: pack the panel's messages (6 bits a character or better), keeping every test green. Check: bytes
    freed per region, `make test` green. **Done (its own PR): C64 freed io_more 26, texts 20, extra_late 99,
    TOP 44; panel e2e 5/5 locally.**
-2. Room: further savings found by survey, until the jobs' estimate fits. Check: measured room. **Stopped:
-   short by about 700 bytes; reported to the owner (18 December 2026).**
+2. Room: a size pass over the code, giving nothing up (the owner's choice, 18 December 2026, after being told
+   it was short by about 700 bytes). Four agents, one group of files each, branches claude/size-pass-1..4
+   (worktrees /home/user/sp1..4, brief in the scratchpad's size-pass-brief.md), exact savings only, then
+   one PR of them all. Check: room.sh totals, `make test` green. **In progress.**
 3. Jobs, delivery: J markers at the five spots, start within 12 px, the two delivery jobs in order (pay, time,
    lap), the drop 650-1300 px away, X there, done within 14 px, the timer and title on row 2, pay into cash,
    done / botched on the message row, fail on time-out, busted or wasted, the arrow. Check: e2e tests.
@@ -139,4 +141,8 @@ police.down_io (jobs.lost) and the tick in main.asm. Measured with the room chec
 
 ## Subagent files
 
-None.
+- docs/handover/size-police.md on claude/size-pass-1: police.asm, heli.asm. Running.
+- docs/handover/size-car.md on claude/size-pass-2: car, water, sprites, frames, input. Running.
+- docs/handover/size-people.md on claude/size-pass-3: people, foot, gun, honk. Running.
+- docs/handover/size-rest.md on claude/size-pass-4: traffic, pickups, status, video, main, radio, irq, waiting.
+  Running.
