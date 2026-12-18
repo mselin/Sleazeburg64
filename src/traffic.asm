@@ -92,13 +92,14 @@ r1              .byte ?                 ; try_spawn
 sdir            .byte ?
 slot            .byte ?
 nx              .word ?
-ny              .word ?
+ny              .word ?                 ; (after nx: try_spawn)
 first           .byte ?                 ; show
 turns           .byte ?                 ; frames with time for the rest, counted
 n_close         .byte ?                 ; nearby: how many
 cx              .word ?                 ; show: the window's corner moved by where a sprite can start
 cy              .word ?
                 .send
+                .cerror ny != nx + 2, "try_spawn wants ny after nx"
 
                 .section bss
 on              .fill N1                ; 1: a car is in this place (and the player always, after them)
@@ -250,10 +251,12 @@ moving          lda dir,x               ; along its lane
                 jmp go_north            ; 3
 to_west         jmp go_west
 to_south        jmp go_south
-go_east         #along 0, 0
-go_south        #along N1, 0
-go_west         #along 0, 1
-go_north        #along N1, 1
+go_east         #along 0, 0, 0
+go_south        #along N1, 0, 0
+go_west         #along 0, 1, 0
+go_north        #along N1, 1, 1
+set_entered     lda #1                  ; (into another tile: along's)
+                sta entered,x
 moved           lda tick                ; the picture turns towards the way it goes, a step every other frame
                 lsr
                 bcs next_car
@@ -301,6 +304,8 @@ upkeep          stx i
                 ora ghost,x
                 bne +
                 jsr look
+                ldx i
+                sta blocked,x
 +               jsr far_away
 up_next         inx
                 cpx #SLOTS
@@ -320,45 +325,39 @@ up_next         inx
                 rts
 
 ; Car X goes if it is more than FAR_X or FAR_Y from the player, unless it is the car the player left last.
-; Keeps X.
+; Keeps X. On each axis, the difference + FAR as 16 bits, its low byte in Y, then compared with 2 * FAR + 1.
 far_away        cpx mine
                 beq kept
                 sec
                 lda pl,x
                 sbc pl + SLOTS
-                sta dl
+                tay
                 lda ph,x
                 sbc ph + SLOTS
-                sta dh
+                pha
+                tya
                 clc
-                lda dl
                 adc #<FAR_X
-                sta dl
-                lda dh
+                tay
+                pla
                 adc #>FAR_X
-                sta dh
-                lda dl
-                cmp #<(2 * FAR_X + 1)
-                lda dh
+                cpy #<(2 * FAR_X + 1)
                 sbc #>(2 * FAR_X + 1)
                 bcs +
                 sec
                 lda pl + N1,x
                 sbc pl + SLOTS + N1
-                sta dl
+                tay
                 lda ph + N1,x
                 sbc ph + SLOTS + N1
-                sta dh
+                pha
+                tya
                 clc
-                lda dl
                 adc #<FAR_Y
-                sta dl
-                lda dh
+                tay
+                pla
                 adc #>FAR_Y
-                sta dh
-                lda dl
-                cmp #<(2 * FAR_Y + 1)
-                lda dh
+                cpy #<(2 * FAR_Y + 1)
                 sbc #>(2 * FAR_Y + 1)
                 bcc kept
 +               lda #0
@@ -367,8 +366,8 @@ kept            rts
 
 ; Move car X along its lane by its speed: on the axis whose positions start at off in the tables, backwards
 ; if back. If it is turning, turn once it reaches the lane it turns into; otherwise note when it goes into
-; another tile, for enter.
-along           .macro off, back
+; another tile, for enter. The last of the four (last) comes just before set_entered and moved.
+along           .macro off, back, last
                 lda pl + \off,x
                 sta old
 .if \back != 0
@@ -404,8 +403,12 @@ moved_on        lda turn,x
                 lda ph + \off,x
                 sbc tah,x
 .endif
+.if \last != 0
+                bcc moved
+.else
                 bcs snap
                 jmp moved
+.endif
 snap            lda tal,x               ; turn: onto the new lane, all at once
                 sta pl + \off,x
                 lda tah,x
@@ -416,19 +419,26 @@ snap            lda tal,x               ; turn: onto the new lane, all at once
                 sta dir,x
                 lda #$ff
                 sta turn,x
+.if \last != 0
+                bmi moved               ; (always)
+.else
                 jmp moved
+.endif
 tile            lda pl + \off,x         ; into another tile?
                 eor old
                 and #$f0
-                bne entered_one
+.if \last != 0
+                beq moved
+.else
+                bne +
                 jmp moved
-entered_one     lda #1
-                sta entered,x
-                jmp moved
++               jmp set_entered
+.endif
                 .endm
 
-; Look ahead for car X: blocked,x = 1 if a car, the player's included, is AHEAD_MIN to AHEAD_MAX pixels in
-; front of it and at most SIDE to the side. A loop for each direction, which keeps it short. Keeps X.
+; Look ahead for car X: A = 1 if a car, the player's included, is AHEAD_MIN to AHEAD_MAX pixels in front of it
+; and at most SIDE to the side, else 0 (the caller puts it in blocked). A loop for each direction, which keeps it
+; short. X not kept.
 look            lda pl,x
                 sta ax
                 lda ph,x
@@ -493,9 +503,7 @@ loop            cpy i
                 bne next
                 cmp #2 * SIDE + 1
                 bcs next
-                ldx i
                 lda #1
-                sta blocked,x
                 rts
 next            dey
                 bpl loop
@@ -559,17 +567,13 @@ p_loop          lda people.on,y
                 bne p_next
                 cmp #2 * P_SIDE + 1
                 bcs p_next
-                ldx i
                 lda #1
-                sta blocked,x
                 rts
 p_next          dey
                 bpl p_loop
 p_none
 .endif
-                ldx i
                 lda #0
-                sta blocked,x
                 rts
                 .endm
 
@@ -607,22 +611,18 @@ enter           ldx i                   ; the tables' indexes for its axis and t
                 jsr tile_at
                 tax
                 ldy i
-                lda dir,y
-                and #2
-                beq +
-                lda mod12,x             ; backwards: a crossing's second tile is the first it comes to
-                cmp #1
-                beq ++
-                rts
-+               lda mod12,x
+                lda dir,y               ; a crossing's first tile: its tile % 12 is 0, or backwards 1 (its
+                and #2                  ; second tile is the first it comes to)
+                lsr
+                eor mod12,x
                 beq +
                 rts
-+               lda div12,x
++               txa
+                jsr div12
                 sta ka
                 ldy ic
                 jsr tile_at
-                tax
-                lda div12,x
+                jsr div12
                 sta kc
                 ldy i                   ; which crossing, across and down
                 lda dir,y
@@ -679,8 +679,7 @@ no_way          inx
                 sta t0
                 lda #0
                 sta t1
-                ldx cnt
-                lda #0
+                ldx cnt                 ; (A is still 0)
 -               clc
                 adc t0
                 bcc +
@@ -750,13 +749,13 @@ full            rts
                 lsr
                 lsr
                 ora t1
-                tax
+                jsr div12
                 lda r1
                 lsr
                 lsr
                 and #3
                 tay
-                lda div12,x
+                txa
                 clc
                 adc koff,y
                 bpl +
@@ -804,36 +803,28 @@ full            rts
                 lda ph,y
                 adc dh
                 sta dh                  ; dh:dl = where along
-                lda sdir                ; as x and y
-                lsr
-                bcs +
+                lda sdir                ; as x and y: nx for along x, else ny, then the other
+                and #1
+                asl
+                tax
                 lda dl
-                sta nx
+                sta nx,x
                 lda dh
-                sta nx + 1
+                sta nx + 1,x
+                txa
+                eor #2
+                tax
                 lda t0
-                sta ny
+                sta nx,x
                 lda t1
-                sta ny + 1
-                jmp ++
-+               lda dl
-                sta ny
-                lda dh
-                sta ny + 1
-                lda t0
-                sta nx
-                lda t1
-                sta nx + 1
-+               sec                     ; inside the city, 40 pixels from its edges?
+                sta nx + 1,x
+                sec                     ; inside the city, 40 pixels from its edges?
                 lda dl
                 sbc #40
-                sta t0
+                tax
                 lda dh
                 sbc #0
-                sta t1
-                lda t0
-                cmp #<(MAP_PIXELS - 80 + 1)
-                lda t1
+                cpx #<(MAP_PIXELS - 80 + 1)
                 sbc #>(MAP_PIXELS - 80 + 1)
                 bcc +
                 rts
@@ -858,75 +849,65 @@ full            rts
 +               sec                     ; not on screen
                 lda nx
                 sbc cam_lo
-                sta t0
+                tax
                 lda nx + 1
                 sbc cam_hi
-                sta t1
-                lda t0                  ; x - window - 152 + 181: on screen if 0-362
+                tay
+                txa                     ; x - window - 152 + 181: on screen if 0-362
                 clc
                 adc #<(SHOWN_X - 1 - CENTRE_X)
-                sta t0
-                lda t1
+                tax
+                tya
                 adc #>(SHOWN_X - 1 - CENTRE_X)
-                sta t1
-                lda t0
-                cmp #<(2 * SHOWN_X - 1)
-                lda t1
+                cpx #<(2 * SHOWN_X - 1)
                 sbc #>(2 * SHOWN_X - 1)
                 bcs off_screen
                 sec
                 lda ny
                 sbc cam_lo + 1
-                sta t0
+                tax
                 lda ny + 1
                 sbc cam_hi + 1
-                sta t1
-                lda t0
+                tay
+                txa
                 clc
                 adc #<(SHOWN_Y - 1 - CENTRE_Y)
-                sta t0
-                lda t1
+                tax
+                tya
                 adc #>(SHOWN_Y - 1 - CENTRE_Y)
-                sta t1
-                lda t0
-                cmp #<(2 * SHOWN_Y - 1)
-                lda t1
+                cpx #<(2 * SHOWN_Y - 1)
                 sbc #>(2 * SHOWN_Y - 1)
                 bcs off_screen
                 rts
-off_screen      ldy #SLOTS              ; and no car near
--               lda on,y
-                beq near_next
-                sec
+off_screen      ldy #SLOTS              ; and no car near: on each axis the difference, high byte 0 and low
+-               lda on,y                ; byte at most NEAR, or high $ff and low at least -NEAR (the carry of
+                beq near_next           ; that compare makes the high byte 0 either way), then low + NEAR
+                sec                     ; within 2 * NEAR
                 lda pl,y
                 sbc nx
-                sta t0
+                tax
                 lda ph,y
                 sbc nx + 1
-                tax
-                lda t0
+                cpx #256 - NEAR
+                adc #0
+                bne near_next
+                txa
                 clc
                 adc #NEAR
-                bcc +
-                inx
-+               cpx #0
-                bne near_next
                 cmp #2 * NEAR + 1
                 bcs near_next
                 sec
                 lda pl + N1,y
                 sbc ny
-                sta t0
+                tax
                 lda ph + N1,y
                 sbc ny + 1
-                tax
-                lda t0
+                cpx #256 - NEAR
+                adc #0
+                bne near_next
+                txa
                 clc
                 adc #NEAR
-                bcc +
-                inx
-+               cpx #0
-                bne near_next
                 cmp #2 * NEAR + 1
                 bcs near_next
                 rts                     ; too near
@@ -949,6 +930,8 @@ near_next       dey
                 sta wreck,x
                 sta pf,x
                 sta pf + N1,x
+                sta sink,x
+                sta entered,x
                 lda nx
                 sta pl,x
                 lda nx + 1
@@ -966,9 +949,6 @@ near_next       dey
                 tay
                 lda colours,y
                 sta col,x
-                lda #0
-                sta sink,x
-                sta entered,x
                 jsr rnd
 .if C128 != 0
                 jsr radio.fit           ; (police.new_car, and the car's driver assistance: dial.asm)
@@ -1085,17 +1065,16 @@ bump_each       ldy dh
                 sta kc
 +               sec                     ; nearer? (8 bits are enough this near)
                 lda ka
-                sbc car.mn
-                sta dl                  ; from where the player's car goes ...
+                sbc car.mo              ; from where the player's car is ...
                 jsr abs8
                 sta ix
                 sec
                 lda ka
-                sbc car.mo              ; ... and from where it is
+                sbc car.mn
+                sta dl                  ; ... and from where it goes
                 jsr abs8
                 cmp ix
-                beq bump_next
-                bcc bump_next
+                bcs bump_next
                 sec
                 lda kc
                 sbc car.oth
@@ -1105,24 +1084,21 @@ bump_each       ldy dh
                 sec
                 sbc car.along,y
                 jsr abs8
-                cmp want
-                beq +
-                bcs ++
-+               lda iy
+                cmp want                ; (the reach + 1)
+                bcs +
+                lda iy
                 sec
                 sbc car.across,y
                 jsr abs8
                 cmp old
-                beq bumped
                 bcc bumped
 +               dey
                 bpl -
 bump_next       inc dh
                 lda dh
                 cmp n_close
-                beq +
-                jmp bump_each
-+               clc
+                bne bump_each
+                clc
                 rts
 bumped          sec
                 rts
@@ -1133,8 +1109,8 @@ abs8            bpl +
                 adc #1
 +               rts
 
-reach_a         .byte 4 + BOX_LONG, 4 + BOX_SHORT       ; lying along the axis moving, or across it
-reach_c         .byte 4 + BOX_SHORT, 4 + BOX_LONG
+reach_a         .byte 4 + BOX_LONG + 1, 4 + BOX_SHORT + 1       ; lying along the axis moving, or across it, + 1
+reach_c         .byte 4 + BOX_SHORT + 1, 4 + BOX_LONG + 1
 
 ; The player's car has run into car X, moving along vel_off: a wreck if that was hard, and a crime harder still.
 ; Out: car.mv = v, for car.spin_hit.
@@ -1266,8 +1242,16 @@ not_shown       inx
 +               stx rot
                 rts
 
-div12           .byte range(104) / 12   ; tile / 12 and tile % 12: which block of the grid, and where in it
-mod12           .byte range(98) % 12
+mod12           .byte range(98) % 12    ; tile % 12: where in a block of the grid it is
+
+; A = X = A / 12 (A a tile, under 128): which block of the grid. Keeps Y.
+div12           ldx #$ff
+                sec
+-               inx
+                sbc #12
+                bcs -
+                txa
+                rts
 road_lo         .byte <(range(9) * 192) ; where each road starts
 road_hi         .byte >(range(9) * 192)
 aim             .byte 0, 4, 8, 12       ; the picture for each direction
