@@ -230,6 +230,7 @@ ready           jsr input.read          ; A = which directions are held
                 jsr honk.update         ; ... Big Honk ...
 .endif
                 jsr status.update       ; ... and the status panel
+                jsr jobs.tick           ; ... and the job's time
 .if CROWD != 0
                 jsr people.update       ; (and the passers-by, in a frame with time to spare)
                 jsr gun.update          ; the bullets, after them
@@ -738,6 +739,7 @@ char_of         lda cam_hi,x
 .if VIEWER == 0
                 .include "car.asm"
                 .include "pickups.asm"
+                .include "jobs.asm"
                 .include "police.asm"   ; (its code is with the code copied up: HIGH_CODE)
                 .include "heli.asm"     ; (in pieces, where there is room)
 .if C128 != 0
@@ -904,6 +906,19 @@ boot_end        = PLAYER_FRAMES
 heli_rows       = boot_end              ; (nothing there for src/title.asm to carry apart)
 .endif
 
+.if VIEWER == 0
+                .virtual $8000          ; (measuring)
+jobs_start
+                .dsection jobs_code
+jobs_c_end
+                .dsection jobs_tick
+jobs_t_end
+                .dsection jobs_show
+jobs_s_end
+                .dsection jobs_data
+jobs_end
+                .endv
+.endif
 ; ---------- variables with no starting value: in the panel's screen, whose rows 0-20 are never shown ----------
                 .virtual PANEL_SCREEN
                 .dsection bss

@@ -19,7 +19,8 @@ job's lines on the message row until the top banners (#187) exist; if it still f
 1. Room: pack the panel's messages (6 bits a character or better), keeping every test green. Check: bytes
    freed per region, `make test` green. **Done (its own PR): C64 freed io_more 26, texts 20, extra_late 99,
    TOP 44; panel e2e 5/5 locally.**
-2. Room: further savings found by survey, until the jobs' estimate fits. Check: measured room.
+2. Room: further savings found by survey, until the jobs' estimate fits. Check: measured room. **Stopped:
+   short by about 700 bytes; reported to the owner (18 December 2026).**
 3. Jobs, delivery: J markers at the five spots, start within 12 px, the two delivery jobs in order (pay, time,
    lap), the drop 650-1300 px away, X there, done within 14 px, the timer and title on row 2, pay into cash,
    done / botched on the message row, fail on time-out, busted or wasted, the arrow. Check: e2e tests.
@@ -128,10 +129,13 @@ handy for the next task on top of that:
 
 ## Next
 
-Merge the packing PR when green. Then step 2: more room. Ideas measured so far: variables can go in sprite
-frames' unused 64th bytes; the J and X can share one sprite frame (never shown together), rewritten at a job's
-start and end; the arrow can be shared (paint shop with heat at the wheel, else the job). Estimate for delivery
-jobs: about 440 bytes of code and 175 of packed text, plus one sprite frame in the video chip's 16K.
+Waiting for the owner. Branch claude/c64-jobs (work in progress, does not assemble: the room checks fail) has
+the jobs written: src/jobs.asm, the pickups carrying five J slots and the X (pickups.ALL), the shared marker
+frame (jobs.letter), the shared arrow (pickups.arrow_round, t_lo/t_hi, s_from), the four messages, the hook in
+police.down_io (jobs.lost) and the tick in main.asm. Measured with the room checks off (main.asm's measuring
+`.virtual $8000`): jobs_code 387 bytes, jobs_tick 143, jobs_show 209, jobs_data 89; the pickups' changes about
+110 more (MORE_CODE and low_more both over), the four messages packed about 115 (the texts 111 over). About
+1050 in all, against about 300 free after the packing (#246) and msg_left out of io_code (48). Untested.
 
 ## Subagent files
 

@@ -1681,7 +1681,7 @@ seized          lda #0
                 ldx #status.MSG_SEIZED
 said_it         stx said
                 jsr calm
-                jmp make_banner
+                jmp jobs.lost           ; (the job lost too, then the banner)
 ; The fine by the heat, 0 to 5, in binary-coded decimal: $100, $100, $250, $500, $750, $1000.
 fine_lo         .byte $00, $00, $50, $00, $50, $00
 fine_hi         .byte $01, $01, $02, $05, $07, $10
