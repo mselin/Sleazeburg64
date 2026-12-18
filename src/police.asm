@@ -361,8 +361,6 @@ far             sec
                 rts
 siren_colours   .byte RED, BLUE
 
-slow_car        .byte 0                 ; on_foot: 1 if the player's car is slow enough to be arrested in
-windowed        .byte 0                 ; 1: an officer at its window this frame
 
 cop             .fill SLOTS, 0          ; 1: this place in the traffic's tables is a police car
 chase_wait      .byte 0                 ; frames before another police car can appear
@@ -741,7 +739,9 @@ shifts          = rd + 2                ; ... the bits it shifts in a row
 glyph_bits      = rd + 3                ; ... and a row of the glyph
 b_left          = rd                    ; backup: how many cars are still to send
                 .virtual panel_end
-rk              .fill 2                 ; rd_near: how near, and the sum
+rk              .fill 2                 ; rd_near: how near, and the sum (shove's, which is done before on_foot)
+slow_car        = rk                    ; on_foot: 1 if the player's car is slow enough to be arrested in
+windowed        = rk + 1                ; ... and 1 with an officer at its window this frame
 first           .byte ?                 ; chasing, shoot_io: the ways that close the gaps, the longer's first
 second          .byte ?
 bullet          .byte ?                 ; shoot_io: the gun's bullet
@@ -1227,14 +1227,33 @@ seat_officer
                 bpl -
                 cpy #OFFICERS
                 bcs none_out
-                ldx #CROWD - 1          ; none free: a passer-by out of sight
--               lda people.officer,x
-                bne +
+                ldx #CROWD - 1          ; none free: a passer-by out of sight (in no part of the window or 12
+-               lda people.officer,x    ; pixels round it)
+                bne next_seat
                 lda people.down,x
-                bne +
-                jsr unseen
+                bne next_seat
+unseen          stx people.who
+                sec
+                lda people.xl,x
+                sbc cam_lo
+                tay
+                lda people.xh,x
+                sbc cam_hi
+                ldx #0
+                jsr people.in_sight
+                bcs out_of_sight
+                ldx people.who
+                sec
+                lda people.yl,x
+                sbc cam_lo + 1
+                tay
+                lda people.yh,x
+                sbc cam_hi + 1
+                ldx #1
+                jsr people.in_sight
+out_of_sight    ldx people.who
                 bcs free_place
-+               dex
+next_seat       dex
                 bpl -
 none_out        rts
 free_place      stx people.who
@@ -1257,8 +1276,22 @@ free_place      stx people.who
                 bne officer_out
                 lda #-2 * BESIDE
                 jsr side_by
-                bne officer_out
-                rts
+                beq none_out
+; The officer stands at people.nx, ny, in place people.who; police car looked is left empty.
+officer_out     jsr people.set_up
+                lda #LIGHT_BLUE
+                sta people.col,x
+                lda #people.COP_PACE
+                sta people.spd,x
+                lda #1
+                sta people.officer,x
+                lda #0
+                sta aim,x               ; (ready to shoot)
+                ldx looked
+                sta traffic.cruise,x
+                lda #2                  ; (empty, not a wreck: its lights stay as they are)
+                sta traffic.wreck,x
+                jmp foot.park           ; (standing)
 
 ; people.nx (X = 0) or ny (X = 2) moved by A, a signed byte; A = the kind of tile there, Z set if a wall. X kept.
 side_by         ldy #0
@@ -1275,43 +1308,6 @@ side_by         ldy #0
                 jsr people.kind
                 ldx reach
                 cmp #WALL
-                rts
-; The officer stands at people.nx, ny, in place people.who; police car looked is left empty.
-officer_out     jsr people.set_up
-                lda #LIGHT_BLUE
-                sta people.col,x
-                lda #people.COP_PACE
-                sta people.spd,x
-                lda #1
-                sta people.officer,x
-                lda #0
-                sta aim,x               ; (ready to shoot)
-                ldx looked
-                sta traffic.cruise,x
-                lda #2                  ; (empty, not a wreck: its lights stay as they are)
-                sta traffic.wreck,x
-                jmp foot.park           ; (standing)
-; Person X: C set if out of sight (in no part of the window or 12 pixels round it). X kept.
-unseen          stx people.who
-                sec
-                lda people.xl,x
-                sbc cam_lo
-                tay
-                lda people.xh,x
-                sbc cam_hi
-                ldx #0
-                jsr people.in_sight
-                bcs +
-                ldx people.who
-                sec
-                lda people.yl,x
-                sbc cam_lo + 1
-                tay
-                lda people.yh,x
-                sbc cam_hi + 1
-                ldx #1
-                jsr people.in_sight
-+               ldx people.who
                 rts
 ; Officer looked shoots (may_shoot, the gate), unless in the water: a bullet, an officer's (gun.own), from
 ; their middle at the gun's speed, the one of eight ways nearest the player's; and the next shot in AIM_MIN to
