@@ -158,31 +158,29 @@ no              clc
 ; COP_CRUISE), the next one due CHASE_GAP frames from now; else a car as traffic, cruising at CRUISE_MIN plus
 ; the byte's low six bits, and on patrol (white) if a fourth random byte is below ON_PATROL. A = the cruising
 ; speed. X kept.
-new_car         sta roll
+new_car         and #63                 ; (the cruising speed as traffic)
+                clc
+                adc #CRUISE_MIN
+                sta roll
                 lda #0
                 sta cop,x
                 sta patrol,x
                 sta lit_on,x            ; (its lights off)
                 lda status.heat
                 beq +
-                lda #1
-                sta cop,x
-                lda #WHITE
-                sta traffic.col,x
+                inc cop,x
                 lda #CHASE_GAP
                 sta chase_wait
                 lda #COP_CRUISE
-                rts
+                sta roll
+                bne painted_white       ; (always)
 +               jsr traffic.rnd         ; a fourth random byte: on patrol below ON_PATROL
                 cmp #ON_PATROL
                 bcs +
                 inc patrol,x            ; (a police car on patrol)
-                lda #WHITE
+painted_white   lda #WHITE
                 sta traffic.col,x
 +               lda roll
-                and #63
-                clc
-                adc #CRUISE_MIN
                 rts
 
 ; traffic.enter, at a crossing, the ways it can go worked out (traffic.ways, traffic.cnt): for car Y, a police
@@ -210,15 +208,16 @@ not_chasing     clc
                 ldx #0                  ; the ways that close them: east or west, south or north
                 lda dxh
                 bpl +
+                jsr negate              ; (X = 0: dx)
                 ldx #2
-                jsr negate_x
 +               stx first
-                ldx #1
+                ldx #2
                 lda dyh
                 bpl +
-                ldx #3
-                jsr negate_y
-+               stx second
+                jsr negate              ; (X = 2: dy)
+                ldx #4
++               dex
+                stx second
                 lda dxl                 ; the longer first: |dx| < |dy|, down first
                 cmp dyl
                 lda dxh
@@ -250,21 +249,14 @@ can_go          ldx #0
                 bne -
 +               clc
 +               rts
-negate_x        sec
+; dx (X = 0) or dy (X = 2) negated. X, Y kept.
+negate          sec
                 lda #0
-                sbc dxl
-                sta dxl
+                sbc dxl,x
+                sta dxl,x
                 lda #0
-                sbc dxh
-                sta dxh
-                rts
-negate_y        sec
-                lda #0
-                sbc dyl
-                sta dyl
-                lda #0
-                sbc dyh
-                sta dyh
+                sbc dxh,x
+                sta dxh,x
                 rts
 
 ; Once a frame, after the traffic has moved: the wait for the next police car, whether one is around, and the
@@ -402,7 +394,7 @@ chase_wait      .byte 0                 ; frames before another police car can a
 around          .byte 0                 ; 1: a police car within NOTICE of the player, this frame
 siren           .byte 0                 ; frames before the border changes colour
 flash           .byte 0                 ; the border's colour: 0 red, 1 blue
-dxl             .byte 0                 ; chase: from the car to the player, across and down
+dxl             .byte 0                 ; chase: from the car to the player, across and down (negate)
 dxh             .byte 0
 dyl             .byte 0
 dyh             .byte 0
@@ -643,10 +635,9 @@ paint_heli      jsr paint_look
                 jmp heli.update
                 .send
                 .section tile_room1
-gate_paint      #io_gate paint_io
 ; (here for room: the police's sections are full)
 pave_wait       .byte 0                 ; frames before driving on the pavement is a crime again
-roll            .byte 0                 ; new_car
+roll            .byte 0                 ; new_car: the cruising speed
 wail            .byte 0                 ; frames into the siren's wail
 tone            .byte 0                 ; what the siren's voice plays: 0 nothing, 1 the low note, 2 the high
                 .send
@@ -660,7 +651,25 @@ respond         lda patrol,x
                 beq gate_join
                 lda #$81
                 sta lit_on,x
-gate_join       #io_gate join_io        ; (gates to under the I/O area: main.asm)
+; The gates to what runs from under the I/O area (main.asm's io_gate, but one for them all): X = which, for
+; io_jump. Flags kept as the io_gate's are but for N, V and Z (no caller reads them).
+gate_join       ldx #0
+                .byte $2c               ; (bit: skips the next ldx)
+gate_shoot      ldx #1
+                .byte $2c
+gate_pave       ldx #2
+                .byte $2c
+gate_paint      ldx #3
+                .byte $2c
+gate_down       ldx #4
+                .byte $2c
+gate_back       ldx #5
+                .byte $2c
+gate_officer    ldx #6
+                php
+                jsr io_open
+                jsr io_jump
+                jmp io_close
 
                 .send
                 .section extra_late     ; (waiting past HIGH_CODE: waiting.asm)
@@ -960,7 +969,6 @@ off_x           ldy #0
                 rts
                 .send
                 .section police_high
-gate_pave       #io_gate pave_io
 ; Once a frame with heat, or on the pavement (watch): driving on it faster than PAVE_FAST either way, the police
 ; around or a patrol car near, is a crime (pave_io), no sooner than PAVE_AGAIN frames after the last.
 pave_look       lda pave_wait
@@ -1134,7 +1142,7 @@ fresh_city      ldx #START_BYTES - 1
   .endif
                 dex
                 bpl -
-                jmp awake               ; (out of it, at the hospital: places + 9)
+                jmp awake               ; (out of it, at the hospital: places + 10)
 WAKE_CAR_X      = HOSPITAL_X + 40
                 .cerror car.colour - car.pos_x != 13, "fresh_city expects the car's bytes in a row"
   .if WITH_HONK
@@ -1165,10 +1173,6 @@ add_flat        inc status.cam_flat
                 jmp status.add_heat
                 .send
 .endif
-
-                .section police_extra   ; (where there is room: waiting.asm)
-gate_shoot      #io_gate shoot_io       ; (a gate, as those in low_more)
-                .send
 
                 .section tile_room6     ; (where there is room: main.asm)
                 .send
@@ -1278,15 +1282,14 @@ officer_out     jsr people.set_up
                 sta people.col,x
                 lda #people.COP_PACE
                 sta people.spd,x
-                lda #0
-                sta aim,x               ; (ready to shoot)
                 lda #1
                 sta people.officer,x
+                lda #0
+                sta aim,x               ; (ready to shoot)
                 ldx looked
+                sta traffic.cruise,x
                 lda #2                  ; (empty, not a wreck: its lights stay as they are)
                 sta traffic.wreck,x
-                lda #0
-                sta traffic.cruise,x
                 jmp foot.park           ; (standing)
 ; Person X: C set if out of sight (in no part of the window or 12 pixels round it). X kept.
 unseen          stx people.who
@@ -1364,25 +1367,33 @@ no_shot         rts
                 sta dyh
                 sta second              ; (the signs, kept)
                 bpl +
-                jsr negate_y
+                ldx #2
+                jsr negate
 +               lda dxh
                 sta first
                 bpl +
-                jsr negate_x
-+               lda dyl                 ; |dx| over twice |dy|: across
+                ldx #0
+                jsr negate
++               lda dyl                 ; |dx| over twice |dy|: across, east (0) or west (4)
                 asl
                 bcs +
                 cmp dxl
                 bcs +
                 ldy #0
-                beq across
-+               lda dxl                 ; |dy| over twice |dx|: down
+                lda first
+                bcc signed              ; (always)
++               lda dxl                 ; |dy| over twice |dx|: down, south (2) or north (6)
                 asl
                 bcs +
                 cmp dyl
                 bcs +
                 ldy #2
-                bne down
+                lda second
+signed          bpl aimed
+                tya
+                ora #4
+                tay
+                bne aimed               ; (always)
 +               ldy #1                  ; else a diagonal
                 lda first
                 bpl +
@@ -1392,14 +1403,6 @@ no_shot         rts
                 tya
                 eor #6                  ; (1 to 7, 3 to 5)
                 tay
-                bne aimed
-across          lda first
-                bpl aimed
-                ldy #4
-                bne aimed
-down            lda second
-                bpl aimed
-                ldy #6
 aimed           ldx bullet
                 jsr gun.set_v
                 jsr people.rnd          ; the next shot
@@ -1457,16 +1460,14 @@ paint_io        lda #PAINT_AGAIN
                 lda stolen              ; (a police car stays one)
                 bne painted
                 jsr people.rnd
-                and #7
+-               and #7
                 tax
                 lda traffic.colours,x
-                cmp car.colour          ; (a new colour: not the one it has)
-                bne +
+                cmp car.colour          ; (a new colour: not the one it has, else the next, the colours being
+                bne +                   ; all different)
                 inx
                 txa
-                and #7
-                tax
-                lda traffic.colours,x
+                bcs -                   ; (always)
 +               sta car.colour
 painted         ldx #status.MSG_PAINTED
                 jmp status.say
@@ -1474,8 +1475,7 @@ painted         ldx #status.MSG_PAINTED
 join_io         ldx looked
                 lda #1
                 sta cop,x
-                lda #0
-                sta patrol,x
+                lsr patrol,x            ; (1 or 0: now 0)
                 lda #COP_CRUISE
                 sta traffic.cruise,x
                 rts
@@ -1526,7 +1526,7 @@ step_out        lda foot.on
 awake           jsr step_out
                 ldx #status.MSG_WAKE
                 stx said
-billed          ldy #9
+billed          ldy #10
                 ldx said
                 jmp put_at
 ; In jail, after fire, a new game in a fresh city, as a game starts (back_io): busted (out of the car, which
@@ -1591,29 +1591,24 @@ back_io         lda #<input.read
 busted_io       jsr step_out            ; (out of the car, if in one)
 station_at      ldy #0                  ; and on foot at the police station, the window there
                 ldx #status.MSG_BUSTED
-; On foot at place Y of places (0 the police station, 9 the hospital), the window there; message X.
+; On foot at place Y of places (0 the police station, 10 the hospital), the window there; message X.
 put_at          stx said
-                lda #0                  ; (a fraction of a pixel across: none)
-                sta foot.pos
                 ldx #0
 -               lda places,y
-                sta foot.pos + 1,x
-                iny
-                inx
-                cpx #5
-                bne -
-                ldx #0
--               lda places,y
-                sta cam_lo,x
-                iny
-                inx
                 cpx #4
+                bcs +
+                sta cam_lo,x
+                bcc ++                  ; (always)
++               sta foot.pos - 4,x
++               iny
+                inx
+                cpx #10
                 bne -
                 jsr foot.at_foot        ; (and where the window follows them to, this frame too)
                 ldx said
                 jmp status.say
-place           .function px, py        ; pos + 1 to + 5 (pos + 3, a fraction: 0), then cam_lo to cam_hi + 1
-                .endf (<px, >px, 0, <py, >py, <(px - CENTRE_X), <(py - CENTRE_Y), >(px - CENTRE_X), >(py - CENTRE_Y))
+place           .function px, py        ; cam_lo to cam_hi + 1, then pos to + 5 (pos and pos + 3, fractions: 0)
+                .endf (<(px - CENTRE_X), <(py - CENTRE_Y), >(px - CENTRE_X), >(py - CENTRE_Y), 0, <px, >px, 0, <py, >py)
 places          .byte place(STATION_X, STATION_Y), place(HOSPITAL_X, HOSPITAL_Y)
                 .cerror cam_hi - cam_lo != 2, "put_at expects cam_hi two bytes after cam_lo"
 said            .byte 0
@@ -1695,14 +1690,6 @@ honk_start      .byte 0, <HONK_START_X, >HONK_START_X, 0, <HONK_START_Y, >HONK_S
 car_start       .byte 0, <WAKE_CAR_X, >WAKE_CAR_X, 0, <HOSPITAL_Y, >HOSPITAL_Y, 0, 0, 0, 0, 0, 0, 1, LIGHT_BLUE
                 .send
 
-                .section police_high    ; (where there is room: waiting.asm)
-gate_down       #io_gate down_io
-gate_back       #io_gate back_io
-                .send
-                .section low_code       ; (where there is room: main.asm)
-; The gates to what runs from under the I/O area (seat_officer, busted_io).
-gate_officer    #io_gate seat_officer
-                .send
 ; The two halves of every gate but the fast one (io_gate, main.asm): the caller has pushed the flags.
 io_open_code    .segment                ; (a macro whose labels are police's own)
 io_open         sei
@@ -1991,6 +1978,15 @@ banner_colour   .byte ?                 ; ... and their colour
                 .send
 
                 .section io_more        ; (under the I/O area too: main.asm)
+; The gates' (gate_join and on), with all RAM in: on to target X.
+io_jump         lda io_hi,x
+                pha
+                lda io_lo,x
+                pha
+                rts
+io_targets      = (join_io, shoot_io, pave_io, paint_io, down_io, back_io, seat_officer)
+io_lo           .byte <(io_targets - 1)
+io_hi           .byte >(io_targets - 1)
 ; The banner (down_io): the title, BUSTED in light blue or FLATLINED in red, in letters twice the font's size,
 ; made into sprites 24 pixels wide in the screen not shown (nothing scrolls in the pause: video.ahead does not
 ; run), centred; and across the screen shown, the band: its rows blank, the reason in the middle ones.
