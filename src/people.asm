@@ -265,7 +265,7 @@ held_up         ldx who
                 dec stall,x             ; standing
                 rts
 +               lda aside,x              ; which way round: decided once
-                bne ++
+                bne go_round
                 lda way,x
                 and #1
                 bne +
@@ -275,19 +275,17 @@ held_up         ldx who
                 lda yh,x
                 sbc by + 1
                 lda #1 + 1
-                bcs side_set
-                lda #3 + 1
-                bne side_set
+                bne ++                  ; (always)
 +               sec                     ; going up or down: right if they are no further left, else left
                 lda xl,x
                 sbc bx
                 lda xh,x
                 sbc bx + 1
                 lda #0 + 1
-                bcs side_set
-                lda #2 + 1
++               bcs side_set
+                adc #2                  ; (C clear) the other way: up, or left
 side_set        sta aside,x
-+               sec
+go_round        sec
                 sbc #1
                 ldy #TREAD
                 jsr ahead
@@ -524,10 +522,8 @@ arrive           lda status.heat         ; (with heat, nobody new: the places ar
                 bpl -
                 rts
 +               stx who
-                jsr rnd                 ; 2 * (random - 128) from the player each way
-                ldx #0
+                ldx #0                  ; 2 * (random - 128) from the player each way
                 jsr offset
-                jsr rnd
                 ldx #2
                 jsr offset
                 sec                     ; out of sight: not within 12 pixels of the window
@@ -607,8 +603,9 @@ set_up          ldx who                 ; in the middle of its tile
                 sta wait,x
                 sta on,x
 nobody          rts
-; nx (X = 0) or ny (X = 2) = the player's position + 2 * (A - 128).
-offset          asl                     ; 2 * A - 256: the low byte, and the high, $ff or (with A over 127) 0
+; nx (X = 0) or ny (X = 2) = the player's position + 2 * (r - 128), r a random byte.
+offset          jsr rnd                 ; (which keeps X)
+                asl                     ; 2 * A - 256: the low byte, and the high, $ff or (with A over 127) 0
                 sta first
                 lda #$ff
                 adc #0
@@ -631,20 +628,16 @@ in_sight        sta first
                 lda first
                 adc #0                  ; (below -12 it is a big number: out of sight)
                 bne +
-                cpx #0                  ; under 256: across, in sight; down, if under VIEW_H + 24
-                beq seen
+                cpx #1                  ; under 256: across, in sight (C clear); down, if under VIEW_H + 24
+                bcc sight_done
                 cpy #VIEW_H + 24
                 rts
 +               cmp #1
-                bne unseen
+                bne sight_done          ; (C set: 512 or more)
                 cpx #0
-                bne unseen
+                bne sight_done          ; (C set)
                 cpy #<(VIEW_W + 24)     ; across, 256 to VIEW_W + 23
-                rts
-seen            clc
-                rts
-unseen          sec
-                rts
+sight_done      rts
                 .send
                 .section tile_room2     ; (where there is room: main.asm; people_high was full)
 shirts          .byte PURPLE, ORANGE, CYAN, RED, LIGHT_RED, BROWN, GREEN, WHITE
@@ -1201,9 +1194,8 @@ under           ldx who
                 sta qy
                 lda yh,x
                 sta qy + 1
-                lda body_x
-                ldy body_y
-                jsr in_body
+                lda body_x              ; (body_y as it is)
+                jsr in_lim
                 php                     ; and the point back, for the next car
                 jsr q_is_n
                 plp
@@ -1211,7 +1203,7 @@ under           ldx who
 ; C clear if qx, qy is within A across and Y down of bx, by.
 in_body         sta body_x
                 sty body_y
-                sta lim
+in_lim          sta lim
                 sec
                 lda qx
                 sbc bx
@@ -1279,8 +1271,8 @@ next_one        dex
 +               rts
 knock           lda #DOWN_TIME
                 sta down,x
-                ldy status.knife
-                lda ko_of,y             ; knocked down by a punch; killed by the knife
+                lda status.knife        ; knocked down by a punch (ko 1); killed by the knife (0)
+                eor #1
                 sta ko,x
 .if ITEMS != 0
                 bne +
@@ -1339,7 +1331,6 @@ heat_for        tay
                 tax
                 rts
 wait_of         .byte PUNCH_WAIT, STAB_WAIT
-ko_of           .byte 1, 0
 heat_of         .byte 2 * 3, 2 * 6
 ; cx, cy = the player's position + A across and try down, signed bytes (punch, gun.fire).
 nudge_both      ldy #0
@@ -1388,8 +1379,7 @@ got_up          lda ko,x
                 sta on,x
                 sec
                 rts
-+               lda #0
-                sta ko,x
++               dec ko,x                ; (1 to 0)
                 lda #FLEE_TURNS
                 sta flee,x
                 clc

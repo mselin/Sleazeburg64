@@ -493,18 +493,19 @@ out_here        lda #0
                 and #7
                 sta face
                 ldx slot                ; the car stays where it is, with no driver
-                lda car.pos_x
+                ldy #0
+-               lda car.pos_x,y         ; (fraction, pixel low and high: traffic.pf, pl, ph)
                 sta traffic.pf,x
-                lda car.pos_x + 1
-                sta traffic.pl,x
-                lda car.pos_x + 2
-                sta traffic.ph,x
-                lda car.pos_y
+                lda car.pos_y,y
                 sta traffic.pf + N1,x
-                lda car.pos_y + 1
-                sta traffic.pl + N1,x
-                lda car.pos_y + 2
-                sta traffic.ph + N1,x
+                txa
+                clc
+                adc #traffic.pl - traffic.pf
+                tax
+                iny
+                cpy #3
+                bne -
+                ldx slot
                 lda k
                 sta traffic.face,x
                 clc                     ; lying along whichever axis is nearer, for what runs into it
@@ -644,6 +645,7 @@ beyond_x
                 .for i := 0, i < 16, i += 1
                 .char int(round(18 * cos(i * pi / 8)))
                 .next
+                .cerror traffic.ph - traffic.pl != traffic.pl - traffic.pf, "out_here and taken expect pf, pl, ph evenly apart"
                 .cerror beside_x - beside_y != 4 || beyond_x - beyond_y != 4, "leave expects each y table 4 bytes before its x"
                                 .section io_code        ; (under the I/O area, through the gate: main.asm)
 ; Car X of the traffic's tables becomes the player's: heat 4, if it is taken from its driver (one driving: a car
@@ -660,18 +662,22 @@ take_io         lda traffic.cruise,x
 +               jsr status.heat_a
                 pla
                 tax
-taken           lda traffic.pf,x
-                sta car.pos_x
-                lda traffic.pl,x
-                sta car.pos_x + 1
-                lda traffic.ph,x
-                sta car.pos_x + 2
+taken           txa
+                pha
+                ldy #0
+-               lda traffic.pf,x        ; (fraction, pixel low and high: traffic.pf, pl, ph)
+                sta car.pos_x,y
                 lda traffic.pf + N1,x
-                sta car.pos_y
-                lda traffic.pl + N1,x
-                sta car.pos_y + 1
-                lda traffic.ph + N1,x
-                sta car.pos_y + 2
+                sta car.pos_y,y
+                txa
+                clc
+                adc #traffic.pl - traffic.pf
+                tax
+                iny
+                cpy #3
+                bne -
+                pla
+                tax
                 lda traffic.face,x      ; facing as its picture does
                 asl
                 asl
