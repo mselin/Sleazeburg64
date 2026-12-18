@@ -52,9 +52,11 @@ export class Player {
   step(bits, traffic, busy = false, people = null) {
     if (this.arm) this.arm--;
     const fire = bits & 16 ? 1 : 0;
-    const press = fire && !this.fireWas; // just pressed
+    const pressed = fire && !this.fireWas; // just pressed
+    // Pressed in a frame of colour memory: as if pressed in the next, which never is one (#205).
+    const press = pressed && !busy;
     const use = press && !(bits & 15); // with the stick centred
-    this.fireWas = fire;
+    this.fireWas = pressed && busy ? 0 : fire;
     if (this.on) {
       this.walk(bits);
       if (use) this.enter(traffic);
