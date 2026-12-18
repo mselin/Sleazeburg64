@@ -105,31 +105,6 @@ STATION_Y       = (2 * 12 + 2) * 16 + 8
 
 
                 .section police_high
-; C clear if a police car with an officer at the wheel (unit) is within NOTICE either way of people.cx, cy
-; (officer_down).
-at_wheel        ldx #SLOTS - 1
-each_car        stx looked
-                jsr unit
-                bcs next_car
-                jsr off_x
-                bcs next_car
-                jsr off_y
-                bcc +
-next_car        ldx looked
-                dex
-                bpl each_car
-+               rts
-; Every police car with an officer at the wheel chases the player (officer_down): one on patrol answers the
-; call (respond).
-all_units       ldx #SLOTS - 1
--               stx looked
-                jsr unit
-                bcs +
-                jsr respond
-+               ldx looked
-                dex
-                bpl -
-                rts
 ; traffic.try_spawn, before anything else: C set if a car may appear. With no heat, any car; with heat, only a
 ; police car, when one is due: the wait over, and fewer than the heat of them about.
 allowed         lda status.heat
@@ -637,7 +612,7 @@ tone            .byte 0                 ; what the siren's voice plays: 0 nothin
                 .send
 
                 .section police_extra   ; (where there is room: waiting.asm)
-; Police car X (looked), with an officer at the wheel, sent by a radio call (backup, all_units): one on patrol
+; Police car X (looked), with an officer at the wheel, sent by a radio call (backup, officer_down): one on patrol
 ; answers it, its lights and siren on at once and marked as answering (lit_on bit 7: heard from twice as far,
 ; hear), till they go off (lit_switch, lit_shade) or the player takes it (take_cop); then, like one chasing
 ; already, it chases (join_io).
@@ -764,8 +739,7 @@ column          = rd                    ; make_banner: the title's column
 columns         = rd + 1                ; ... how many
 shifts          = rd + 2                ; ... the bits it shifts in a row
 glyph_bits      = rd + 3                ; ... and a row of the glyph
-b_officer       = rd                    ; backup: the officer calling ...
-b_left          = rd + 1                ; ... and how many cars are still to send
+b_left          = rd                    ; backup: how many cars are still to send
                 .virtual panel_end
 rk              .fill 2                 ; rd_near: how near, and the sum
 first           .byte ?                 ; chasing, shoot_io: the ways that close the gaps, the longer's first
@@ -937,8 +911,18 @@ officer_down    txa
                 bcc seen
 +               dex
                 bpl -
-                jsr at_wheel            ; or one at the wheel
-                bcs not_seen
+                ldx #SLOTS - 1          ; or a police car with an officer at the wheel (unit) within NOTICE either
+each_car        stx looked              ; way of people.cx, cy
+                jsr unit
+                bcs next_car
+                jsr off_x
+                bcs next_car
+                jsr off_y
+                bcc seen
+next_car        ldx looked
+                dex
+                bpl each_car
+                bmi not_seen            ; (always)
 seen            lda status.heat         ; at least 3, with the 28 added already (one rise more at most)
                 cmp #3
                 bcs +
@@ -950,7 +934,14 @@ seen            lda status.heat         ; at least 3, with the 28 added already 
 .else
                 jsr status.add_heat
 .endif
-+               jsr all_units
++               ldx #SLOTS - 1          ; every police car with an officer at the wheel chases the player: one on
+-               stx looked              ; patrol answers the call (respond)
+                jsr unit
+                bcs +
+                jsr respond
++               ldx looked
+                dex
+                bpl -
                 ldx #status.MSG_DOWN    ; (said over what the rise said)
                 jsr status.say
 not_seen        pla
@@ -1263,15 +1254,13 @@ free_place      stx people.who
                 tax                     ; 0: nx, 2: ny
                 lda #BESIDE
                 jsr side_by
-                cmp #WALL
                 bne officer_out
                 lda #-2 * BESIDE
                 jsr side_by
-                cmp #WALL
                 bne officer_out
                 rts
 
-; people.nx (X = 0) or ny (X = 2) moved by A, a signed byte; A = the kind of tile there. X kept.
+; people.nx (X = 0) or ny (X = 2) moved by A, a signed byte; A = the kind of tile there, Z set if a wall. X kept.
 side_by         ldy #0
                 cmp #$80
                 bcc +
@@ -1285,6 +1274,7 @@ side_by         ldy #0
                 stx reach               ; (spare)
                 jsr people.kind
                 ldx reach
+                cmp #WALL
                 rts
 ; The officer stands at people.nx, ny, in place people.who; police car looked is left empty.
 officer_out     jsr people.set_up
@@ -1327,14 +1317,13 @@ unseen          stx people.who
 ; their middle at the gun's speed, the one of eight ways nearest the player's; and the next shot in AIM_MIN to
 ; AIM_MIN + 31 frames. With all the gun's bullets flying, no shot yet.
 shoot_io        ldx looked
-                lda people.xl,x
-                sta car.px
-                lda people.xh,x
-                sta car.px + 1
-                lda people.yl,x
-                sta car.py
-                lda people.yh,x
-                sta car.py + 1
+                jsr people.at_person    ; (where they are: people.cx, cy, for car.px, py)
+                ldx #3
+-               lda people.cx,x
+                sta car.px,x
+                dex
+                bpl -
+                .cerror people.cy - people.cx != 2 || car.py - car.px != 2, "shoot_io copies cx, cy to px, py"
                 jsr car.kind_at
                 cmp #WATER_KIND
                 beq no_shot
@@ -1484,12 +1473,6 @@ join_io         ldx looked
                 lda #COP_CRUISE
                 sta traffic.cruise,x
                 rts
-; Carry clear with less than the hospital's bill.
-cant_pay        lda status.money + 1
-                cmp #>BILL
-                lda status.money + 2    ; (and set with any thousands: + $ff)
-                adc #$ff
-                rts
 ; With at least A hundred dollars (binary-coded decimal), that much less, and carry set; else carry clear.
 spend           sta less + 1
                 sed
@@ -1624,26 +1607,6 @@ cool_off        lda #0
                 jsr status.level_at     ; (A = 1)
                 sta status.changed
                 rts
-; Busted or wasted: the police go, and the heat, and the counts to an arrest.
-calm            lda #0
-                sta boxed_for
-                ldx #SLOTS - 1          ; the police cars ...
--               lda cop,x
-                beq +
-                lda #0
-                sta cop,x
-                sta traffic.on,x
-+               dex
-                bpl -
-                jsr cool_off            ; ... and the heat
-                ldx #CROWD - 1          ; and the officers on foot
--               lda people.officer,x
-                beq +
-                lda #0
-                sta people.on,x
-+               dex
-                bpl -
-                jmp heli.gone           ; and the helicopter
 ; Going down (go_down, the gate), busted or wasted. Busted, or wasted with less than the hospital's bill: the
 ; fine, by the heat; with less than that, jail, with no money (down_kind 2: the game is over). The police take the
 ; weapons (busted, always; wasted, with the police about, a patrol car near, or shot by an officer); the police
@@ -1651,7 +1614,10 @@ calm            lda #0
 down_io         ldx #status.MSG_WASTED
                 lda down_kind
                 beq fined
-                jsr cant_pay            ; (wasted with less than the bill: as busted)
+cant_pay        lda status.money + 1    ; (wasted with less than the bill: as busted; C clear with less, and
+                cmp #>BILL              ; set with any thousands: + $ff)
+                lda status.money + 2
+                adc #$ff
                 bcc fined
                 lda around
                 ora patrol_near
@@ -1684,7 +1650,25 @@ seized          lda #0
                 sta status.knife
                 ldx #status.MSG_SEIZED
 said_it         stx said
-                jsr calm
+; Busted or wasted: the police go, and the heat, and the counts to an arrest. (A = 0)
+calm            sta boxed_for
+                ldx #SLOTS - 1          ; the police cars ...
+-               lda cop,x
+                beq +
+                lda #0
+                sta cop,x
+                sta traffic.on,x
++               dex
+                bpl -
+                jsr cool_off            ; ... and the heat
+                ldx #CROWD - 1          ; and the officers on foot
+-               lda people.officer,x
+                beq +
+                lda #0
+                sta people.on,x
++               dex
+                bpl -
+                jsr heli.gone           ; and the helicopter
                 jmp make_banner
 ; The fine by the heat, 0 to 5, in binary-coded decimal: $100, $100, $250, $500, $750, $1000.
 fine_lo         .byte $00, $00, $50, $00, $50, $00
@@ -1829,8 +1813,8 @@ backup          lda #1
                 lda backup_wait
                 ora backup_wait + 1
                 bne b_out
-                lda looked
-                sta b_officer
+                lda looked              ; (the officer calling, kept)
+                pha
                 lda #BACKUP_CARS
                 sta b_left
                 ldx #SLOTS - 1
@@ -1845,7 +1829,7 @@ b_each          stx looked
 b_next          ldx looked
                 dex
                 bpl b_each
-+               lda b_officer
++               pla
                 sta looked
                 lda b_left
                 cmp #BACKUP_CARS
