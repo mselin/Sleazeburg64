@@ -80,23 +80,20 @@ fire_io         lda people.punch_left
                 lda #$80                ; its middle: half a pixel in
                 sta xf,x
                 sta yf,x
-                lda from_x,y
-                jsr signed
-                clc
-                adc foot.pos + 1
-                sta xl,x
-                lda high
-                adc foot.pos + 2
-                sta xh,x
-                lda from_y,y
-                jsr signed
-                clc
-                adc foot.pos + 4
-                sta yl,x
-                lda high
-                adc foot.pos + 5
-                sta yh,x
                 jsr set_v
+                lda from_y,y            ; where: from the player's middle (people.cx, cy)
+                sta people.try
+                lda from_x,y
+                jsr people.nudge_both
+                ldx who
+                lda people.cx
+                sta xl,x
+                lda people.cx + 1
+                sta xh,x
+                lda people.cy
+                sta yl,x
+                lda people.cy + 1
+                sta yh,x
 scare           lda #0                  ; anyone within SCARE_SHOT of the player runs
                 sta people.try
                 jsr people.nudge_both   ; (people.cx, cy: where the player is)
@@ -106,15 +103,6 @@ scare           lda #0                  ; anyone within SCARE_SHOT of the player
                 lda #2 * 3 / 2          ; 1.5 heat (in halves)
                 jmp status.heat_a
                 .send
-
-; A = a signed byte; high = its high byte, $ff or 0.
-signed          ldx #0
-                cmp #0
-                bpl +
-                dex
-+               stx high
-                ldx who
-                rts
 
 ; Once a frame, after the passers-by: each bullet flies on, and is spent on what it hits.
 update          ldx #BULLETS - 1
@@ -277,7 +265,6 @@ ticks           .fill BULLETS, 0        ; frames left; OFF: none
 bullet_who      .segment                ; (a macro whose labels are gun's own)
 own             .fill BULLETS, 0        ; 1: an officer's (police.shoot_io), which hits only the player
 who             .byte 0
-high             .byte 0
                 .endm
 .if C128 != 0
                 .section low_code       ; (where there is room: main.asm)

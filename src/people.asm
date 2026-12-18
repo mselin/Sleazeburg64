@@ -115,7 +115,7 @@ rnd             lda seed
 
 ; Once a pass, after the window has moved: in a frame with time to spare, a new face, and everyone walks.
 update          lda busy                ; (the cheaper test first: a frame of colour memory is the busiest)
-                bne ++
+                bne idle
                 jsr screen_moves
                 bcc quiet
                 dec by_turns            ; a frame that moves the screen: one of them, by turns, goes if far off,
@@ -834,36 +834,14 @@ push_io         lda chasing
                 cmp #$82
                 beq +
                 jsr points              ; (chasing $81 to $82)
-+               stx who
-                sec
-                lda xl,x
-                sbc car.pos_x + 1
-                sta d
-                lda xh,x
-                sbc car.pos_x + 2
-                ldy #15
-                sty lim
-                jsr within              ; within 15 across?
++               jsr near_car            ; within 15 across?
                 bcs no_push             ; (X as it was)
-                lda d
-                sbc #15 - 1             ; (the carry is clear)
-                sta dx
-                sec
-                lda yl,x
-                sbc car.pos_y + 1
-                sta dy
                 lda #<PUSH_LONG         ; along: dx cos + dy sin, from -PUSH_LONG
                 sta sum
                 lda #>PUSH_LONG
                 sta sum + 1
-                ldx car_way
-                lda turns + 4,x
-                ldx dx
-                jsr term
-                ldx car_way
-                lda turns,x
-                ldx dy
-                jsr term
+                ldy #0
+                jsr uv
                 lda sum
                 cmp #<(2 * PUSH_LONG + 1)
                 lda sum + 1
@@ -873,14 +851,9 @@ push_io         lda chasing
                 sta sum
                 lda #0
                 sta sum + 1
-                ldx car_way
-                lda turns + 8,x
-                ldx dx
-                jsr term
-                ldx car_way
-                lda turns + 4,x
-                ldx dy
-                jsr pixels
+                ldy #2
+                jsr uv
+                jsr in_pixels
                 sta across
                 clc
                 adc #PUSH_OUT - 1
@@ -977,7 +950,7 @@ moved           tya
                 rts
 ; A = the high byte of 4 * (sum + A * X): (sum + A * X) / 64, rounded down (term).
 pixels          jsr term
-                asl sum
+in_pixels       asl sum                 ; (or of sum alone)
                 rol sum + 1
                 asl sum
                 rol sum + 1
@@ -997,38 +970,15 @@ struck          lda chasing
                 cmp #2
                 beq +
                 jsr points
-+               stx who
-                sec
-                lda xl,x
-                sbc car.pos_x + 1
-                sta d
-                lda xh,x
-                sbc car.pos_x + 2
-                ldy #15
-                sty lim
-                jsr within              ; within 15 across?
++               jsr near_car            ; within 15 across?
                 bcs missed
-                lda d
-                sbc #15 - 1             ; (the carry is clear)
-                sta dx
-                sec
-                lda yl,x
-                sbc car.pos_y + 1
-                sta dy
                 ldy #2                  ; across, then along
 axis            sty of_axis
                 lda reach_of,y          ; the sum of the two products, from the reach on
                 sta sum
                 lda reach_of + 1,y
                 sta sum + 1
-                jsr axis_at             ; dx times cos, or -sin across
-                lda turns + 4,x
-                ldx dx
-                jsr term
-                jsr axis_at             ; dy times sin, or cos across
-                lda turns,x
-                ldx dy
-                jsr term
+                jsr uv
                 ldy of_axis
                 lda sum                 ; within twice the reach
                 cmp width_of,y
@@ -1040,12 +990,42 @@ axis            sty of_axis
                 bpl axis
 missed          ldx who
                 rts
-; X = car_way, and 4 more across (sin k = cos (k - 4) = turns + k, and -sin k = sin (k + 8)).
-axis_at         lda of_axis
+; sum += dx cos + dy sin along the car (Y = 0), or dx (-sin) + dy cos across it (Y = 2): from turns, at car_way
+; and 4 more across (sin k = cos (k - 4) = turns + k, and -sin k = sin (k + 8)).
+uv              tya
                 asl
                 adc car_way             ; (the carry is clear)
                 tax
-                rts
+                sta uv_at + 1
+                lda turns + 4,x         ; dx times cos, or -sin across
+                ldx dx
+                jsr term
+uv_at           ldx #0                  ; (the same place: above)
+                lda turns,x             ; dy times sin, or cos across
+                ldx dy
+                jmp term
+; C clear if person X is within 15 pixels of the car's middle across (struck, push_io: show has them within 15
+; down), with dx and dy from it to them. who = X, and X kept.
+near_car        stx who
+                sec
+                lda xl,x
+                sbc car.pos_x + 1
+                sta d
+                lda xh,x
+                sbc car.pos_x + 2
+                ldy #15
+                sty lim
+                jsr within
+                bcs +
+                lda d
+                sbc #15 - 1             ; (the carry is clear)
+                sta dx
+                sec
+                lda yl,x
+                sbc car.pos_y + 1
+                sta dy
+                clc
++               rts
 reach_of        .word BODY_LONG, BODY_SHORT
 width_of        .word 2 * BODY_LONG + 1, 2 * BODY_SHORT + 1
 ; sum += A * X, signed bytes with |A + X| and |A - X| below 128: (A + X)^2 / 4 - (A - X)^2 / 4 from the

@@ -66,8 +66,6 @@ arm             .byte ?                 ; frames left with the arm out, after a 
 stuck           .byte ?                 ; walk: inside a wall
 amount          .word ?                 ; walk: how far along an axis this frame
 next            .fill 3                 ; walk: where that would put them on the axis
-tx              .word ?                 ; blocked: the point to try, in pixels
-ty              .word ?
 row0            .byte ?                 ; blocked: the map rows of its north and south corners
 row1            .byte ?
 best            .byte ?                 ; enter: the nearest car, and how near
@@ -78,6 +76,8 @@ sinking         .byte ?                 ; leave: 1 when the car is left because 
 k               .byte ?
 try             .byte ?
                 .send
+tx              = car.px                ; blocked: the point to try, in pixels (in zero page: car.kind_at's)
+ty              = car.py
 
 ; After video.init, which fills where the variables are with spaces. Also the two colours every multicolour
 ; sprite shares: black for outlines, hair and Big Honk's shades, yellow for the player's jacket and his beak and
@@ -181,14 +181,7 @@ at_foot         lda pos + 1
                 .send
 
 ; A frame on foot.
-walk            lda pos + 1             ; in the water?
-                sta car.px
-                lda pos + 2
-                sta car.px + 1
-                lda pos + 4
-                sta car.py
-                lda pos + 5
-                sta car.py + 1
+walk            jsr here                ; in the water? (tx, ty are car.px, py, which kind_at keeps)
                 jsr car.kind_at
                 ldx #0
                 cmp #WATER_KIND
@@ -221,8 +214,7 @@ walk            lda pos + 1             ; in the water?
                 sta amount
                 lda amount_hi,x
                 sta amount + 1
-                jsr here
-                jsr blocked
+                jsr blocked             ; (tx, ty: where they are, from the start)
                 lda #0
                 rol
                 sta stuck
@@ -457,7 +449,8 @@ no              rts
                 sta k
                 ldy #0
 spot            sty try
-                lda k                   ; to its right, its left, behind it, in front of it
+                jsr car.here            ; tx, ty: the car's middle (car.px, py), ...
+                lda k                   ; ... to its right, its left, behind it, in front of it
                 clc
                 adc turned,y
                 and #15
@@ -468,26 +461,11 @@ spot            sty try
                 lda beside_y,x
                 pha
                 lda beside_x,x
-                ldy #0                  ; the car's middle moved by that
-                cmp #0
-                bpl +
-                dey
-+               clc
-                adc car.pos_x + 1
-                sta tx
-                tya
-                adc car.pos_x + 2
-                sta tx + 1
-                ldy #0
+                ldx #0                  ; ... moved by that
+                jsr water.nudge
                 pla
-                bpl +
-                dey
-+               clc
-                adc car.pos_y + 1
-                sta ty
-                tya
-                adc car.pos_y + 2
-                sta ty + 1
+                ldx #2
+                jsr water.nudge
                 jsr blocked
                 bcc out_here
                 ldy try
