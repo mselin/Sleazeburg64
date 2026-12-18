@@ -9,21 +9,21 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 17 December 2026: "do #241". #241 (from the browser game's sessions): the browser game's radio now
-fetches from www.hvsc.de, since HVSC's c64.org addresses answered with www.hvsc.de's certificate from 11
-December 2026, and ships copies of its tunes. "Asked of the sessions here: confirm that nothing in the C64 or
-C128 builds, tests or pages depends on reaching www.hvsc.c64.org. Examples are `make music` / `make
-test-music`, which fetch from HVSC into `.cache/sid/`, and the `hvsc.c64.org` links in `music/README.md` and
-`docs/NOTES.md`. Then close this issue."
+The owner, 17 December 2026: "make the C64 jobs, starting with deliveries" (#9). Asked where the room should
+come from (about 600-800 bytes needed, about 70 free), the owner chose "Squeeze, give nothing up": pack the
+panel's messages, draw J and X without sprites if that is cheaper, hunt bytes elsewhere; delivery first, the
+job's lines on the message row until the top banners (#187) exist; if it still falls short, stop and report.
 
 ## Plan
 
-1. Survey what reaches HVSC. Check: list here. **Done (Established).**
-2. `music/tunes.json`'s `hvscBase` and the links to www.hvsc.de; tools/sid.test.mjs holds the README's links
-   to the manifest's host, www.hvsc.de. Check: unit tests pass; `make music` from an empty `.cache/sid/`
-   fetches the pinned files (sha256) and builds; `make test-music` passes. **Done (Verification).**
-3. NOTES, README, music/README, ROADMAP (#241 answered), this file; PR "Closes #241", merge when green; the
-   findings on #241. Check: merged, #241 closed.
+1. Room: pack the panel's messages (6 bits a character or better), keeping every test green. Check: bytes
+   freed per region, `make test` green. **Done (its own PR): C64 freed io_more 26, texts 20, extra_late 99,
+   TOP 44; panel e2e 5/5 locally.**
+2. Room: further savings found by survey, until the jobs' estimate fits. Check: measured room.
+3. Jobs, delivery: J markers at the five spots, start within 12 px, the two delivery jobs in order (pay, time,
+   lap), the drop 650-1300 px away, X there, done within 14 px, the timer and title on row 2, pay into cash,
+   done / botched on the message row, fail on time-out, busted or wasted, the arrow. Check: e2e tests.
+4. Docs (ROADMAP, NOTES), PR closing nothing (#9 stays open for the other jobs), merge when green.
 
 ## Established
 
@@ -97,12 +97,8 @@ handy for the next task on top of that:
 
 ## Changes
 
-- #233 is done and closed (#236, #237, #238, #242; the decision #243, main 18c17b3).
-- #241 (branch claude/confident-euler-70sqzi, from main bcc3c9b): `music/tunes.json` `hvscBase`
-  www.hvsc.de; the credits' links in music/README.md, README.md and docs/NOTES.md to www.hvsc.de;
-  tools/sid.test.mjs (the manifest's origin is https://www.hvsc.de, music/README.md has no c64.org link, each
-  tune's link is `<origin>/search?sid=<id>`); NOTES (the browser radio, the tunes' rights, the cloud hosts),
-  ROADMAP (#241 answered), this file.
+- Branch claude/c64-jobs-deliveries: the messages packed (`status.packed`, `status.said` unpacks). Its own PR,
+  for room only; the jobs come on a later branch.
 
 ## Verification
 
@@ -132,10 +128,10 @@ handy for the next task on top of that:
 
 ## Next
 
-Merge the #241 PR when green and post the findings on #241 (it closes with the merge). Then candidate next
-tasks (open issues): #205 (Sleazeburg128: a late frame getting out just after the screen swaps), #187 (banners
-along the top of the view), #46 (car handling from the design). Waiting for the owner (eye, ear, hardware):
-#218, #215, #212; #232 (the radio by the tick) is a trade-off for the owner.
+Merge the packing PR when green. Then step 2: more room. Ideas measured so far: variables can go in sprite
+frames' unused 64th bytes; the J and X can share one sprite frame (never shown together), rewritten at a job's
+start and end; the arrow can be shared (paint shop with heat at the wheel, else the job). Estimate for delivery
+jobs: about 440 bytes of code and 175 of packed text, plus one sprite frame in the video chip's 16K.
 
 ## Subagent files
 

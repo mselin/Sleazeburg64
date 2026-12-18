@@ -142,7 +142,7 @@ say             lda #' '                ; the row blank first: the texts are not
                 jmp said
 .endif
                 .send
-said            lda msg_lo,x            ; its text, copied out from under the I/O area (where it waits) to msg_buf
+said            lda msg_lo,x            ; its text, unpacked from under the I/O area (where it waits) to msg_buf
                 sta copy + 1
                 lda msg_hi,x
                 sta copy + 2
@@ -153,18 +153,34 @@ said            lda msg_lo,x            ; its text, copied out from under the I/
                 lda msg_most,x
                 sta most
                 clc
-                adc #40
-                tay
+                adc #40                 ; its length
+                sta length + 1
                 php                     ; (as the gate does, but keeping the port as it was: say is called from
                 sei                     ; under the I/O area too)
                 lda MEMORY
                 pha
                 #all_ram
--               dey
-copy            lda $ffff,y             ; (the address is written above)
+                lda #$80                ; no bits left: only the marker, which shifts out first
+                sta bits
+                ldy #0
+char            lda #4                  ; six bits into A, the 1 reaching the carry with the sixth
+-               asl bits
+                bne ++
+                pha                     ; (none left: the next byte, a 1 after its bits)
+copy            lda $ffff               ; (the address is written above, and moves on)
+                inc copy + 1
+                bne +
+                inc copy + 2
++               sec
+                rol a
+                sta bits
+                pla
++               rol a
+                bcc -
                 sta msg_buf,y
-                tya
-                bne -
+                iny
+length          cpy #0                  ; (written above)
+                bne char
                 lda msg_left_lo,x       ; (also under the I/O area)
                 sta left
                 lda msg_left_hi,x
@@ -179,6 +195,7 @@ copy            lda $ffff,y             ; (the address is written above)
                 lda #1
                 sta redraw3
                 rts
+bits            .byte 0                 ; what is left of the byte said unpacks from, then a 1
 
 ; Once a frame, after the window has moved: count the message's time and scrolling, and the
 ; flashing, then write what has changed if this frame has the time.
@@ -665,43 +682,47 @@ MSG_HELI        = 22                    ; the police helicopter, in view (heli.t
 MSG_WAKE        = 23                    ; a game starts at the hospital (police.fresh_city)
 MESSAGES        = ("fire: handbrake. standing still: get out", "stand by a car and press fire to get in", "the car is gone. swim for it. the warranty does not cover this.", "a stern letter is being drafted", "police dispatched. eventually.", "shoot first, paperwork never", "overtime has been approved", "the homeowners association has been notified", 'busted. your weapons are now evidence', "the cops know that cruiser. they do not know you.", "st. invoice hospital: ambulance ride (out of network)", "ambulance ride billed. the police kept your weapons", "officer: that is a sidewalk, not a shortcut.", "police: sidewalks are for pedestrians and parking tickets.", "the cops saw that. the pavement is not a lane.", "driving on the sidewalk. in front of the police. bold.", "paint & pray: new colour, same sins. -$200", "paint & pray: no cash, no absolution.", "radio: officer down. all units, all of them.", "siren on. traffic laws are now more of a suggestion.", "siren off. back to being a regular criminal.", "radio: foot pursuit. requesting backup.", "police helicopter overhead. smile, you are on the evening news.", "you wake up outside st. invoice hospital")
                 .send                   ; (the messages: in the room the tables by tile leave, main.asm)
-                .section io_more        ; (one of the texts, where there is room under the I/O area: main.asm)
-m6              .text MESSAGES[6]
-                .send
-                .section io_text        ; (the rest, under the I/O area: say copies one out; main.asm)
-m0              .text MESSAGES[0][:-1]  ; (and m2's first letter: said copies a message's length, no more)
-m2              .text MESSAGES[2]
-                .cerror MESSAGES[0][-1] != MESSAGES[2][0], "m0 runs into m2"
-m3              .text MESSAGES[3][:-1]  ; (the same with m15)
-m15             .text MESSAGES[15]
-                .cerror MESSAGES[3][-1] != MESSAGES[15][0], "m3 runs into m15"
-m11             .text MESSAGES[11][:-1] ; (and with m1)
-m1              .text MESSAGES[1]
-                .cerror MESSAGES[11][-1] != MESSAGES[1][0], "m11 runs into m1"
-m5              .text MESSAGES[5]
-m7              .text MESSAGES[7]
-m8              .text MESSAGES[8]
-m9              .text MESSAGES[9]
-m12             .text MESSAGES[12]
-m13             .text MESSAGES[13]
-m14             .text MESSAGES[14]
-m16             .text MESSAGES[16]
-m17             .text MESSAGES[17]
-m23             .text "you wake up outside "    ; (and m10's first 20: said copies 40)
-m10             .text MESSAGES[10]
-                .cerror MESSAGES[23] != "you wake up outside " .. MESSAGES[10][:20], "m23 runs into m10"
-m22             .text MESSAGES[22]
-                .send
-                .section top_low        ; (one more, where there is room: say reads any of them with all RAM in)
-m18             .text MESSAGES[18]
-                .send
-                .section status         ; (two more, in EXTRA_CODE, read the same way)
-m19             .text MESSAGES[19]
-m20             .text MESSAGES[20]
-m21             .text MESSAGES[21]
+; Each message packed six bits a character (its screen code, 0-63), four in three bytes (said unpacks them).
+pk6             .function m, i
+                .endf i < len(m) ? m[i] & 63 : 0
+packed          .macro m
+                .for i = 0, i < len(\m), i += 4
+                .byte pk6(\m, i) << 2 | pk6(\m, i + 1) >> 4
+                .if i + 1 < len(\m)
+                .byte (pk6(\m, i + 1) & 15) << 4 | pk6(\m, i + 2) >> 2
+                .endif
+                .if i + 2 < len(\m)
+                .byte (pk6(\m, i + 2) & 3) << 6 | pk6(\m, i + 3)
+                .endif
+                .next
+                .endm
+                .section io_text        ; (under the I/O area: say unpacks one to msg_buf; main.asm)
+m0              #packed MESSAGES[0]
+m1              #packed MESSAGES[1]
+m2              #packed MESSAGES[2]
+m3              #packed MESSAGES[3]
+m5              #packed MESSAGES[5]
+m6              #packed MESSAGES[6]
+m7              #packed MESSAGES[7]
+m8              #packed MESSAGES[8]
+m9              #packed MESSAGES[9]
+m10             #packed MESSAGES[10]
+m11             #packed MESSAGES[11]
+m12             #packed MESSAGES[12]
+m13             #packed MESSAGES[13]
+m14             #packed MESSAGES[14]
+m15             #packed MESSAGES[15]
+m16             #packed MESSAGES[16]
+m17             #packed MESSAGES[17]
+m18             #packed MESSAGES[18]
+m19             #packed MESSAGES[19]
+m20             #packed MESSAGES[20]
+m21             #packed MESSAGES[21]
+m22             #packed MESSAGES[22]
+m23             #packed MESSAGES[23]
                 .send
                 .section heli_font      ; (one more, in the font's blank characters 27-31: main.asm)
-m4              .text MESSAGES[4]
+m4              #packed MESSAGES[4]
                 .send
                 .section status
 MSG_AT          = (m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23)
