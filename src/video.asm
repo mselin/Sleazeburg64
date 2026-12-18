@@ -589,13 +589,12 @@ guessed         lsr                     ; the character it would be at, less the
                 tya
                 sbc k_last
                 cmp lines
+                bcc +
                 beq +
-                bcs ++
-+               lda k_last              ; all of them
-                jmp ++
-+               tya                     ; or n of them
-                sec
+                tya                     ; or n of them (the carry is set)
                 sbc lines
+                bcs ++                  ; (always: start is lines or more)
++               lda k_last              ; all of them
 +               sta pre_next
                 stx pre_way
                 ldy start_col

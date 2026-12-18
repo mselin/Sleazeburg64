@@ -316,16 +316,7 @@ draw_row1       ldx #39
                 ldx #1                  ; the money: $ and six digits
                 ldy #2
 -               lda money,y
-                lsr
-                lsr
-                lsr
-                lsr
-                ora #'0'
-                sta PANEL,x
-                lda money,y
-                and #15
-                ora #'0'
-                sta PANEL + 1,x
+                jsr digits
                 inx
                 inx
                 dey
@@ -346,16 +337,19 @@ draw_row1       ldx #39
                 jsr draw_car
                 lda ammo                ; what fire does
                 beq +
+                ldx #WEAPON_AT + 4
+; The two digits of A, binary-coded decimal, at row 1's column X and X + 1. X kept.
+digits          pha
                 lsr
                 lsr
                 lsr
                 lsr
                 ora #'0'
-                sta PANEL + WEAPON_AT + 4
-                lda ammo
+                sta PANEL,x
+                pla
                 and #15
                 ora #'0'
-                sta PANEL + WEAPON_AT + 5
+                sta PANEL + 1,x
                 rts
 +               ldy #5                  ; KNIFE, or FIST
                 lda #LIGHT_RED
@@ -536,28 +530,23 @@ colour_stars    lda #0
 
 ; A = value * X / 100, to the nearest: how many pixels of a bar of X pixels a value from 0 to 100 fills.
 scale           sta value
-                lda #50
-                sta sum
-                lda #0
+                lda #0                  ; 50 + value * X: its low byte in A, its high in sum + 1
                 sta sum + 1
+                lda #50
 -               clc
-                lda sum
                 adc value
-                sta sum
                 bcc +
                 inc sum + 1
 +               dex
                 bne -
-                ldx #0
--               sec
-                lda sum
+-               sec                     ; and how many hundreds that is, in X (from 0)
                 sbc #100
                 tay
                 lda sum + 1
                 sbc #0
                 bcc +
                 sta sum + 1
-                sty sum
+                tya
                 inx
                 bne -
 +               txa
