@@ -82,9 +82,12 @@ const run = ({ L, F, prg }, spawn, body) =>
 async function hold(vice, L, w, bits, frames, what) {
   for (let i = 1; i <= frames; i++) await pass(vice, L, w, bits, `${what}, frame ${i}`);
 }
+/** Fire with the stick centred, held on into the next pass if it is pressed in one of colour memory (#205). */
 async function press(vice, L, w, what) {
   await pass(vice, L, w, 0, `before ${what}`);
+  const busy = w.cam.busy;
   await pass(vice, L, w, JOY.FIRE, what);
+  if (busy) await pass(vice, L, w, JOY.FIRE, `${what}, held into the next frame`);
 }
 /** A car with no driver in place `i`, as the player leaves one, with driver assistance `assist`. */
 async function putLeftCar(vice, L, w, i, at, assist) {
@@ -271,8 +274,9 @@ test('the traffic on modern: every police car has anti-theft, and about one car 
     const seen = new Map(); // each car that came, by the frame it came, with its driver assistance
     let seed = 1987, bits = 0;
     const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) >>> 16;
-    // Late frames counted pass by pass: none, getting out straight after the screen swapped too (#205, in time
-    // since the main loop goes on at 2 MHz in the border, #207).
+    // Late frames counted pass by pass: none, getting out straight after the screen swapped too (#205: in time
+    // since the main loop goes on at 2 MHz in the border, #207; and fire pressed in a frame of colour memory
+    // now gets out in the next).
     const late = [];
     for (let frame = 1; frame <= 3000; frame++) {
       if (frame % 12 === 1) bits = [JOY.UP, JOY.UP, JOY.UP | JOY.LEFT, JOY.UP | JOY.RIGHT, JOY.DOWN, 0, JOY.UP, JOY.UP | JOY.FIRE][random() & 7];

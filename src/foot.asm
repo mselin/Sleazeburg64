@@ -19,7 +19,9 @@
 ;   to stand they stay in. The car stops where it is and goes into the traffic's tables as a car with no
 ;   driver, in the place the tables keep free for it (traffic.asm), and it stays however far the player goes,
 ;   until they leave another one.
-; With fire held at the start, as when the game is started with it, letting go comes first.
+; With fire held at the start, as when the game is started with it, letting go comes first. Fire pressed in a
+; frame that works out colour memory (`busy`) counts as pressed in the next, a frame later (#205): getting out
+; there, with the panel's message and the car left in the traffic, made the frame late.
 ;
 ; The picture: sprite 0, as the car is, but a multicolour one (tools/assets.mjs draws it): eight directions
 ; in five walking poses, which follow the browser game's cycle at its nine steps a second, and two pictures
@@ -108,17 +110,19 @@ init            lda #$ff                ; (car.survey: no tile asked about yet)
 ; One pass of the main loop. In: A = joystick bits. Drives the car or walks, gets in or out if asked, and
 ; leaves where the player is in player_at.
 update          sta joy
-                lda arm                 ; the arm out after a punch: ARM_OUT frames
+                ldx arm                 ; the arm out after a punch: ARM_OUT frames
                 beq +
                 dec arm
-+               lda #0
-                sta use
-                sta press
-                lda joy
-                and #JOY_FIRE
++               ldx #0
+                stx use
+                stx press
+                and #JOY_FIRE           ; (A is still the joystick)
                 beq fire_up             ; (A is 0: not held)
                 lda fire_was
                 bne fire_down
+                lda busy                ; pressed in a frame of colour memory: as if pressed in the next, which
+                lsr                     ; never is one (A = 0: not held, #205)
+                bcs fire_up
                 inc press
                 lda joy
                 and #JOY_UP | JOY_DOWN | JOY_LEFT | JOY_RIGHT
@@ -579,8 +583,7 @@ hint            ldx #status.MSG_CAR
                 lda sinking
                 beq +
                 ldx #status.MSG_SUNK
-+               jsr status.say
-                lda #1
++               jsr status.say          ; (A = 1 after it)
                 sta status.car_shown
                 rts
 

@@ -9,24 +9,39 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 17 December 2026: "do #241". #241 (from the browser game's sessions): the browser game's radio now
-fetches from www.hvsc.de, since HVSC's c64.org addresses answered with www.hvsc.de's certificate from 11
-December 2026, and ships copies of its tunes. "Asked of the sessions here: confirm that nothing in the C64 or
-C128 builds, tests or pages depends on reaching www.hvsc.c64.org. Examples are `make music` / `make
-test-music`, which fetch from HVSC into `.cache/sid/`, and the `hvsc.c64.org` links in `music/README.md` and
-`docs/NOTES.md`. Then close this issue."
+The owner, 18 December 2026: "do #205". #205: Sleazeburg128 made a frame late getting out of the car in the pass
+straight after the screen swapped (`video.after_swap` writing colour memory): the get-out costs about a
+driving pass in `foot.update`, `status.update` redraws row 3 for the new message, and the frame has lost ~120
+lines to colour memory. "What to look at: putting off some of the get-out's work (the panel's row 3 or the
+hint) to the next pass when `busy` is set, or getting out only in a pass that is not after a swap." The owner's
+comment (2 December): no longer late on the C128 after #208 (2 MHz in the border); "I'm leaving this open for
+the C64 build. It has the same code path at 1 MHz throughout, and none of its tests has got out straight after
+a screen swap. The options above (putting off row 3 or the hint when `busy` is set) still apply there."
 
 ## Plan
 
-1. Survey what reaches HVSC. Check: list here. **Done (Established).**
-2. `music/tunes.json`'s `hvscBase` and the links to www.hvsc.de; tools/sid.test.mjs holds the README's links
-   to the manifest's host, www.hvsc.de. Check: unit tests pass; `make music` from an empty `.cache/sid/`
-   fetches the pinned files (sha256) and builds; `make test-music` passes. **Done (Verification).**
-3. NOTES, README, music/README, ROADMAP (#241 answered), this file; PR "Closes #241", merge when green; the
-   findings on #241. Check: merged, #241 closed.
+1. Probe the C64: get out in a pass right after a swap, in the game build, places x headings x heats 0 and 5;
+   late frames and the publish line. Check: numbers here. **Done (Established).**
+2. Put off the get-out (fire) when `busy`; a test that gets out right after a swap. Check: the test fails on
+   main, passes here; unit + full e2e; warnings 26. **Done (Verification).**
+3. Docs (NOTES, ROADMAP, this file); #247 for heat 5's slow colour passes; PR "Closes #205"; merge when green.
+   Check: merged, #205 closed. **PR next.**
 
 ## Established
 
+- #205 A/B (scratch probe205b.mjs: creep at under SLOW, fire in a pass after a swap, held two passes; the game
+  build; 6 places x 4 headings; heats 0, 5; a pass is late past ~300 lines from its start). Main: out in the
+  colour pass, heat 0 220-283 (0 late), heat 5 199-451 (51/78 late). Branch: the colour pass drives on, heat 0
+  196-255, heat 5 235-435 (43/75 late: east 0/24, south 16/22, west 18/20, north 9/9, filed as #247); out in
+  the next pass 80-230 at heat 0, late at heat 5 only after a late colour pass. Per routine (probe205w.mjs):
+  foot 45 either way, the panel 13-14 getting out (2 driving), police.watch 25-56, sprites.plan 17-49.
+- Fix: fire pressed in a busy pass counts as pressed in the next (update: `lda busy / lsr / bcs fire_up`, A = 0
+  so fire_was 0); a busy pass never swaps (main.asm `stay` keeps it in its cell), so the next is not busy. Room:
+  HIGH_CODE had 1 byte; `update` drops a `lda joy` (ldx for arm and the zeroing) and `hint` a `lda #1`
+  (status.say ends in `said`, `lda #1 / sta redraw3 / rts`, both builds): still 1. Model: foot-model.mjs
+  `press`, `fireWas`. Warnings 10 + 16. New test in foot.test.mjs: fails on main (the program gets out in the
+  colour pass), passes here. The `press` helpers (foot, assist128) hold fire one more pass when theirs was busy:
+  assist128's anti-theft test's "getting back in" landed in a busy pass and lost the press.
 - #241 survey (git grep -i hvsc; Makefile; .github/workflows/build.yml): CI runs `make`, `make c128`, `make
   test`; none builds `build/tune-*` (only `$(MUSIC_PRG)`, `make music`, via tools/sid.mjs:106, which curls
   `hvscBase` + path when `.cache/sid/` lacks the file). music.test.mjs writes made-up tunes with its own
@@ -34,34 +49,8 @@ test-music`, which fetch from HVSC into `.cache/sid/`, and the `hvsc.c64.org` li
   site/ has no HVSC link. www.hvsc.de/download/C64Music serves both pinned files byte for byte (sha256), and
   www.hvsc.de/search?sid= the same page as c64.org's. Through this session's proxy www.hvsc.c64.org answered
   too; the certificate it shows a browser was not seen from here.
-- Main cde02a1 (#198 merged: the radio holds in lines 225-249). Scratch probe198m.mjs (5 starts x 4 angles x
-  3 sticks, 400 frames each, heats from HEATS, the police test's quiet build HONK 0 SPAWN 0; putCar, putHeat
-  with cool 60000, 60 frames, then the stick): it counts each drive's late frames and lists them.
-- Scratch probe233.mjs (one drive, AT/ANGLE/STICK/HEAT/N; per pass: kind, the raster at each main-loop call
-  site, the end): the worst drive (600,24) angle 0 stick 9 heat 5 has 70 late in 400; stick 1: 8; heat 3: 6.
-  probe233c.mjs times car.update's parts; probe233w.mjs any routine's parts (SITES '@label' or '+label' after
-  a jsr, FROM/TO/RET, NOSORT=1).
-- Where the time goes (lines; worst drive, colour pass / move pass): the colour pass reaches `ready` at ~70-80
-  and must publish by 250 (~172 lines). Its game part before video.follow: median 190, 90th pct 204, max 208.
-  Move pass (starts ~266, publishes, copies 55-125 lines): median end 233, 90th pct 306. A late colour pass
-  waits a whole frame (stuck regime). Total work per two frames > 624 lines.
-- By routine (turning h5 colour/move; straight h5 colour; turning h3 colour): foot (car.update) 73/65, 37, 70;
-  police.watch 37/31, 33, 17; sprites.plan 24/20, 21, 11; pickups.show 16/14, 18, 16; water 8/1; status 5/3.
-- Turning adds ~36 to car.update: steer 13 (0.5 straight), trig + fwd/lat muls 16 (7), tyres + muls 12 (5),
-  move_y 8 (3: angle 0 is east, straight changes only x); move_x 11 either way (an axis whose pixel changes
-  runs `lead` + traffic.bump, ~8-10 lines). mul is a quarter-square table multiply (~70-90 cycles), ~10 a
-  frame when turning plus a trig recompute.
-- Heat 5 adds the helicopter: ~20 lines in police.watch (paint_heli on: drift `each` both axes 6.5, in_view +
-  3 sprites.add 7.3, lit+face 2.8, about 1.9, paint_look 1.7, siren 2.1) and ~12 in sprites.plan (sort).
-- Late colour passes on main's worst drive: 44 on time with too long a game part, 26 starting late after a long
-  copy. Colour game part (start to video.follow) pct 10/25/50/75/90: 171/181/190/195/204, max 208; ~172 lines
-  there (start ~75, publish by ~248). No plain passes turning flat out, so video.ahead gets no time.
-- sprites.plan (probe233s.mjs): n about 5.8 things a pass; the sort 7-8 lines, the fill 13-15.
-- Exact savings made (branch): the sort with no init loop and a fast path for one in place (stable as before),
-  the fill with a down-counter and fewer stores; mul takes v in X/A (no copy into mv). Colour pass means:
-  plan 23.5 -> 17.1, foot 73.4 -> 71.9; game part pct 164/170/183/190/198, max 202. low_more has 0 bytes left
-  (spin_hit loads its operand through ldy for the test). The colour routine (video.asm, ~6800 cycles) and mul
-  are already near the floor.
+- #233's probes (scratch probe198m.mjs many drives, probe233.mjs one drive's per-call-site lines, probe233w.mjs
+  any routine's parts) and its timings are in git (HANDOVER.md at main ce9de15) and docs/NOTES.md.
 - Already waiting in busy (colour) frames: car.asm:569 sprite step turn, pickups.update, taking, drops reached,
   traffic.rest, people.update, frames.make, make_lit, status (row 3), main.asm `stay`. water.update skips
   screen-move frames, so at speed it runs only in colour passes.
@@ -97,26 +86,24 @@ handy for the next task on top of that:
 
 ## Changes
 
-- #233 is done and closed (#236, #237, #238, #242; the decision #243, main 18c17b3).
-- #241 (branch claude/confident-euler-70sqzi, from main bcc3c9b): `music/tunes.json` `hvscBase`
-  www.hvsc.de; the credits' links in music/README.md, README.md and docs/NOTES.md to www.hvsc.de;
-  tools/sid.test.mjs (the manifest's origin is https://www.hvsc.de, music/README.md has no c64.org link, each
-  tune's link is `<origin>/search?sid=<id>`); NOTES (the browser radio, the tunes' rights, the cloud hosts),
-  ROADMAP (#241 answered), this file.
+- #241 is done and closed (#245, main 20de849).
+- #205 (branch claude/confident-euler-70sqzi, from main 20de849): src/foot.asm (`update` defers a press in a
+  busy pass; `hint` without its `lda #1`; the header), tests/e2e/foot-model.mjs, foot.test.mjs (the new test,
+  `press` held on through a busy pass), assist128.test.mjs (`press` the same; a comment), NOTES (Frame budget,
+  the C128's still to check), ROADMAP (the on-foot item, #247 by #233, the C128's still to check), this file.
+  Issue #247 filed (heat 5, slow, the colour pass late heading south, west or north).
 
 ## Verification
 
-- #241: unit tests 79/79; sid.test.mjs fails with main's manifest (origin www.hvsc.c64.org) and passes with
-  this one. `make music` with `.cache/sid/` emptied fetched Skate or Die from www.hvsc.de, the same bytes as
-  before, and built; `node tools/sid.mjs ingame` fetched Nemesis the Warlock, the same bytes. `make test-music`
-  passed (title screen, LOAD and RUN from a disk, the game from the title screen, the title tune 9.1 s of
-  sound). No code changes, so no e2e run beyond CI.
-- Main ce9de15 (#233 option 2): builds fit, warnings 10 + 16 = 26; unit 79/79, full e2e 235/235. Late frames
-  on the worst drive 9 of 400 (from 70), 39 over the 120 drives (from 354). Handling not judged by eye or on
-  real hardware.
+- #205: builds fit (HIGH_CODE 1 byte as before), warnings 10 + 16; unit 79/79; full e2e 235/236 with the one
+  (assist128 anti-theft: its "getting back in" press landed in a busy pass) passing once `press` held on
+  (assist128 + foot 33/33); tools/emulator-test.sh ok. The new foot test fails on main (the program gets out
+  in the colour pass). A/B probe numbers in Established. Not judged by hand or on real hardware.
 
 ## Dead ends
 
+- A probe that ends a pass with runTo(main_loop + 3) and starts the next with the same runTo skips a pass
+  (VICE runs on to the next hit): probe205b first did, and saw "consecutive colour passes" and no get-outs.
 - bss is full; the drop timers in `low_code` overflow the autopilot build; `pla`/`pla` in boxed_in breaks
   Sleazeburg128's panel room; clearing `stolen` in down_io breaks `foot.out_here`; a label `rest` shadows
   REST (64tass is case-insensitive); the warnings diff without touching src/main.asm first is empty.
@@ -132,10 +119,10 @@ handy for the next task on top of that:
 
 ## Next
 
-Merge the #241 PR when green and post the findings on #241 (it closes with the merge). Then candidate next
-tasks (open issues): #205 (Sleazeburg128: a late frame getting out just after the screen swaps), #187 (banners
-along the top of the view), #46 (car handling from the design). Waiting for the owner (eye, ear, hardware):
-#218, #215, #212; #232 (the radio by the tick) is a trade-off for the owner.
+Open the PR "Closes #205", merge when green, comment on #205. Then candidate next tasks (open issues): #247
+(heat 5, slow, late colour passes: the owner's call first), #187 (banners along the top of the view), #46 (car
+handling from the design). Waiting for the owner (eye, ear, hardware): #218, #215, #212; #232 (the radio by
+the tick) is a trade-off for the owner.
 
 ## Subagent files
 

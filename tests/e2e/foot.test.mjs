@@ -30,10 +30,15 @@ async function hold(vice, w, bits, frames, what, labels = L) {
   for (let i = 1; i <= frames; i++) await pass(vice, labels, w, bits, `${what}, frame ${i}`);
 }
 
-/** Press fire with the stick centred: a pass with it up, one with it down. */
+/**
+ * Press fire with the stick centred: a pass with it up, one with it down; and held on into the next, as a person
+ * does, if that one works out colour memory, as fire pressed then counts in the next (#205).
+ */
 async function press(vice, w, what, labels = L) {
   await pass(vice, labels, w, 0, `before ${what}`);
+  const busy = w.cam.busy;
   await pass(vice, labels, w, JOY.FIRE, what);
+  if (busy) await pass(vice, labels, w, JOY.FIRE, `${what}, held into the next frame`);
 }
 
 /** Give the program the passes it needs to draw a window it was moved to, then count late frames from there. */
@@ -410,6 +415,32 @@ test('traffic stops for the player standing in its lane, waits, then gives up wa
 
 // ---------- everything at once ----------
 // The whole game as built: traffic that comes and goes, and Big Honk.
+test('fire pressed in a frame that works out colour memory counts in the next: out a frame later, held or pressed again (#205)', () =>
+  run(async (vice, w) => {
+    const before = await missed(vice, L);
+    // Creeping east at under 0.9 pixels a frame, the window crosses a character now and then; the pass after the
+    // one that brings in the other screen works out colour memory. Fire there twice: held on, and let go and
+    // pressed again.
+    for (const how of ['held on', 'let go and pressed again']) {
+      let frame = 0;
+      while (frame++ < 300 && !(w.cam.busy && w.car.vx >= 60 && w.car.vx <= F.SLOW))
+        await pass(vice, L, w, w.car.vx < 180 ? JOY.UP : 0, `creeping, ${how}, frame ${frame}`);
+      assert.ok(w.cam.busy, `${how}: a frame of colour memory comes, creeping`);
+      await pass(vice, L, w, JOY.FIRE, `fire pressed in it, ${how}`);
+      assert.equal(w.player.on, 0, `${how}: still in the car`);
+      assert.equal(w.player.fireWas, 0, `${how}: and fire counts as not yet pressed`);
+      assert.equal(w.cam.busy, false, `${how}: the next frame has no colour memory`);
+      if (how !== 'held on') await pass(vice, L, w, 0, `let go, ${how}`);
+      assert.equal(w.cam.busy, false, `${how}: nor the one fire is in now`);
+      await pass(vice, L, w, JOY.FIRE, `fire in the next, ${how}`);
+      assert.equal(w.player.on, 1, `${how}: out`);
+      assert.equal(await hint(vice), HINT_FOOT);
+      for (let i = 0; i < 6 && w.player.on; i++) await pass(vice, L, w, i & 1 ? JOY.FIRE : 0, `getting back in, ${how}`);
+      assert.equal(w.player.on, 0, `${how}: back in`);
+    }
+    assert.equal(await missed(vice, L) - before, 0, 'no frame was late');
+  }));
+
 const whole = assemble('foot-whole');
 const W = whole.labels;
 
