@@ -279,7 +279,8 @@ put             ldy b_hw,x
                 and bit_clear,y
                 ora b_hi,x
                 sta SPRITE_X_HIGH
-                lda twice,y
+                tya                     ; (twice Y: the x and y registers are in pairs)
+                asl
                 tay
                 lda b_x,x
                 sta SPRITE_X,y
@@ -336,8 +337,7 @@ return          lda #1
                 rti
 
 bit_set         .byte 1, 2, 4, 8, 16, 32, 64, 128
-bit_clear       .byte $fe, $fd, $fb, $f7, $ef, $df, $bf, $7f
-twice           .byte 0, 2, 4, 6, 8, 10, 12, 14
-used            .byte 0, $80, $c0, $e0, $f0, $f8, $fc, $fe ; sprites 7 down to 8 - n on (plan counts down)
+used            .byte 0, $80, $c0, $e0, $f0, $f8, $fc ; sprites 7 down to 8 - n on (plan counts down), and $fe: ...
+bit_clear       .byte $fe, $fd, $fb, $f7, $ef, $df, $bf, $7f ; (... the first of these)
 
                 .bend
