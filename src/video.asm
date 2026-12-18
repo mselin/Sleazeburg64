@@ -442,7 +442,7 @@ in_car          ldy vel_of,x            ; ... in the car, following it to where 
                 cmp #$80
                 bcc quick
                 eor #$ff                ; |v| = -v - 1, near enough
-                jmp slow
+                bcs slow                ; (always)
 forth           lda guess
                 cmp #$80
                 bcs quick
@@ -486,8 +486,7 @@ add             ldy pos_of,x            ; the fraction and that: what carries in
                 beq +
                 lda #$ff
 +               sta guess + 1
-                ldy pos_of,x
-                lda car.pos_x + 1,y
+                lda car.pos_x + 1,y     ; (Y is still pos_of,x)
                 adc guess
                 sta guess
                 lda car.pos_x + 2,y
@@ -894,7 +893,7 @@ lower           lda tile_bl,x
                 #advance map_ptr, MAP_SIZE
                 dec rows_left
                 dec rows_left
-                jmp col_pairs
+                bne col_pairs           ; (none left: col_end does nothing)
 col_end         lda rows_left               ; one row left: the upper half of one more tile
                 beq +
                 ldy #0
