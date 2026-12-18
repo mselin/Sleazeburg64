@@ -9,39 +9,37 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 18 December 2026: "do #205". #205: Sleazeburg128 made a frame late getting out of the car in the pass
-straight after the screen swapped (`video.after_swap` writing colour memory): the get-out costs about a
-driving pass in `foot.update`, `status.update` redraws row 3 for the new message, and the frame has lost ~120
-lines to colour memory. "What to look at: putting off some of the get-out's work (the panel's row 3 or the
-hint) to the next pass when `busy` is set, or getting out only in a pass that is not after a swap." The owner's
-comment (2 December): no longer late on the C128 after #208 (2 MHz in the border); "I'm leaving this open for
-the C64 build. It has the same code path at 1 MHz throughout, and none of its tests has got out straight after
-a screen swap. The options above (putting off row 3 or the hint when `busy` is set) still apply there."
+The owner, 18 December 2026, answering "Whether to work on it, and what to give up for it, is your call" on #247:
+"Yes, please continue on it." #247 (filed with #205): on the C64's game build at heat 5, driving slowly (under
+0.9 pixels a frame), the frame that works out colour memory is often late: east 0 of 24, south 16 of 22, west 18
+of 20, north 9 of 9 (#205's probe). What may be given up was not said: anything that changes how the game plays
+or looks goes back to the owner as options (as #233's did).
 
 ## Plan
 
-1. Probe the C64: get out in a pass right after a swap, in the game build, places x headings x heats 0 and 5;
-   late frames and the publish line. Check: numbers here. **Done (Established).**
-2. Put off the get-out (fire) when `busy`; a test that gets out right after a swap. Check: the test fails on
-   main, passes here; unit + full e2e; warnings 26. **Done (Verification).**
-3. Docs (NOTES, ROADMAP, this file); #247 for heat 5's slow colour passes; PR "Closes #205"; merge when green.
-   Check: merged, #205 closed. **PR next.**
+1. Measure: colour passes at heat 5 creeping, by heading, per routine. Done (Established).
+2. Exact savings (no change in play or look). Done: none worth having (Established).
+3. Options for the owner on #247 (issuecomment-7853324635: 1 police checks wait in colour frames, 2 Big Honk
+   too, 3 leave it). **Waiting for the owner.** Then build the chosen one: room, tests, docs, PR, merge; or
+   for 3, a ROADMAP note and close #247. Check: merged, or #247 closed.
 
 ## Established
 
-- #205 A/B (scratch probe205b.mjs: creep at under SLOW, fire in a pass after a swap, held two passes; the game
-  build; 6 places x 4 headings; heats 0, 5; a pass is late past ~300 lines from its start). Main: out in the
-  colour pass, heat 0 220-283 (0 late), heat 5 199-451 (51/78 late). Branch: the colour pass drives on, heat 0
-  196-255, heat 5 235-435 (43/75 late: east 0/24, south 16/22, west 18/20, north 9/9, filed as #247); out in
-  the next pass 80-230 at heat 0, late at heat 5 only after a late colour pass. Per routine (probe205w.mjs):
-  foot 45 either way, the panel 13-14 getting out (2 driving), police.watch 25-56, sprites.plan 17-49.
-- Fix: fire pressed in a busy pass counts as pressed in the next (update: `lda busy / lsr / bcs fire_up`, A = 0
-  so fire_was 0); a busy pass never swaps (main.asm `stay` keeps it in its cell), so the next is not busy. Room:
-  HIGH_CODE had 1 byte; `update` drops a `lda joy` (ldx for arm and the zeroing) and `hint` a `lda #1`
-  (status.say ends in `said`, `lda #1 / sta redraw3 / rts`, both builds): still 1. Model: foot-model.mjs
-  `press`, `fireWas`. Warnings 10 + 16. New test in foot.test.mjs: fails on main (the program gets out in the
-  colour pass), passes here. The `press` helpers (foot, assist128) hold fire one more pass when theirs was busy:
-  assist128's anti-theft test's "getting back in" landed in a busy pass and lost the press.
+- #247 (scratch probe247.mjs per call site, probe247w.mjs a routine's parts, probe247s.mjs every pass by the
+  frame counter with SKIP/REALLY/CAP, prof247*.mjs stepping profiles, cf247.mjs estimates; heat 5, in the car,
+  under 180 speed, 6 places x 4 headings x 200 passes, the game build): a pass has ~296 lines from its start
+  (16 after the bottom interrupt, line 250) to line 250 next frame; a late pass also carries that interrupt
+  (~16 lines), so publish times split at 310/320. Colour pass: colour memory ~106 lines (7.3 cycles a
+  character), edges 15 (column) or 19 (row), the rest ~150 median; 87 of 204 late (swap 46, other ~222 of
+  3190, the other mostly stuck at the top edge or boxed in). Heading doesn't matter: east had 2 police cars
+  near (median), the rest 5-6; police.watch 30-50 lines with 5-6 (lit_switch 12-16, the per-car loop 17-22).
+  Swap passes leave ~11 lines idle (median). Really skipping in colour passes: police per-car work
+  (with_heat to its jsr on_foot) 87 → 66; with honk.update too 55; water.update ~4 lines more. At most 4 or 3
+  chasing (police.allowed's cpy status.heat): 87, 96 (no lever). Top speed 1024 (4 px a frame): flat out a
+  colour frame about every other frame.
+- For option 1: lit_switch starts with `jsr backup_tick` (keep it running); watch clears `around` at its top
+  (keep the frame before's); shove clears traffic.blocked for a charging car. Room: HIGH_CODE (police, foot) 1
+  byte; extra_late 9, panel page 5, stack page 4, texts 3, io 1.
 - #241 survey (git grep -i hvsc; Makefile; .github/workflows/build.yml): CI runs `make`, `make c128`, `make
   test`; none builds `build/tune-*` (only `$(MUSIC_PRG)`, `make music`, via tools/sid.mjs:106, which curls
   `hvscBase` + path when `.cache/sid/` lacks the file). music.test.mjs writes made-up tunes with its own
@@ -86,24 +84,23 @@ handy for the next task on top of that:
 
 ## Changes
 
-- #241 is done and closed (#245, main 20de849).
-- #205 (branch claude/confident-euler-70sqzi, from main 20de849): src/foot.asm (`update` defers a press in a
-  busy pass; `hint` without its `lda #1`; the header), tests/e2e/foot-model.mjs, foot.test.mjs (the new test,
-  `press` held on through a busy pass), assist128.test.mjs (`press` the same; a comment), NOTES (Frame budget,
-  the C128's still to check), ROADMAP (the on-foot item, #247 by #233, the C128's still to check), this file.
-  Issue #247 filed (heat 5, slow, the colour pass late heading south, west or north).
+- #205 is done and closed (#248, main f44f9ba).
+- #247 (branch claude/confident-euler-70sqzi, from main f44f9ba): this file only; no code yet. Findings and
+  options posted on #247.
 
 ## Verification
 
-- #205: builds fit (HIGH_CODE 1 byte as before), warnings 10 + 16; unit 79/79; full e2e 235/236 with the one
-  (assist128 anti-theft: its "getting back in" press landed in a busy pass) passing once `press` held on
-  (assist128 + foot 33/33); tools/emulator-test.sh ok. The new foot test fails on main (the program gets out
-  in the colour pass). A/B probe numbers in Established. Not judged by hand or on real hardware.
+- #247: probes only (above); no change built. Estimates by cutting the skipped work's time from the same passes
+  ran optimistic (police 55 vs 66 really skipped). Not judged by hand or on real hardware.
 
 ## Dead ends
 
 - A probe that ends a pass with runTo(main_loop + 3) and starts the next with the same runTo skips a pass
   (VICE runs on to the next hit): probe205b first did, and saw "consecutive colour passes" and no get-outs.
+  The same for back-to-back hops (to of one = from of the next). Raster line deltas wrap after a frame: count
+  frames by `frame.count`. A switch for an option in src won't build (HIGH_CODE): move the PC from the probe.
+- #247: the swap pass has no time for the edges; the split's waits are timed to the cycle; colour memory any
+  faster needs a colour map as big as the city map; fewer chasing cars doesn't help.
 - bss is full; the drop timers in `low_code` overflow the autopilot build; `pla`/`pla` in boxed_in breaks
   Sleazeburg128's panel room; clearing `stolen` in down_io breaks `foot.out_here`; a label `rest` shadows
   REST (64tass is case-insensitive); the warnings diff without touching src/main.asm first is empty.
@@ -119,10 +116,11 @@ handy for the next task on top of that:
 
 ## Next
 
-Open the PR "Closes #205", merge when green, comment on #205. Then candidate next tasks (open issues): #247
-(heat 5, slow, late colour passes: the owner's call first), #187 (banners along the top of the view), #46 (car
-handling from the design). Waiting for the owner (eye, ear, hardware): #218, #215, #212; #232 (the radio by
-the tick) is a trade-off for the owner.
+Wait for the owner's answer on #247 (1, 1 and 2, or leave it). For 1: find ~10 bytes (move a routine out of
+HIGH_CODE to extra_late), skip lit_switch's per-car part and the each loop in busy passes (keep backup_tick
+and `around`), mirror it in the tests' police model, test, docs, PR. Meanwhile candidates: #187 (banners
+along the top of the view), #46 (car handling from the design). Waiting for the owner (eye, ear, hardware):
+#218, #215, #212; #232 (the radio by the tick) is a trade-off for the owner.
 
 ## Subagent files
 
