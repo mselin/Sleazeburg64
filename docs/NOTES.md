@@ -224,9 +224,10 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     under the I/O area can call it too. A message is at most 63 characters.
     Since 18 December 2026 (room for the jobs, #9) every message is packed six bits a character, its screen
     code 0-63, four characters in three bytes (`status.packed`, a macro, so the texts stay readable in
-    `MESSAGES`), and `status.said` unpacks it into `msg_buf`. All are in `io_text` but `m4` (the font's spare
-    room). That gave back, on the C64: `io_more` 26 bytes, the texts 20, `extra_late` 99 (`m19`-`m21`), `TOP`
-    44 (`m18`).
+    `MESSAGES`), and `status.said` unpacks it into `msg_buf`, three bytes to four characters at a time: a bit at
+    a time was eight times the old copy's time and made frames late in the tests; this is about twice it. All are in `io_text` but `m4` (the font's spare
+    room). That gave back, on the C64: `io_more` 26 bytes, the texts 20, `extra_late` 48 (`m19`-`m21`, less the
+    unpacking), `TOP` 44 (`m18`).
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area
     through a gate (`status.heat_io`, in `io_late`; code already under the I/O area calls `status.heat_a`
