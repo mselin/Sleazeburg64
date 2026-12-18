@@ -228,7 +228,7 @@ person          lda #people.DOWN_TIME   ; killed
 spent           ldx who
                 lda #OFF
                 sta ticks,x
-                rts
+spent_rts       rts
 car_hit         lda #2 * 1              ; 1 heat, 5 for a police car (any: empty or a wreck too)
                 ldy police.cop,x
                 beq +
@@ -245,7 +245,7 @@ near_car        sta people.lim
                 lda traffic.ph,x
                 sbc people.cx + 1
                 jsr people.within
-                bcs +
+                bcs spent_rts
                 sec
                 lda traffic.pl + N1,x
                 sbc people.cy
@@ -253,7 +253,6 @@ near_car        sta people.lim
                 lda traffic.ph + N1,x
                 sbc people.cy + 1
                 jmp people.within
-+               rts
 
 ; Listed for the multiplexer, after the pickups: each bullet in sight.
 show            ldx #BULLETS - 1
@@ -277,13 +276,14 @@ next_shown      dex
                 bpl -
                 rts
 
-; By the way the player faces: where the bullet starts from their middle, and how fast it goes each way.
+; By the way the player faces: where the bullet starts from their middle, and how fast it goes each way. Each
+; y table is its x table a quarter turn on (two ways), so it starts two bytes before it and runs on into it.
+from_y         .char 0, 4
 from_x         .char 5, 4, 0, -4, -5, -4, 0, 4
-from_y         .char 0, 4, 5, 4, 0, -4, -5, -4
+vy_lo           .byte 0, <DIAGONAL
 vx_lo           .byte <STRAIGHT, <DIAGONAL, 0, <-DIAGONAL, <-STRAIGHT, <-DIAGONAL, 0, <DIAGONAL
+vy_hi           .byte 0, >DIAGONAL
 vx_hi           .byte >STRAIGHT, >DIAGONAL, 0, >-DIAGONAL, >-STRAIGHT, >-DIAGONAL, 0, >DIAGONAL
-vy_lo           .byte 0, <DIAGONAL, <STRAIGHT, <DIAGONAL, 0, <-DIAGONAL, <-STRAIGHT, <-DIAGONAL
-vy_hi           .byte 0, >DIAGONAL, >STRAIGHT, >DIAGONAL, 0, >-DIAGONAL, >-STRAIGHT, >-DIAGONAL
 
 ticks           .fill BULLETS, 0        ; frames left; OFF: none
                 .send
