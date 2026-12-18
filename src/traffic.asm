@@ -491,14 +491,12 @@ loop            cpy i
                 tax
                 lda ph + \oc,y
                 sbc \mc + 1
-                sta t1
+                cpx #256 - SIDE         ; (within: the carry makes the high byte 0 for -SIDE to -1)
+                adc #0
+                bne next
                 txa
                 clc
                 adc #SIDE
-                bcc +
-                inc t1
-+               ldx t1
-                bne next
                 cmp #2 * SIDE + 1
                 bcs next
                 lda #1
@@ -555,14 +553,12 @@ p_loop          lda people.on,y
                 lda people.xh,y
 .endif
                 sbc \mc + 1
-                sta t1
+                cpx #256 - P_SIDE
+                adc #0
+                bne p_next
                 txa
                 clc
                 adc #P_SIDE
-                bcc +
-                inc t1
-+               ldx t1
-                bne p_next
                 cmp #2 * P_SIDE + 1
                 bcs p_next
                 lda #1
@@ -995,12 +991,12 @@ nearby          ldy #0
                 sty n_close
                 rts
 
-; C clear if the 16-bit difference in A (high) and t0 (low) is NEAR_BOX or less either way.
-within          sta t1
-                clc
+; C clear if the 16-bit difference in A (high) and t0 (low) is NEAR_BOX or less either way: the high byte 0 with
+; the carry of low >= -NEAR_BOX (so for -NEAR_BOX to -1 and 0 to 255 - NEAR_BOX), then low + NEAR_BOX in range.
+within          pha
                 lda t0
-                adc #NEAR_BOX
-                lda t1
+                cmp #256 - NEAR_BOX
+                pla
                 adc #0
                 bne +
                 lda t0

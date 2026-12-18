@@ -256,16 +256,15 @@ reached         sec
                 jmp within
 +               rts
 
-; C clear if the difference A (high), Y (low) is REACH or less either way.
-within          sta mid_hi
+; C clear if the difference A (high), Y (low) is REACH or less either way: the high byte 0 with the carry of
+; low >= -REACH (so for -REACH to -1 and 0 to 255 - REACH), then low + REACH in range.
+within          cpy #256 - REACH
+                adc #0
+                bne +
                 tya
                 clc
                 adc #REACH
-                tay
-                lda mid_hi
-                adc #0
-                bne +
-                cpy #2 * REACH + 1
+                cmp #2 * REACH + 1
                 rts
 +               sec
                 rts
@@ -491,7 +490,7 @@ place_all       ldx #COUNT - 1
                 ldx who
                 dex
                 bpl -
-                rts
+none_here       rts                     ; (and one's)
 ; The near ones: picked up if the player is on one; else listed for the multiplexer if in sight, after the
 ; passers-by, as a car's sprite (traffic.show), a pixel lower every other quarter second.
 show            lda player_at           ; the player's tile, for a quick look at whether they can be on one
@@ -532,26 +531,21 @@ show            lda player_at           ; the player's tile, for a quick look at
 ; Near one X: picked up, or listed if in sight. X kept.
 one             ldy kind,x
                 cpy #AWAY
-                bne +
-                rts
-+
+                beq none_here
                 sec                     ; first, quickly: its tile in the window's, or one round it? (All that can
                 lda col,x               ; be seen or picked up is: the player is always in sight.)
                 sbc last_col
                 clc
                 adc #1
                 cmp #19 + 2 + 1
-                bcc +
-                rts
-+               sec
+                bcs none_here
+                sec
                 lda row,x
                 sbc last_row
                 clc
                 adc #1
                 cmp #10 + 2 + 1
-                bcc +
-                rts
-+
+                bcs none_here
                 lda busy                ; (not in a frame of colour memory: the next does it)
                 bne +
                 sec                     ; the player's tile or one next to it: picked up? (not shown then)
