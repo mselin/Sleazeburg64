@@ -20,14 +20,12 @@ a screen swap. The options above (putting off row 3 or the hint when `busy` is s
 
 ## Plan
 
-1. Probe the C64: get out in a pass right after a swap (busy at `ready`), at many places, heats and builds
-   (the default build, the police test's quiet one); count late frames and the publish line's margin.
-   Check: numbers here. **Done on main; A/B with the fix running.**
-2. Late: put off the get-out's panel work (status.say / car_shown) or the get-out itself when `busy`; not
-   late: keep the margin. Either way an e2e test that gets out right after a swap and checks no frame is late.
-   Check: the test fails on main if it was late, passes on the branch; unit + full e2e; warnings 26.
-   **Fix made (fire deferred); test passes; full e2e to run.**
-3. Docs (NOTES, ROADMAP, this file); PR "Closes #205"; merge when green. Check: merged, #205 closed.
+1. Probe the C64: get out in a pass right after a swap, in the game build, places x headings x heats 0 and 5;
+   late frames and the publish line. Check: numbers here. **Done (Established).**
+2. Put off the get-out (fire) when `busy`; a test that gets out right after a swap. Check: the test fails on
+   main, passes here; unit + full e2e; warnings 26. **Done (Verification).**
+3. Docs (NOTES, ROADMAP, this file); #247 for heat 5's slow colour passes; PR "Closes #205"; merge when green.
+   Check: merged, #205 closed. **PR next.**
 
 ## Established
 
@@ -88,23 +86,19 @@ handy for the next task on top of that:
 
 ## Changes
 
-- #233 is done and closed (#236, #237, #238, #242; the decision #243, main 18c17b3).
-- #241 (branch claude/confident-euler-70sqzi, from main bcc3c9b): `music/tunes.json` `hvscBase`
-  www.hvsc.de; the credits' links in music/README.md, README.md and docs/NOTES.md to www.hvsc.de;
-  tools/sid.test.mjs (the manifest's origin is https://www.hvsc.de, music/README.md has no c64.org link, each
-  tune's link is `<origin>/search?sid=<id>`); NOTES (the browser radio, the tunes' rights, the cloud hosts),
-  ROADMAP (#241 answered), this file.
+- #241 is done and closed (#245, main 20de849).
+- #205 (branch claude/confident-euler-70sqzi, from main 20de849): src/foot.asm (`update` defers a press in a
+  busy pass; `hint` without its `lda #1`; the header), tests/e2e/foot-model.mjs, foot.test.mjs (the new test,
+  `press` held on through a busy pass), assist128.test.mjs (`press` the same; a comment), NOTES (Frame budget,
+  the C128's still to check), ROADMAP (the on-foot item, #247 by #233, the C128's still to check), this file.
+  Issue #247 filed (heat 5, slow, the colour pass late heading south, west or north).
 
 ## Verification
 
-- #241: unit tests 79/79; sid.test.mjs fails with main's manifest (origin www.hvsc.c64.org) and passes with
-  this one. `make music` with `.cache/sid/` emptied fetched Skate or Die from www.hvsc.de, the same bytes as
-  before, and built; `node tools/sid.mjs ingame` fetched Nemesis the Warlock, the same bytes. `make test-music`
-  passed (title screen, LOAD and RUN from a disk, the game from the title screen, the title tune 9.1 s of
-  sound). No code changes, so no e2e run beyond CI.
-- Main ce9de15 (#233 option 2): builds fit, warnings 10 + 16 = 26; unit 79/79, full e2e 235/235. Late frames
-  on the worst drive 9 of 400 (from 70), 39 over the 120 drives (from 354). Handling not judged by eye or on
-  real hardware.
+- #205: builds fit (HIGH_CODE 1 byte as before), warnings 10 + 16; unit 79/79; full e2e 235/236 with the one
+  (assist128 anti-theft: its "getting back in" press landed in a busy pass) passing once `press` held on
+  (assist128 + foot 33/33); tools/emulator-test.sh ok. The new foot test fails on main (the program gets out
+  in the colour pass). A/B probe numbers in Established. Not judged by hand or on real hardware.
 
 ## Dead ends
 
@@ -125,10 +119,10 @@ handy for the next task on top of that:
 
 ## Next
 
-Merge the #241 PR when green and post the findings on #241 (it closes with the merge). Then candidate next
-tasks (open issues): #205 (Sleazeburg128: a late frame getting out just after the screen swaps), #187 (banners
-along the top of the view), #46 (car handling from the design). Waiting for the owner (eye, ear, hardware):
-#218, #215, #212; #232 (the radio by the tick) is a trade-off for the owner.
+Open the PR "Closes #205", merge when green, comment on #205. Then candidate next tasks (open issues): #247
+(heat 5, slow, late colour passes: the owner's call first), #187 (banners along the top of the view), #46 (car
+handling from the design). Waiting for the owner (eye, ear, hardware): #218, #215, #212; #232 (the radio by
+the tick) is a trade-off for the owner.
 
 ## Subagent files
 
