@@ -143,9 +143,13 @@ say             lda #' '                ; the row blank first: the texts are not
 .endif
                 .send
 said            lda msg_lo,x            ; its text, unpacked from under the I/O area (where it waits) to msg_buf
-                sta copy + 1
+                sta get0 + 1
+                sta get1 + 1
+                sta get2 + 1
                 lda msg_hi,x
-                sta copy + 2
+                sta get0 + 2
+                sta get1 + 2
+                sta get2 + 2
                 lda #<msg_buf
                 sta text
                 lda #>msg_buf
@@ -160,31 +164,51 @@ said            lda msg_lo,x            ; its text, unpacked from under the I/O 
                 lda MEMORY
                 pha
                 #all_ram
-                lda #$80                ; no bits left: only the marker, which shifts out first
-                sta bits
-                ldy #0
-char            lda #4                  ; six bits into A, the 1 reaching the carry with the sixth
--               asl bits
-                bne ++
-                pha                     ; (none left: the next byte, a 1 after its bits)
-copy            lda $ffff               ; (the address is written above, and moves on)
-                inc copy + 1
-                bne +
-                inc copy + 2
-+               sec
-                rol a
-                sta bits
-                pla
-+               rol a
-                bcc -
-                sta msg_buf,y
-                iny
-length          cpy #0                  ; (written above)
-                bne char
                 lda msg_left_lo,x       ; (also under the I/O area)
                 sta left
                 lda msg_left_hi,x
                 sta left + 1
+                ldx #0                  ; three bytes in (X), four characters out (Y)
+                ldy #0
+quad
+get0            lda $ffff,x             ; (the addresses are written above)
+                inx
+                sta first
+                lsr                     ; its top six bits
+                lsr
+                jsr one_more
+get1            lda $ffff,x
+                inx
+                sta second
+                lsr first               ; the first's last two, then its top four
+                ror
+                lsr first
+                ror
+                lsr
+                lsr
+                jsr one_more
+get2            lda $ffff,x
+                inx
+                sta first
+                asl                     ; the second's last four, then its top two
+                rol second
+                asl
+                rol second
+                lda second
+                and #63
+                jsr one_more
+                lda first               ; its last six
+                and #63
+                jsr one_more
+                jmp quad
+; A character more, or the end of the message: then the port as it was, and the message to be drawn.
+one_more        sta msg_buf,y
+                iny
+length          cpy #0                  ; (written above)
+                bcs +
+                rts
++               pla                     ; (not back to quad)
+                pla
                 pla
                 sta MEMORY
                 plp
@@ -195,7 +219,8 @@ length          cpy #0                  ; (written above)
                 lda #1
                 sta redraw3
                 rts
-bits            .byte 0                 ; what is left of the byte said unpacks from, then a 1
+first           .byte 0                 ; (said's working)
+second          .byte 0
 
 ; Once a frame, after the window has moved: count the message's time and scrolling, and the
 ; flashing, then write what has changed if this frame has the time.
