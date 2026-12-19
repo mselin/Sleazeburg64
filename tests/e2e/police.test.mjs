@@ -154,6 +154,29 @@ test('boxed in by a police car for two seconds, the player is busted: on foot at
     assert.equal(await missed(vice, Q) - after, 0, 'no frame was late after it');
   }));
 
+test('busted with a job, the job is lost: the J\'s back, the X gone, the same job next, with no message of its own (jobs.lost)', () =>
+  boxedIn(20, async (vice, w) => {
+    // A job under way, in the program and the model: the second job, its X a way off, 50 seconds left.
+    const job = { on: 1, next: 1, lap: 0, mins: 0, secs: 0x50, ticks: 25, half: 0 };
+    Object.assign(w.pickups.job, job);
+    for (const [k, name] of ['on', 'next', 'lap', 'mins', 'secs', 'ticks', 'half'].entries()) await vice.write(PICKUPS.JOB_VARS + k * 64, [job[name]]);
+    for (let j = 0; j < 5; j++) {
+      w.pickups.items[PICKUPS.J_FIRST + j].kind = PICKUPS.AWAY;
+      await vice.write(Q['pickups.kind'] + PICKUPS.J_FIRST + j, [PICKUPS.AWAY]);
+    }
+    Object.assign(w.pickups.items[PICKUPS.DROP], { col: 60, row: 60, kind: PICKUPS.KIND_X });
+    for (const [name, v] of [['col', 60], ['row', 60], ['kind', PICKUPS.KIND_X]]) await vice.write(Q[`pickups.${name}`] + PICKUPS.DROP, [v]);
+    let i = 0;
+    while (!w.paused && i < BUSTED.AFTER + 10) await pass(vice, Q, w, 0, `boxed in, ${++i} frames`);
+    assert.equal(w.downKind, 'busted');
+    assert.deepEqual([w.pickups.job.on, w.pickups.job.next], [0, 1], 'no job, the same one next');
+    assert.equal(w.pickups.items[PICKUPS.DROP].kind, PICKUPS.AWAY, 'the X gone');
+    for (let j = 0; j < 5; j++) assert.equal(w.pickups.items[PICKUPS.J_FIRST + j].kind, PICKUPS.KIND_J, `J ${j} back`);
+    assert.deepEqual(w.pickups.said, [], 'nothing said of the job');
+    await pass(vice, Q, w, 0, 'the pause');
+    assert.equal((await readPanel(vice))[1], 'NO JOB. FOLLOW THE ARROW TO A "J".');
+  }));
+
 test('boxed in in a stolen police car with less than the fine: jail, and fire for a new game at the hospital, the car beside it no police car', () =>
   boxedIn(20, async (vice, w) => {
     w.traffic.stolen = 1;
