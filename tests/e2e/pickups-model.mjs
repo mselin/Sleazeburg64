@@ -2,7 +2,7 @@
 // A model of the pickups (src/pickups.asm), worked out again here so the tests can hold the program to it frame
 // by frame: where they are, which kind, which are away and for how long, and what is shown. The rules are the
 // program's: see the comments there for why they are what they are.
-import { assets, CENTRE_X, CENTRE_Y, MAP_SIZE, arrowFrame, ARROW_SPRITE, SIGN_SPRITE } from './game.mjs';
+import { assets, CENTRE_X, CENTRE_Y, MAP_SIZE, arrowFrame, spriteData, ARROW_SPRITE, SIGN_SPRITE } from './game.mjs';
 
 export const K = {
   COUNT: 12, REACH: 11, TURN_EACH: 2, NEAR_TILES: 5, BACK_MIN: 83, BACK_SPREAD: 63, CLEAR: 2,
@@ -19,6 +19,14 @@ export const K = {
   // from the view to the arrow's sprite, by axis; the colour, cyan. At the bottom, neither sprite lower than 194:
   // all 21 of its lines above the black band under the city, as every sprite.
   VIEW: [304, 161], A_CAP: 53, A_LOW: [36, 31, 59, 54], A_HIGH: [320, 325, 194, 194], A_K: [26, 49], CYAN: 3,
+  // The jobs (jobs.asm): the five J's after the pickups, then the X, all looked at as pickups; their kinds; where
+  // the J's are; the jobs' times (minutes, seconds in BCD), pay and half of it (BCD), and titles; the X's
+  // distance in tiles (big + small / 2) and city hall, where it goes if none is found; the marker's colours.
+  ALL: 18, J_FIRST: 12, DROP: 17, KIND_J: 5, KIND_X: 6,
+  J_COL: [31, 67, 43, 91, 7], J_ROW: [26, 50, 86, 2, 50],
+  JOBS: [{ mins: 1, secs: 0x10, pay: 0x1500, half: 0x750, title: 'PIZZA? SURE.' }, { mins: 1, secs: 0x00, pay: 0x2500, half: 0x1250, title: 'CONSULTING FEE' }],
+  NEAR: 41, FAR: 81, HALL: [31, 62], FLASH_J: [4 | 0x80, 2 | 0x80], YELLOW: 7, WHITE: 1, HALF: 25,
+  JOB_VARS: 0x0840 + 63, // (jobs.on and the rest: the car's sprite frames' last bytes, 64 apart)
 };
 // 400 r / sqrt(1 + r * r), r = i / 64; and the S's offsets, 12 / sqrt(1 + r * r) by 16 and 12 r / sqrt(1 + r * r), r = i / 32.
 const A_OFF = Array.from({ length: K.A_CAP }, (_, i) => Math.round((400 * i) / 64 / Math.sqrt(1 + (i / 64) ** 2)));
@@ -27,6 +35,14 @@ export const AMMO = 0, CASH = 1, DONUT = 2, BANDAGE = 3, KNIFE = 4;
 const PAVEMENT = 4, GRASS = 2;
 const kindOfTile = (col, row) => assets.tiles[1280 + assets.map[row * MAP_SIZE + col]];
 const w16 = (v) => v & 0xffff;
+/** The marker's frame with letter n (0 P, 1 J, 2 X), as jobs.letter writes it in: 8 lines of a byte each. */
+const GLYPHS = [[0xa9, 0x96, 0x96, 0xa9, 0x95, 0x95, 0x95, 0x55], [0x6a, 0x56, 0x56, 0x56, 0x56, 0x96, 0x69, 0x55], [0x96, 0x96, 0x69, 0x69, 0x69, 0x96, 0x96, 0x55]];
+export function markerFrame(n) {
+  const frame = Uint8Array.from(spriteData(K.MARKER));
+  GLYPHS[n].forEach((b, j) => (frame[6 * 3 + 1 + 3 * j] = b));
+  return frame;
+}
+const bcdAdd = (a, b) => parseInt((parseInt(a.toString(16), 10) + parseInt(b.toString(16), 10)).toString(), 16);
 
 export class Pickups {
   /** `cam`: the window as it is at start (game.mjs's Camera), whose middle is the tile kept clear (START_COL, ROW). */
@@ -34,8 +50,16 @@ export class Pickups {
     Object.assign(this, { seed: 0xa7e1, clock: 0, turn: 0, rounds: 0, lastCol: 0, lastRow: 0 });
     this.start = [(cam.x + CENTRE_X) >> 4, (cam.y + CENTRE_Y) >> 4];
     this.list = []; // the near ones, in the order the program keeps them (near_list)
-    this.items = Array.from({ length: K.COUNT }, () => ({ col: 0, row: 0, kind: 0, back: 0, near: 0 }));
+    this.items = Array.from({ length: K.ALL }, () => ({ col: 0, row: 0, kind: 0, back: 0, near: 0 }));
     for (let i = K.COUNT - 1; i >= 0; i--) this.place(i);
+    for (let j = 0; j < 5; j++) Object.assign(this.items[K.J_FIRST + j], { col: K.J_COL[j], row: K.J_ROW[j] });
+    /** jobs.asm's: on, the job a J starts (next), laps; the time left, frames to the next half second, the half. */
+    this.job = { on: 0, next: 0, lap: 0, mins: 0, secs: 0, ticks: 0, half: 0, flip: 0 };
+    this.pCol = 0; // (pickups.p_col, p_row: the player's tile, as show last had it)
+    this.pRow = 0;
+    this.said = []; // the jobs' messages, in order: 'job', 'done', 'botched'
+    this.paid = []; // what the X's paid, in BCD
+    this.resetJobs();
     [this.lastCol, this.lastRow] = Pickups.tileOf(cam);
     this.allNear(cam);
     /** What picking them up did, for the tests: kinds in the order taken; and whether the player has a knife. */
@@ -96,7 +120,7 @@ export class Pickups {
   allNear(cam) {
     for (const p of this.items) p.near = 0;
     this.list = [];
-    for (let i = K.COUNT - 1; i >= 0; i--) this.nearOne(i);
+    for (let i = K.ALL - 1; i >= 0; i--) this.nearOne(i);
     this.paintNear(cam);
   }
   /** pickups.paint_near: whether the paint shop is near the window, as for a pickup; then it is shown. Then the arrow. */
@@ -111,8 +135,10 @@ export class Pickups {
    */
   arrowRound(cam) {
     this.arrow = null;
-    if (!this.heat?.level || this.onFoot || !this.at) return;
-    const c = [cam.x, cam.y], shop = [K.PAINT_X, K.PAINT_Y];
+    if (!this.at) return;
+    let shop = [K.PAINT_X, K.PAINT_Y], colour = K.CYAN, sign = true;
+    if (!this.heat?.level || this.onFoot) [shop, colour, sign] = [...this.target(), false];
+    const c = [cam.x, cam.y];
     if ([0, 1].every((x) => w16(shop[x] - 13 - c[x]) < K.VIEW[x] - 25)) return;
     const d = [0, 1].map((x) => w16(shop[x] - this.at[x])), neg = d.map((v) => v >= 0x8000);
     for (let x = 0; x < 2; x++) if (neg[x]) d[x] = w16(-d[x]);
@@ -143,7 +169,25 @@ export class Pickups {
       const s = (x === swap ? so >> 4 : so) & 15;
       clamp(w16(t + (neg[x] ? s : -s)), 2 * x + 1); // (the S: back towards the player)
     }
-    this.arrow = { way, at };
+    this.arrow = { way, at, colour, sign };
+  }
+  /** jobs.target: the X with a job, yellow and white by rounds; else the nearest J (the bigger distance), white. */
+  target() {
+    const job = this.job;
+    if (job.on) {
+      job.flip ^= 1;
+      return [Pickups.middle(this.items[K.DROP]), job.flip ? K.YELLOW : K.WHITE];
+    }
+    let best = 0, dist = 255;
+    for (let i = K.J_FIRST + 4; i >= K.J_FIRST; i--) {
+      const p = this.items[i], d = Math.max(this.apart(p.col, 0), this.apart(p.row, 1));
+      if (d < dist) [dist, best] = [d, i];
+    }
+    return [Pickups.middle(this.items[best]), K.WHITE];
+  }
+  /** jobs.apart: how far tile `v` is from the player's, across (0) or down (1), as a byte. */
+  apart(v, y) {
+    return Math.abs(v - (y ? this.pRow : this.pCol));
   }
   static middle(p) {
     return [p.col * 16 + 8, p.row * 16 + 8];
@@ -167,12 +211,12 @@ export class Pickups {
     [this.lastCol, this.lastRow] = [col, row];
     for (let n = 0; n < K.TURN_EACH; n++) {
       const p = this.items[this.turn];
-      if (p.kind === K.AWAY && (this.rounds & 3) === 0) {
+      if (p.kind === K.AWAY && this.turn < K.COUNT && (this.rounds & 3) === 0) {
         p.back = (p.back - 1) & 255;
         if (!p.back) this.place(this.turn);
       }
       this.nearOne(this.turn);
-      this.turn = (this.turn + 1) % K.COUNT;
+      this.turn = (this.turn + 1) % K.ALL;
       if (!this.turn) {
         this.rounds = (this.rounds + 1) & 255;
         this.paintNear(cam);
@@ -181,6 +225,7 @@ export class Pickups {
   }
   take(i) {
     const p = this.items[i];
+    if (p.kind >= K.KIND_J) return this.taken_(p.kind);
     this.taken.push(p.kind);
     const kind = p.kind;
     if (kind === KNIFE) this.knife = 1; // (a spare one is pawned)
@@ -196,6 +241,7 @@ export class Pickups {
    */
   show(cam, at, busy = false) {
     const list = [];
+    [this.pCol, this.pRow] = [(at[0] >> 4) & 255, (at[1] >> 4) & 255];
     const within = (d) => w16(d + K.REACH) <= 2 * K.REACH;
     for (let k = this.list.length - 1; k >= 0; k--) {
       const i = this.list[k], p = this.items[i];
@@ -207,7 +253,10 @@ export class Pickups {
       }
       const t = w16(y - (cam.y - 10)), u = w16(x - (cam.x - 11));
       if (t >= 160 || u > 326) continue;
-      list.push(this.sprite(t, u, p.kind));
+      if (p.kind >= K.KIND_J) { // (jobs.mark: the marker's frame, its letter J or X, flashing)
+        const colour = this.clock & 8 ? K.FLASH_J[p.kind - K.KIND_J] : K.YELLOW | 0x80;
+        list.push({ y: t + 34, x: u + 8, pointer: K.MARKER, colour, bitmap: markerFrame(p.kind - K.KIND_J + 1) });
+      } else list.push(this.sprite(t, u, p.kind));
     }
     for (let i = K.DROPS - 1; i >= 0; i--) {
       const d = this.drops[i];
@@ -227,10 +276,76 @@ export class Pickups {
     }
     if (this.arrow) { // (show_arrow: the S, then the arrow)
       const a = this.arrow.at;
-      list.push({ x: a[1], y: a[3], pointer: SIGN_SPRITE, colour: K.CYAN | 0x80 });
-      list.push({ x: a[0], y: a[2], pointer: ARROW_SPRITE, colour: K.CYAN, bitmap: arrowFrame(this.arrow.way) });
+      if (this.arrow.sign) list.push({ x: a[1], y: a[3], pointer: SIGN_SPRITE, colour: K.CYAN | 0x80 });
+      list.push({ x: a[0], y: a[2], pointer: ARROW_SPRITE, colour: this.arrow.colour, bitmap: arrowFrame(this.arrow.way) });
     }
     return list;
+  }
+  /** jobs.reset: a new game, the first job next; then as at a job's end (ended): the J's back, the X gone. */
+  resetJobs() {
+    Object.assign(this.job, { next: 0, lap: 0 });
+    this.ended();
+  }
+  ended() {
+    this.job.on = 0;
+    this.items[K.DROP].kind = K.AWAY;
+    for (let j = 0; j < 5; j++) this.items[K.J_FIRST + j].kind = K.KIND_J;
+    this.row2 = { text: 'NO JOB. FOLLOW THE ARROW TO A "J".', ink: 'grey' };
+  }
+  /** jobs.lost: busted or wasted, the job lost, the same one next. */
+  lost() {
+    this.ended();
+  }
+  /** jobs.taken: a J (the job starts: the J's go, the X is put down) or the X (done: paid). */
+  taken_(kind) {
+    const job = this.job;
+    if (kind === K.KIND_X) {
+      const j = K.JOBS[job.next];
+      let pay = j.pay;
+      for (let n = 0; n < job.lap && pay <= 0xffff; n++) pay = bcdAdd(pay, j.half); // (to $9999, then no more)
+      pay &= 0xffff;
+      this.paid.push(pay);
+      this.said.push('done');
+      if (++job.next === K.JOBS.length) [job.next, job.lap] = [0, (job.lap + 1) & 255];
+      return this.ended();
+    }
+    for (let j = 0; j < 5; j++) this.items[K.J_FIRST + j].kind = K.AWAY;
+    this.pick();
+    this.items[K.DROP].kind = K.KIND_X;
+    const j = K.JOBS[job.next];
+    Object.assign(job, { mins: j.mins, secs: j.secs, on: 1, ticks: 1, half: 0 });
+    this.row2 = { text: j.title, ink: 'yellow' };
+    this.said.push('job');
+  }
+  /** jobs.pick: the X on a pavement or plaza tile NEAR to FAR tiles (big + small / 2) away, out of sight of the paint shop; city hall if none in 255 tries. */
+  pick() {
+    const x = this.items[K.DROP];
+    for (let tries = 255; tries > 0; tries--) {
+      let r = this.rnd();
+      if (r >= MAP_SIZE) continue;
+      x.col = r;
+      r = this.rnd();
+      if (r >= MAP_SIZE) continue;
+      x.row = r;
+      if (kindOfTile(x.col, x.row) !== PAVEMENT) continue;
+      if (x.col < (K.PAINT_X >> 4) + 20 && ((x.row - ((K.PAINT_Y >> 4) - 10)) & 255) < 21) continue; // (in sight with the P: they share a frame)
+      const a = this.apart(x.col, 0), b = this.apart(x.row, 1), d = Math.max(a, b) + (Math.min(a, b) >> 1);
+      if (d >= K.NEAR && d <= K.FAR) return;
+    }
+    [x.col, x.row] = K.HALL;
+  }
+  /** jobs.tick, once a pass after the status panel: with a job, its time, half a second at a time; none left, botched. */
+  tick() {
+    const job = this.job;
+    if (!job.on || (job.ticks = (job.ticks - 1) & 255)) return;
+    job.ticks = K.HALF;
+    if ((job.half ^= 1)) return;
+    if (!job.secs && !job.mins) {
+      this.said.push('botched');
+      return this.ended();
+    }
+    if (job.secs) job.secs = (job.secs & 15) ? job.secs - 1 : job.secs - 7; // (BCD)
+    else [job.mins, job.secs] = [job.mins - 1, 0x59];
   }
   sprite(t, u, kind) {
     return { y: t + 34 + ((this.clock >> 4) & 1), x: u + 8, pointer: K.SPRITE + kind, colour: K.COLOURS[kind] | 0x80 };
@@ -249,8 +364,9 @@ export class Pickups {
   get state() {
     return {
       seed: this.seed, clock: this.clock, turn: this.turn, rounds: this.rounds, lastCol: this.lastCol, lastRow: this.lastRow, list: [...this.list],
-      paint: this.paint, arrow: this.arrow ? { way: this.arrow.way, at: [...this.arrow.at] } : null,
-      items: this.items.map((p) => ({ ...p, back: p.kind === K.AWAY ? p.back : 0 })),
+      paint: this.paint, arrow: this.arrow ? { way: this.arrow.way, at: [...this.arrow.at], colour: this.arrow.colour, sign: this.arrow.sign } : null,
+      job: this.job.on ? { ...this.job } : { on: 0, next: this.job.next, lap: this.job.lap, flip: this.job.flip },
+      items: this.items.map((p, i) => ({ ...p, back: p.kind === K.AWAY && i < K.COUNT ? p.back : 0 })),
       drops: this.drops.map((d) => (d.kind === K.AWAY ? { kind: K.AWAY } : { ...d })),
     };
   }
@@ -258,7 +374,7 @@ export class Pickups {
 
 /** The same, read from the program. */
 export async function readPickups(vice, L) {
-  const get = async (name, n = K.COUNT) => [...(await vice.read(L[`pickups.${name}`], n))];
+  const get = async (name, n = K.ALL) => [...(await vice.read(L[`pickups.${name}`], n))];
   const [col, row, kind, back, near] = await Promise.all(['col', 'row', 'kind', 'back', 'close'].map((n) => get(n)));
   const [lo, hi] = await get('seed', 2), seed = lo | (hi << 8), [clock] = await get('clock', 1), [turn] = await get('turn', 1);
   const [rounds] = await get('rounds', 1), [lastCol] = await get('last_col', 1), [lastRow] = await get('last_row', 1), [listed] = await get('listed', 1);
@@ -267,12 +383,16 @@ export async function readPickups(vice, L) {
   // (the way shown, a_shown: arrow_round makes it a_way before it writes the JMP; a_way is working, on the car's)
   const [tail] = await get('paint_tail', 1), [way] = await get('a_shown', 1);
   const [lo4, hi4] = [await get('a_at_lo', 4), await get('a_at_hi', 4)];
-  const arrow = tail === 0x4c ? { way, at: lo4.map((v, i) => v | (hi4[i] << 8)) } : null; // (jmp: shown)
+  const [colour] = await get('a_colour', 1), from = await get('s_from', 2); // (ldx #1: the S too; #0: not)
+  const arrow = tail === 0x4c ? { way, at: lo4.map((v, i) => v | (hi4[i] << 8)), colour, sign: from[1] === 1 } : null; // (jmp: shown)
+  const v = [...(await vice.read(K.JOB_VARS, 15 * 64 + 1))].filter((_, i) => i % 64 === 0);
+  const [on, next, lap, mins, secs, ticks, half] = v, flip = v[12];
+  const job = on ? { on, next, lap, mins, secs, ticks, half, flip } : { on, next, lap, flip };
   const [dk, dxl, dxh, dyl, dyh, dll, dlh] = await Promise.all(['dkind', 'dx_lo', 'dx_hi', 'dy_lo', 'dy_hi', 'dlife_lo', 'dlife_hi'].map((n) => get(n, K.DROPS)));
   const drops = dk.map((kind, i) => (kind === K.AWAY ? { kind } : { kind, x: dxl[i] | (dxh[i] << 8), y: dyl[i] | (dyh[i] << 8), life: dll[i] | (dlh[i] << 8) }));
   return {
     drops,
-    seed, clock, turn, rounds, lastCol, lastRow, list, paint, arrow,
-    items: col.map((c, i) => ({ col: c, row: row[i], kind: kind[i], back: kind[i] === K.AWAY ? back[i] : 0, near: near[i] })),
+    seed, clock, turn, rounds, lastCol, lastRow, list, paint, arrow, job,
+    items: col.map((c, i) => ({ col: c, row: row[i], kind: kind[i], back: kind[i] === K.AWAY && i < K.COUNT ? back[i] : 0, near: near[i] })),
   };
 }

@@ -230,6 +230,9 @@ ready           jsr input.read          ; A = which directions are held
                 jsr honk.update         ; ... Big Honk ...
 .endif
                 jsr status.update       ; ... and the status panel
+.if ITEMS != 0
+                jsr jobs.tick           ; ... and the job's time
+.endif
 .if CROWD != 0
                 jsr people.update       ; (and the passers-by, in a frame with time to spare)
                 jsr gun.update          ; the bullets, after them
@@ -739,6 +742,7 @@ char_of         lda cam_hi,x
 .if VIEWER == 0
                 .include "car.asm"
                 .include "pickups.asm"
+                .include "jobs.asm"
                 .include "police.asm"   ; (its code is with the code copied up: HIGH_CODE)
                 .include "heli.asm"     ; (in pieces, where there is room)
 .if C128 != 0

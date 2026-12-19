@@ -27,6 +27,7 @@
 pickups         .block
 
 COUNT           = 12                    ; (the design has 34: on the C64 a third as many, for the frame time)
+ALL             = COUNT + 6             ; with the jobs' five J's and their X (jobs.asm), looked at as these are
 REACH           = 11                    ; how near the player's middle comes to one's to pick it up, either way
 TURN_EACH       = 2                     ; looked at for nearness each frame: each every 6 frames
 PAINT_COL       = police.PAINT_X / 16   ; the paint shop's tile
@@ -88,10 +89,15 @@ init            ldx #COUNT - 1
                 sta clock
                 ldx #$ff                ; no way in the arrow's frame yet
                 stx a_shown
+                jsr jobs.reset
                 jsr window_tile
                 sta last_col
                 sty last_row
-                jmp all_near
+                jsr all_near
+                lda #$60                ; (rts: no arrow before the first round, player_at not yet set; and no
+                sta paint_tail          ; marker, the shop being far from the start)
+                sta paint_hook
+                rts
                 .send
 
 ; Pickup who somewhere new: a pavement, grass or plaza tile, not by the start, its kind by the shares
@@ -206,6 +212,8 @@ look_each       ldx turn
                 lda kind,x
                 cmp #AWAY
                 bne +
+                cpx #COUNT              ; (a J or the X hidden: none)
+                bcs +
                 lda rounds              ; (one taken: its time, every fourth round)
                 and #3
                 bne +
@@ -216,7 +224,7 @@ look_each       ldx turn
                 ldx who
 +               jsr near_one
                 inx
-                cpx #COUNT
+                cpx #ALL
                 bcc +
                 inc rounds
                 jsr paint_near          ; (and the paint shop and the arrow, once a round: X not kept)
@@ -272,11 +280,11 @@ within          cpy #256 - REACH
 ; Nearness for all of them, and the list of the near ones afresh.
 all_near        lda #0
                 sta listed
-                ldx #COUNT - 1
+                ldx #ALL - 1
 -               sta close,x
                 dex
                 bpl -
-                ldx #COUNT - 1
+                ldx #ALL - 1
 -               jsr near_one
                 dex
                 bpl -
@@ -386,6 +394,10 @@ take_drop_io    lda dkind,x
 
 take_io         ldx who
                 lda kind,x
+                cmp #jobs.KIND_J        ; (a J or the X: jobs.taken)
+                bcc +
+                jmp jobs.taken
++
                 pha
                 lda #AWAY
                 sta kind,x
@@ -490,6 +502,7 @@ place_all       ldx #COUNT - 1
                 ldx who
                 dex
                 bpl -
+                jmp jobs.reset          ; (and the jobs, as at start)
 none_here       rts                     ; (and one's)
 ; The near ones: picked up if the player is on one; else listed for the multiplexer if in sight, after the
 ; passers-by, as a car's sprite (traffic.show), a pixel lower every other quarter second.
@@ -570,6 +583,10 @@ one             ldy kind,x
 ; Listed if in sight: one of kind A, its middle at mid_x, mid_y, bobbing. X kept.
 sight           sta seen
                 tay
+                cpy #jobs.KIND_J        ; (a J or the X: jobs.mark)
+                bcc +
+                jmp jobs.mark
++
                 clc
                 adc #PICKUP_SPRITE
                 sta sprites.sp
@@ -637,11 +654,13 @@ rnd             asl seed
                 rts
 
 col             .fill COUNT, 0          ; the tile, across ...
+                .byte jobs.J_COL, 0     ; (the J's, which stay where they are, and the X)
 row             .fill COUNT, 0          ; ... and down
-kind            .fill COUNT, 0          ; KIND_*, or AWAY
+                .byte jobs.J_ROW, 0
+kind            .fill ALL, 0            ; KIND_*, or AWAY
 back            .fill COUNT, 0          ; taken: every fourth round of turns until it comes back
-close           .fill COUNT, 0          ; 1: near the window (near_one) ...
-near_list       .fill COUNT, 0          ; ... and those, listed
+close           .fill ALL, 0            ; 1: near the window (near_one) ...
+near_list       .fill ALL, 0            ; ... and those, listed
 listed          .byte 0                 ; how many
 list_at         .byte 0
 keep_x          .byte 0
@@ -790,6 +809,8 @@ paint_hook      rts                     ; then the paint shop's marker: written 
 ; shop's middle; always shown, heat or not.
 show_paint
 paint_skip      bit show_arrow          ; written JMP when the shop is not near (paint_near): then only the arrow
+                lda #0                  ; (the marker's frame with a P: jobs.letter)
+                jsr jobs.letter
                 lda #MARKER_FRAMES / 64
                 sta sprites.sp
                 lda clock
@@ -844,9 +865,34 @@ paint_near      sec
 ; the city: a sprite fetched on line 216 takes cycles the split's timed writes cannot spare (irq.asm). So
 ; there the arrow's middle is kept 16 pixels inside, and the S's square 12.
 arrow_round     lda status.heat
-                beq arrow_off
+                beq to_job
                 lda foot.on
-                bne arrow_off
+                bne to_job
+                ldy #0                  ; the shop, in cyan, with the S ...
+                ldx #1
+                lda #CYAN
+                bne aim
+to_job          jsr jobs.target         ; ... else the job's (A its colour), with none
+                ldy #2
+                ldx #0
+aim             sta a_colour
+                stx s_from + 1
+                sty a_t
+                ldx #1                  ; its place (t_lo, t_hi), and less 13
+-               txa
+                ora a_t
+                tay
+                lda t_lo,y
+                sta a_paint_lo,x
+                sec
+                sbc #13
+                sta a_pm_lo,x
+                lda t_hi,y
+                sta a_paint_hi,x
+                sbc #0
+                sta a_pm_hi,x
+                dex
+                bpl -
                 ldx #1                  ; y, then x
 -               txa
                 asl
@@ -1079,6 +1125,8 @@ a_s_at                                  ; 12 / sqrt(1 + r * r) by 16, and 12 r /
                 .byte round(12 / sqrt(1 + (i / 32.0) ** 2)) * 16 + round(12.0 * i / 32 / sqrt(1 + (i / 32.0) ** 2))
                 .next
 ; By axis (x, y): the shop, and less 13; how far in from that it is in the view (12 pixels in from each edge)
+t_lo            .byte <police.PAINT_X, <police.PAINT_Y, 0, 0  ; the shop's place, then the job's (jobs.target)
+t_hi            .byte >police.PAINT_X, >police.PAINT_Y, 0, 0
 a_paint_lo      .byte <police.PAINT_X, <police.PAINT_Y
 a_paint_hi      .byte >police.PAINT_X, >police.PAINT_Y
 a_pm_lo         .byte <(police.PAINT_X - 13), <(police.PAINT_Y - 13)
@@ -1090,7 +1138,7 @@ a_k             .byte 26, 49            ; from the view to the arrow's sprite: i
                 .section low_more
 ; Each frame, after the drops (or the shop's marker), with the arrow on: the S, then the arrow. X kept.
 show_arrow      stx who
-                ldx #1
+s_from          ldx #1                  ; (0 with no S: arrow_round)
 -               lda a_at_lo,x
                 sta sprites.sx
                 lda a_at_hi,x

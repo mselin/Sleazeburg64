@@ -458,6 +458,21 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     job counts every car that blows up, whoever did it, and a job lost to being wasted or busted has no banner of
     its own. In the design's
     [Jobs](https://github.com/mselin/gta-c64/blob/main/specs/design.md#jobs). The jobs here are #9.
+  - **The deliveries** (#9, started; `src/jobs.asm`): five J markers at the design's places (the browser's JOBPTS,
+    in tiles), a J flashing purple and yellow, the X red and yellow. Reaching a J starts the next job: the J's go,
+    an X is put on a pavement or plaza tile 650 to 1300 pixels away, the panel's row 2 has the job's title and its
+    time (m:ss in column 35, red every other half second under 15 seconds), and the message row its words.
+    Reaching the X in time pays the job, more each lap, and says JOB DONE with the pay; out of time it is JOB
+    BOTCHED; busted or wasted, the job is lost with no message of its own. Then the J's come back with the next
+    job (the same one after a failure). With no job the arrow points to the nearest J, white; with one, to the X,
+    flashing white and yellow; with heat, at the wheel, to the paint shop as before, cyan with its S. The two
+    jobs so far: PIZZA? SURE. (1:10, $1500) and CONSULTING FEE (1:00, $2500).
+    Where the C64 differs: only the two deliveries, taking turns, so a lap is once round the two; the X's
+    distance is big + small / 2 in tiles (41 to 81, within about 6 %), and it is never put in sight of the paint
+    shop, as the P, J and X share one sprite frame whose letter is written in when another is wanted; city hall
+    if no tile is found in 255 tries; the markers are at a tile's middle (a J 8 pixels east of the browser's);
+    JOB DONE and JOB BOTCHED are messages, not banners (#187); no sounds yet. The rest of the nine jobs are still
+    to come, under #9.
 - Pickups, money, getting arrested, the hospital. Pickups include the knife (a **K**, also dropped now and then
   by someone the player kills), and ammo stops at 99 so the panel always shows two digits.
   - **Pickups on the C64** (started, `src/pickups.asm`): twelve at once rather than the design's 34, the
@@ -542,7 +557,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
 - **A fresh city for the new game** (#219, done): after the jail ending, the city is set up again as at the
   start, as the browser game does: no traffic and no one about (they come as ever), no car left, nothing
   dropped, and the pickups placed again in the order start places them (`police.jail_io`, `fresh_city`,
-  `pickups.place_all`). The C64 has no jobs, so there is nothing to set up for them. The room came from the
+  `pickups.place_all`), and the jobs as at the start (`jobs.reset`: the first job next, the J's back). The room came from the
   packed copy's home and shared code (`docs/NOTES.md`, the fresh city). On Sleazeburg128 the GAGGLE cameras
   are put back up too (#223, `cams.renew`).
 - **The new game after jail starts as a game starts** (#225, done): as the browser game's new game is a whole
@@ -563,7 +578,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   the car there (`main.asm`'s `START_CX`, `START_CY`) and runs `fresh_city` at the end of the start-up; a
   build without it, as most of the tests', starts the first game in the red car at the start tile (9, 8).
   Where the C64 differs: the first message is YOU WAKE UP OUTSIDE ST. INVOICE HOSPITAL alone, with no fund
-  (the message row shows ELECTION FUND on foot once it has gone) and no jobs, which the C64 has not; the
+  (the message row shows ELECTION FUND on foot once it has gone) and no jobs; the
   browser's whole line does not fit the room or the message buffer. The player faces east, as they get out of
   the car, where the browser's face south.
 - Title screen, game-over and victory pictures.

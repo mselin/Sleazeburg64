@@ -302,13 +302,15 @@ export function expectedPicture(x, y, panelCodes, panelColours, sprites = [], ci
 
 /**
  * The pixels that differ between what VICE drew and the model, as up to five descriptions and a count (`city` as
- * expectedPicture's).
+ * expectedPicture's). With `or`, another list of sprites, a pixel may be as either has it.
  */
-export async function pictureMismatches(vice, x, y, sprites = [], city = assets) {
+export async function pictureMismatches(vice, x, y, sprites = [], city = assets, or = null) {
   const panelCodes = await vice.read(PANEL_SCREEN + ROWS * 40, 120);
   const panelColours = await vice.read(COLOUR_RAM + ROWS * 40, 120);
-  const wanted = expectedPicture(x, y, panelCodes, panelColours, sprites, city);
-  const shown = await vice.display();
+  const one = expectedPicture(x, y, panelCodes, panelColours, sprites, city);
+  const other = or && expectedPicture(x, y, panelCodes, panelColours, or, city);
+  const wanted = other ? (px, line) => (one(px, line) === shownNow.at(px, line) ? one(px, line) : other(px, line)) : one;
+  const shown = await vice.display(), shownNow = shown;
   const wrong = [];
   let count = 0;
   for (let line = 51; line <= 249; line++) // line 250 is still being drawn when the bottom interrupt starts

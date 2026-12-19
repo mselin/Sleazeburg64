@@ -164,7 +164,7 @@ said            lda msg_lo,x            ; its text, unpacked from under the I/O 
                 lda MEMORY
                 pha
                 #all_ram
-                lda msg_left_lo,x       ; (also under the I/O area)
+                lda msg_left_lo,x
                 sta left
                 lda msg_left_hi,x
                 sta left + 1
@@ -694,7 +694,11 @@ MSG_SIREN_OFF   = 20
 MSG_BACKUP      = 21                    ; an officer on foot radios for backup (police.backup)
 MSG_HELI        = 22                    ; the police helicopter, in view (heli.tell)
 MSG_WAKE        = 23                    ; a game starts at the hospital (police.fresh_city)
-MESSAGES        = ("fire: handbrake. standing still: get out", "stand by a car and press fire to get in", "the car is gone. swim for it. the warranty does not cover this.", "a stern letter is being drafted", "police dispatched. eventually.", "shoot first, paperwork never", "overtime has been approved", "the homeowners association has been notified", 'busted. your weapons are now evidence', "the cops know that cruiser. they do not know you.", "st. invoice hospital: ambulance ride (out of network)", "ambulance ride billed. the police kept your weapons", "officer: that is a sidewalk, not a shortcut.", "police: sidewalks are for pedestrians and parking tickets.", "the cops saw that. the pavement is not a lane.", "driving on the sidewalk. in front of the police. bold.", "paint & pray: new colour, same sins. -$200", "paint & pray: no cash, no absolution.", "radio: officer down. all units, all of them.", "siren on. traffic laws are now more of a suggestion.", "siren off. back to being a regular criminal.", "radio: foot pursuit. requesting backup.", "police helicopter overhead. smile, you are on the evening news.", "you wake up outside st. invoice hospital")
+MSG_JOB_0       = 24                    ; the jobs (jobs.asm): the first delivery's words ...
+MSG_JOB_1       = 25                    ; ... the second's ...
+MSG_DONE        = 26                    ; ... one done (its pay written in: jobs.DONE_AT) ...
+MSG_BOTCHED     = 27                    ; ... and one out of time
+MESSAGES        = ("fire: handbrake. standing still: get out", "stand by a car and press fire to get in", "the car is gone. swim for it. the warranty does not cover this.", "a stern letter is being drafted", "police dispatched. eventually.", "shoot first, paperwork never", "overtime has been approved", "the homeowners association has been notified", 'busted. your weapons are now evidence', "the cops know that cruiser. they do not know you.", "st. invoice hospital: ambulance ride (out of network)", "ambulance ride billed. the police kept your weapons", "officer: that is a sidewalk, not a shortcut.", "police: sidewalks are for pedestrians and parking tickets.", "the cops saw that. the pavement is not a lane.", "driving on the sidewalk. in front of the police. bold.", "paint & pray: new colour, same sins. -$200", "paint & pray: no cash, no absolution.", "radio: officer down. all units, all of them.", "siren on. traffic laws are now more of a suggestion.", "siren off. back to being a regular criminal.", "radio: foot pursuit. requesting backup.", "police helicopter overhead. smile, you are on the evening news.", "you wake up outside st. invoice hospital", 'deliver the "pizza". do not open the "pizza".', "bring the envelope to the drop. no, the other envelope.", "job done. +$0000 (undeclared)", "job botched. time is money and you have neither.")
                 .send                   ; (the messages: in the room the tables by tile leave, main.asm)
 ; Each message packed six bits a character (its screen code, 0-63), four in three bytes (said unpacks them).
 pk6             .function m, i
@@ -738,25 +742,32 @@ m23             #packed MESSAGES[23]
                 .section heli_font      ; (one more, in the font's blank characters 27-31: main.asm)
 m4              #packed MESSAGES[4]
                 .send
+                .section io_more        ; (the jobs', where there is room under the I/O area: main.asm)
+m24             #packed MESSAGES[24]
+m25             #packed MESSAGES[25]
+m26             #packed MESSAGES[26]
+m27             #packed MESSAGES[27]
+                .send
                 .section status
-MSG_AT          = (m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23)
+MSG_AT          = (m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27)
 msg_lo          .byte <MSG_AT
 msg_hi          .byte >MSG_AT
-msg_most        .byte most_of(MESSAGES[0]), most_of(MESSAGES[1]), most_of(MESSAGES[2]), most_of(MESSAGES[3])
-                .byte most_of(MESSAGES[4]), most_of(MESSAGES[5]), most_of(MESSAGES[6]), most_of(MESSAGES[7])
-                .byte most_of(MESSAGES[8]), most_of(MESSAGES[9]), most_of(MESSAGES[10]), most_of(MESSAGES[11])
-                .byte most_of(MESSAGES[12]), most_of(MESSAGES[13]), most_of(MESSAGES[14]), most_of(MESSAGES[15])
-                .byte most_of(MESSAGES[16]), most_of(MESSAGES[17]), most_of(MESSAGES[18]), most_of(MESSAGES[19])
-                .byte most_of(MESSAGES[20]), most_of(MESSAGES[21]), most_of(MESSAGES[22]), most_of(MESSAGES[23])
+msg_most                                ; how far each can scroll ...
+                .for i = 0, i < len(MESSAGES), i += 1
+                .byte most_of(MESSAGES[i])
+                .next
+msg_left_lo                             ; ... and how long it stays (said reads these with all RAM in)
+                .for i = 0, i < len(MESSAGES), i += 1
+                .byte <frames_of(MESSAGES[i])
+                .next
+msg_left_hi
+                .for i = 0, i < len(MESSAGES), i += 1
+                .byte >frames_of(MESSAGES[i])
+                .next
 most_of         .function m             ; (less than 0, for one shorter than the row: nothing to scroll)
                 .endf (len(m) - 40) & $ff
 frames_of       .function m             ; 50 * max(4, 0.14 * its length + 1.5), and 1 for the frame it is said
                 .endf (len(m) * 7 + 75 > 200 ? len(m) * 7 + 75 : 200) + 1     ; in, which counts it down too
-MSG_FRAMES      = (frames_of(MESSAGES[0]), frames_of(MESSAGES[1]), frames_of(MESSAGES[2]), frames_of(MESSAGES[3]), frames_of(MESSAGES[4]), frames_of(MESSAGES[5]), frames_of(MESSAGES[6]), frames_of(MESSAGES[7]), frames_of(MESSAGES[8]), frames_of(MESSAGES[9]), frames_of(MESSAGES[10]), frames_of(MESSAGES[11]), frames_of(MESSAGES[12]), frames_of(MESSAGES[13]), frames_of(MESSAGES[14]), frames_of(MESSAGES[15]), frames_of(MESSAGES[16]), frames_of(MESSAGES[17]), frames_of(MESSAGES[18]), frames_of(MESSAGES[19]), frames_of(MESSAGES[20]), frames_of(MESSAGES[21]), frames_of(MESSAGES[22]), frames_of(MESSAGES[23]))
-                .send
-                .section io_code        ; (under the I/O area, where say reads them: main.asm)
-msg_left_lo     .byte <MSG_FRAMES
-msg_left_hi     .byte >MSG_FRAMES
                 .send
                 .section status
                 .enc "none"

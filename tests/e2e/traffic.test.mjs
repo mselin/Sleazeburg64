@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
 import { C, Car, direction16 } from './car-model.mjs';
-import { CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, assemble, assets, camera, pictureMismatches, planned, withProgram } from './game.mjs';
+import { ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, assemble, assets, camera, pictureMismatches, planned, withProgram } from './game.mjs';
 import { LOWEST, T, Traffic, TrafficCar, plan } from './traffic-model.mjs';
 import { Honk, readHonk } from './honk-model.mjs';
 import { modelTraffic, readTraffic } from './play.mjs';
@@ -408,7 +408,7 @@ test('when more than seven are level with each other, the ones left out take tur
     await settle(vice, m);
     const seen = new Set();
     for (let frame = 0; frame < 12; frame++) {
-      const shown = plan(m.list);
+      const shown = plan(m.list).filter((s) => s.pointer !== ARROW_SPRITE); // (the arrow to a J is lower down)
       assert.equal(shown.length, 7, 'seven of the ten');
       shown.forEach((s) => seen.add(s.x));
       await vice.joystick(0);
