@@ -91,6 +91,8 @@ handy for the next task on top of that:
   only), tests/e2e/police.test.mjs (the new test), docs/NOTES.md (Frame budget), docs/ROADMAP.md (#247), this
   file. The first full e2e: 236/237, the stolen car's one-frame Space press lost in a busy pass, so own_switch
   runs every frame (before the busy test). patrols moved after the test (no bytes): 72 late → 69.
+  Commit a2fdd5c, PR #249 (green). It fell behind main (#246, the panel's messages packed six bits a
+  character, status.asm), so main 088ad32 is merged into the branch.
 
 ## Verification
 
@@ -98,6 +100,8 @@ handy for the next task on top of that:
   The new test passes, and fails on main's police.asm (the officer out in the colour pass). Full e2e 237/237
   (the final code); emulator-test.sh ok. Probe (probe247s.mjs, N=200): colour late 87 → 69 of 204,
   publish p50 305 → 287; all 355 → 338 of 3598. Not judged by hand or on real hardware.
+- After merging main 088ad32: both build; warnings 12 + 18, the same as main (its status.asm adds `packed`);
+  HIGH_CODE 1 byte, extra_late 9. Unit 79/79; e2e police, panel and music 66/66. CI again on the push.
 
 ## Dead ends
 
@@ -122,8 +126,8 @@ handy for the next task on top of that:
 
 ## Next
 
-Commit, push, PR "Part of #247" (subscribe, send_later 25 min), merge when green,
-unsubscribe; on #247 the result and ask whether to live with what is left (close) or more (option 2). Then
+PR #249: merge when green after main's merge (merge commit), unsubscribe, delete the send_later
+trigger; on #247 the result and ask whether to live with what is left (close) or more (option 2). Then
 candidates: #187 (banners along the top of the view), #46 (car handling). Waiting for the owner (eye, ear,
 hardware): #218, #215, #212; #232 (the radio by the tick) is a trade-off for the owner.
 
