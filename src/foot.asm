@@ -68,8 +68,6 @@ arm             .byte ?                 ; frames left with the arm out, after a 
 stuck           .byte ?                 ; walk: inside a wall
 amount          .word ?                 ; walk: how far along an axis this frame
 next            .fill 3                 ; walk: where that would put them on the axis
-tx              .word ?                 ; blocked: the point to try, in pixels
-ty              .word ?
 row0            .byte ?                 ; blocked: the map rows of its north and south corners
 row1            .byte ?
 best            .byte ?                 ; enter: the nearest car, and how near
@@ -80,6 +78,8 @@ sinking         .byte ?                 ; leave: 1 when the car is left because 
 k               .byte ?
 try             .byte ?
                 .send
+tx              = car.px                ; blocked: the point to try, in pixels (in zero page: car.kind_at's)
+ty              = car.py
 
 ; After video.init, which fills where the variables are with spaces. Also the two colours every multicolour
 ; sprite shares: black for outlines, hair and Big Honk's shades, yellow for the player's jacket and his beak and
@@ -185,14 +185,7 @@ at_foot         lda pos + 1
                 .send
 
 ; A frame on foot.
-walk            lda pos + 1             ; in the water?
-                sta car.px
-                lda pos + 2
-                sta car.px + 1
-                lda pos + 4
-                sta car.py
-                lda pos + 5
-                sta car.py + 1
+walk            jsr here                ; in the water? (tx, ty are car.px, py, which kind_at keeps)
                 jsr car.kind_at
                 ldx #0
                 cmp #WATER_KIND
@@ -225,8 +218,7 @@ walk            lda pos + 1             ; in the water?
                 sta amount
                 lda amount_hi,x
                 sta amount + 1
-                jsr here
-                jsr blocked
+                jsr blocked             ; (tx, ty: where they are, from the start)
                 lda #0
                 rol
                 sta stuck
@@ -410,17 +402,16 @@ not_this        dex
 take            jsr police.take_cop
                 #io_gate take_io
 
-; C clear and A = the size of the 16-bit difference in A (high byte) and Y, if that is under 20; else C set.
-span            cmp #0
-                beq +
+; C clear and A = the size of the 16-bit difference in A (high byte, the flags as A) and Y, if that is under 20;
+; else C set.
+span            beq +
                 cmp #$ff
                 bne far
                 tya                     ; -256 to -1
                 eor #$ff
-                clc
-                adc #1
+                adc #0                  ; (the carry is set: + 1)
                 beq far                 ; (256)
-                jmp ++
+                bne ++                  ; (always)
 +               tya
 +               cmp #20
                 rts
@@ -462,40 +453,23 @@ no              rts
                 sta k
                 ldy #0
 spot            sty try
-                lda k                   ; to its right, its left, behind it, in front of it
+                jsr car.here            ; tx, ty: the car's middle (car.px, py), ...
+                lda k                   ; ... to its right, its left, behind it, in front of it
                 clc
                 adc turned,y
                 and #15
-                tax
-                cpy #2
-                bcs +
+                cpy #2                  ; (behind or in front: from beyond, 20 bytes on)
+                bcc +
+                adc #beyond_y - beside_y - 1    ; (the carry is set)
++               tax
                 lda beside_y,x
                 pha
                 lda beside_x,x
-                jmp ++
-+               lda beyond_y,x
-                pha
-                lda beyond_x,x
-+               ldy #0                  ; the car's middle moved by that
-                cmp #0
-                bpl +
-                dey
-+               clc
-                adc car.pos_x + 1
-                sta tx
-                tya
-                adc car.pos_x + 2
-                sta tx + 1
-                ldy #0
+                ldx #0                  ; ... moved by that
+                jsr water.nudge
                 pla
-                bpl +
-                dey
-+               clc
-                adc car.pos_y + 1
-                sta ty
-                tya
-                adc car.pos_y + 2
-                sta ty + 1
+                ldx #2
+                jsr water.nudge
                 jsr blocked
                 bcc out_here
                 ldy try
@@ -523,18 +497,19 @@ out_here        lda #0
                 and #7
                 sta face
                 ldx slot                ; the car stays where it is, with no driver
-                lda car.pos_x
+                ldy #0
+-               lda car.pos_x,y         ; (fraction, pixel low and high: traffic.pf, pl, ph)
                 sta traffic.pf,x
-                lda car.pos_x + 1
-                sta traffic.pl,x
-                lda car.pos_x + 2
-                sta traffic.ph,x
-                lda car.pos_y
+                lda car.pos_y,y
                 sta traffic.pf + N1,x
-                lda car.pos_y + 1
-                sta traffic.pl + N1,x
-                lda car.pos_y + 2
-                sta traffic.ph + N1,x
+                txa
+                clc
+                adc #traffic.pl - traffic.pf
+                tax
+                iny
+                cpy #3
+                bne -
+                ldx slot
                 lda k
                 sta traffic.face,x
                 clc                     ; lying along whichever axis is nearer, for what runs into it
@@ -545,6 +520,8 @@ out_here        lda #0
                 sta traffic.dir,x
                 lda car.colour
                 sta traffic.col,x
+                lda police.stolen       ; (a police car the player drove is one still, empty; no other is)
+                sta police.cop,x
 .if C128 != 0
                 jsr radio.park          ; (A = 0; and the car's driver assistance: dial.asm)
 .else
@@ -555,9 +532,6 @@ out_here        lda #0
                 sta traffic.held,x
                 sta traffic.ghost,x
                 sta traffic.blocked,x
-                lda police.stolen       ; (a police car the player drove is one still, empty; no other is)
-                sta police.cop,x
-                lda #0
                 sta police.patrol,x
                 sta police.lit_on,x     ; (its lights off: but for a police car's, police.left_car)
                 sta police.stolen
@@ -646,28 +620,36 @@ show            lda on
 
 ; The way the stick points, by its four direction bits; $ff for none. Opposite ones together are neither.
 way_of          .byte $ff, 6, 2, $ff, 4, 5, 3, 4, 0, 7, 1, 0, $ff, 6, 2, $ff
-way_x           .char 1, 1, 0, -1, -1, -1, 0, 1         ; each way's steps across and down
-way_y           .char 0, 1, 1, 1, 0, -1, -1, -1
+way_y           .char 0, 1                              ; each way's steps down (0, 1, 1, 1, 0, -1, -1, -1:
+way_x           .char 1, 1, 0, -1, -1, -1, 0, 1         ; running on into across, a quarter turn behind)
 amount_lo       .byte <WALK_SPEED, <WALK_DIAGONAL, <SWIM_SPEED, <SWIM_DIAGONAL
 amount_hi       .byte >WALK_SPEED, >WALK_DIAGONAL, >SWIM_SPEED, >SWIM_DIAGONAL
-cycle           .byte 2, 3, 4, 3, 2, 1, 0, 1    ; the walk: the pose for each part of its cycle
+.if CROWD != 0
+cycle           = people.cycle          ; the walk: the pose for each part of its cycle (the passers-by's too)
+.else
+cycle           .byte 2, 3, 4, 3, 2, 1, 0, 1
+.endif
 turned          .byte 4, 12, 8, 0               ; leave: right, left, behind, in front, in sixteenths of a turn
+; leave: 12 pixels from the car's middle (beside_x, beside_y) and 18 (beyond), by the car's picture, 0-15. The
+; sine at i is the cosine at i - 4, so each y table is the cosines from 12 on, running on into its x table.
+beside_y
+                .for i := 12, i < 16, i += 1
+                .char int(round(12 * cos(i * pi / 8)))
+                .next
 beside_x
                 .for i := 0, i < 16, i += 1
                 .char int(round(12 * cos(i * pi / 8)))
                 .next
-beside_y
-                .for i := 0, i < 16, i += 1
-                .char int(round(12 * sin(i * pi / 8)))
+beyond_y
+                .for i := 12, i < 16, i += 1
+                .char int(round(18 * cos(i * pi / 8)))
                 .next
 beyond_x
                 .for i := 0, i < 16, i += 1
                 .char int(round(18 * cos(i * pi / 8)))
                 .next
-beyond_y
-                .for i := 0, i < 16, i += 1
-                .char int(round(18 * sin(i * pi / 8)))
-                .next
+                .cerror traffic.ph - traffic.pl != traffic.pl - traffic.pf, "out_here and taken expect pf, pl, ph evenly apart"
+                .cerror beside_x - beside_y != 4 || beyond_x - beyond_y != 4, "leave expects each y table 4 bytes before its x"
                                 .section io_code        ; (under the I/O area, through the gate: main.asm)
 ; Car X of the traffic's tables becomes the player's: heat 4, if it is taken from its driver (one driving: a car
 ; left standing has none), and 16 for a police car's, with the heat up to 2 if it was below; a police car,
@@ -683,18 +665,22 @@ take_io         lda traffic.cruise,x
 +               jsr status.heat_a
                 pla
                 tax
-taken           lda traffic.pf,x
-                sta car.pos_x
-                lda traffic.pl,x
-                sta car.pos_x + 1
-                lda traffic.ph,x
-                sta car.pos_x + 2
+taken           txa
+                pha
+                ldy #0
+-               lda traffic.pf,x        ; (fraction, pixel low and high: traffic.pf, pl, ph)
+                sta car.pos_x,y
                 lda traffic.pf + N1,x
-                sta car.pos_y
-                lda traffic.pl + N1,x
-                sta car.pos_y + 1
-                lda traffic.ph + N1,x
-                sta car.pos_y + 2
+                sta car.pos_y,y
+                txa
+                clc
+                adc #traffic.pl - traffic.pf
+                tax
+                iny
+                cpy #3
+                bne -
+                pla
+                tax
                 lda traffic.face,x      ; facing as its picture does
                 asl
                 asl
@@ -716,20 +702,19 @@ taken           lda traffic.pf,x
                 rol
                 asl
                 tay                     ; 0 for across, 2 for down
-                lda traffic.dir,x
-                and #2
-                bne +
                 lda traffic.dlo,x
                 sta car.vel_x,y
                 lda traffic.dhi,x
                 sta car.vel_x + 1,y
-                jmp ++
-+               sec
+                lda traffic.dir,x       ; (west or north: the other way)
+                and #2
+                beq +
+                sec
                 lda #0
-                sbc traffic.dlo,x
+                sbc car.vel_x,y
                 sta car.vel_x,y
                 lda #0
-                sbc traffic.dhi,x
+                sbc car.vel_x + 1,y
                 sta car.vel_x + 1,y
 +               lda traffic.col,x
                 sta car.colour
