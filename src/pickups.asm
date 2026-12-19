@@ -642,8 +642,10 @@ rnd             asl seed
 +               lda seed
                 rts
 
-col             .fill ALL, 0            ; the tile, across ...
-row             .fill ALL, 0            ; ... and down
+col             .fill COUNT, 0          ; the tile, across ...
+                .byte jobs.J_COL, 0     ; (the J's, which stay where they are, and the X)
+row             .fill COUNT, 0          ; ... and down
+                .byte jobs.J_ROW, 0
 kind            .fill ALL, 0            ; KIND_*, or AWAY
 back            .fill COUNT, 0          ; taken: every fourth round of turns until it comes back
 close           .fill ALL, 0            ; 1: near the window (near_one) ...

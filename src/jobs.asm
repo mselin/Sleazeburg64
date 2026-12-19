@@ -39,6 +39,8 @@ HALL_ROW        = 62
 NEAR            = 41                    ; the drop's distance in tiles: 650 / 16 ...
 FAR             = 81                    ; ... to 1300 / 16
 TIME_COL        = 35                    ; row 2: the time m:ss
+J_COL           = (2 * 12 + 7, 5 * 12 + 7, 3 * 12 + 7, 7 * 12 + 7, 0 * 12 + 7) ; the five J's: the browser
+J_ROW           = (2 * 12 + 2, 4 * 12 + 2, 7 * 12 + 2, 0 * 12 + 2, 4 * 12 + 2) ; game's JOBPTS, in tiles
 DONE_AT         = 12                    ; where the pay's digits go in MSG_DONE
 
                 .section jobs_code
@@ -46,23 +48,13 @@ DONE_AT         = 12                    ; where the pay's digits go in MSG_DONE
 reset           lda #0
                 sta next
                 sta lap
-                ldx #4
--               lda j_col,x
-                sta pickups.col + J_FIRST,x
-                lda j_row,x
-                sta pickups.row + J_FIRST,x
-                dex
-                bpl -
 ; No job (done, botched, busted or wasted): the J's back, the X gone, row 2 says so in grey.
 ended           lda #0
                 sta on
-                ldx #4
-                lda #KIND_J
--               sta pickups.kind + J_FIRST,x
-                dex
-                bpl -
                 lda #pickups.AWAY
                 sta pickups.kind + DROP
+                lda #KIND_J
+                jsr j_kinds
                 lda #GREY
                 ldx #no_job - lines
 ; Row 2: text X of lines (to a 0), in colour A, the rest of it blank.
@@ -81,6 +73,13 @@ row2            sta ink
                 bne -
                 rts
 
+; The J's all of kind A.
+j_kinds         ldx #4
+-               sta pickups.kind + J_FIRST,x
+                dex
+                bpl -
+                rts
+
 ; Busted or wasted (police.down_io, under the I/O area): the job is lost, the same one next.
 lost            jsr ended
                 jmp police.make_banner
@@ -88,11 +87,8 @@ lost            jsr ended
 ; A J or the X reached (pickups.take_io, under the I/O area): kind A.
 taken           cmp #KIND_X
                 beq done
-                ldx #4                  ; a J: the J's go, the X comes ...
-                lda #pickups.AWAY
--               sta pickups.kind + J_FIRST,x
-                dex
-                bpl -
+                lda #pickups.AWAY       ; a J: the J's go, the X comes ...
+                jsr j_kinds
                 jsr pick
                 lda #KIND_X
                 sta pickups.kind + DROP
@@ -391,10 +387,7 @@ far_j           lda pickups.col,x
                 .send
 
                 .section jobs_data
-; The five J's (the browser game's JOBPTS, (12 bx + 7, 12 by + 2) in tiles), and the jobs: time, pay and half
-; of it, the title (row 2) and the words (a message).
-j_col           .byte 2 * 12 + 7, 5 * 12 + 7, 3 * 12 + 7, 7 * 12 + 7, 0 * 12 + 7
-j_row           .byte 2 * 12 + 2, 4 * 12 + 2, 7 * 12 + 2, 0 * 12 + 2, 4 * 12 + 2
+; The jobs: time, pay and half of it, the title (row 2) and the words (a message).
 j_mins          .byte 1, 1                      ; PIZZA? SURE. 70 seconds; CONSULTING FEE 60
 j_secs          .byte $10, $00
 j_pay_lo        .byte $00, $00                  ; $1500, $2500 ...
