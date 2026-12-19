@@ -907,19 +907,6 @@ boot_end        = PLAYER_FRAMES
 heli_rows       = boot_end              ; (nothing there for src/title.asm to carry apart)
 .endif
 
-.if VIEWER == 0
-                .virtual $8000          ; (measuring)
-jobs_start
-                .dsection jobs_code
-jobs_c_end
-                .dsection jobs_tick
-jobs_t_end
-                .dsection jobs_show
-jobs_s_end
-                .dsection jobs_data
-jobs_end
-                .endv
-.endif
 ; ---------- variables with no starting value: in the panel's screen, whose rows 0-20 are never shown ----------
                 .virtual PANEL_SCREEN
                 .dsection bss

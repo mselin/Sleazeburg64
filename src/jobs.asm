@@ -43,7 +43,7 @@ J_COL           = (2 * 12 + 7, 5 * 12 + 7, 3 * 12 + 7, 7 * 12 + 7, 0 * 12 + 7) ;
 J_ROW           = (2 * 12 + 2, 4 * 12 + 2, 7 * 12 + 2, 0 * 12 + 2, 4 * 12 + 2) ; game's JOBPTS, in tiles
 DONE_AT         = 12                    ; where the pay's digits go in MSG_DONE
 
-                .section jobs_code
+                .section top_low        ; (where there is room: TOP_CODE, waiting.asm)
 ; A new game: the first job next, the J's in their places; then as at a job's end.
 reset           lda #0
                 sta next
@@ -223,7 +223,7 @@ apart           sec
 +               rts
                 .send
 
-                .section jobs_tick
+                .section police_high    ; (where there is room: HIGH_CODE, waiting.asm)
 ; Once a frame (main.asm): row 2's colour if it is to change; with a job, its time, a second at a time.
 tick            lda ink
                 cmp inked
@@ -290,7 +290,8 @@ botched         ldx #status.MSG_BOTCHED
                 jmp ended
                 .send
 
-                .section jobs_show
+                .section police_high    ; (where there is room: HIGH_CODE, waiting.asm)
+                .section low_code       ; (in the main code, which is not packed: main.asm)
 ; A J or the X in sight (pickups.sight, Y = A = its kind): the marker's frame with its letter, flashing.
 mark            sbc #KIND_J - 1         ; (the carry is set) 1 J, 2 X
                 jsr letter
@@ -306,6 +307,12 @@ mark            sbc #KIND_J - 1         ; (the carry is set) 1 J, 2 X
                 lda #0
                 jmp pickups.in_view
 flash           .byte PURPLE | $80, RED | $80
+; Four pixel pairs by eight lines each, '#' the sprite's colour (10), else black (01): tools/assets.mjs's.
+glyphs          .byte $a9, $96, $96, $a9, $95, $95, $95, $55    ; P
+                .byte $6a, $56, $56, $56, $56, $96, $69, $55    ; J
+                .byte $96, $96, $69, $69, $69, $96, $96, $55    ; X
+
+                .send
 ; The marker's frame with letter A (0 P, 1 J, 2 X), if it has not. X, Y kept.
 letter          cmp shown
                 beq +
@@ -328,10 +335,6 @@ letter          cmp shown
                 ldx pickups.keep_x
                 ldy dist
 +               rts
-; Four pixel pairs by eight lines each, '#' the sprite's colour (10), else black (01): tools/assets.mjs's.
-glyphs          .byte $a9, $96, $96, $a9, $95, $95, $95, $55    ; P
-                .byte $6a, $56, $56, $56, $56, $96, $69, $55    ; J
-                .byte $96, $96, $69, $69, $69, $96, $96, $55    ; X
 
 ; The arrow's target (pickups.arrow_round) when it is not the paint shop: the X with a job, white and yellow by
 ; turns; else the nearest J (the bigger distance in tiles), white. C clear, A its colour, t_lo + 2 on its place.
@@ -386,7 +389,7 @@ far_j           lda pickups.col,x
 +               rts
                 .send
 
-                .section jobs_data
+                .section low_code       ; (where there is room: main.asm)
 ; The jobs: time, pay and half of it, the title (row 2) and the words (a message).
 j_mins          .byte 1, 1                      ; PIZZA? SURE. 70 seconds; CONSULTING FEE 60
 j_secs          .byte $10, $00
