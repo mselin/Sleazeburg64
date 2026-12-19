@@ -244,6 +244,23 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     a time was eight times the old copy's time and made frames late in the tests; this is about twice it. All are in `io_text` but `m4` (the font's spare
     room). That gave back, on the C64: `io_more` 26 bytes, the texts 20, `extra_late` 48 (`m19`-`m21`, less the
     unpacking), `TOP` 44 (`m18`).
+  - The size pass (18-19 December 2026, room for the jobs, #9; the owner chose "a size pass over the code, giving
+    nothing up"): exact savings only, none in code that runs every frame or in the busy frames made slower. About
+    1330 bytes on the C64: car, water, sprites, frames 215; police 217; people, foot, gun, Big Honk 489; traffic,
+    pickups, status, video, main 420. Room left after it (C64): low_code 224, io_code 63, io_more 208, the texts
+    55, MORE_CODE 41, extra_late 132, HIGH_CODE 360, TOP 382, low_more about 65. What a later change has to know:
+    - The car's sine table (`car.sin_lo`) holds directions 0-128; past half a turn `sine` negates
+      (`car.test.mjs` builds the 256 from it).
+    - `traffic.div12` is a subtract loop, not a table (only `enter` and `try_spawn` use it, now and then).
+    - The gates under the I/O area in police.asm are one chain (`ldx #n` / `.byte $2c` into one gate, then
+      `io_jump`'s table); other files' `#io_gate`s could join it (about 45 bytes).
+    - Shared scratch: `people.nx`, `ny` and `foot.tx`, `ty` are `car.px`, `py`; police's chasing, shoot_io,
+      make_banner and backup working bytes are shove's `rd`, on_foot's are `rk`; `police.first`, `second`,
+      `bullet` are the panel page's last bytes after `panel_end` (a `.cerror` holds them).
+    - `make_banner` draws its title a byte (8 pixels) at a time and reads `video.screen_hi + 1,x`: keep that
+      table's three entries.
+    - Left for later, each about 20-45 bytes: the banner's reasons packed, the message timings worked out in
+      `said`, a two-axis `in_sight` in people.asm, the other gates joining police's chain.
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area
     through a gate (`status.heat_io`, in `io_late`; code already under the I/O area calls `status.heat_a`
