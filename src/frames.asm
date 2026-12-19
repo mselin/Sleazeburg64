@@ -59,12 +59,11 @@ init            lda #$ff
 ; In: A = a frame, 0-49. Out: A = the sprite pointer to show it from. Uses X and Y.
 point           tax
                 lda player_made,x
-                and #3
-                bne +
-                lda player_made,x       ; one of the twelve, as it is
                 lsr
-                lsr                     ; (the carry is clear: bit 1 was)
-                adc #PLAYER_SPRITE
+                bcs +
+                lsr
+                bcs +
+                adc #PLAYER_SPRITE      ; one of the sixteen, as it is (the carry is clear: bit 1 was)
                 rts
 +               txa
                 ldy #1
@@ -78,12 +77,12 @@ point           tax
                 bcs late
                 lda shown               ; into the buffer not shown
                 eor #1
+                pha
                 tay
                 txa
                 sta held,y
                 jsr make
-                lda shown
-                eor #1
+                pla
                 tay
 +               sty shown
                 tya
@@ -96,9 +95,9 @@ late            lda frame.next_sp       ; else what was shown stays a frame long
                 cmp #CAR_SPRITE + 16
                 bcs +
                 lda player_made,x
-                and #$fc
                 lsr
-                lsr                     ; (the carry is clear)
+                lsr
+                clc
                 adc #PLAYER_SPRITE
 +               rts
 
@@ -109,7 +108,6 @@ make            lda player_made,x
                 tax
                 lda order_lo - 1,x
                 sta get + 1
-                sta get2 + 1
                 pla
                 lsr
                 lsr                     ; the frame it is made from: 0-15, 64 bytes each
@@ -119,7 +117,6 @@ make            lda player_made,x
                 clc
                 adc #>PLAYER_FRAMES
                 sta from + 2
-                sta from2 + 2
                 pla
                 and #3
                 lsr
@@ -127,28 +124,19 @@ make            lda player_made,x
                 ror
                 ora #<PLAYER_FRAMES
                 sta from + 1
-                sta from2 + 1
                 lda buffer_lo,y
                 sta to + 1
-                sta to2 + 1
                 txa
-                lsr
+                lsr                     ; C: flipped left to right (kept all through the loop)
                 ldx #62                 ; line 20 too: empty in all of them
-                bcc only_down
-get             ldy order,x             ; left to right: each byte's pixels turned round too
+get             ldy order,x
 from            lda $ffff,y
-                tay
+                bcc to
+                tay                     ; left to right: each byte's pixels turned round too
                 lda pairs_back,y
 to              sta PLAYER_BUFFERS,x
                 dex
                 bpl get
-                rts
-only_down
-get2            ldy order,x
-from2           lda $ffff,y
-to2             sta PLAYER_BUFFERS,x
-                dex
-                bpl get2
                 rts
 
 buffer_lo       .byte <PLAYER_BUFFERS, <(PLAYER_BUFFERS + 64)

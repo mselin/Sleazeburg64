@@ -232,17 +232,15 @@ look_each       ldx turn
 jumped          sty last_row
 all_now         jmp all_near
 
-; C set if pickup X is picked up, the player on it (show): then away, having done what it does. X kept.
+; C clear if pickup X is picked up, the player on it (show): then away, having done what it does. C set if
+; not, and X kept.
 taking          jsr middle
                 jsr reached
                 bcs +
                 stx who
                 jsr take
-                ldx who
-                sec                     ; (picked up)
-                rts
-+               clc                     ; (not)
-                rts
+                clc                     ; (picked up)
++               rts
 
 ; C clear if the player's middle is within REACH of mid_x, mid_y either way.
 reached         sec
@@ -262,16 +260,15 @@ reached         sec
                 jmp within
 +               rts
 
-; C clear if the difference A (high), Y (low) is REACH or less either way.
-within          sta mid_hi
+; C clear if the difference A (high), Y (low) is REACH or less either way: the high byte 0 with the carry of
+; low >= -REACH (so for -REACH to -1 and 0 to 255 - REACH), then low + REACH in range.
+within          cpy #256 - REACH
+                adc #0
+                bne +
                 tya
                 clc
                 adc #REACH
-                tay
-                lda mid_hi
-                adc #0
-                bne +
-                cpy #2 * REACH + 1
+                cmp #2 * REACH + 1
                 rts
 +               sec
                 rts
@@ -316,8 +313,7 @@ near_one        sec
 +               rts
 far             lda close,x             ; not near
                 beq done
-                lda #0
-                sta close,x
+                dec close,x             ; (1 to 0)
                 ldy listed              ; off the list: find it (it is there), and the last in its place
 find            dey
                 txa
@@ -375,6 +371,23 @@ take            lda status.heat
 gate_take       #io_gate take_io
 
                 .section io_code        ; (under the I/O area: main.asm, run through a gate there)
+; Dropped one X picked up, under the I/O area (take_drop). X kept.
+take_drop_io    lda dkind,x
+                pha
+                lda #AWAY
+                sta dkind,x
+                lda #1
+                sta status.changed
+                pla
+                cmp #DROP_KNIFE
+                beq knife
+                asl                     ; that many tens of dollars
+                asl
+                asl
+                asl
+                ldy #0
+                jmp pay
+
 take_io         ldx who
                 lda kind,x
                 cmp #jobs.KIND_J        ; (a J or the X: jobs.taken)
@@ -389,8 +402,7 @@ take_io         ldx who
                 bcc +
                 sbc #BACK_SPREAD
                 bcs -
-+               adc #BACK_MIN           ; (the carry is clear)
-                ldx who
++               adc #BACK_MIN           ; (the carry is clear; rnd keeps X)
                 sta back,x
                 lda #1
                 sta status.changed
@@ -418,19 +430,18 @@ ammo            sed                     ; 12 more, to at most 99
 +               sta status.ammo
                 cld
                 rts
-cash            jsr rnd                 ; $50 to $300, in steps of $50
+cash            jsr rnd                 ; $50 to $300, in steps of $50: $50 that many times + 1
 -               cmp #6
                 bcc +
                 sbc #6
                 bcs -
 +               tax
-                lda cash_lo,x
-                ldy cash_hi,x
-                jmp pay
-                .section io_more        ; (where there is room under the I/O area: waiting.asm)
-cash_lo         .byte $50, $00, $50, $00, $50, $00
-cash_hi         .byte $00, $01, $01, $02, $02, $03
-                .send
+-               lda #$50
+                ldy #0
+                jsr pay
+                dex
+                bpl -
+                rts
 donut           ldx status.heat         ; a level of heat less, its points to that level's start
                 beq +
                 dex
@@ -488,6 +499,7 @@ place_all       ldx #COUNT - 1
                 dex
                 bpl -
                 jmp jobs.reset          ; (and the jobs, as at start)
+none_here       rts                     ; (and one's)
 ; The near ones: picked up if the player is on one; else listed for the multiplexer if in sight, after the
 ; passers-by, as a car's sprite (traffic.show), a pixel lower every other quarter second.
 show            lda player_at           ; the player's tile, for a quick look at whether they can be on one
@@ -528,26 +540,21 @@ show            lda player_at           ; the player's tile, for a quick look at
 ; Near one X: picked up, or listed if in sight. X kept.
 one             ldy kind,x
                 cpy #AWAY
-                bne +
-                rts
-+
+                beq none_here
                 sec                     ; first, quickly: its tile in the window's, or one round it? (All that can
                 lda col,x               ; be seen or picked up is: the player is always in sight.)
                 sbc last_col
                 clc
                 adc #1
                 cmp #19 + 2 + 1
-                bcc +
-                rts
-+               sec
+                bcs none_here
+                sec
                 lda row,x
                 sbc last_row
                 clc
                 adc #1
                 cmp #10 + 2 + 1
-                bcc +
-                rts
-+
+                bcs none_here
                 lda busy                ; (not in a frame of colour memory: the next does it)
                 bne +
                 sec                     ; the player's tile or one next to it: picked up? (not shown then)
@@ -565,8 +572,8 @@ one             ldy kind,x
                 cmp #3
                 bcs +
                 jsr taking
-                bcc ++
-                jmp hidden
+                bcs ++
+                rts                     ; (picked up: not shown)
 +               jsr middle
 +               lda kind,x
 ; Listed if in sight: one of kind A, its middle at mid_x, mid_y, bobbing. X kept.
@@ -1190,25 +1197,7 @@ arrow_ways      .binary "arrows.bin"    ; ways 0-8, each its 11 lines of 2 bytes
                 .section low_more
 
 ; Dropped one X picked up (take_drop_io, under the I/O area). X kept.
-take_drop       #io_gate take_drop_io
-                .section io_code
-take_drop_io    lda dkind,x
-                pha
-                lda #AWAY
-                sta dkind,x
-                lda #1
-                sta status.changed
-                pla
-                cmp #DROP_KNIFE
-                bne +
-                jmp knife
-+               asl                     ; that many tens of dollars
-                asl
-                asl
-                asl
-                ldy #0
-                jmp pay
-                .send
+take_drop       #io_gate take_drop_io   ; (take_drop_io: before take_io)
 
 dkind           .fill DROPS, AWAY
 dx_lo           .fill DROPS, 0          ; where, in pixels: where the one who dropped it was

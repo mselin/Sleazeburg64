@@ -115,7 +115,7 @@ rnd             lda seed
 
 ; Once a pass, after the window has moved: in a frame with time to spare, a new face, and everyone walks.
 update          lda busy                ; (the cheaper test first: a frame of colour memory is the busiest)
-                bne ++
+                bne idle
                 jsr screen_moves
                 bcc quiet
                 dec by_turns            ; a frame that moves the screen: one of them, by turns, goes if far off,
@@ -124,14 +124,14 @@ update          lda busy                ; (the cheaper test first: a frame of co
                 ldx #CROWD - 1
                 stx by_turns
 +               lda on,x
-                beq +
+                beq idle
                 lda down,x
-                bne +
+                bne idle
                 jsr far_off
-                bcc +
-                lda #0
+                bcc idle
+gone            lda #0                  ; (walk too)
                 sta on,x
-+               rts
+idle            rts
 quiet
 .if SPAWN != 0
                 dec lull
@@ -171,14 +171,10 @@ quiet
 ; Person X: gone if far off; else pick a way if it is time or what is ahead is not to their liking, a step
 ; if they can, and on through the walk.
 walk            lda down,x              ; lying: no more walking
-                beq +
-                rts
-+               jsr far_off
-                bcc +
-                lda #0
-                sta on,x
-                rts
-+               lda officer,x           ; a police officer, with heat: at the player (chase_way)
+                bne idle
+                jsr far_off
+                bcs gone
+                lda officer,x           ; a police officer, with heat: at the player (chase_way)
                 beq +
                 lda status.heat
                 beq +
@@ -237,18 +233,13 @@ phase           ldx who                 ; phase += spd * 5/8, a pose every 1.6 p
                 rts
 
 ; Two frames' steps for person who the way X has, and whether that leaves them on a road.
-steps           jsr stride
-                ldx who
+steps           jsr stride              ; (which keeps X)
                 jsr stride
-                ldx who                 ; running: as far again
-                lda flee,x
+                lda flee,x              ; running: as far again
                 beq +
                 jsr stride
-                ldx who
                 jsr stride
-+               lda #0
-                ldy #0
-                jsr ahead
++               jsr ground
                 ldx who
                 ldy #0
                 cmp #ROADWAY
@@ -274,7 +265,7 @@ held_up         ldx who
                 dec stall,x             ; standing
                 rts
 +               lda aside,x              ; which way round: decided once
-                bne ++
+                bne go_round
                 lda way,x
                 and #1
                 bne +
@@ -284,19 +275,17 @@ held_up         ldx who
                 lda yh,x
                 sbc by + 1
                 lda #1 + 1
-                bcs side_set
-                lda #3 + 1
-                bne side_set
+                bne ++                  ; (always)
 +               sec                     ; going up or down: right if they are no further left, else left
                 lda xl,x
                 sbc bx
                 lda xh,x
                 sbc bx + 1
                 lda #0 + 1
-                bcs side_set
-                lda #2 + 1
++               bcs side_set
+                adc #2                  ; (C clear) the other way: up, or left
 side_set        sta aside,x
-+               sec
+go_round        sec
                 sbc #1
                 ldy #TREAD
                 jsr ahead
@@ -311,8 +300,7 @@ side_set        sta aside,x
                 sec
                 sbc #1
                 sta way,x
-                jsr steps
-                ldx who
+                jsr steps               ; (which leaves X = who)
                 pla
                 sta way,x
                 jmp phase
@@ -344,14 +332,10 @@ too_far         bpl +
                 tay
                 pla
 +               cmp #>FAR
-                bcc +                   ; under $100
-                bne ++
-                cpy #<FAR
-                rts                     ; C set if $1xx >= $180
-+               clc
-                rts
-+               sec
-                rts
+                bcc +                   ; under $100 (C clear)
+                bne +                   ; (C set)
+                cpy #<FAR               ; C set if $1xx >= $180
++               rts
 
 ; Step person X spd/256 of a pixel the way they go.
 stride          lda way,x
@@ -401,15 +385,11 @@ north           sec
 +               rts
 
 ; Pick a way for person who, and how long until they pick again.
-pick            ldx who                 ; ready to cross a road: on one already, or one time in ten
-                lda way,x
-                ldy #0
-                jsr ahead               ; (the ground where they are)
+pick            jsr ground              ; ready to cross a road: on one already, or one time in ten
                 ldy #1
                 cmp #ROADWAY
                 beq +
-                jsr rnd
-                ldy #1
+                jsr rnd                 ; (which keeps Y)
                 cmp #JAY_ODDS
                 bcc +
                 dey
@@ -459,7 +439,8 @@ chosen          ldx who
                 ora #16
                 ldx who
                 sta wait,x
-                lda #0                  ; and not held up by a car
+; Person X not held up by a car. A = 0 after (set_up too).
+unstick         lda #0
                 sta stuck,x
                 sta stall,x
                 sta aside,x
@@ -480,6 +461,9 @@ no_liking       sec
 +               clc
                 rts
 
+; A = the kind of ground where person who is (ahead, 0 pixels).
+ground          lda #0
+                tay
 ; A = the kind of ground Y pixels ahead of person who the way A, or WALL off the city; nx, ny the point.
 ahead           sty first               ; (spare: the distance)
                 tay
@@ -519,36 +503,27 @@ kind            lda nx
                 lda ny + 1
                 sbc #>MAP_PIXELS
                 bcs off_city
-                lda nx
-                sta car.px
-                lda nx + 1
-                sta car.px + 1
-                lda ny
-                sta car.py
-                lda ny + 1
-                sta car.py + 1
-                jmp car.kind_at
+                jmp car.kind_at         ; (nx, ny are its px, py)
 off_city        lda #WALL
                 rts
 axis_of         .byte 0, 2, 0, 2        ; nx or ny, by way
                 .cerror ny - nx != 2, "ahead expects ny two bytes after nx"
+nx              = car.px                ; ahead: the point looked at, where car.kind_at looks (in zero page)
+ny              = car.py
 
                 .section people_high    ; (where there is room: waiting.asm)
 ; Someone new in a free place, if the point picked at random is out of sight and on a pavement or a plaza.
 arrive           lda status.heat         ; (with heat, nobody new: the places are kept for the police)
-                beq +
-                rts
-+                ldx #CROWD - 1
+                bne none
+                ldx #CROWD - 1
 -               lda on,x
                 beq +
                 dex
                 bpl -
                 rts
 +               stx who
-                jsr rnd                 ; 2 * (random - 128) from the player each way
-                ldx #0
+                ldx #0                  ; 2 * (random - 128) from the player each way
                 jsr offset
-                jsr rnd
                 ldx #2
                 jsr offset
                 sec                     ; out of sight: not within 12 pixels of the window
@@ -618,31 +593,22 @@ set_up          ldx who                 ; in the middle of its tile
                 lda #SKATE_SPEED
 .endif
                 sta spd,x
-+
-                lda #0
++               jsr unstick             ; (A = 0)
                 sta jay,x
                 sta road,x
                 sta ko,x
                 sta flee,x
                 sta officer,x
-                sta stuck,x
-                sta stall,x
-                sta aside,x
                 lda #1                  ; and they pick a way at once
                 sta wait,x
                 sta on,x
 nobody          rts
-; nx (X = 0) or ny (X = 2) = the player's position + 2 * (A - 128).
-offset          sec
-                sbc #128
-                ldy #0
-                cmp #$80
-                bcc +
-                dey
-+               asl
+; nx (X = 0) or ny (X = 2) = the player's position + 2 * (r - 128), r a random byte.
+offset          jsr rnd                 ; (which keeps X)
+                asl                     ; 2 * A - 256: the low byte, and the high, $ff or (with A over 127) 0
                 sta first
-                tya
-                rol
+                lda #$ff
+                adc #0
                 tay
                 clc
                 lda first
@@ -662,20 +628,16 @@ in_sight        sta first
                 lda first
                 adc #0                  ; (below -12 it is a big number: out of sight)
                 bne +
-                cpx #0                  ; under 256: across, in sight; down, if under VIEW_H + 24
-                beq seen
+                cpx #1                  ; under 256: across, in sight (C clear); down, if under VIEW_H + 24
+                bcc sight_done
                 cpy #VIEW_H + 24
                 rts
 +               cmp #1
-                bne unseen
+                bne sight_done          ; (C set: 512 or more)
                 cpx #0
-                bne unseen
+                bne sight_done          ; (C set)
                 cpy #<(VIEW_W + 24)     ; across, 256 to VIEW_W + 23
-                rts
-seen            clc
-                rts
-unseen          sec
-                rts
+sight_done      rts
                 .send
                 .section tile_room2     ; (where there is room: main.asm; people_high was full)
 shirts          .byte PURPLE, ORANGE, CYAN, RED, LIGHT_RED, BROWN, GREEN, WHITE
@@ -865,36 +827,14 @@ push_io         lda chasing
                 cmp #$82
                 beq +
                 jsr points              ; (chasing $81 to $82)
-+               stx who
-                sec
-                lda xl,x
-                sbc car.pos_x + 1
-                sta d
-                lda xh,x
-                sbc car.pos_x + 2
-                ldy #15
-                sty lim
-                jsr within              ; within 15 across?
++               jsr near_car            ; within 15 across?
                 bcs no_push             ; (X as it was)
-                lda d
-                sbc #15 - 1             ; (the carry is clear)
-                sta dx
-                sec
-                lda yl,x
-                sbc car.pos_y + 1
-                sta dy
                 lda #<PUSH_LONG         ; along: dx cos + dy sin, from -PUSH_LONG
                 sta sum
                 lda #>PUSH_LONG
                 sta sum + 1
-                ldx car_way
-                lda turns + 4,x
-                ldx dx
-                jsr term
-                ldx car_way
-                lda turns,x
-                ldx dy
-                jsr term
+                ldy #0
+                jsr uv
                 lda sum
                 cmp #<(2 * PUSH_LONG + 1)
                 lda sum + 1
@@ -904,14 +844,9 @@ push_io         lda chasing
                 sta sum
                 lda #0
                 sta sum + 1
-                ldx car_way
-                lda turns + 8,x
-                ldx dx
-                jsr term
-                ldx car_way
-                lda turns + 4,x
-                ldx dy
-                jsr pixels
+                ldy #2
+                jsr uv
+                jsr in_pixels
                 sta across
                 clc
                 adc #PUSH_OUT - 1
@@ -1008,7 +943,7 @@ moved           tya
                 rts
 ; A = the high byte of 4 * (sum + A * X): (sum + A * X) / 64, rounded down (term).
 pixels          jsr term
-                asl sum
+in_pixels       asl sum                 ; (or of sum alone)
                 rol sum + 1
                 asl sum
                 rol sum + 1
@@ -1028,38 +963,15 @@ struck          lda chasing
                 cmp #2
                 beq +
                 jsr points
-+               stx who
-                sec
-                lda xl,x
-                sbc car.pos_x + 1
-                sta d
-                lda xh,x
-                sbc car.pos_x + 2
-                ldy #15
-                sty lim
-                jsr within              ; within 15 across?
++               jsr near_car            ; within 15 across?
                 bcs missed
-                lda d
-                sbc #15 - 1             ; (the carry is clear)
-                sta dx
-                sec
-                lda yl,x
-                sbc car.pos_y + 1
-                sta dy
                 ldy #2                  ; across, then along
 axis            sty of_axis
                 lda reach_of,y          ; the sum of the two products, from the reach on
                 sta sum
                 lda reach_of + 1,y
                 sta sum + 1
-                jsr axis_at             ; dx times cos, or -sin across
-                lda turns + 4,x
-                ldx dx
-                jsr term
-                jsr axis_at             ; dy times sin, or cos across
-                lda turns,x
-                ldx dy
-                jsr term
+                jsr uv
                 ldy of_axis
                 lda sum                 ; within twice the reach
                 cmp width_of,y
@@ -1071,12 +983,42 @@ axis            sty of_axis
                 bpl axis
 missed          ldx who
                 rts
-; X = car_way, and 4 more across (sin k = cos (k - 4) = turns + k, and -sin k = sin (k + 8)).
-axis_at         lda of_axis
+; sum += dx cos + dy sin along the car (Y = 0), or dx (-sin) + dy cos across it (Y = 2): from turns, at car_way
+; and 4 more across (sin k = cos (k - 4) = turns + k, and -sin k = sin (k + 8)).
+uv              tya
                 asl
                 adc car_way             ; (the carry is clear)
                 tax
-                rts
+                sta uv_at + 1
+                lda turns + 4,x         ; dx times cos, or -sin across
+                ldx dx
+                jsr term
+uv_at           ldx #0                  ; (the same place: above)
+                lda turns,x             ; dy times sin, or cos across
+                ldx dy
+                jmp term
+; C clear if person X is within 15 pixels of the car's middle across (struck, push_io: show has them within 15
+; down), with dx and dy from it to them. who = X, and X kept.
+near_car        stx who
+                sec
+                lda xl,x
+                sbc car.pos_x + 1
+                sta d
+                lda xh,x
+                sbc car.pos_x + 2
+                ldy #15
+                sty lim
+                jsr within
+                bcs +
+                lda d
+                sbc #15 - 1             ; (the carry is clear)
+                sta dx
+                sec
+                lda yl,x
+                sbc car.pos_y + 1
+                sta dy
+                clc
++               rts
 reach_of        .word BODY_LONG, BODY_SHORT
 width_of        .word 2 * BODY_LONG + 1, 2 * BODY_SHORT + 1
 ; sum += A * X, signed bytes with |A + X| and |A - X| below 128: (A + X)^2 / 4 - (A - X)^2 / 4 from the
@@ -1207,8 +1149,7 @@ next_car        stx car_no
                 sta by
                 lda traffic.ph + N1,x
                 sta by + 1
-                lda #CAR_LONG           ; its body along its way
-                ldy #CAR_SHORT
+                ldy #CAR_SHORT          ; its body along its way
                 lda traffic.dir,x
                 lsr
                 lda #CAR_LONG
@@ -1240,8 +1181,7 @@ clear_way       clc
                 rts
 in_way          jsr under               ; under this one: it is not in the way
                 bcc no_car
-blocked_way     sec
-                rts
+blocked_way     rts                     ; (C set)
                 .send
                 .section people_more    ; (and here: waiting.asm)
 ; C set if person who is not within the same body as the point was (limits in body_x, body_y).
@@ -1254,9 +1194,8 @@ under           ldx who
                 sta qy
                 lda yh,x
                 sta qy + 1
-                lda body_x
-                ldy body_y
-                jsr in_body
+                lda body_x              ; (body_y as it is)
+                jsr in_lim
                 php                     ; and the point back, for the next car
                 jsr q_is_n
                 plp
@@ -1264,7 +1203,7 @@ under           ldx who
 ; C clear if qx, qy is within A across and Y down of bx, by.
 in_body         sta body_x
                 sty body_y
-                sta lim
+in_lim          sta lim
                 sec
                 lda qx
                 sbc bx
@@ -1305,20 +1244,15 @@ punch           lda punch_left
                 sta punch_left
                 lda #ARM_OUT            ; the arm goes out, whether it lands or not
                 sta foot.arm
-                tya                     ; the point
-                asl
-                asl
-                asl
-                adc foot.face           ; (the carry is clear)
+                tya                     ; the point: by 2 * the way they face + Y
+                lsr
+                lda foot.face
+                rol
                 tax
                 lda reach_y,x
                 sta try
                 lda reach_x,x
-                ldy #0
-                jsr nudge_point
-                lda try
-                ldy #2
-                jsr nudge_point
+                jsr nudge_both
                 ldx #CROWD - 1
 -               lda on,x
                 beq next_one
@@ -1337,8 +1271,8 @@ next_one        dex
 +               rts
 knock           lda #DOWN_TIME
                 sta down,x
-                ldy status.knife
-                lda ko_of,y             ; knocked down by a punch; killed by the knife
+                lda status.knife        ; knocked down by a punch (ko 1); killed by the knife (0)
+                eor #1
                 sta ko,x
 .if ITEMS != 0
                 bne +
@@ -1349,16 +1283,21 @@ knock           lda #DOWN_TIME
                 lda heat_of,y
                 jsr crime
 scatter         jsr at_person           ; who is near them runs (push_io too)
+                lda #SCARE
+                ldy #FLEE_TURNS
+; Anyone up and about within A of cx, cy runs for Y turns (scatter, gun.fire).
+scare_all       sta scare_lim + 1
+                sty scare_turns + 1
                 ldx #CROWD - 1
 -               lda on,x
                 beq +
                 lda down,x
                 bne +
-                lda #SCARE
+scare_lim       lda #SCARE              ; (A, as scare_all was called)
                 ldy #0
                 jsr beside
                 bcs +
-                lda #FLEE_TURNS
+scare_turns     lda #FLEE_TURNS         ; (Y, as scare_all was called)
                 sta flee,x
 +               dex
                 bpl -
@@ -1392,16 +1331,19 @@ heat_for        tay
                 tax
                 rts
 wait_of         .byte PUNCH_WAIT, STAB_WAIT
-ko_of           .byte 1, 0
 heat_of         .byte 2 * 3, 2 * 6
+; cx, cy = the player's position + A across and try down, signed bytes (punch, gun.fire).
+nudge_both      ldy #0
+                jsr nudge_point
+                lda try
+                ldy #2
 ; cx (Y = 0) or cy (Y = 2) = the player's position on that axis + A, a signed byte.
 nudge_point     sta d
                 and #$80
                 beq +
                 lda #$ff
 +               sta d + 1
-                lda #0
-                cpy #0
+                tya                     ; (the position's x, or y three bytes on)
                 beq +
                 lda #3
 +               tax
@@ -1413,19 +1355,18 @@ nudge_point     sta d
                 adc d + 1
                 sta cx + 1,y
                 rts
-reach_x         .char PUNCH_REACH, 5, 0, -5, -PUNCH_REACH, -5, 0, 5             ; by the way they face: east first,
-                .char STAB_REACH, 7, 0, -7, -STAB_REACH, -7, 0, 7               ; clockwise; then for a stab
-reach_y         .char 0, 5, PUNCH_REACH, 5, 0, -5, -PUNCH_REACH, -5
-                .char 0, 7, STAB_REACH, 7, 0, -7, -STAB_REACH, -7
+; By the way they face, east first, clockwise, each for a punch then a stab: how far ahead the point is, across
+; (reach_x) and down (reach_y). Down is across a quarter turn on (two ways, four bytes), so reach_y starts with
+; reach_x's last four and runs on into it.
+reach_y         .char 0, 0, 5, 7
+reach_x         .char PUNCH_REACH, STAB_REACH, 5, 7, 0, 0, -5, -7
+                .char -PUNCH_REACH, -STAB_REACH, -5, -7, 0, 0, 5, 7
                 .cerror cy - cx != 2, "punch expects cy two bytes after cx"
+                .cerror yl - xl != 3 * CROWD || yh - xh != 3 * CROWD, "away expects yl, yh 3 * CROWD after xl, xh"
 
 ; Person X has been run over, a kill: heat 6, and what they drop. X kept.
-killed          txa
-                pha
-                lda #2 * 6
-                jsr crime
-                pla
-                tax
+killed          lda #2 * 6
+                jsr crime               ; (which keeps X)
 .if ITEMS != 0
                 jmp pickups.drop        ; and what they drop
 .else
@@ -1438,8 +1379,7 @@ got_up          lda ko,x
                 sta on,x
                 sec
                 rts
-+               lda #0
-                sta ko,x
++               dec ko,x                ; (1 to 0)
                 lda #FLEE_TURNS
                 sta flee,x
                 clc
@@ -1450,31 +1390,18 @@ got_up          lda ko,x
 chase_way       lda #0                  ; an officer: the same, towards the player, at their own pace
                 sta flee,x
                 lda #2
-                sta turned
-                bne run_way
+                bne +
 flee_way        dec flee,x
                 lda #0
-                sta turned
++               sta turned
 run_way         lda #1
                 sta jay,x
                 lda #0
                 sta stall,x
                 ldy #0                  ; |dx| and |dy|, and which way is away on each
                 jsr away
-                eor turned
-                sta f_x
-                lda a_lo
-                sta a_x
-                lda a_hi
-                sta a_x + 1
                 ldy #2
                 jsr away
-                eor turned
-                sta f_y
-                lda a_lo
-                sta a_y
-                lda a_hi
-                sta a_y + 1
                 lda a_x + 1             ; the further first (across, if neither)
                 cmp a_y + 1
                 bne +
@@ -1501,50 +1428,48 @@ run_way         lda #1
                 lda f_other
                 sta way,x
 +               jmp step_on
-; A = the way away from the player on axis Y (0 across, 2 down) for person who; a_lo, a_hi = how far.
+; For person who on axis Y (0 across, 2 down): the way away from the player, turned round if turned is 2, in
+; f_x + Y; how far, in a_x + Y.
 away            ldx who
-                lda xl,x
-                sta a_lo
-                lda xh,x
                 cpy #0
                 beq +
-                lda yl,x
-                sta a_lo
-                lda yh,x
-+               sta a_hi
-                sec
-                lda a_lo
+                txa                     ; down: yl, yh
+                adc #yl - xl - 1        ; (the carry is set)
+                tax
++               sec
+                lda xl,x
                 sbc player_at,y
-                sta a_lo
-                lda a_hi
+                sta a_x,y
+                lda xh,x
                 sbc player_at + 1,y
-                sta a_hi
+                sta a_x + 1,y
                 bmi +
                 tya                     ; no further left or up: east (0) or south (1)
                 lsr
-                rts
+                bpl ++                  ; (always)
 +               sec                     ; further left or up: west (2) or north (3), and the size
                 lda #0
-                sbc a_lo
-                sta a_lo
+                sbc a_x,y
+                sta a_x,y
                 lda #0
-                sbc a_hi
-                sta a_hi
+                sbc a_x + 1,y
+                sta a_x + 1,y
                 tya
                 lsr
                 ora #2
++               eor turned
+                sta f_x,y
                 rts
 ko              .fill CROWD, 0          ; 1: knocked down by a punch (they get up); 0: run over (gone)
 flee            .fill CROWD, 0          ; turns left running away
 officer         .fill CROWD, 0          ; 1: a police officer on foot (police.get_out)
 punch_left      .byte 0                 ; frames until the player can punch again
-a_lo            .byte 0
-a_hi            .byte 0
-a_x             .word 0
-a_y             .word 0
-f_x             .byte 0
-f_y             .byte 0
-f_other         .byte 0
+a_x             .word 0                 ; away: how far across ...
+a_y             .word 0                 ; ... and down
+f_x             .byte 0                 ; and which way is away: across, ...
+f_other         .byte 0                 ; (run_way: the other way)
+f_y             .byte 0                 ; ... down
+                .cerror a_y - a_x != 2 || f_y - f_x != 2, "away expects a_y and f_y two bytes on"
 turned          .byte 0                 ; 0 running from the player, 2 going at them
                 .send
 
@@ -1589,7 +1514,5 @@ who             .byte 0                 ; the one being moved
 try             .byte 0                 ; pick
 tries           .byte 0
 first           .byte 0
-nx              .word 0                 ; ahead: the point looked at
-ny              .word 0
 
                 .bend

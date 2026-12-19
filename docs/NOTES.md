@@ -169,6 +169,44 @@ A briefing for whoever picks this project up next, person or assistant. Written 
   - The status panel (`src/status.asm`) writes only what changed, and only in a frame that does not move the
     screen: row 3 about 8 lines, 16 when its colour changes, and row 1 whole about 25, which also waits for a
     frame with no colour memory. The city viewer keeps the old readout (`src/panel.asm`, `src/digits.asm`).
+  - Getting out of the car in the frame that works out colour memory, the one after the screen swaps (#205, 18
+    December 2026). It costs about what driving on does in `foot.update` (the car's frame is not worked out then),
+    but the panel's message (`status.say` and row 3, 13-14 lines where driving takes 2), the car left in the
+    traffic and the player's picture come on top, in the frame with the least time. Probed on the C64's game build
+    (traffic, Big Honk, passers-by, pickups), creeping at under 0.9 pixels a frame from 6 places in 4 headings and
+    fire pressed in that frame (a pass is late past about 300 lines from its start): on main it published 220-283
+    lines in at heat 0 (none late) and 199-451 at heat 5 (51 of 78 late). Now fire pressed in a frame of colour
+    memory (`busy`) counts as pressed in the next (`foot.update` stores `fire_was` as 0 and takes no press), which
+    never is one, as `stay` keeps the window in its cell then: getting out or in, a punch or a shot comes a frame
+    later in those frames (`tests/e2e/foot-model.mjs` does the same, and `tests/e2e/foot.test.mjs` holds the two to
+    it). The colour frame then drives on, 196-255 at heat 0, and getting out in the next takes 80-230. At heat 5
+    the colour frame is late about half the time creeping like that whether or not fire is pressed (43 of 75,
+    235-435), which is heat 5's own load in the game build, not the getting out (#247: none heading east); the
+    frame getting out is late only after a late one. Sleazeburg128 has the same code; #207's 2 MHz in the border
+    had already put that frame in time there. No room was taken: `HIGH_CODE` keeps its 1 byte, as `foot.update` no
+    longer loads the stick twice and `foot.hint` uses the A = 1 that `status.say` returns.
+  - The police cars' own checks in the frame that works out colour memory (#247, 18 December 2026). At heat 5 with
+    five or six police cars near a slow car, `police.watch` takes 30-50 lines: each car's switch (`lit_switch`)
+    12-16, and the cars' loop (getting out, ramming, who is near) 17-22. That frame was late in 87 of 204 (a probe
+    of the game build at heat 5 in the car, under 0.9 pixels a frame, 6 places, 4 headings, 200 frames each;
+    heading east the police happened to stay further off, 2 near where the others had 5-6, and it was late 3
+    times). Where that frame's time goes: about 16 lines of the bottom interrupt, colour memory about 106 (7.3
+    cycles a character: one load a tile, one store a character), the column or row that came into view 15-19, and
+    the rest about 150 (median), of about 312. The frame before it, the one that swaps the screens, has about 11
+    lines to spare (median), so nothing moves there, and no exact saving was worth having. As the owner chose (18
+    December 2026), in a frame of colour memory (`busy`) the police cars' own checks wait for the next, which never
+    is one. `lit_switch` stops after `backup_tick` and the player's own switch (Space, so that no press is missed):
+    each car's switch waits, and `lit_near` stays as it was. `watch` skips the patrol cars (`patrols`: one near
+    joins the chase) and the cars' loop (`get_out`, `shove`, who is near), so `around` and `patrol_near` stay as
+    they were, with the siren and the border (`lit_switch` clears `around` in other frames with heat, `watch` with
+    none). The lights' blink (`make_lit`) and the wait for backup go on. `tests/e2e/play.mjs` does the same, and
+    `tests/e2e/police.test.mjs` holds the two to it. Creeping, that is about one frame in ten; flat out the window
+    crosses a character every other frame, so it is nearly every other frame. Late: 87 of 204 then, 69 now (the
+    probe again; the colour frame's publish 305 lines after the bottom interrupt at the median, now 287), and every
+    frame of those runs 355 of 3598, now 338. The frames that swap the screens (46 of 204 late) and the others
+    (about 220 of 3190, mostly with the car stuck against the top edge of the map or boxed in) are as they were.
+    Room: `HIGH_CODE` keeps its 1 byte (`stx around` with no heat, `inc around` in the loop), and EXTRA_CODE's end
+    has 1 left of 9. Sleazeburg128 has the same code.
 - Room is short everywhere, and where things are is decided by what the video chip must see:
   - The paint shop's sprites (28 November 2026): the P at `$0ec0`, the S at `$0f00`, the arrow at `$0f40` (its
     way copied in when it changes, `pickups.arrow_copy`), then two of a lit police car's frames at `$0f80` and
@@ -228,6 +266,23 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     a time was eight times the old copy's time and made frames late in the tests; this is about twice it. All are in `io_text` but `m4` (the font's spare
     room). That gave back, on the C64: `io_more` 26 bytes, the texts 20, `extra_late` 48 (`m19`-`m21`, less the
     unpacking), `TOP` 44 (`m18`).
+  - The size pass (18-19 December 2026, room for the jobs, #9; the owner chose "a size pass over the code, giving
+    nothing up"): exact savings only, none in code that runs every frame or in the busy frames made slower. About
+    1330 bytes on the C64: car, water, sprites, frames 215; police 217; people, foot, gun, Big Honk 489; traffic,
+    pickups, status, video, main 420. Room left after it (C64): low_code 224, io_code 63, io_more 208, the texts
+    55, MORE_CODE 41, extra_late 132, HIGH_CODE 360, TOP 382, low_more about 65. What a later change has to know:
+    - The car's sine table (`car.sin_lo`) holds directions 0-128; past half a turn `sine` negates
+      (`car.test.mjs` builds the 256 from it).
+    - `traffic.div12` is a subtract loop, not a table (only `enter` and `try_spawn` use it, now and then).
+    - The gates under the I/O area in police.asm are one chain (`ldx #n` / `.byte $2c` into one gate, then
+      `io_jump`'s table); other files' `#io_gate`s could join it (about 45 bytes).
+    - Shared scratch: `people.nx`, `ny` and `foot.tx`, `ty` are `car.px`, `py`; police's chasing, shoot_io,
+      make_banner and backup working bytes are shove's `rd`, on_foot's are `rk`; `police.first`, `second`,
+      `bullet` are the panel page's last bytes after `panel_end` (a `.cerror` holds them).
+    - `make_banner` draws its title a byte (8 pixels) at a time and reads `video.screen_hi + 1,x`: keep that
+      table's three entries.
+    - Left for later, each about 20-45 bytes: the banner's reasons packed, the message timings worked out in
+      `said`, a two-axis `in_sight` in people.asm, the other gates joining police's chain.
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area
     through a gate (`status.heat_io`, in `io_late`; code already under the I/O area calls `status.heat_a`
@@ -694,8 +749,8 @@ Done on 2 December 2026, in VICE's x128 only, in eleven pull requests (#204, #20
   `assist.afresh` (#225: the player is in the start's car, so the last car's driver assistance, lane assist's hands
   on the wheel and alarm go), which goes on to `cams.renew`, which clears it.
 - **Still to check**: by ear, the alarm, the chime, the beeps and the cameras' warble (#212); by eye, the hazard
-  lights (#215) and the cameras, up, flashing and down (#218); the late frame getting out just after a screen
-  swap, on classic too (#205); all of it on the C128D.
+  lights (#215) and the cameras, up, flashing and down (#218); all of it on the C128D. (Getting out just after
+  a screen swap, #205, is in time: Frame budget.)
 
 ## Setting up the environment
 

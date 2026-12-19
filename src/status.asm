@@ -270,9 +270,8 @@ no_cooling
                 bcc +
                 rts
 +               lda busy                ; colour memory this frame: only row 3, the rest waits
-                beq +
-                jmp row3_work
-+               lda changed
+                bne row3_work
+                lda changed
                 beq +
                 jsr draw_row1
 +               lda car_shown
@@ -281,7 +280,7 @@ no_cooling
 +               lda stars_shown
                 beq +
                 jsr colour_stars
-+               jmp row3_work
++                                       ; (on to row3_work)
 
 ; Row 3: its text if it has changed, else its colour if that has. (A new colour comes a frame after the text,
 ; so that no frame has to write both: 80 bytes is about 16 raster lines.)
@@ -317,16 +316,7 @@ draw_row1       ldx #39
                 ldx #1                  ; the money: $ and six digits
                 ldy #2
 -               lda money,y
-                lsr
-                lsr
-                lsr
-                lsr
-                ora #'0'
-                sta PANEL,x
-                lda money,y
-                and #15
-                ora #'0'
-                sta PANEL + 1,x
+                jsr digits
                 inx
                 inx
                 dey
@@ -347,25 +337,31 @@ draw_row1       ldx #39
                 jsr draw_car
                 lda ammo                ; what fire does
                 beq +
+                ldx #WEAPON_AT + 4
+; The two digits of A, binary-coded decimal, at row 1's column X and X + 1. X kept.
+digits          pha
                 lsr
                 lsr
                 lsr
                 lsr
                 ora #'0'
-                sta PANEL + WEAPON_AT + 4
-                lda ammo
+                sta PANEL,x
+                pla
                 and #15
                 ora #'0'
-                sta PANEL + WEAPON_AT + 5
+                sta PANEL + 1,x
                 rts
 +               ldy #5                  ; KNIFE, or FIST
-                lda knife
+                lda #LIGHT_RED
+                ldx knife
                 beq +
                 ldy #11
-+               ldx #5
+                lda #LIGHT_GREY
++               sta ink
+                ldx #5
 -               lda weapon_text,y
                 sta PANEL + WEAPON_AT,x
-                lda weapon_ink,y
+                lda ink
                 sta COLOURS + WEAPON_AT,x
                 dey
                 dex
@@ -534,28 +530,23 @@ colour_stars    lda #0
 
 ; A = value * X / 100, to the nearest: how many pixels of a bar of X pixels a value from 0 to 100 fills.
 scale           sta value
-                lda #50
-                sta sum
-                lda #0
+                lda #0                  ; 50 + value * X: its low byte in A, its high in sum + 1
                 sta sum + 1
+                lda #50
 -               clc
-                lda sum
                 adc value
-                sta sum
                 bcc +
                 inc sum + 1
 +               dex
                 bne -
-                ldx #0
--               sec
-                lda sum
+-               sec                     ; and how many hundreds that is, in X (from 0)
                 sbc #100
                 tay
                 lda sum + 1
                 sbc #0
                 bcc +
                 sta sum + 1
-                sty sum
+                tya
                 inx
                 bne -
 +               txa
@@ -572,13 +563,12 @@ bar             sta pixels
                 sbc #8                  ; (C is set)
                 sta pixels
                 lda #BAR_FULL
-                ldy ink
-                bne put
+                bne inked               ; (always)
 part            adc #BAR_FIRST - 1      ; (C is clear) the left A columns
                 ldy #0
                 sty pixels
-                ldy ink
-                bne put
+inked           ldy ink
+                bne put                 ; (always: no ink is black)
 empty           lda #BAR_FULL
                 ldy #DARK_GREY
 put             sta PANEL,x
@@ -681,7 +671,6 @@ row1_text       .text "$000000 heat ***** hp      car    ammo12"
 ROW1_INKS       = [LIGHT_GREEN] x 7 .. [LIGHT_GREY] x 5 .. [DARK_GREY] x 6 .. [LIGHT_GREY] x 3 .. [DARK_GREY] x 6 .. [LIGHT_GREY] x 3 .. [DARK_GREY] x 4 .. [YELLOW] x 6
 row1_colours    .byte ROW1_INKS
 weapon_text     .text "  fist", " knife"
-weapon_ink      .byte [LIGHT_RED] x 6, [LIGHT_GREY] x 6
 fund_text       .text "election fund: $"
                 .section radio_data     ; (where there is room: main.asm)
 goal_text       .text " / $25000"

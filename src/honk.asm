@@ -117,14 +117,13 @@ update          jsr screen_moves        ; the screen moving a character this fra
                 bcc ++
 +               jsr pick
 +               lda #WALK
-                jmp move
+                bne move                ; (always)
 flapping        jsr honking             ; running off, as far as The Moat goes (honking counts flap down)
                 lda way
                 jsr ahead
-                bcs +
                 lda #RUN
-                jmp move
-+               rts
+                bcc move
+                rts
 
 ; His honk: two nasal blasts as he is ruffled (the browser game's sfx.honk), from the SID's third voice, a
 ; sawtooth, while he is on the screen (the design's onScreen, there once as he is ruffled). Two frames a step, from
@@ -222,12 +221,10 @@ wants           jsr ahead
                 cmp #2
                 bcs yes                 ; the banks and the water
                 lda jay                 ; a road: a bridge
-                cmp #ROAD_ODDS
-                bcc yes
-no              sec
+                cmp #ROAD_ODDS          ; (C clear if he is)
                 rts
 yes             clc
-                rts
+no              rts                     ; (C set)
 
 ; The point REACH pixels ahead of him the way A, in nx and ny. C set if it is off The Moat or outside the
 ; city; otherwise C clear and A = its tile row % 12, 0 or 1 on a road (a bridge, across The Moat).
@@ -331,18 +328,14 @@ struck          lda #FLAP_TIME
                 cmp far
                 beq across
                 bcs down
-across          lda bx
-                cmp #HIT + 1            ; east of him: he runs west
-                lda #0
+across          ldx #0                  ; east of him: he runs west (0, or 2) ...
+                .byte $2c               ; (bit: skips the next)
+down            ldx #1                  ; ... south of him: he runs north (1, or 3)
+                lda bx,x
+                cmp #HIT + 1
+                txa
                 bcc +
-                lda #2
-+               sta way
-                rts
-down            lda bx + 1
-                cmp #HIT + 1            ; south of him: he runs north
-                lda #1
-                bcc +
-                lda #3
+                adc #1                  ; (the carry is set: 2 more)
 +               sta way
                 rts
 apart           sec                     ; |A - HIT|
@@ -400,12 +393,10 @@ within          tay
                 adc #HIT
                 bcc +
                 iny
-+               cpy #0
-                bne out
++               cpy #0                  ; (C set)
+                bne +
                 cmp #2 * HIT + 1
-                rts
-out             sec
-                rts
++               rts
 
 ; List him for the multiplexer, after traffic.show, which leaves the window's corner, moved by where a sprite
 ; can start, in traffic.cx and cy. Placed as a car is, but shown only down to a line higher, which leaves
@@ -473,9 +464,11 @@ picture         sec                     ; on the screen
 hidden          lsr seen                ; not on it
                 rts
 
-axis            .byte 0, 3, 0, 3        ; each way's axis, as an index into pos
-reach_x         .byte <REACH, 0, <-REACH, 0
-reach_xh        .byte 0, 0, $ff, 0
-reach_y         .byte 0, <REACH, 0, <-REACH
-reach_yh        .byte 0, 0, 0, $ff
+; By the way he goes: REACH pixels ahead, across (reach_x, high byte reach_xh) and down (reach_y, reach_yh);
+; and the axis, as an index into pos. Each table runs on into the next where their bytes are the same.
+reach_yh        .byte 0                 ; 0, 0, 0, $ff
+reach_xh        .byte 0, 0, $ff         ; 0, 0, $ff, 0
+reach_y         .byte 0                 ; 0, REACH, 0, -REACH
+reach_x         .byte <REACH, 0, <-REACH        ; REACH, 0, -REACH, 0
+axis            .byte 0, 3, 0, 3
                 .bend

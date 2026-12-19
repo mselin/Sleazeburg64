@@ -62,6 +62,11 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   (people), being hurt by cars (health), and something for fire to do away from a car (fists and weapons).
   The player's frames come from the design's figure (`tools/assets.mjs`), so fighting adds four more poses to
   them: the arm out with a gun, a fist or a knife, and lying knocked down.
+  - **Getting out just after the screen swaps** (#205, done 18 December 2026): in the frame that works out
+    colour memory, getting out (the panel's message, the car left in the traffic) made the frame late, on the
+    C64 at heat 5 and on Sleazeburg128 before #207. Fire pressed in such a frame now counts in the next, a
+    frame later; the browser game has no such frames. At heat 5 that frame is late about half the time
+    creeping slowly in the game build, fire or not: heat 5's own load (#247; `docs/NOTES.md`, Frame budget).
   - **Changed in the browser game: the driver of a car that is taken** (mselin/gta-c64#66) is thrown out at the
     door onto the ground, facing away from the car, and lies there as anyone knocked down does, 4 seconds, before
     getting up. A passer-by then runs from the player. The driver of a police car is a police officer, who
@@ -315,6 +320,13 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
       those frames, the next frame taking a double step (the car handles in steps of two frames at speed, unlike
       the browser game), to 9, and the police test holds it there. The owner chose to live with what is left (16
       December 2026; the numbers on #233, `docs/NOTES.md`, Frame budget).
+    - Frames late at heat 5 driving slowly, with five or six police cars near (#247, found 18 December 2026 with
+      #205): in the game build the frame that works out colour memory was late in 87 of 204 (heading east the
+      police happened to stay further off). No exact saving was worth having. As the owner chose (18 December
+      2026), in that frame the police cars' own checks wait for the next: each car's lights-and-siren switch, an
+      officer getting out, ramming, a patrol car joining the chase, and whether one is near. Late: 69 of 204. The
+      frames that swap the screens and some others are late too with the police all around (338 of 3598 in all,
+      from 355), and whether to live with that is the owner's call (`docs/NOTES.md`, Frame budget).
   - **Changed in the browser game: the police and the pavement** (mselin/gta-c64#107). Driving faster than 15
     px/s on a pavement or plaza where a chasing car, a patrol car or an officer on foot notices the player is a
     crime of 4 points, at most every 3 seconds, with a line from the police ("OFFICER: THAT IS A SIDEWALK, NOT A
@@ -826,8 +838,7 @@ copy the whole game, and every later fix to classic would be made twice. Its pag
   tampering, the alarm, down and back up). It runs in RAM bank 1, carried packed, and the main loop goes on at
   2 MHz in the border (#207). The C64 build has none of it, and its program file is unchanged. How it is built,
   and where it differs from the browser game: `docs/NOTES.md`, "Sleazeburg128's modern difficulty".
-  Still to check: by ear (#212), by eye (#215, #218), a late frame getting out just after a screen swap (#205),
-  and all of it on a real C128.
+  Still to check: by ear (#212), by eye (#215, #218), and all of it on a real C128.
 - **The radio** (#176). Done in its first form (1 December 2026), in VICE's x128 only.
   - **What it does**: several tunes to tune between in a car, as the browser game's stations, with the
     panel's `RADIO` line. The keys are the browser game's: R the next station, N the next tune, M music off
