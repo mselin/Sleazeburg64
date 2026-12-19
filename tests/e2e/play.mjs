@@ -4,7 +4,7 @@
 // want them.
 import assert from 'node:assert/strict';
 import { Car, direction16 } from './car-model.mjs';
-import { CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assets, camera, pictureMismatches, planned, spriteData } from './game.mjs';
+import { ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assets, camera, pictureMismatches, planned, spriteData } from './game.mjs';
 import { HAZARD, Traffic, TrafficCar, hazardBitmap, plan } from './traffic-model.mjs';
 import { Honk, readHonk } from './honk-model.mjs';
 import { F, Player, readPlayer } from './foot-model.mjs';
@@ -222,6 +222,7 @@ export class World {
     waterStep(this, cell);
     if (this.honk) this.honk.step(this.car, this.traffic, this.cam, cell);
     this.heat.tick(this.traffic.around); // (status.update)
+    this.pickups?.tick(); // (jobs.tick)
     const moves = ((this.cam.x >> 3) ^ cell[0]) & 31 || ((this.cam.y >> 3) ^ cell[1]) & 31;
     this.people.step(!moves && !busy, [this.player.px, this.player.py], this.cam, this.traffic, this.player.on ? null : this.car, moves && !busy);
     this.people.shoot(this.traffic);
@@ -508,6 +509,7 @@ export class World {
       else this.money -= fine;
     }
     if (seized && this.pickups) Object.assign(this.pickups, { ammo: 0, knife: 0 });
+    this.pickups?.lost(); // (jobs.lost)
     this.calm();
     this.quiet();
     Object.assign(this, { downKind: kind, paused: BUSTED.DOWN });
@@ -541,6 +543,7 @@ export class World {
     if (pickups) {
       for (const d of pickups.drops) d.kind = PICKUPS.AWAY;
       for (let i = PICKUPS.COUNT - 1; i >= 0; i--) pickups.place(i);
+      pickups.resetJobs(); // (and the jobs, as at start)
     }
     player.fireWas = 1;
     if (this.honk) this.honk = new Honk();
@@ -686,7 +689,16 @@ async function readLit(vice, L, t) {
 export async function assertPicture(vice, L, w, what, next = 0) {
   await vice.joystick(next);
   await vice.runTo(L['frame.bottom']);
-  assert.deepEqual(await pictureMismatches(vice, w.cam.x, w.cam.y, w.sprites(), w.cams?.city()), [], `the picture ${what}`);
+  // The arrow's frame is copied in when its way changes (pickups.arrow_round), in the pass that runs while the
+  // last frame is shown: then the lines of it drawn after are the new way's. So either way, pixel by pixel.
+  const sprites = w.sprites(), shown = w.list.find((s) => s.pointer === ARROW_SPRITE);
+  const arrow = shown && sprites.find((s) => s.bitmap === shown.bitmap);
+  let or = null;
+  if (arrow) {
+    const now = await vice.read(L.ARROW_FRAME, 63);
+    if (!now.equals(Buffer.from(arrow.bitmap.subarray(0, 63)))) or = sprites.map((s) => (s === arrow ? { ...s, bitmap: now } : s));
+  }
+  assert.deepEqual(await pictureMismatches(vice, w.cam.x, w.cam.y, sprites, w.cams?.city(), or), [], `the picture ${what}`);
 }
 
 /** How many frames have been late so far. */

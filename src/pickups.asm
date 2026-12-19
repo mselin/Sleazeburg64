@@ -93,7 +93,8 @@ init            ldx #COUNT - 1
                 jsr window_tile
                 sta last_col
                 sty last_row
-                jmp all_near
+                jsr all_near
+                jmp arrow_off           ; (no arrow before the first round: player_at is not set yet)
                 .send
 
 ; Pickup who somewhere new: a pavement, grass or plaza tile, not by the start, its kind by the shares

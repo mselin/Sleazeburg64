@@ -58,8 +58,8 @@ test('at the start: twelve on pavements, plazas and grass, none by the start, in
   run(async (vice, w) => {
     assert.ok((await vice.read(L.PICKUP_FRAMES, 5 * 64)).equals(assets.pickups), 'their frames, as tools/assets.mjs draws them');
     assert.equal(L.PICKUP_FRAMES / 64, PICKUP_SPRITE);
-    assert.equal(w.pickups.items.length, 12);
-    for (const p of w.pickups.items) {
+    assert.equal(w.pickups.items.length, K.ALL); // (with the jobs' J's and X: jobs.test.mjs)
+    for (const p of w.pickups.items.slice(0, K.COUNT)) {
       assert.ok([PAVEMENT, GRASS].includes(People.kind(p.col * 16 + 8, p.row * 16 + 8)), `on a pavement, plaza or grass (${p.col},${p.row})`);
       assert.ok(Math.abs(p.col - K.START_COL) > K.CLEAR || Math.abs(p.row - K.START_ROW) > K.CLEAR, 'not by the start');
       assert.ok(p.kind <= KNIFE);
@@ -187,21 +187,26 @@ test('with heat, at the wheel and the paint shop off screen, an arrow at the edg
       ways.add(w.pickups.arrow.way);
     }
     assert.ok(ways.size >= 4, `it points different ways: ${[...ways]}`);
-    // Not on foot, and not with the shop on screen (then the P marks it).
-    const [fx, fy] = roadNear(1500, 1200);
-    await putOnFoot(vice, L, w, fx, fy, 6);
-    await hold(vice, w, 0, 4, 'on foot');
-    assert.ok(!w.pickups.arrow && !w.list.some((s) => s.pointer === ARROW_SPRITE || s.pointer === SIGN_SPRITE), 'not on foot');
+    // Not with the shop on screen (then the P marks it); on foot, or with no heat, it points to the nearest J,
+    // white, with no S (jobs.test.mjs).
     const [nx, ny] = roadNear(K.PAINT_X + 60, K.PAINT_Y);
     await putCar(vice, L, w, nx, ny, 0);
     await hold(vice, w, 0, 4, 'by the shop');
     assert.ok(!w.pickups.arrow && !w.list.some((s) => s.pointer === ARROW_SPRITE), 'not by the shop');
+    const toJ = (what) => {
+      assert.ok(w.pickups.arrow && w.pickups.arrow.colour === K.WHITE && !w.pickups.arrow.sign, `${what}: to a J`);
+      assert.ok(!w.list.some((s) => s.pointer === SIGN_SPRITE), `${what}: no S`);
+    };
+    const [fx, fy] = roadNear(1500, 1200);
+    await putOnFoot(vice, L, w, fx, fy, 6);
+    await hold(vice, w, 0, 4, 'on foot');
+    toJ('on foot');
     // Not with no heat.
     await putHeat(vice, L, w.heat, { level: 0, points: 0 });
     const [ex, ey] = roadNear(1500, 1200);
     await putCar(vice, L, w, ex, ey, 0);
     await hold(vice, w, 0, 4, 'no heat');
-    assert.ok(!w.pickups.arrow && !w.list.some((s) => s.pointer === ARROW_SPRITE), 'not with no heat');
+    toJ('no heat');
   }));
 
 test('one picked up comes back 40 to 70 seconds later, somewhere else', () =>

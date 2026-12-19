@@ -230,7 +230,9 @@ ready           jsr input.read          ; A = which directions are held
                 jsr honk.update         ; ... Big Honk ...
 .endif
                 jsr status.update       ; ... and the status panel
+.if ITEMS != 0
                 jsr jobs.tick           ; ... and the job's time
+.endif
 .if CROWD != 0
                 jsr people.update       ; (and the passers-by, in a frame with time to spare)
                 jsr gun.update          ; the bullets, after them
