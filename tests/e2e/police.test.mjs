@@ -357,6 +357,26 @@ test('an officer gets out of a slow police car near the player, in light blue, a
     await assertPicture(vice, Q, w, 'an officer on foot');
   }));
 
+test('in a frame that works out colour memory, a police car\'s own checks wait for the next: its lights, an officer getting out, the police around (#247)', () =>
+  quietRun(async (vice, w) => {
+    await putCar(vice, Q, w, 600, 24, 0);
+    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+    await putCar(vice, Q, w, 200, 24, 0); // the window elsewhere: a new screen, then a frame of colour memory
+    await pass(vice, Q, w, 0, 'the new screen');
+    assert.ok(w.cam.busy, 'the next frame works out colour memory');
+    const cop = await putTrafficCar(vice, Q, w, 0, { x: 230, y: 24, dir: 2, cruise: 0, col: WHITE });
+    cop.cop = 1;
+    await vice.write(Q['police.cop'], [1]);
+    await putHeat(vice, Q, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
+    await pass(vice, Q, w, 0, 'colour memory');
+    assert.deepEqual([officers(w).length, cop.wreck, cop.lit, w.traffic.around], [0, 0, 0, 0], 'nothing yet');
+    const program = async () => [(await vice.read(Q['police.lit_on'], 1))[0], (await vice.read(Q['police.around'], 1))[0]];
+    assert.deepEqual(await program(), [0, 0], 'in the program too');
+    await pass(vice, Q, w, 0, 'the next frame');
+    assert.deepEqual([officers(w).length, cop.wreck, cop.lit, w.traffic.around], [1, 2, 1, 1], 'out, lit, around');
+    assert.deepEqual(await program(), [1, 1], 'in the program too');
+  }));
+
 test('a chasing police car is lit: white, with its light bar over it, light red and light blue by turns every 8 frames; a wrecked one and one with no heat are not', () =>
   quietRun(async (vice, w) => {
     const cop = await copNear(vice, w, 152); // (not near: no siren, so the border stays black for the picture)
