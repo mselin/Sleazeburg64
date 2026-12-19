@@ -48,18 +48,16 @@ update          lda foot.on
                 beq +
                 lda #0                  ; on foot: no car
                 sta wet
-                rts
+dry             rts
 +               jsr screen_moves
-                bcc +
-                rts
-+               lda #0
+                bcs dry
+                lda #0
                 sta wet
                 jsr car.here            ; its middle ...
                 jsr car.survey          ; (no water in the tiles round it: none at any of the three points,
                 and #2                  ; all within 6 pixels of it)
-                bne +
-                rts
-+               jsr point
+                beq dry
+                jsr point
                 lda car.angle + 1
                 clc
                 adc #8
@@ -79,48 +77,18 @@ update          lda foot.on
                 jsr point
                 ldx dir                 ; ... and 6 behind
                 lda car.axis_x,x
-                jsr twice_back
                 ldx #0
-                jsr nudge
+                jsr nudge_back
                 ldx dir
                 lda car.axis_y,x
-                jsr twice_back
                 ldx #2
-                jsr nudge
+                jsr nudge_back
                 jsr point
                 lda wet
                 cmp #3
-                beq flood
-                rts
-
-; wet + 1 if the point car.px, car.py is over water.
-point           jsr car.kind_at
-                cmp #WATER_KIND
-                bne +
-                inc wet
-+               rts
-
-; car.px (X = 0) or car.py (X = 2) += A, a signed byte.
-nudge           ldy #0
-                cmp #0
-                bpl +
-                dey
-+               clc
-                adc car.px,x
-                sta car.px,x
-                tya
-                adc car.px + 1,x
-                sta car.px + 1,x
-                rts
-
-; A = -2 A, for a signed byte from -6 to 6: from the point ahead to the point behind.
-twice_back      asl
-                eor #$ff
-                clc
-                adc #1
-                rts
-
-; The car floods. The player is out at its middle, and it goes into the traffic's tables where it is.
+                bne dry
+; Wholly in the water: the car floods. The player is out at its middle, and it goes into the traffic's tables
+; where it is.
 flood           ldx #SLOTS - 1          ; a place for it (there always is one while the player is in a car)
 -               lda traffic.on,x
                 beq +
@@ -144,6 +112,32 @@ at_car          ldy #1
                 dey
                 bpl -
                 jmp foot.out_here
+
+; wet + 1 if the point car.px, car.py is over water.
+point           jsr car.kind_at
+                cmp #WATER_KIND
+                bne +
+                inc wet
++               rts
+
+; car.px (X = 0) or car.py (X = 2) -= 2 A, for a signed byte from -6 to 6: from the point ahead to the point
+; behind.
+nudge_back      asl
+                eor #$ff
+                clc
+                adc #1
+; car.px (X = 0) or car.py (X = 2) += A, a signed byte.
+nudge           ldy #0
+                cmp #0
+                bpl +
+                dey
++               clc
+                adc car.px,x
+                sta car.px,x
+                tya
+                adc car.px + 1,x
+                sta car.px + 1,x
+                rts
 
 ; Wading: in car.engine, the acceleration and the top speeds; then the drag and the grip.
 accel           .byte 18, 14, 11, 7
