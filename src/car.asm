@@ -283,17 +283,16 @@ update          tay
                 tya
                 and #JOY_FIRE
                 sta hand
+                jsr here                ; what it is on, for the grip and the drag (hits leaves px, py)
                 lda inside              ; put inside a wall: free to move until it is out
                 beq +
-                jsr here
                 lda angle + 1
                 sta dir
                 jsr hits
                 lda #0
                 rol
                 sta inside
-+               jsr here                ; what it is on, for the grip and the drag
-                jsr kind_at
++               jsr kind_at
                 sta ground
                 lda #0                  ; the grip: not worked out yet this frame
                 sta held_grip
@@ -375,6 +374,9 @@ trig            ldx angle + 1
 +               stx trig_dir
                 lda #1
                 sta trig_set
+                jsr sine                ; (X kept)
+                sta sn
+                sty sn + 1
                 txa                     ; cos = sin a quarter turn on
                 clc
                 adc #64
@@ -382,10 +384,6 @@ trig            ldx angle + 1
                 jsr sine
                 sta cs
                 sty cs + 1
-                ldx trig_dir
-                jsr sine
-                sta sn
-                sty sn + 1
                 ldx #2
 -               lda cs + 1,x            ; sign: $00 or $ff
                 sta sign_of,x
@@ -397,7 +395,7 @@ trig            ldx angle + 1
                 lda #0
                 sbc cs + 1,x
                 sta size_hi,x
-                jmp ++
+                bpl ++                  ; (always: 0 or 1)
 +               lda cs,x
                 sta size_lo,x
                 lda cs + 1,x
@@ -455,7 +453,7 @@ steer           lda turn
                 and #$1f
                 ora angle
                 bne +
-                rts
+steer_done      rts
 +               jsr trig
                 #mul vel_x, cs, fwd     ; the forward speed before turning
                 #mul vel_y, sn, mr
@@ -467,9 +465,8 @@ steer           lda turn
                 sta fwd_set
                 lda fwd
                 ora fwd + 1
-                bne +
-                rts                     ; standing still: no turning
-+               jsr grip_of             ; what the tyres hold, from the speed before turning, as the design
+                beq steer_done          ; standing still: no turning
+                jsr grip_of             ; what the tyres hold, from the speed before turning, as the design
                 lda fwd + 1             ; m = min(|fwd|, TURN_SPEED)
                 php                     ; N: going backwards
                 bpl +
@@ -666,15 +663,13 @@ do_brake        sec
                 sbc #BRAKE
                 sta nf
                 bcs drag
-                dec nf + 1
-                jmp drag
+                bcc borrow
 do_reverse      sec
                 lda nf
                 sbc #REVERSE
                 sta nf
                 bcs drag
-                dec nf + 1
-                jmp drag
+borrow          dec nf + 1
 coasting
 drag            lda hand
                 beq +
@@ -822,7 +817,7 @@ hold_turn       tax                     ; nf = grip * most_turn, by quarter squa
                 sta nf
                 lda SQUARES_HI,x
                 sta nf + 1
-                jmp ++
+                bpl ++                  ; (always: under 255 * 255 / 4)
 +               lda SQUARES + 256,x
                 sta nf
                 lda SQUARES_HI + 256,x
@@ -931,7 +926,7 @@ zero_nl         lda #0
 ; Move across by vel_x; into a wall or a traffic car it bounces back instead, at a quarter of the speed.
 move_x          ldx #0                  ; X: the position's offset from pos_x
                 ldy #0                  ; Y: the velocity's offset from vel_x
-                jmp axis_move
+                beq axis_move           ; (always)
 move_y          ldx #3
                 ldy #2
                 .cerror pos_y - pos_x != 3 || vel_y - vel_x != 2, "axis_move expects this layout"
@@ -1000,20 +995,17 @@ go              ldx pos_off             ; and no nearer the edge than EDGE, or F
                 lda nx + 2
                 sta pos_x + 2,x
                 rts
-low             lda #0
+low             lda #<EDGE
+                ldy #>EDGE
+                beq at_edge             ; (always)
+high            lda #<(MAP_PIXELS - FAR_EDGE)
+                ldy #>(MAP_PIXELS - FAR_EDGE)
+at_edge         sta pos_x + 1,x
+                sty pos_x + 2,x
+                lda #0
                 sta pos_x,x
-                lda #<EDGE
-                sta pos_x + 1,x
-                lda #>EDGE
-                sta pos_x + 2,x
                 rts
-high            lda #0
-                sta pos_x,x
-                lda #<(MAP_PIXELS - FAR_EDGE)
-                sta pos_x + 1,x
-                lda #>(MAP_PIXELS - FAR_EDGE)
-                sta pos_x + 2,x
-                rts
+                .cerror EDGE > 255, "low expects EDGE under 256"
 
                 .section low_more       ; (where there is room)
 ; The car has run into traffic car X at point Y (0 the middle, 1 the back, 2 the front of it) moving along
@@ -1353,16 +1345,12 @@ survey          lda px + 1              ; (well inside the city: a high byte of 
                 sta open_walled
                 rts
                 .cerror WALL != 1 || WATER_KIND != 3 || 2 * MAP_SIZE + 2 > 255, "survey expects these"
-; C clear if none of those is a wall (and all are in the city).
-open            jsr survey
-                lsr
-                rts
-
 ; C set if the car, centred at (px, py) and facing dir, touches a wall or the edge of the city: three points
 ; along it (the middle, and 6 pixels to the front and back), each with a 9 by 9 box, as the browser game does.
 ; Every point of those is within 10 pixels of the middle, so within the 3 by 3 tiles round the middle's tile:
 ; if none of those is a wall, none touches one (open), which is what the streets mostly are, and much quicker.
-hits            jsr open
+hits            jsr survey              ; C clear if none of those is a wall (and all are in the city)
+                lsr
                 bcs +
                 rts                     ; (C clear: clear)
 +               lda dir
@@ -1517,28 +1505,20 @@ row_check       lda video.row_lo,x
                 clc
                 rts
 
-; A = t16 / 16, for t16 below 4096.
-tile16          lda t16
-                ldx t16 + 1
-                jmp tile_of
 times16         .byte range(16) * 16
 
 ; A = the kind of the tile under (px, py).
 kind_at         lda py
-                sta t16
-                lda py + 1
-                sta t16 + 1
-                jsr tile16
+                ldx py + 1
+                jsr tile_of
                 tax
                 lda video.row_lo,x
                 sta mp
                 lda video.row_hi,x
                 sta mp + 1
                 lda px
-                sta t16
-                lda px + 1
-                sta t16 + 1
-                jsr tile16
+                ldx px + 1
+                jsr tile_of
                 tay
                 lda (mp),y
                 tax
@@ -1646,23 +1626,30 @@ show            sec                     ; x: 31 is the window's left edge, the c
 
 ; A (low byte), Y (high) = sin(direction X) * 256, rounded: from the table of low bytes, the high byte being 1
 ; within 2 directions of a quarter turn (256, rounded), $ff past half a turn (negative) and 0 otherwise.
-sine            lda sin_lo,x
+sine            cpx #129
+                bcs sine_neg
+                lda sin_lo,x
                 ldy #0
-                cpx #129
-                bcc +
-                dey                     ; negative
-                rts
-+               cpx #62
+                cpx #62
                 bcc +
                 cpx #67
                 bcs +
                 iny                     ; 256
 +               rts
-sin_lo
+sine_neg        lda #0                  ; past half a turn: -sin(X - 128) (the carry is set), the low byte of
+                sbc sin_lo - 128,x      ; -256 being 0 as 256's is
+                ldy #$ff
+                rts
+sin_lo                                  ; (only the first half turn, 0-128: the rest is that, negative)
                 .for i := 0, i < 256, i += 1
-                .byte <(int(round(256 * sin(i * pi / 128))) + $10000)
-                .cerror (i >= 62 && i <= 66 ? 1 : 0) != (int(round(256 * sin(i * pi / 128))) > 255 ? 1 : 0), "sine: 256 at 62-66 only"
-                .cerror (i > 128 ? 1 : 0) != (int(round(256 * sin(i * pi / 128))) < 0 ? 1 : 0), "sine: negative past 128 only"
+v               := int(round(256 * sin(i * pi / 128)))
+.if i <= 128
+                .byte (v + $10000) & 255
+.else
+                .cerror ((v + $10000) & 255) != ((256 - int(round(256 * sin((i - 128) * pi / 128)))) & 255), "sine"
+.endif
+                .cerror (i >= 62 && i <= 66 ? 1 : 0) != (v > 255 ? 1 : 0), "sine: 256 at 62-66 only"
+                .cerror (i > 128 ? 1 : 0) != (v < 0 ? 1 : 0), "sine: negative past 128 only"
                 .next
 ; 6 pixels along the car in each of the 16 sprite directions: where the front and back points are.
 axis_y                                  ; (sin = cos a quarter turn back: axis_x 4 back)

@@ -101,10 +101,11 @@ async function putCar(vice, m, x, y, angle = 0) {
 
 test('the sine table, the car\'s axis, the steering limit and the multiplication tables are the ones the model uses', () =>
   run(async (vice) => {
-    // The program keeps the low bytes; car.sine makes the high byte: 1 within two directions of a quarter turn
-    // (256, rounded), $ff past half a turn.
-    const sinLo = await vice.read(L['car.sin_lo'], 256), sinHi = (a) => (a >= 129 ? 0xff : a >= 62 && a <= 66 ? 1 : 0);
-    assert.deepEqual([...sinLo].map((l, a) => signed(l, sinHi(a))), SIN);
+    // The program keeps the low bytes of the first half turn (0-128); car.sine makes the rest, negative, from
+    // them, and the high byte: 1 within two directions of a quarter turn (256, rounded), $ff past half a turn.
+    const half = await vice.read(L['car.sin_lo'], 129), sinHi = (a) => (a >= 129 ? 0xff : a >= 62 && a <= 66 ? 1 : 0);
+    const sinLo = Array.from({ length: 256 }, (_, a) => (a <= 128 ? half[a] : (256 - half[a - 128]) & 255));
+    assert.deepEqual(sinLo.map((l, a) => signed(l, sinHi(a))), SIN);
     assert.deepEqual([...(await vice.read(L['car.most_turn'], 65))], MOST_TURN, 'the most turn for each speed');
     // Quarter squares, n * n / 4 for n = -255..511: the low bytes at SQUARES + n, the high at SQUARES_HI + n.
     const lo = await vice.read(L.SQUARES - 255, 767), hi = await vice.read(L.SQUARES_HI - 255, 767);

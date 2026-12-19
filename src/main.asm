@@ -667,7 +667,7 @@ move_axis       .block
                 sta cam_lo,x
                 lda max_hi,x
                 sta cam_hi,x
-                jmp stay
+                bne stay                ; (always: MAX_X and MAX_Y are over 255)
 back            clc                     ; back, no further than 0
                 adc cam_lo,x
                 sta cam_lo,x
@@ -704,6 +704,7 @@ done            rts
                 .section tile_room2     ; (the same)
 max_lo          .byte <MAX_X, <MAX_Y
 max_hi          .byte >MAX_X, >MAX_Y
+                .cerror MAX_X < 256 || MAX_Y < 256, "move_axis expects MAX_X and MAX_Y over 255"
 
 ; A = the character of the city under the window's top left corner on axis X: the position divided by 8.
 char_of         lda cam_hi,x
