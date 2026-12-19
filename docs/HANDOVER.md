@@ -9,27 +9,36 @@ in it: it is committed and public.
 
 ## Task
 
-The owner, 17 December 2026: "make the C64 jobs, starting with deliveries" (#9). Asked where the room should
-come from (about 600-800 bytes needed, about 70 free), the owner chose "Squeeze, give nothing up": pack the
-panel's messages, draw J and X without sprites if that is cheaper, hunt bytes elsewhere; delivery first, the
-job's lines on the message row until the top banners (#187) exist; if it still falls short, stop and report.
+The owner, 18 December 2026, on #247 (issuecomment-7853324635: options 1 the police cars' own checks wait in
+colour memory frames, 2 Big Honk stands still in them too, 3 leave it): "Do option 1". #247: on the C64's game
+build at heat 5, driving slowly, the frame that works out colour memory is often late (87 of 204 in the probe).
 
 ## Plan
 
-1. Room: pack the panel's messages (6 bits a character or better), keeping every test green. Check: bytes
-   freed per region, `make test` green. **Done (its own PR): C64 freed io_more 26, texts 20, extra_late 99,
-   TOP 44; panel e2e 5/5 locally.**
-2. Room: a size pass over the code, giving nothing up (the owner's choice, 18 December 2026, after being told
-   it was short by about 700 bytes). Four agents, one group of files each, branches claude/size-pass-1..4
-   (worktrees /home/user/sp1..4, brief in the scratchpad's size-pass-brief.md), exact savings only, then
-   one PR of them all. Check: room.sh totals, `make test` green. **In progress.**
-3. Jobs, delivery: J markers at the five spots, start within 12 px, the two delivery jobs in order (pay, time,
-   lap), the drop 650-1300 px away, X there, done within 14 px, the timer and title on row 2, pay into cash,
-   done / botched on the message row, fail on time-out, busted or wasted, the arrow. Check: e2e tests.
-4. Docs (ROADMAP, NOTES), PR closing nothing (#9 stays open for the other jobs), merge when green.
+1. Measure; exact savings (none worth having); options on #247. Done; the owner chose 1.
+2. Option 1: in a busy pass, lit_switch stops after backup_tick and own_switch; watch skips patrols and the
+   cars' loop; `around` and patrol_near kept. Model, a test that fails on main, docs. Done.
+3. Verify: builds and room, warnings 10 + 16, unit, full e2e, emulator-test.sh, the probe. Done.
+4. PR "Part of #247", merge when green; on #247 the result, and ask whether to live with what is left. Check:
+   merged, comment posted. **Next.**
 
 ## Established
 
+- #247 (scratch probe247.mjs per call site, probe247w.mjs a routine's parts, probe247s.mjs every pass by the
+  frame counter with SKIP/REALLY/CAP, prof247*.mjs stepping profiles, cf247.mjs estimates; heat 5, in the car,
+  under 180 speed, 6 places x 4 headings x 200 passes, the game build): a pass has ~296 lines from its start
+  (16 after the bottom interrupt, line 250) to line 250 next frame; a late pass also carries that interrupt
+  (~16 lines), so publish times split at 310/320. Colour pass: colour memory ~106 lines (7.3 cycles a
+  character), edges 15 (column) or 19 (row), the rest ~150 median; 87 of 204 late (swap 46, other ~222 of
+  3190, the other mostly stuck at the top edge or boxed in). Heading doesn't matter: east had 2 police cars
+  near (median), the rest 5-6; police.watch 30-50 lines with 5-6 (lit_switch 12-16, the per-car loop 17-22).
+  Swap passes leave ~11 lines idle (median). Really skipping in colour passes: police per-car work
+  (with_heat to its jsr on_foot) 87 → 66; with honk.update too 55; water.update ~4 lines more. At most 4 or 3
+  chasing (police.allowed's cpy status.heat): 87, 96 (no lever). Top speed 1024 (4 px a frame): flat out a
+  colour frame about every other frame.
+- For option 1: lit_switch starts with `jsr backup_tick` (keep it running); watch clears `around` at its top
+  (keep the frame before's); shove clears traffic.blocked for a charging car. Room: HIGH_CODE (police, foot) 1
+  byte; extra_late 9, panel page 5, stack page 4, texts 3, io 1.
 - #241 survey (git grep -i hvsc; Makefile; .github/workflows/build.yml): CI runs `make`, `make c128`, `make
   test`; none builds `build/tune-*` (only `$(MUSIC_PRG)`, `make music`, via tools/sid.mjs:106, which curls
   `hvscBase` + path when `.cache/sid/` lacks the file). music.test.mjs writes made-up tunes with its own
@@ -37,34 +46,8 @@ job's lines on the message row until the top banners (#187) exist; if it still f
   site/ has no HVSC link. www.hvsc.de/download/C64Music serves both pinned files byte for byte (sha256), and
   www.hvsc.de/search?sid= the same page as c64.org's. Through this session's proxy www.hvsc.c64.org answered
   too; the certificate it shows a browser was not seen from here.
-- Main cde02a1 (#198 merged: the radio holds in lines 225-249). Scratch probe198m.mjs (5 starts x 4 angles x
-  3 sticks, 400 frames each, heats from HEATS, the police test's quiet build HONK 0 SPAWN 0; putCar, putHeat
-  with cool 60000, 60 frames, then the stick): it counts each drive's late frames and lists them.
-- Scratch probe233.mjs (one drive, AT/ANGLE/STICK/HEAT/N; per pass: kind, the raster at each main-loop call
-  site, the end): the worst drive (600,24) angle 0 stick 9 heat 5 has 70 late in 400; stick 1: 8; heat 3: 6.
-  probe233c.mjs times car.update's parts; probe233w.mjs any routine's parts (SITES '@label' or '+label' after
-  a jsr, FROM/TO/RET, NOSORT=1).
-- Where the time goes (lines; worst drive, colour pass / move pass): the colour pass reaches `ready` at ~70-80
-  and must publish by 250 (~172 lines). Its game part before video.follow: median 190, 90th pct 204, max 208.
-  Move pass (starts ~266, publishes, copies 55-125 lines): median end 233, 90th pct 306. A late colour pass
-  waits a whole frame (stuck regime). Total work per two frames > 624 lines.
-- By routine (turning h5 colour/move; straight h5 colour; turning h3 colour): foot (car.update) 73/65, 37, 70;
-  police.watch 37/31, 33, 17; sprites.plan 24/20, 21, 11; pickups.show 16/14, 18, 16; water 8/1; status 5/3.
-- Turning adds ~36 to car.update: steer 13 (0.5 straight), trig + fwd/lat muls 16 (7), tyres + muls 12 (5),
-  move_y 8 (3: angle 0 is east, straight changes only x); move_x 11 either way (an axis whose pixel changes
-  runs `lead` + traffic.bump, ~8-10 lines). mul is a quarter-square table multiply (~70-90 cycles), ~10 a
-  frame when turning plus a trig recompute.
-- Heat 5 adds the helicopter: ~20 lines in police.watch (paint_heli on: drift `each` both axes 6.5, in_view +
-  3 sprites.add 7.3, lit+face 2.8, about 1.9, paint_look 1.7, siren 2.1) and ~12 in sprites.plan (sort).
-- Late colour passes on main's worst drive: 44 on time with too long a game part, 26 starting late after a long
-  copy. Colour game part (start to video.follow) pct 10/25/50/75/90: 171/181/190/195/204, max 208; ~172 lines
-  there (start ~75, publish by ~248). No plain passes turning flat out, so video.ahead gets no time.
-- sprites.plan (probe233s.mjs): n about 5.8 things a pass; the sort 7-8 lines, the fill 13-15.
-- Exact savings made (branch): the sort with no init loop and a fast path for one in place (stable as before),
-  the fill with a down-counter and fewer stores; mul takes v in X/A (no copy into mv). Colour pass means:
-  plan 23.5 -> 17.1, foot 73.4 -> 71.9; game part pct 164/170/183/190/198, max 202. low_more has 0 bytes left
-  (spin_hit loads its operand through ldy for the test). The colour routine (video.asm, ~6800 cycles) and mul
-  are already near the floor.
+- #233's probes (scratch probe198m.mjs many drives, probe233.mjs one drive's per-call-site lines, probe233w.mjs
+  any routine's parts) and its timings are in git (HANDOVER.md at main ce9de15) and docs/NOTES.md.
 - Already waiting in busy (colour) frames: car.asm:569 sprite step turn, pickups.update, taking, drops reached,
   traffic.rest, people.update, frames.make, make_lit, status (row 3), main.asm `stay`. water.update skips
   screen-move frames, so at speed it runs only in colour passes.
@@ -100,22 +83,34 @@ handy for the next task on top of that:
 
 ## Changes
 
-- Branch claude/c64-jobs-deliveries: the messages packed (`status.packed`, `status.said` unpacks). Its own PR,
-  for room only; the jobs come on a later branch.
+- #205 is done and closed (#248, main f44f9ba).
+- #247 option 1 (branch claude/confident-euler-70sqzi, from main f44f9ba): src/police.asm (header; watch: the
+  no-heat path `stx around`, with heat `lda busy / bne cars_done` before the cars' loop, `inc around`;
+  lit_switch: after backup_tick and own_switch `ldx busy / beq + / rts / + stx around`; patrols after the
+  busy test), tests/e2e/play.mjs (policeWatch takes busy: ownSwitch alone, no patrols, no loop, chaseWait
+  only), tests/e2e/police.test.mjs (the new test), docs/NOTES.md (Frame budget), docs/ROADMAP.md (#247), this
+  file. The first full e2e: 236/237, the stolen car's one-frame Space press lost in a busy pass, so own_switch
+  runs every frame (before the busy test). patrols moved after the test (no bytes): 72 late → 69.
+  Commit a2fdd5c, PR #249 (green). It fell behind main (#246, the panel's messages packed six bits a
+  character, status.asm), so main 088ad32 is merged into the branch.
 
 ## Verification
 
-- #241: unit tests 79/79; sid.test.mjs fails with main's manifest (origin www.hvsc.c64.org) and passes with
-  this one. `make music` with `.cache/sid/` emptied fetched Skate or Die from www.hvsc.de, the same bytes as
-  before, and built; `node tools/sid.mjs ingame` fetched Nemesis the Warlock, the same bytes. `make test-music`
-  passed (title screen, LOAD and RUN from a disk, the game from the title screen, the title tune 9.1 s of
-  sound). No code changes, so no e2e run beyond CI.
-- Main ce9de15 (#233 option 2): builds fit, warnings 10 + 16 = 26; unit 79/79, full e2e 235/235. Late frames
-  on the worst drive 9 of 400 (from 70), 39 over the 120 drives (from 354). Handling not judged by eye or on
-  real hardware.
+- Room: HIGH_CODE 1 byte as before, extra_late 1 (was 9); Sleazeburg128 builds; warnings 10 + 16. Unit 79/79.
+  The new test passes, and fails on main's police.asm (the officer out in the colour pass). Full e2e 237/237
+  (the final code); emulator-test.sh ok. Probe (probe247s.mjs, N=200): colour late 87 → 69 of 204,
+  publish p50 305 → 287; all 355 → 338 of 3598. Not judged by hand or on real hardware.
+- After merging main 088ad32: both build; warnings 12 + 18, the same as main (its status.asm adds `packed`);
+  HIGH_CODE 1 byte, extra_late 9. Unit 79/79; e2e police, panel and music 66/66. CI again on the push.
 
 ## Dead ends
 
+- A probe that ends a pass with runTo(main_loop + 3) and starts the next with the same runTo skips a pass
+  (VICE runs on to the next hit): probe205b first did, and saw "consecutive colour passes" and no get-outs.
+  The same for back-to-back hops (to of one = from of the next). Raster line deltas wrap after a frame: count
+  frames by `frame.count`. A switch for an option in src won't build (HIGH_CODE): move the PC from the probe.
+- #247: the swap pass has no time for the edges; the split's waits are timed to the cycle; colour memory any
+  faster needs a colour map as big as the city map; fewer chasing cars doesn't help.
 - bss is full; the drop timers in `low_code` overflow the autopilot build; `pla`/`pla` in boxed_in breaks
   Sleazeburg128's panel room; clearing `stolen` in down_io breaks `foot.out_here`; a label `rest` shadows
   REST (64tass is case-insensitive); the warnings diff without touching src/main.asm first is empty.
@@ -131,18 +126,11 @@ handy for the next task on top of that:
 
 ## Next
 
-Waiting for the owner. Branch claude/c64-jobs (work in progress, does not assemble: the room checks fail) has
-the jobs written: src/jobs.asm, the pickups carrying five J slots and the X (pickups.ALL), the shared marker
-frame (jobs.letter), the shared arrow (pickups.arrow_round, t_lo/t_hi, s_from), the four messages, the hook in
-police.down_io (jobs.lost) and the tick in main.asm. Measured with the room checks off (main.asm's measuring
-`.virtual $8000`): jobs_code 387 bytes, jobs_tick 143, jobs_show 209, jobs_data 89; the pickups' changes about
-110 more (MORE_CODE and low_more both over), the four messages packed about 115 (the texts 111 over). About
-1050 in all, against about 300 free after the packing (#246) and msg_left out of io_code (48). Untested.
+PR #249: merge when green after main's merge (merge commit), unsubscribe, delete the send_later
+trigger; on #247 the result and ask whether to live with what is left (close) or more (option 2). Then
+candidates: #187 (banners along the top of the view), #46 (car handling). Waiting for the owner (eye, ear,
+hardware): #218, #215, #212; #232 (the radio by the tick) is a trade-off for the owner.
 
 ## Subagent files
 
-- docs/handover/size-police.md on claude/size-pass-1: police.asm, heli.asm. Running.
-- docs/handover/size-car.md on claude/size-pass-2: car, water, sprites, frames, input. Running.
-- docs/handover/size-people.md on claude/size-pass-3: people, foot, gun, honk. Running.
-- docs/handover/size-rest.md on claude/size-pass-4: traffic, pickups, status, video, main, radio, irq, waiting.
-  Running.
+None.

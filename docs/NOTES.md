@@ -283,6 +283,20 @@ A briefing for whoever picks this project up next, person or assistant. Written 
       table's three entries.
     - Left for later, each about 20-45 bytes: the banner's reasons packed, the message timings worked out in
       `said`, a two-axis `in_sight` in people.asm, the other gates joining police's chain.
+  - The deliveries (19 December 2026, #9, `src/jobs.asm`), after the size pass. The J's and the X are pickup
+    slots after the twelve (`pickups.ALL`, kinds 5 and 6), so nearness, sight and reach are the pickups'; the
+    J's never come back by `back` (`look_each` skips slots past `COUNT`). Its variables are the car's sprite
+    frames' 64th bytes (`CAR_FRAMES + k * 64 + 63`), which the video chip does not show. The P, J and X share
+    the paint shop's frame (`jobs.letter` writes the letter in when another is wanted), so the X is never put in
+    sight of the paint shop. The arrow is the paint shop's: `arrow_round` takes its target from `pickups.t_lo`,
+    `t_hi` (the shop, or `jobs.target`'s) and whether to show the S from `s_from`. `pickups.init` leaves the
+    arrow off (`paint_tail` and `paint_hook` RTS) until the first round, as `player_at` is not set yet then. The
+    arrow's frame is copied in during the pass that runs while the last frame is shown, so in the frame its way
+    changes its lower lines can show the new way (`assertPicture` accepts either). Where it went: the main code
+    in `TOP`, `tick` and the arrow's target in `HIGH_CODE`, `mark` and the data in `low_code` (not packed: the
+    packed file was over `TITLE_HOME`), the texts `m24`-`m27` in `io_more`. Room left (C64): low_code 48,
+    io_code 104, io_more 74, the texts 55, MORE_CODE 31, extra_late 48, HIGH_CODE 45, TOP 17; on
+    Sleazeburg128 the packed file ends exactly at `TITLE_HOME` (no byte to spare in the packed area there).
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area
     through a gate (`status.heat_io`, in `io_late`; code already under the I/O area calls `status.heat_a`
