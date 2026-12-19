@@ -37,6 +37,13 @@
 ; them; within AT_WINDOW of the player's car going slower than WINDOW_SLOW, for WINDOW_AFTER frames on end, so
 ; do they. (Distances either way, as squares, as everywhere here.)
 ;
+; In a frame that works out colour memory (`busy`, main.asm), the police cars' own checks wait for the next
+; frame, which never is one (#247): each car's switch for its lights and siren (lit_switch), an officer getting
+; out (get_out), ramming (shove), a patrol car joining the chase (patrols), and whether one is near (`around`
+; and patrol_near stay as they were, with the siren and the border). The player's own switch (Space), the wait
+; for backup and the lights' blink go on. At heat 5 with five or six police cars near, they take 30-50 lines,
+; and that frame has no room for them.
+;
 ; tests/e2e/traffic-model.mjs and play.mjs do the same in JavaScript, and the tests hold the two to each other.
 
 police          .block
@@ -272,11 +279,10 @@ negate_y        sec
 watch           lda chase_wait
                 beq +
                 dec chase_wait
-+               lda #0
-                sta around
-                ldx status.heat         ; (with no heat, nothing more: whether they are near matters only with it,
++               ldx status.heat         ; (with no heat, nothing more: whether they are near matters only with it,
                 bne with_heat           ; but for a patrol car that sees a stolen police car, or driving on the
-                lda stolen              ; pavement: car.ground is the last the car was on)
+                stx around              ; pavement: car.ground is the last the car was on; none around)
+                lda stolen
                 bne +
                 lda car.ground
                 cmp #PAVEMENT
@@ -289,8 +295,10 @@ watch           lda chase_wait
                 jsr own_alone
 hook            rts                     ; (or, while the helicopter is about, a jmp to it: heli.arrive, heli.gone)
                 .word heli.about
-with_heat       jsr lit_switch          ; (each police car's lights and siren switch)
+with_heat       jsr lit_switch          ; (each police car's lights and siren switch; `around` afresh)
                 jsr make_lit            ; (the lights, before traffic.show)
+                lda busy                ; in a frame of colour memory (1), the cars' own checks wait for the next,
+                bne cars_done           ; and `around` and patrol_near stay as they were (#247: lit_switch too)
                 jsr patrols             ; (a patrol car near joins the chase)
                 ldx #SLOTS - 1
 each            stx looked
@@ -321,11 +329,10 @@ each            stx looked
                 sbc traffic.ph + SLOTS + N1
                 jsr within
                 bcs next
-                lda #1
-                sta around
+                inc around              ; (0 before the first: lit_switch)
 next            dex
                 bpl each
-                jsr on_foot             ; the officers: near, and arresting
+cars_done       jsr on_foot             ; the officers: near, and arresting
                 lda status.heat
                 beq quiet               ; (busted)
 sound           jsr boxed_in            ; (with heat: busted, after long enough boxed in)
@@ -770,9 +777,13 @@ rm              .fill 1                 ; shove: $ff for a police car going back
 lit_switch      jsr backup_tick         ; (first: the wait before an officer may radio for backup)
                 lda stolen
                 beq +
-                jsr own_switch
+                jsr own_switch          ; (the player's own: every frame, so that no press of Space is missed)
                 lda mine_on
-+               sta lit_near
++               ldx busy                ; in a frame of colour memory, nothing more: the cars' switches wait for
+                beq +                   ; the next, and lit_near and `around` stay as they were (#247, watch)
+                rts
++               stx around              ; (X = 0) none near yet: watch's cars and on_foot's officers say
+                sta lit_near
                 ldx #SLOTS - 1
 lit_each        lda traffic.on,x
                 beq lit_next

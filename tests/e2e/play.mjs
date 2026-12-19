@@ -218,7 +218,7 @@ export class World {
     this.traffic.step(this.player.px, this.player.py, this.cam, busy);
     const crosses = ((this.cam.x >> 3) ^ cell[0]) & 31 || ((this.cam.y >> 3) ^ cell[1]) & 31; // (screen_moves)
     this.drift = busy ? 0 : crosses ? 16 : 8; // (heli.drift: none in a colour memory frame, twice before one)
-    this.policeWatch(!crosses && !busy, bits & JOY.SPACE);
+    this.policeWatch(!crosses && !busy, bits & JOY.SPACE, busy);
     waterStep(this, cell);
     if (this.honk) this.honk.step(this.car, this.traffic, this.cam, cell);
     this.heat.tick(this.traffic.around); // (status.update)
@@ -244,9 +244,11 @@ export class World {
   }
   /**
    * police.watch, after the traffic has moved: with heat, an officer gets out of each police car that may; the
-   * wait for the next police car and whether one is near; the officers on foot; and boxed in.
+   * wait for the next police car and whether one is near; the officers on foot; and boxed in. In a frame that
+   * works out colour memory (`busy`), the cars' own checks wait for the next: their switches (not the player's
+   * own), getting out, ramming, a patrol car joining the chase, and whether one is near (as it was), #247.
    */
-  policeWatch(spare, space) {
+  policeWatch(spare, space, busy = false) {
     const t = this.traffic;
     this.heli.shown = null; // (listed here, before the rest: the multiplexer's list starts afresh each frame)
     if (!this.heat.level) {
@@ -267,16 +269,21 @@ export class World {
       return;
     }
     if (this.backupWait) this.backupWait--; // (police.backup_tick, first in lit_switch)
-    t.litSwitch(space); // (each police car's switch for its lights and siren, the player's own too)
+    if (!busy) t.litSwitch(space); // (each police car's switch for its lights and siren, the player's own too)
+    else if (t.stolen) t.ownSwitch(space); // (the player's own alone, litNear as it was)
     t.makeLit(spare); // (the lights: a frame with the light bar made if there is time)
-    t.patrols();
-    for (let k = t.n - 1; k >= 0; k--) {
-      const c = t.cars[k];
-      if (!c.on || !c.cop || c.wreck) continue;
-      this.getOut(c);
-      if (!c.wreck) this.shove(c);
+    if (busy) {
+      if (t.chaseWait) t.chaseWait--; // (and `around` and patrolNear as they were)
+    } else {
+      t.patrols();
+      for (let k = t.n - 1; k >= 0; k--) {
+        const c = t.cars[k];
+        if (!c.on || !c.cop || c.wreck) continue;
+        this.getOut(c);
+        if (!c.wreck) this.shove(c);
+      }
+      t.watch();
     }
-    t.watch();
     if (!this.onFoot() && this.heat.level) { // (unless busted)
       this.boxedIn();
       this.cruiser();
