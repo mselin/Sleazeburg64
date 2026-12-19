@@ -146,7 +146,10 @@ test('with the game itself, which has no tune: the title says so, and fire start
     assert.ok(P['status.said'] >= 0xe000 && P['status.update'] > P['status.said'], 'the panel runs from $e000 (say blanks the row in MORE_CODE first, then said)');
     const say = Buffer.from(plain.unpacked.subarray(at('status.said'), at('status.update'))); // (packed in the file itself)
     const got = await vice.read(P['status.said'], say.length);
-    for (const i of [1, 2]) got[P['status.copy'] + i - P['status.said']] = say[P['status.copy'] + i - P['status.said']]; // (the address say writes)
+    // (What said writes in itself: the addresses it unpacks from, the length, and its working.)
+    const written = ['status.get0', 'status.get1', 'status.get2'].flatMap((l) => [P[l] + 1, P[l] + 2])
+      .concat([P['status.length'] + 1, P['status.first'], P['status.second']]);
+    for (const a of written) got[a - P['status.said']] = say[a - P['status.said']];
     assert.ok(got.equals(say), 'its code at $e000, copied up');
     assert.equal((await readPanel(vice))[0], '$000000 HEAT ***** HP????? CAR???   FIST', 'and the game runs it');
   });
