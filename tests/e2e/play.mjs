@@ -698,7 +698,8 @@ export async function assertPicture(vice, L, w, what, next = 0) {
     const now = await vice.read(L.ARROW_FRAME, 63);
     if (!now.equals(Buffer.from(arrow.bitmap.subarray(0, 63)))) or = sprites.map((s) => (s === arrow ? { ...s, bitmap: now } : s));
   }
-  assert.deepEqual(await pictureMismatches(vice, w.cam.x, w.cam.y, sprites, w.cams?.city(), or), [], `the picture ${what}`);
+  const bad = await pictureMismatches(vice, w.cam.x, w.cam.y, sprites, w.cams?.city(), or);
+  assert.deepEqual(bad, [], `the picture ${what}`);
 }
 
 /** How many frames have been late so far. */

@@ -94,7 +94,10 @@ init            ldx #COUNT - 1
                 sta last_col
                 sty last_row
                 jsr all_near
-                jmp arrow_off           ; (no arrow before the first round: player_at is not set yet)
+                lda #$60                ; (rts: no arrow before the first round, player_at not yet set; and no
+                sta paint_tail          ; marker, the shop being far from the start)
+                sta paint_hook
+                rts
                 .send
 
 ; Pickup who somewhere new: a pavement, grass or plaza tile, not by the start, its kind by the shares

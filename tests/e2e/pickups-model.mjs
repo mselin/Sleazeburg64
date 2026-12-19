@@ -2,7 +2,7 @@
 // A model of the pickups (src/pickups.asm), worked out again here so the tests can hold the program to it frame
 // by frame: where they are, which kind, which are away and for how long, and what is shown. The rules are the
 // program's: see the comments there for why they are what they are.
-import { assets, CENTRE_X, CENTRE_Y, MAP_SIZE, arrowFrame, ARROW_SPRITE, SIGN_SPRITE } from './game.mjs';
+import { assets, CENTRE_X, CENTRE_Y, MAP_SIZE, arrowFrame, spriteData, ARROW_SPRITE, SIGN_SPRITE } from './game.mjs';
 
 export const K = {
   COUNT: 12, REACH: 11, TURN_EACH: 2, NEAR_TILES: 5, BACK_MIN: 83, BACK_SPREAD: 63, CLEAR: 2,
@@ -35,6 +35,13 @@ export const AMMO = 0, CASH = 1, DONUT = 2, BANDAGE = 3, KNIFE = 4;
 const PAVEMENT = 4, GRASS = 2;
 const kindOfTile = (col, row) => assets.tiles[1280 + assets.map[row * MAP_SIZE + col]];
 const w16 = (v) => v & 0xffff;
+/** The marker's frame with letter n (0 P, 1 J, 2 X), as jobs.letter writes it in: 8 lines of a byte each. */
+const GLYPHS = [[0xa9, 0x96, 0x96, 0xa9, 0x95, 0x95, 0x95, 0x55], [0x6a, 0x56, 0x56, 0x56, 0x56, 0x96, 0x69, 0x55], [0x96, 0x96, 0x69, 0x69, 0x69, 0x96, 0x96, 0x55]];
+export function markerFrame(n) {
+  const frame = Uint8Array.from(spriteData(K.MARKER));
+  GLYPHS[n].forEach((b, j) => (frame[6 * 3 + 1 + 3 * j] = b));
+  return frame;
+}
 const bcdAdd = (a, b) => parseInt((parseInt(a.toString(16), 10) + parseInt(b.toString(16), 10)).toString(), 16);
 
 export class Pickups {
@@ -248,7 +255,7 @@ export class Pickups {
       if (t >= 160 || u > 326) continue;
       if (p.kind >= K.KIND_J) { // (jobs.mark: the marker's frame, its letter J or X, flashing)
         const colour = this.clock & 8 ? K.FLASH_J[p.kind - K.KIND_J] : K.YELLOW | 0x80;
-        list.push({ y: t + 34, x: u + 8, pointer: K.MARKER, colour });
+        list.push({ y: t + 34, x: u + 8, pointer: K.MARKER, colour, bitmap: markerFrame(p.kind - K.KIND_J + 1) });
       } else list.push(this.sprite(t, u, p.kind));
     }
     for (let i = K.DROPS - 1; i >= 0; i--) {
@@ -310,7 +317,7 @@ export class Pickups {
     this.row2 = { text: j.title, ink: 'yellow' };
     this.said.push('job');
   }
-  /** jobs.pick: the X on a pavement or plaza tile NEAR to FAR tiles (big + small / 2) away; city hall if none in 255 tries. */
+  /** jobs.pick: the X on a pavement or plaza tile NEAR to FAR tiles (big + small / 2) away, out of sight of the paint shop; city hall if none in 255 tries. */
   pick() {
     const x = this.items[K.DROP];
     for (let tries = 255; tries > 0; tries--) {
@@ -321,6 +328,7 @@ export class Pickups {
       if (r >= MAP_SIZE) continue;
       x.row = r;
       if (kindOfTile(x.col, x.row) !== PAVEMENT) continue;
+      if (x.col < (K.PAINT_X >> 4) + 20 && ((x.row - ((K.PAINT_Y >> 4) - 10)) & 255) < 21) continue; // (in sight with the P: they share a frame)
       const a = this.apart(x.col, 0), b = this.apart(x.row, 1), d = Math.max(a, b) + (Math.min(a, b) >> 1);
       if (d >= K.NEAR && d <= K.FAR) return;
     }

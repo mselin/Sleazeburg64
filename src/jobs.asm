@@ -100,8 +100,7 @@ taken           cmp #KIND_X
                 lda #1
                 sta on
                 sta ticks
-                lda #0
-                sta half
+                lsr half                ; (0 or 1: to 0)
                 lda j_msg,x
                 pha
                 lda j_title,x
@@ -150,22 +149,8 @@ done            ldx next
                 sta next
                 inc lap
 +               jmp ended
-; The two digits of A into the message at DONE_AT + X.
-digits          pha
-                lsr
-                lsr
-                lsr
-                lsr
-                jsr digit
-                pla
-                and #15
-digit           ora #'0'
-                sta msg_buf + DONE_AT,x
-                inx
-                rts
-
 ; The drop: a pavement or plaza tile NEAR to FAR tiles from the player's (pickups.p_col, p_row), as the
-; distance big + small / 2 has it; city hall if none in 255 tries.
+; distance big + small / 2 has it, and out of sight of the paint shop; city hall if none in 255 tries.
 pick            lda #0
                 sta tries
 again           dec tries
@@ -189,6 +174,14 @@ again           dec tries
                 lda tile_kind,x
                 cmp #pickups.PAVEMENT
                 bne again
+                lda pickups.col + DROP  ; not in sight with the paint shop's P (the two share a frame): not
+                cmp #pickups.PAINT_COL + 20     ; within 19 columns and 10 rows of it
+                bcs +
+                lda pickups.row + DROP
+                sbc #pickups.PAINT_ROW - 10 - 1 ; (the carry clear: row - (PAINT_ROW - 10))
+                cmp #21
+                bcc again
++
                 lda pickups.col + DROP  ; the two distances: the bigger in dist, the smaller in A
                 ldy #0
                 jsr apart
@@ -288,6 +281,19 @@ out             rts
 botched         ldx #status.MSG_BOTCHED
                 jsr status.say
                 jmp ended
+; The two digits of A into the message at DONE_AT + X.
+digits          pha
+                lsr
+                lsr
+                lsr
+                lsr
+                jsr digit
+                pla
+                and #15
+digit           ora #'0'
+                sta msg_buf + DONE_AT,x
+                inx
+                rts
                 .send
 
                 .section police_high    ; (where there is room: HIGH_CODE, waiting.asm)
