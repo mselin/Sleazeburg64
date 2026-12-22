@@ -20,7 +20,9 @@ build at heat 5, driving slowly, the frame that works out colour memory is often
    cars' loop; `around` and patrol_near kept. Model, a test that fails on main, docs. Done.
 3. Verify: builds and room, warnings 10 + 16, unit, full e2e, emulator-test.sh, the probe. Done.
 4. PR "Part of #247", merge when green; on #247 the result, and ask whether to live with what is left. Check:
-   merged, comment posted. **Next.**
+   merged, comment posted. Done: #249 merged (main 1a04d13), issuecomment-7857201524.
+5. The owner, 22 December 2026: "Close 247". Closed (issuecomment-7937928239); ROADMAP and NOTES say so. Done
+   when this docs PR merges.
 
 ## Established
 
@@ -91,8 +93,10 @@ handy for the next task on top of that:
   only), tests/e2e/police.test.mjs (the new test), docs/NOTES.md (Frame budget), docs/ROADMAP.md (#247), this
   file. The first full e2e: 236/237, the stolen car's one-frame Space press lost in a busy pass, so own_switch
   runs every frame (before the busy test). patrols moved after the test (no bytes): 72 late → 69.
-  Commit a2fdd5c, PR #249 (green). It fell behind main (#246, the panel's messages packed six bits a
-  character, status.asm), so main 088ad32 is merged into the branch.
+  PR #249 merged (main 1a04d13) after main 088ad32 (#246, the panel's messages packed six bits a character)
+  was merged into it.
+- #247 closed, 22 December 2026 (live with 69 of 204; option 2 not done). Branch restarted from main b2a7096
+  (#250 the size pass, #251 jobs): docs/ROADMAP.md (#247 closed), docs/NOTES.md (Frame budget), this file.
 
 ## Verification
 
@@ -126,10 +130,8 @@ handy for the next task on top of that:
 
 ## Next
 
-PR #249: merge when green after main's merge (merge commit), unsubscribe, delete the send_later
-trigger; on #247 the result and ask whether to live with what is left (close) or more (option 2). Then
-candidates: #187 (banners along the top of the view), #46 (car handling). Waiting for the owner (eye, ear,
-hardware): #218, #215, #212; #232 (the radio by the tick) is a trade-off for the owner.
+Nothing in hand. Candidates: #187 (banners along the top of the view), #46 (car handling). Waiting for the owner
+(eye, ear, hardware): #218, #215, #212; #232 (the radio by the tick) is a trade-off for the owner.
 
 ## Subagent files
 
