@@ -206,7 +206,8 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     frame of those runs 355 of 3598, now 338. The frames that swap the screens (46 of 204 late) and the others
     (about 220 of 3190, mostly with the car stuck against the top edge of the map or boxed in) are as they were.
     Room: `HIGH_CODE` keeps its 1 byte (`stx around` with no heat, `inc around` in the loop), and EXTRA_CODE's end
-    has 1 left of 9. Sleazeburg128 has the same code.
+    has 1 left of 9. Sleazeburg128 has the same code. The owner chose to live with what is left, so #247 is closed
+    (22 December 2026); Big Honk standing still in that frame too (about 14 fewer late, estimated) is not done.
 - Room is short everywhere, and where things are is decided by what the video chip must see:
   - The paint shop's sprites (28 November 2026): the P at `$0ec0`, the S at `$0f00`, the arrow at `$0f40` (its
     way copied in when it changes, `pickups.arrow_copy`), then two of a lit police car's frames at `$0f80` and

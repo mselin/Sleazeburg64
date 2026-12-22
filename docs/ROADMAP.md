@@ -321,13 +321,13 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
       those frames, the next frame taking a double step (the car handles in steps of two frames at speed, unlike
       the browser game), to 9, and the police test holds it there. The owner chose to live with what is left (16
       December 2026; the numbers on #233, `docs/NOTES.md`, Frame budget).
-    - Frames late at heat 5 driving slowly, with five or six police cars near (#247, found 18 December 2026 with
-      #205): in the game build the frame that works out colour memory was late in 87 of 204 (heading east the
-      police happened to stay further off). No exact saving was worth having. As the owner chose (18 December
-      2026), in that frame the police cars' own checks wait for the next: each car's lights-and-siren switch, an
-      officer getting out, ramming, a patrol car joining the chase, and whether one is near. Late: 69 of 204. The
-      frames that swap the screens and some others are late too with the police all around (338 of 3598 in all,
-      from 355), and whether to live with that is the owner's call (`docs/NOTES.md`, Frame budget).
+    - Frames late at heat 5 driving slowly, with five or six police cars near (#247, closed 22 December 2026):
+      in the game build the frame that works out colour memory was late in 87 of 204 (heading east the police
+      happened to stay further off). No exact saving was worth having. As the owner chose (18 December 2026), in
+      that frame the police cars' own checks wait for the next: each car's lights-and-siren switch, an officer
+      getting out, ramming, a patrol car joining the chase, and whether one is near. Late: 69 of 204. The frames
+      that swap the screens and some others are late too with the police all around (338 of 3598 in all, from
+      355). The owner chose to live with what is left (22 December 2026; `docs/NOTES.md`, Frame budget).
   - **Changed in the browser game: the police and the pavement** (mselin/gta-c64#107). Driving faster than 15
     px/s on a pavement or plaza where a chasing car, a patrol car or an officer on foot notices the player is a
     crime of 4 points, at most every 3 seconds, with a line from the police ("OFFICER: THAT IS A SIDEWALK, NOT A
