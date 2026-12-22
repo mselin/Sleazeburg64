@@ -1016,17 +1016,17 @@ packed_title_end
                 .fill TITLE_HOME - *    ; (nothing, up to it)
                 .dsection title_code
 title_end
-                .cerror title_end > $c000, "the title page's code runs into its picture"
+                .cerror title_end > $be00, format("%d over: ", title_end - $be00) .. "the title page's code runs into the loader (TITLE_ROOM)"
 .endif
 .endif
 .if TITLE != 0
 ; The title page's code (title-page.asm), which runs first of all, waits as high as it goes under the loader
-; (at $be00 while it loads the game), in whole pages: in the program file after the title picture in the build that is packed, and in
+; (at $be00 while it loads the game), by its size (TITLE_ROOM): in the program file after the title picture in the build that is packed, and in
 ; the build that is not, only where it would be (that build's title page is never shown). It is done before
 ; start moves the packed copy up over it (PACK_HOME). Not from the end of what is unpacked, which a smaller
 ; program would move down a page while the packed title's end hardly moves.
-TITLE_PAGES     = C128 != 0 ? 7 : 5     ; (the pages its code takes: the title_end check below holds it)
-TITLE_HOME      = $be00 - TITLE_PAGES * 256  ; (under the loader, src/loader.asm, at $be00-$bfff)
+TITLE_ROOM      = C128 != 0 ? $6a0 : $460 ; (what its code takes, rounded up to 16: the title_end check holds it)
+TITLE_HOME      = $be00 - TITLE_ROOM    ; (under the loader, src/loader.asm, at $be00-$bfff)
 .if PACKED == 0
                 .virtual TITLE_HOME
                 .dsection title_code

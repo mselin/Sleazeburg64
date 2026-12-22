@@ -143,7 +143,7 @@ export class World {
     this.people.onOfficerDown = (p) => this.officerDown(p);
     // Heat, which the crimes in the models add to (heat-model.mjs).
     this.heat = this.people.heat = this.player.heat = this.traffic.heat = new Heat();
-    if (this.pickups) this.pickups.heat = this.heat;
+    if (this.pickups) Object.assign(this.pickups, { heat: this.heat, traffic: this.traffic, player: this.player }), (this.player.jobs = this.pickups); // (the limo job's)
     if (this.cams) Object.assign(this.cams, { traffic: this.traffic }), (this.heat.cams = this.cams); // (boost)
     this.heli = new Heli(); // (the helicopter: heli.asm)
     this.list = [];
