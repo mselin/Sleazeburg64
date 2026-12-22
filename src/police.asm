@@ -1696,7 +1696,7 @@ io_open         sei
                 rts
                 .endm
 .if C128 != 0
-                .section low_code
+                .section radio_code     ; (where there is room: main.asm)
                 #io_open_code
                 .send
 .else
