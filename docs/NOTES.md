@@ -284,6 +284,36 @@ A briefing for whoever picks this project up next, person or assistant. Written 
       table's three entries.
     - Left for later, each about 20-45 bytes: the banner's reasons packed, the message timings worked out in
       `said`, a two-axis `in_sight` in people.asm, the other gates joining police's chain.
+  - The second size pass (22 December 2026, room for the limo job, #9; the owner chose "a size pass first, giving
+    nothing up"): exact savings only, as the first. About 440 bytes on the C64 and 420 on Sleazeburg128: police
+    and status 97, people, foot, gun, pickups and jobs 100, car, traffic and Big Honk 143 (57 of them in TOP),
+    Sleazeburg128's own code 17. Room left after it (C64): low_code 63, io_code 11, the texts 26, MORE_CODE 113,
+    io_more 100, extra_late 99, HIGH_CODE 66, TOP 144, low_more 25; what waits after the map has 511 bytes to
+    HIGH_CODE (`wait_end`), which MORE_CODE, extra_late, HIGH_CODE and TOP all count against. Sleazeburg128:
+    low_code 62, io_code 16, the texts 24, MORE_CODE 113, io_more 62, extra_late 103, HIGH_CODE 65, TOP 1 after
+    `car_extra` and 141 in `top_low` below the MMU (`top_gap` to `$ff00`), what waits 352. What a later change
+    has to know:
+    - The title page's code waits in whole pages under the loader (`TITLE_HOME = $be00 - TITLE_PAGES * 256`:
+      5 pages on the C64, 7 on Sleazeburg128), no longer from the end of what is unpacked, which moved it down a
+      page when the program shrank while the packed title's end hardly moved. `tools/build-game.sh` compares the
+      two passes' labels by value, as 64tass writes the number in decimal and the address in hex.
+    - The messages' times are worked out in `said` (7 × length + 76 frames; a `.cerror` holds every message to
+      `frames_of` and to 18-63 characters). `status.aim` and `status.unpack` are `said`'s unpacker, also used
+      for the banner's reasons, packed in one table (`police.reasons`, index `status.MSG_LINES` of `msg_lo`/`hi`).
+      `status.to` is `police.text_at` (`video.mp_loop`): free only after start, and never in an interrupt.
+    - The gates of pickups, foot and gun are one chain (`ldy #n` / `.byte $2c`, then `io_go`'s table in
+      `io_more`): Y selects, X goes through, the carry comes back, N, V and Z do not. A new gate is an entry and
+      an `io_targets` element.
+    - `people.car_way` is `foot.k` (`foot.way16`); `people.in_sight` reads `sight_lo`/`sight_hi`; `pickups.kind_of`
+      (X row, Y column) is shared by `place_io` and `jobs.pick`; the jobs have no `j_pay_lo` (every pay is whole
+      hundreds); ROADWAY must stay 0.
+    - `car.box` expects `tx0`, `tx1`, `ty0`, `ty1` and `qx`, `qy` in that order (`.cerror`s); `car.hits` takes the
+      back point half a turn on.
+    - On Sleazeburg128 `dial.asm`'s irq jumps to the bridge, which returns from it; `traffic.lanes`, `colours`
+      are in `radio_data` (now full) and `police.io_open` in `radio_code` (6 left).
+    - Left: a quarter sine table (about 50 bytes), `trig`'s address setup as a loop (30), `frames.order` worked
+      out (120), each slower in busy frames; sharing the car-near checks in `patrols`, `get_out` and `hits` (20,
+      a `jsr` every frame).
   - The deliveries (19 December 2026, #9, `src/jobs.asm`), after the size pass. The J's and the X are pickup
     slots after the twelve (`pickups.ALL`, kinds 5 and 6), so nearness, sight and reach are the pickups'; the
     J's never come back by `back` (`look_each` skips slots past `COUNT`). Its variables are the car's sprite
@@ -569,8 +599,10 @@ A briefing for whoever picks this project up next, person or assistant. Written 
   - `TOP_CODE` (`$f300` up) has a hole: `src/waiting.asm` fills `$ff00`-`$ff04` with `.fill MMU_END - *` after
     `top_low` (which must end by `$ff00`: a `.cerror`), and `car_extra` comes after. Start copies `TOP_PAGES`
     whole pages up to `$ff00`, then the rest from `$ff05` (`lay_down`, `src/main.asm`). To make the part below
-    `$ff00` fit, `car.grip_of`, `status.m18` and (C128 only) traffic's `lanes` and `colours` (into `low_code`)
-    moved; the C64 build's bytes in `TOP_CODE` are in another order for it, the same code.
+    `$ff00` fit, `car.grip_of`, `status.m18` and (C128 only) traffic's `lanes` and `colours` (into the car
+    radio's page, `radio_data`, since size pass 2; `police.io_open` is in `radio_code`) moved; the C64 build's
+    bytes in `TOP_CODE` are in another order for it, the same code. `top_low` has room from the label `top_gap`
+    to `$ff00` (70 bytes at size pass 2), which `top_end`'s room past it does not show.
   - `COPY_END` (`$ff00`, or `$fffa` on the C64) is where what start copies, and the packed copy, must end. The
     packed copy's home is `PACK_HOME = (COPY_END - size) & $ff00`: it may overlap the end of where it unpacks to, as
     the unpacker writes there only once it has read all but about as many bytes (a `.cerror` checks the margin).

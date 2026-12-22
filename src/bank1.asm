@@ -7,10 +7,10 @@
 ; RESTORE's NMI goes to the game's rti.
 ;
 ; The bridge: src/dial.asm's irq has A = the keys pressed since the last frame and KEY_ROW (dial.KEY_*),
-; X = the flags, and calls bridge, whose `sta MMU_LOAD_C` puts RAM bank 1 everywhere but I/O and the common 8K
+; X = the flags, and jumps to bridge, whose `sta MMU_LOAD_C` puts RAM bank 1 everywhere but I/O and the common 8K
 ; at the bottom and the top (the game's variables there). The next byte the processor reads is bank 1's, at
 ; bridge + 3: here, `jsr entry`, then `sta MMU_LOAD_A`, which puts bank 0 back, and the processor goes on in bank
-; 0, at bridge + 9, its rts. A = 1 if the music is off, else 0.
+; 0, at bridge + 9, which keeps A (1 if the music is off, else 0) and returns from irq.
 ;
 ; The flags: bit 0 (PAUSED) the tune held: the player on foot (and dial.turn holds it with the music off); then
 ; a voice for each of the
@@ -30,7 +30,7 @@ WITH_HONK       = game.WITH_HONK
 HONK_AD         = game.RADIO_HONK_AD    ; (src/honk.asm's VOICE_AD)
 
                 jsr entry               ; (at bridge + 3: the bridge's other half)
-                sta MMU_LOAD_A          ; and back to bank 0, whose bridge + 9 is the rts
+                sta MMU_LOAD_A          ; and back to bank 0, at bridge + 9
 
 entry           stx flags
                 sta dial.asked

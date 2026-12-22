@@ -249,10 +249,10 @@ moving          lda dir,x               ; along its lane
                 jmp go_north            ; 3
 to_west         jmp go_west
 to_south        jmp go_south
-go_east         #along 0, 0, 0
-go_south        #along N1, 0, 0
-go_west         #along 0, 1, 0
-go_north        #along N1, 1, 1
+go_east         #along 0, 0, 0, 0
+go_south        #along N1, 0, 0, 0
+go_west         #along 0, 1, 0, go_east
+go_north        #along N1, 1, 1, go_south
 set_entered     lda #1                  ; (into another tile: along's)
                 sta entered,x
 moved           lda tick                ; the picture turns towards the way it goes, a step every other frame
@@ -364,8 +364,9 @@ kept            rts
 
 ; Move car X along its lane by its speed: on the axis whose positions start at off in the tables, backwards
 ; if back. If it is turning, turn once it reaches the lane it turns into; otherwise note when it goes into
-; another tile, for enter. The last of the four (last) comes just before set_entered and moved.
-along           .macro off, back, last
+; another tile, for enter. The last of the four (last) comes just before set_entered and moved. Backwards, a
+; turn (seldom) shares the one forwards on the same axis (fore).
+along           .macro off, back, last, fore
                 lda pl + \off,x
                 sta old
 .if \back != 0
@@ -407,6 +408,7 @@ moved_on        lda turn,x
                 bcs snap
                 jmp moved
 .endif
+.if \back == 0
 snap            lda tal,x               ; turn: onto the new lane, all at once
                 sta pl + \off,x
                 lda tah,x
@@ -417,10 +419,9 @@ snap            lda tal,x               ; turn: onto the new lane, all at once
                 sta dir,x
                 lda #$ff
                 sta turn,x
-.if \last != 0
-                bmi moved               ; (always)
-.else
                 jmp moved
+.else                                   ; (backwards, the same as forwards on the axis: east's, or south's)
+snap            jmp \fore.snap
 .endif
 tile            lda pl + \off,x         ; into another tile?
                 eor old
@@ -1237,7 +1238,7 @@ lanes           .byte 24, 8, 8, 24      ; each direction's lane, from the road's
 colours         .byte PURPLE, GREEN, ORANGE, LIGHT_RED, LIGHT_GREEN, LIGHT_BLUE, CYAN, YELLOW
                 .endm
 .if C128 != 0                           ; (Sleazeburg128: TOP_CODE is five bytes shorter, for the MMU)
-                .section low_code
+                .section radio_data     ; (where there is room: main.asm)
                 #lanes_colours
                 .send
 .else

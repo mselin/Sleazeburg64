@@ -46,6 +46,7 @@ top_image
                 .include "traffic.asm"
                 .dsection top_low       ; (where there is room: the passers-by's jaywalking filled EXTRA_CODE)
 .if C128 != 0                           ; Sleazeburg128: the MMU's registers are at $ff00-$ff04 in every
+top_gap                                 ; (top_low's room is from here to MMU_CR, and car_extra's from top_end)
                 .cerror * > MMU_CR, format("%d over: ", * - MMU_CR) .. "the code at TOP_CODE runs into the MMU"
                 .fill MMU_END - *       ; configuration; start copies the code up to $ff00 and from MMU_END
 .endif
@@ -119,6 +120,7 @@ once_sq_end
 ONCE_SQ_PAGES   = (once_sq_end - SQUARES_START + 255) / 256
                 .cerror once_sq_end > SQUARES_HI + 512, "what start runs once runs past the multiplications' table"
                 .cerror SQUARES_START + ONCE_SQ_PAGES * 256 > MORE_CODE, "copying up what start runs once reaches MORE_CODE"
+wait_end                                ; (room.py: what waits after the map ends here, up to HIGH_CODE)
                 .cerror * > HIGH_CODE, format("%d over: ", * - HIGH_CODE) .. "what waits after the map reaches where it is copied to"
 ; The rest of the code under the I/O area waits last, as it may run on past HIGH_CODE: start copies it up first.
 more_io_image                           ; (the rest of the code under the I/O area: IO_MORE, main.asm)

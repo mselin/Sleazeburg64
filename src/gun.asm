@@ -48,7 +48,7 @@ init            ldx #63
 fire            lda status.ammo
                 bne +
                 jmp people.punch
-+               #io_gate fire_io        ; (now and then: under the I/O area)
++               jmp pickups.gate_fire   ; (now and then: under the I/O area, fire_io)
                 .section io_late
 fire_io         lda people.punch_left
                 beq +
@@ -158,20 +158,20 @@ hits            lda xl,x                ; a wall (off the map is one too)
                 sta car.py + 1
                 sbc #>MAP_PIXELS
                 bcs spent
-                jsr car.kind_at
+                jsr car.kind_at         ; (which keeps car.px, py)
                 cmp #WALL
                 beq spent
                 ldx who                 ; an officer's: only the player (police.cop_bullet)
                 lda own,x
                 beq +
                 jmp police.cop_bullet
-+               lda xl,x                ; a passer-by, alive (and not lying dead)
++               lda car.px              ; a passer-by, alive (and not lying dead)
                 sta people.cx
-                lda xh,x
+                lda car.px + 1
                 sta people.cx + 1
-                lda yl,x
+                lda car.py
                 sta people.cy
-                lda yh,x
+                lda car.py + 1
                 sta people.cy + 1
                 ldx #CROWD - 1
 each_person     lda people.on,x

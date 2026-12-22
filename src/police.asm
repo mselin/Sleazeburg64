@@ -1520,10 +1520,10 @@ step_out        lda foot.on
 ; fresh_city's end (here, where there is room): out of the car, on foot at the hospital, and the message.
 awake           jsr step_out
                 ldx #status.MSG_WAKE
-                stx said
-billed          ldy #10
-                ldx said
-                jmp put_at
+                bne hospital            ; (always)
+billed          ldx said
+hospital        ldy #10
+                bne put_at              ; (always)
 ; In jail, after fire, a new game in a fresh city, as a game starts (back_io): busted (out of the car, which
 ; then goes with the rest), then no traffic and no one about (they come as ever), and the rest in io_late
 ; (fresh_city).
@@ -1660,18 +1660,17 @@ said_it         stx said
 ; Busted or wasted: the police go, and the heat, and the counts to an arrest. (A = 0)
 calm            sta boxed_for
                 ldx #SLOTS - 1          ; the police cars ...
--               lda cop,x
+-               ldy cop,x
                 beq +
-                lda #0
                 sta cop,x
                 sta traffic.on,x
 +               dex
                 bpl -
                 jsr cool_off            ; ... and the heat
+                lsr                     ; (A = 1: now 0)
                 ldx #CROWD - 1          ; and the officers on foot
--               lda people.officer,x
+-               ldy people.officer,x
                 beq +
-                lda #0
                 sta people.on,x
 +               dex
                 bpl -
@@ -1697,7 +1696,7 @@ io_open         sei
                 rts
                 .endm
 .if C128 != 0
-                .section low_code
+                .section radio_code     ; (where there is room: main.asm)
                 #io_open_code
                 .send
 .else
@@ -1993,31 +1992,29 @@ make_banner     ldx video.front         ; the band, across the screen shown: bla
                 clc
                 adc #>(BAND * 40 - 1)
                 sta band_at + 2
-                sta line_at + 2
+                sta text_at + 1         ; (and where the lines go: status.unpack's `to`)
                 .cerror (>(BAND * 40 - 1)) != (>(BAND * 40)), "make_banner's band needs one high byte"
+                .cerror status.to != text_at, "make_banner unpacks its lines to text_at"
+                lda #<(BAND * 40)
+                sta text_at
                 ldx #BAND_ROWS * 40
                 lda #' '
 band_at         sta BAND * 40 - 1,x     ; (on the screen: the high byte is written above)
                 dex
                 bne band_at
-                ldx down_reason         ; the lines (lines, below)
-                lda reasons_lo,x
-                sta text_at
-                lda reasons_hi,x
-                sta text_at + 1
-                ldy #0
-each_line       lda (text_at),y         ; where in the band ...
-                tax
-                iny
-each_char       lda (text_at),y         ; ... and its characters
-                and #$3f
-line_at         sta BAND * 40,x         ; (the same)
+                ldx #status.MSG_LINES   ; the lines (reasons, below), unpacked as the panel's messages are
+                jsr status.aim
+                ldy down_reason
+                ldx reason_at,y
+each_line       ldy reasons,x           ; where in the band it starts ...
+                lda reasons + 1,x       ; ... and ends
+                sta status.length + 1
                 inx
-                lda (text_at),y
-                iny
-                asl
-                bcc each_char           ; (bit 7: the line's last)
-                bpl each_line           ; (bit 6: the last line)
+                inx
+                jsr status.unpack       ; (X: past its text)
+                lda reasons,x           ; on to the next if it starts past this one's end (the next reason's
+                cmp status.length + 1   ; first starts before it)
+                bcs each_line
                 ldx down_kind           ; the title (none in jail)
                 lda title_n,x
                 sta banner_n
@@ -2112,27 +2109,38 @@ glyph           lda $ffff               ; (written above)
                 bne each_column
                 rts
                 .enc "screen"
-title_flat      .text "flatlined"               ; (BUSTED: the jail's first line, r2)
+title_flat      .text "flatlined"
+title_busted    .text "busted"
 title_n         .byte 4, 6, 0                   ; sprites: 16 pixels a letter, 24 a sprite (none in jail)
-; A line of the band: row in it, the text centred; its last character with bit 7 set, and bit 6 too for the
-; last line (\last).
-line            .macro row, t, last=$80
-                .byte \row * 40 + (40 - len(\t)) / 2
-                .text \t[:-1]
-                .byte \t[-1] | \last
-                .endm
-r0              #line 3, "you have the right to remain broke", $c0
-r1              #line 3, "boxed in. like your career prospects.", $c0
-r2              #line 0, "busted and broke"     ; (the jail ending: the browser game's endings.js)
-title_busted    = r2 + 1                        ; ("busted")
-                #line 2, "no money. no bail. no lawyer."
-                #line 3, "the system works. for somebody."
-                #line 4, "fire: new game", $c0
-r3              #line 3, "a pedestrian. in this economy?", $c0
-r4              #line 3, "resisting arrest. allegedly.", $c0
-r5              #line 3, "please step out of the stolen vehicle", $c0
-reasons_lo      .byte <(r0, r1, r2, r3, r4, r5)
-reasons_hi      .byte >(r0, r1, r2, r3, r4, r5)
+; The lines of the band, by reason (R_...): each its text and its row in the band, centred there; in reasons,
+; where it starts and ends in the band, then its text packed as the panel's messages are (status.packed). A
+; reason's lines go down the band, and the next reason's first starts before its last ends (make_banner).
+BAND_LINES      = ((("you have the right to remain broke", 3),), (("boxed in. like your career prospects.", 3),), (("busted and broke", 0), ("no money. no bail. no lawyer.", 2), ("the system works. for somebody.", 3), ("fire: new game", 4)), (("a pedestrian. in this economy?", 3),), (("resisting arrest. allegedly.", 3),), (("please step out of the stolen vehicle", 3),))
+                .cerror len(BAND_LINES) != 6 || R_JAIL != 2, "a reason's lines for each R_"
+from_of         .function l                     ; where line l starts in the band
+                .endf l[1] * 40 + (40 - len(l[0])) / 2
+reason_at                                       ; where each reason's lines are in reasons
+o               := 0
+                .for r in BAND_LINES
+                .byte o
+                .for l in r
+o               := o + 2 + (len(l[0]) * 3 + 3) / 4
+                .next
+                .next
+reasons
+ended           := 256
+                .for r in BAND_LINES
+                .cerror from_of(r[0]) >= ended, "a reason's first line starts before the last reason's ends"
+                .for j = 0, j < len(r), j += 1
+                .cerror j != 0 && from_of(r[j]) < ended, "a reason's lines go down the band"
+                .byte from_of(r[j]), from_of(r[j]) + len(r[j][0])
+                #status.packed r[j][0]
+ended           := from_of(r[j]) + len(r[j][0])
+                .next
+                .next
+                .byte 0                         ; (after the last line: a line that starts before it ends)
+                .cerror * - reasons > 256, "reasons is read by X"
+                .cerror * - reasons != o + 1, "reason_at"
                 .enc "none"
                 .send
                 .section heli_font      ; (the rest of the title's, where there is room: main.asm; make_banner

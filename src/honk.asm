@@ -99,13 +99,12 @@ rnd             lda seed
                 bcc +
                 eor #$1d
 +               sta seed
-                rts
+still           rts
 
 ; Once a pass of the main loop, after the cars and the window have moved.
 update          jsr screen_moves        ; the screen moving a character this frame: he stands still
-                bcc +
-                rts
-+               lda flap
+                bcs still
+                lda flap
                 bne flapping
                 jsr hits
                 lda flap
