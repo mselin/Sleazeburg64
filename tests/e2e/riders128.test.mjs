@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
-import { RIDER_SPRITE, assemble, assets, withProgram } from './game.mjs';
+import { RIDER_SPRITE, assemble, assets, readPanel, screenText, withProgram } from './game.mjs';
 import { World, assertPicture, missed, pass, putCar, putOnFoot } from './play.mjs';
 import { P, putPerson, setRiders } from './people-model.mjs';
 import { K } from './pickups-model.mjs';
@@ -99,4 +99,26 @@ test("modern: someone in the skaters' colour is no rider, and drops what a passe
     for (let i = 1; i <= 120 && !p.down; i++) await pass(vice, L, w, JOY.UP, `driving at them, ${i} frames`);
     assert.equal(p.pointer, P.SPRITE + P.DOWN_FRAME, 'lying as a passer-by does');
     assert.notEqual(w.pickups.seed, 1, 'a roll for a drop');
+  }));
+
+test('modern: the rider job is SCOOTER SEASON, its words the scooter riders\', and a scooter rider the player kills counts', () =>
+  run(async (vice, w) => {
+    await vice.write(K.JOB_VARS + 64, [1]); // (the rider job next, in the program and the model)
+    w.pickups.job.next = 1;
+    const j = w.pickups.items[K.J_FIRST];
+    await putOnFoot(vice, L, w, j.col * 16 + 8, j.row * 16 + 8, 6);
+    for (let n = 1; n <= 6 && !w.pickups.job.on; n++) await pass(vice, L, w, 0, `at a J, ${n} frames`);
+    assert.equal(w.pickups.job.on, 1, 'started');
+    assert.match(screenText(await vice.read(L.msg_buf, 64)), /^FLATTEN 3 E-SCOOTER BROS\. THE PAVEMENT THANKS YOU\./);
+    await hold(vice, w, 0, 2, 'started');
+    assert.equal((await readPanel(vice))[1], 'SCOOTER SEASON 0/3                 1:50');
+    await vice.write(L['status.knife'], [1]);
+    w.pickups.knife = 1;
+    await putOnFoot(vice, L, w, 40, 150, 6);
+    await hold(vice, w, 0, P.STAB_WAIT, 'put on the pavement');
+    const p = await rider(vice, w, 3, { x: 40, y: 150 - P.STAB_REACH, way: 1, spd: 0, wait: 255 });
+    await pass(vice, L, w, JOY.FIRE, 'the stab');
+    assert.equal(p.down, P.DOWN_TIME - 1, 'killed');
+    await hold(vice, w, 0, 2, 'counted');
+    assert.match((await readPanel(vice))[1], /^SCOOTER SEASON 1\/3 /);
   }));

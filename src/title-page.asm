@@ -156,7 +156,8 @@ frame_up        ldx #1
                 bne each_frame
 .if C128 != 0
 
-; D pressed: the other difficulty, its riders (colour, speed and frames), and its line on the top row. X, Y kept.
+; D pressed: the other difficulty, its riders (colour, speed and frames) and the job about them (its words and
+; title: jobs.asm), and its line on the top row. X, Y kept.
 turn            txa
                 pha
                 tya
@@ -169,6 +170,16 @@ turn            txa
                 sta people.RIDER_COL
                 lda rider_spds,x
                 sta people.rider_spd
+                lda job_msgs,x
+                sta jobs.j_msg + jobs.KILL_JOB
+                ldx #len(job_title) - 1
+-               lda jobs.title_2,x
+                ldy job_title,x
+                sta job_title,x
+                tya
+                sta jobs.title_2,x
+                dex
+                bpl -
                 lda #0                  ; the line, first: as next_row, in time to be whole when it is shown
                 jsr show_row
                 ldx #160                ; the riders' frames for the others (in two halves of 160)
@@ -238,6 +249,10 @@ showing         .byte 0                 ; on the top row: 0 the line, 1 the cred
 row_left        .byte LINE_TIME         ; blinks until the other's turn
 d_was           .byte 0                 ; D's bit when last read (0, held: a D held from before is not a press)
 rider_cols      .byte people.SKATER, people.SCOOTER
+job_msgs        .byte status.MSG_JOB_2, status.MSG_JOB_3 ; the rider job's words, then its title for the other
+                .enc "screen"           ; (swapped with the one in jobs.title_2)
+job_title       .text "scooter season "
+                .enc "none"
 rider_spds      .byte people.SKATE_SPEED, people.SCOOT_SPEED
 row_cols        .byte 12 << 4, 7 << 4, 15 << 4 ; classic's grey, modern's yellow, the credit's light grey
 row_lo          .byte <(STASH - 1), <(STASH + 320 - 1), <(STASH + 640 - 1)

@@ -864,7 +864,7 @@ io_image
                 .dsection io_code
 io_end
                 .endlogical
-                .cerror io_end > IO_MORE, "the code under the I/O area runs into the rest of it"
+                .cerror io_end > IO_MORE, format("%d over: ", io_end - IO_MORE) .. "the code under the I/O area runs into the rest of it"
 IO_PAGES        = (io_end - IO_CODE + 255) / 256
                 .cerror * > PLAYER_FRAMES, "the code under the I/O area, waiting, runs into the player's frames"
 

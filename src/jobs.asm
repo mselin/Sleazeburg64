@@ -1,13 +1,16 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; The jobs, by the browser game's design (specs/design.md there, "Jobs"): so far the deliveries. A job starts at
-; one of five J markers; the drop is an X on a pavement 650-1300 pixels away; reaching it within the time pays.
+; The jobs, by the browser game's design (specs/design.md there, "Jobs"): so far the deliveries and SKATE OR DIE.
+; A job starts at one of five J markers. A delivery's drop is an X on a pavement 650-1300 pixels away; reaching
+; it within the time pays. SKATE OR DIE pays for 3 skaters killed by the player within the time (rider): no X,
+; no arrow, and while it runs half the passers-by who come are skaters (people.odds).
 ; The markers are pickups (pickups.asm): the J's are its slots J_FIRST on, the X the slot after (DROP), so they
 ; are looked at, shown and reached as pickups are. They share the paint shop's marker frame, its letter written
 ; in when another is wanted (letter). The arrow is the paint shop's (pickups.arrow_round), pointed here when it
 ; is not pointing there (target). Row 2 of the panel says the job and its time (tick).
 ;
-; Where the C64 differs: the two deliveries take turns, the jobs between them still to come, and a lap is once
-; round the two; the drop is a pavement or plaza tile picked by a distance within about 6 % (big + small / 2 in
+; Where the C64 differs: the jobs come in turn, PIZZA? SURE., SKATE OR DIE and CONSULTING FEE, the others
+; between them still to come, and a lap is once round the three; the skaters counted are on row 2, after the
+; title (0/3, 1/3 ...), not above where each fell; the drop is a pavement or plaza tile picked by a distance within about 6 % (big + small / 2 in
 ; tiles, 41 to 81); markers are at a tile's middle (a J 8 pixels east of the browser's); JOB DONE and JOB
 ; BOTCHED are messages on the message row (the banners along the top are #187); no sounds yet.
 jobs            .block
@@ -15,12 +18,16 @@ J_FIRST         = pickups.COUNT         ; the J's slots ...
 DROP            = J_FIRST + 5           ; ... and the X's
 KIND_J          = 5                     ; (pickups' kinds 0-4 are what can be picked up)
 KIND_X          = 6
-JOBS            = 2
+JOBS            = 3
+KILL_ODDS       = 128                   ; a kill job: a random byte below this, someone new is a skater (half)
+COUNT_AT        = 15                    ; row 2: the skaters counted, after the title (0/3)
+KILL_JOB        = 1                     ; SKATE OR DIE: its words and title are swapped for SCOOTER SEASON's on
+                                        ; Sleazeburg128's modern (title-page.asm)
 
 ; Variables, in the car's sprite frames' last bytes, which the video chip does not show.
 on              = CAR_FRAMES + 0 * 64 + 63      ; 1 while a job runs
-next            = CAR_FRAMES + 1 * 64 + 63      ; the job a J starts: 0 or 1
-lap             = CAR_FRAMES + 2 * 64 + 63      ; times round the two
+next            = CAR_FRAMES + 1 * 64 + 63      ; the job a J starts: 0 to JOBS - 1
+lap             = CAR_FRAMES + 2 * 64 + 63      ; times round them
 mins            = CAR_FRAMES + 3 * 64 + 63      ; the time left: minutes ...
 secs            = CAR_FRAMES + 4 * 64 + 63      ; ... and seconds, in binary-coded decimal
 ticks           = CAR_FRAMES + 5 * 64 + 63      ; frames to the next half second
@@ -51,6 +58,8 @@ reset           lda #0
 ; No job (done, botched, busted or wasted): the J's back, the X gone, row 2 says so in grey.
 ended           lda #0
                 sta on
+                lda #people.RIDER_ODDS  ; the skaters as many as ever
+                sta people.odds + 1
                 lda #pickups.AWAY
                 sta pickups.kind + DROP
                 lda #KIND_J
@@ -84,33 +93,8 @@ j_kinds         ldx #4
 lost            jsr ended
                 jmp police.make_banner
 
-; A J or the X reached (pickups.take_io, under the I/O area): kind A.
-taken           cmp #KIND_X
-                beq done
-                lda #pickups.AWAY       ; a J: the J's go, the X comes ...
-                jsr j_kinds
-                jsr pick
-                lda #KIND_X
-                sta pickups.kind + DROP
-                ldx next                ; ... and the job's time, title and words
-                lda j_mins,x
-                sta mins
-                lda j_secs,x
-                sta secs
-                lda #1
-                sta on
-                sta ticks
-                lsr half                ; (0 or 1: to 0)
-                lda j_msg,x
-                pha
-                lda j_title,x
-                tax
-                lda #YELLOW
-                jsr row2
-                pla
-                tax
-                jmp status.say
-; The X: paid, by the job and the lap (half as much again each lap), and the next job.
+; Done (the X reached: taken; the last skater: pickups.rider), paid by the job and the lap (half as much again each
+; lap), and the next job.
 done            ldx next
                 lda j_pay_lo,x
                 sta pay_lo
@@ -215,6 +199,42 @@ apart           sec
                 adc #1
 +               rts
                 .send
+
+                .section io_code        ; (under the I/O area, where there is room: main.asm)
+; A J or the X reached (pickups.take_io, under the I/O area): kind A.
+taken           cmp #KIND_X
+                bne +
+                jmp done
++               lda #pickups.AWAY       ; a J: the J's go ...
+                jsr j_kinds
+                ldx next
+                lda j_odds,x            ; ... a kill job has more skaters ...
+                sta people.odds + 1
+                bmi +
+                jsr pick                ; ... a delivery its X ...
+                lda #KIND_X
+                sta pickups.kind + DROP
+                ldx next
++                                       ; ... and the job's time, title and words
+                lda j_mins,x
+                sta mins
+                lda j_secs,x
+                sta secs
+                lda #1
+                sta on
+                sta ticks
+                lsr half                ; (0 or 1: to 0)
+                lda j_msg,x
+                pha
+                lda j_title,x
+                tax
+                lda #YELLOW
+                jsr row2
+                pla
+                tax
+                jmp status.say
+                .send
+
 
                 .section police_high    ; (where there is room: HIGH_CODE, waiting.asm)
 ; Once a frame (main.asm): row 2's colour if it is to change; with a job, its time, a second at a time.
@@ -344,7 +364,12 @@ letter          cmp shown
 
 ; The arrow's target (pickups.arrow_round) when it is not the paint shop: the X with a job, white and yellow by
 ; turns; else the nearest J (the bigger distance in tiles), white. C clear, A its colour, t_lo + 2 on its place.
-target          lda on
+target          bit people.odds + 1     ; a kill job: no arrow
+                bpl +
+                pla
+                pla
+                jmp pickups.arrow_off
++               lda on
                 beq nearest
                 ldx #DROP
                 lda flip
@@ -397,19 +422,21 @@ far_j           lda pickups.col,x
 
                 .section low_code       ; (where there is room: main.asm)
 ; The jobs: time, pay and half of it, the title (row 2) and the words (a message).
-j_mins          .byte 1, 1                      ; PIZZA? SURE. 70 seconds; CONSULTING FEE 60
-j_secs          .byte $10, $00
-j_pay_lo        .byte $00, $00                  ; $1500, $2500 ...
-j_pay_hi        .byte $15, $25
-j_half_lo       .byte $50, $50                  ; ... and half of each: $750, $1250
-j_half_hi       .byte $07, $12
-j_title         .byte title_0 - lines, title_1 - lines
-j_msg           .byte status.MSG_JOB_0, status.MSG_JOB_1
+j_mins          .byte 1, 1, 1                   ; PIZZA? SURE. 70 seconds; SKATE OR DIE 110; CONSULTING FEE 60
+j_secs          .byte $10, $50, $00
+j_pay_lo        .byte $00, $00, $00             ; $1500, $2000, $2500 ...
+j_pay_hi        .byte $15, $20, $25
+j_half_lo       .byte $50, $00, $50             ; ... and half of each: $750, $1000, $1250
+j_half_hi       .byte $07, $10, $12
+j_title         .byte title_0 - lines, title_2 - lines, title_1 - lines
+j_msg           .byte status.MSG_JOB_0, status.MSG_JOB_2, status.MSG_JOB_1
+j_odds          .byte people.RIDER_ODDS, KILL_ODDS, people.RIDER_ODDS
                 .enc "screen"
 lines
 no_job          .null 'no job. follow the arrow to a "j".'
 title_0         .null "pizza? sure."
 title_1         .null "consulting fee"
+title_2         .null "skate or die   0/3"   ; (as long as "scooter season ": title-page.asm)
                 .enc "none"
                 .send
                 .bend

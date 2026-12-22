@@ -139,8 +139,9 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     in light grey (no passer-by's shirt either), at 46 pixels a second (235/256 of a pixel a frame), side on
     across a black board. Cyan is no colour a multicolour sprite has besides its own, so the board and its
     wheels are black. The skaters have four frames of their own and one lying beside the board, at `$0d80` in
-    the program file. The scooter riders that the C64 version once had for modern were removed by #123. Still to
-    come: the jobs, the news line and the greetings that speak of skaters.
+    the program file. The scooter riders that the C64 version once had for modern were removed by #123. The rider
+    job speaks of skaters (SKATE OR DIE, under Jobs below; SCOOTER SEASON on Sleazeburg128's modern). Still to
+    come: the news line and the greetings that speak of skaters.
   - **Fixed in the browser game: running over, end to end** (mselin/gta-c64#110). Running someone over was
     two circles, round the car's middle and its nose, so a sedan's back corners and a limousine's ends could pass
     over people. Now a car at 30 px/s or more runs over anyone whose shoulders (5 × PERSON) touch its body, its
@@ -473,6 +474,17 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     if no tile is found in 255 tries; the markers are at a tile's middle (a J 8 pixels east of the browser's);
     JOB DONE and JOB BOTCHED are messages, not banners (#187); no sounds yet. The rest of the nine jobs are still
     to come, under #9.
+  - **SKATE OR DIE, the first rider job** (#9, `src/jobs.asm`): the design's job 2, now between the two
+    deliveries, so the order is PIZZA? SURE., SKATE OR DIE, CONSULTING FEE, and a lap is once round the three.
+    1:50 to flatten 3 skaters, for $2000 ($1000 more each lap); its words "FLATTEN 3 SKATER DUDES. THE PAVEMENT
+    THANKS YOU." A skater counts when the player kills one, run over, shot or stabbed; one killed by the traffic
+    or an explosion does not, nor anyone else. While it runs, half the passers-by who come are skaters, not one
+    in seven; there is no X and no arrow (with heat, at the wheel, the arrow still points to the paint shop).
+    The third pays it, as a delivery's X does. On Sleazeburg128's modern it is SCOOTER SEASON, "FLATTEN 3
+    E-SCOOTER BROS. THE PAVEMENT THANKS YOU.", and counts the scooter riders.
+    Where the C64 differs: the count is on the panel's row 2, after the title (`SKATE OR DIE   0/3`, then 1/3
+    and 2/3), not in yellow above where each fell; a rider killed with no rider job running shows nothing (the
+    browser game's `+$0 (PUBLIC SERVICE)` is still to come).
 - Pickups, money, getting arrested, the hospital. Pickups include the knife (a **K**, also dropped now and then
   by someone the player kills), and ammo stops at 99 so the panel always shows two digits.
   - **Pickups on the C64** (started, `src/pickups.asm`): twelve at once rather than the design's 34, the

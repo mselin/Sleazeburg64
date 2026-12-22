@@ -341,7 +341,7 @@ export class People {
   setUp(i, nx, ny) {
     let spd = 77 + (this.rnd() & 31), col = P.SHIRTS[this.rnd() & 7];
     const way = this.rnd() & 3;
-    if (this.rnd() < P.RIDER_ODDS) [col, spd] = P.riders(modern);
+    if (this.rnd() < (this.odds?.() ?? P.RIDER_ODDS)) [col, spd] = P.riders(modern); // (more with a kill job: odds)
     return (this.people[i] = new Person({ on: 1, x: ((nx & 0xfff0) | 8) << 8, y: ((ny & 0xfff0) | 8) << 8, spd, col, way, wait: 1, ph: 0, jay: 0 }));
   }
   /**

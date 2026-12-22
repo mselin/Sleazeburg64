@@ -581,7 +581,7 @@ set_up          ldx who                 ; in the middle of its tile
                 and #3
                 sta way,x
                 jsr rnd                 ; one time in seven or so, a rider: a skater, in their colour and at
-                cmp #RIDER_ODDS         ; their speed
+odds            cmp #RIDER_ODDS         ; their speed (half the time with a kill job: jobs.asm writes it)
                 bcs +
 .if C128 != 0
                 lda RIDER_COL           ; (or a scooter rider, on modern)

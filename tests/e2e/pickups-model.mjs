@@ -20,11 +20,18 @@ export const K = {
   // all 21 of its lines above the black band under the city, as every sprite.
   VIEW: [304, 161], A_CAP: 53, A_LOW: [36, 31, 59, 54], A_HIGH: [320, 325, 194, 194], A_K: [26, 49], CYAN: 3,
   // The jobs (jobs.asm): the five J's after the pickups, then the X, all looked at as pickups; their kinds; where
-  // the J's are; the jobs' times (minutes, seconds in BCD), pay and half of it (BCD), and titles; the X's
-  // distance in tiles (big + small / 2) and city hall, where it goes if none is found; the marker's colours.
+  // the J's are; the jobs' times (minutes, seconds in BCD), pay and half of it (BCD), titles, and the odds of a
+  // skater among the passers-by who come while each runs (a kill job's half, people.odds); the X's distance in
+  // tiles (big + small / 2) and city hall, where it goes if none is found; the marker's colours; where row 2
+  // counts a kill job's skaters.
   ALL: 18, J_FIRST: 12, DROP: 17, KIND_J: 5, KIND_X: 6,
   J_COL: [31, 67, 43, 91, 7], J_ROW: [26, 50, 86, 2, 50],
-  JOBS: [{ mins: 1, secs: 0x10, pay: 0x1500, half: 0x750, title: 'PIZZA? SURE.' }, { mins: 1, secs: 0x00, pay: 0x2500, half: 0x1250, title: 'CONSULTING FEE' }],
+  JOBS: [
+    { mins: 1, secs: 0x10, pay: 0x1500, half: 0x750, title: 'PIZZA? SURE.', odds: 36 },
+    { mins: 1, secs: 0x50, pay: 0x2000, half: 0x1000, title: 'SKATE OR DIE   0/3', odds: 128 },
+    { mins: 1, secs: 0x00, pay: 0x2500, half: 0x1250, title: 'CONSULTING FEE', odds: 36 },
+  ],
+  RIDER_ODDS: 36, KILL_ODDS: 128, COUNT_AT: 15,
   NEAR: 41, FAR: 81, HALL: [31, 62], FLASH_J: [4 | 0x80, 2 | 0x80], YELLOW: 7, WHITE: 1, HALF: 25,
   JOB_VARS: 0x0840 + 63, // (jobs.on and the rest: the car's sprite frames' last bytes, 64 apart)
 };
@@ -54,7 +61,7 @@ export class Pickups {
     for (let i = K.COUNT - 1; i >= 0; i--) this.place(i);
     for (let j = 0; j < 5; j++) Object.assign(this.items[K.J_FIRST + j], { col: K.J_COL[j], row: K.J_ROW[j] });
     /** jobs.asm's: on, the job a J starts (next), laps; the time left, frames to the next half second, the half. */
-    this.job = { on: 0, next: 0, lap: 0, mins: 0, secs: 0, ticks: 0, half: 0, flip: 0 };
+    this.job = { on: 0, next: 0, lap: 0, mins: 0, secs: 0, ticks: 0, half: 0, flip: 0, odds: K.RIDER_ODDS };
     this.pCol = 0; // (pickups.p_col, p_row: the player's tile, as show last had it)
     this.pRow = 0;
     this.said = []; // the jobs' messages, in order: 'job', 'done', 'botched'
@@ -137,7 +144,11 @@ export class Pickups {
     this.arrow = null;
     if (!this.at) return;
     let shop = [K.PAINT_X, K.PAINT_Y], colour = K.CYAN, sign = true;
-    if (!this.heat?.level || this.onFoot) [shop, colour, sign] = [...this.target(), false];
+    if (!this.heat?.level || this.onFoot) {
+      const t = this.target();
+      if (!t) return; // (a kill job: no arrow)
+      [shop, colour, sign] = [...t, false];
+    }
     const c = [cam.x, cam.y];
     if ([0, 1].every((x) => w16(shop[x] - 13 - c[x]) < K.VIEW[x] - 25)) return;
     const d = [0, 1].map((x) => w16(shop[x] - this.at[x])), neg = d.map((v) => v >= 0x8000);
@@ -171,9 +182,10 @@ export class Pickups {
     }
     this.arrow = { way, at, colour, sign };
   }
-  /** jobs.target: the X with a job, yellow and white by rounds; else the nearest J (the bigger distance), white. */
+  /** jobs.target: none with a kill job; the X with a delivery, yellow and white by rounds; else the nearest J (the bigger distance), white. */
   target() {
     const job = this.job;
+    if (job.odds >= 0x80) return null;
     if (job.on) {
       job.flip ^= 1;
       return [Pickups.middle(this.items[K.DROP]), job.flip ? K.YELLOW : K.WHITE];
@@ -287,7 +299,7 @@ export class Pickups {
     this.ended();
   }
   ended() {
-    this.job.on = 0;
+    Object.assign(this.job, { on: 0, odds: K.RIDER_ODDS });
     this.items[K.DROP].kind = K.AWAY;
     for (let j = 0; j < 5; j++) this.items[K.J_FIRST + j].kind = K.KIND_J;
     this.row2 = { text: 'NO JOB. FOLLOW THE ARROW TO A "J".', ink: 'grey' };
@@ -296,27 +308,40 @@ export class Pickups {
   lost() {
     this.ended();
   }
-  /** jobs.taken: a J (the job starts: the J's go, the X is put down) or the X (done: paid). */
+  /** jobs.taken: a J (the job starts: the J's go, and a delivery's X is put down) or the X (done). */
   taken_(kind) {
     const job = this.job;
-    if (kind === K.KIND_X) {
-      const j = K.JOBS[job.next];
-      let pay = j.pay;
-      for (let n = 0; n < job.lap && pay <= 0xffff; n++) pay = bcdAdd(pay, j.half); // (to $9999, then no more)
-      pay &= 0xffff;
-      this.paid.push(pay);
-      this.said.push('done');
-      if (++job.next === K.JOBS.length) [job.next, job.lap] = [0, (job.lap + 1) & 255];
-      return this.ended();
-    }
+    if (kind === K.KIND_X) return this.done();
     for (let j = 0; j < 5; j++) this.items[K.J_FIRST + j].kind = K.AWAY;
-    this.pick();
-    this.items[K.DROP].kind = K.KIND_X;
     const j = K.JOBS[job.next];
+    job.odds = j.odds;
+    if (j.odds < 0x80) {
+      this.pick();
+      this.items[K.DROP].kind = K.KIND_X;
+    }
     Object.assign(job, { mins: j.mins, secs: j.secs, on: 1, ticks: 1, half: 0 });
     this.row2 = { text: j.title, ink: 'yellow' };
     this.said.push('job');
   }
+  /** pickups.rider: a skater the player kills; with a kill job, one more counted on row 2, and done at its goal. */
+  rider() {
+    if (this.job.odds < 0x80) return;
+    const t = this.row2.text, n = t.charCodeAt(K.COUNT_AT) + 1;
+    this.row2 = { ...this.row2, text: t.slice(0, K.COUNT_AT) + String.fromCharCode(n) + t.slice(K.COUNT_AT + 1) };
+    if (n === t.charCodeAt(K.COUNT_AT + 2)) this.done();
+  }
+  /** jobs.done: paid, by the job and the lap (half as much again each lap), and the next job. */
+  done() {
+    const job = this.job, j = K.JOBS[job.next];
+    let pay = j.pay;
+    for (let n = 0; n < job.lap && pay <= 0xffff; n++) pay = bcdAdd(pay, j.half); // (to $9999, then no more)
+    pay &= 0xffff;
+    this.paid.push(pay);
+    this.said.push('done');
+    if (++job.next === K.JOBS.length) [job.next, job.lap] = [0, (job.lap + 1) & 255];
+    this.ended();
+  }
+
   /** jobs.pick: the X on a pavement or plaza tile NEAR to FAR tiles (big + small / 2) away, out of sight of the paint shop; city hall if none in 255 tries. */
   pick() {
     const x = this.items[K.DROP];
@@ -386,8 +411,8 @@ export async function readPickups(vice, L) {
   const [colour] = await get('a_colour', 1), from = await get('s_from', 2); // (ldx #1: the S too; #0: not)
   const arrow = tail === 0x4c ? { way, at: lo4.map((v, i) => v | (hi4[i] << 8)), colour, sign: from[1] === 1 } : null; // (jmp: shown)
   const v = [...(await vice.read(K.JOB_VARS, 15 * 64 + 1))].filter((_, i) => i % 64 === 0);
-  const [on, next, lap, mins, secs, ticks, half] = v, flip = v[12];
-  const job = on ? { on, next, lap, mins, secs, ticks, half, flip } : { on, next, lap, flip };
+  const [on, next, lap, mins, secs, ticks, half] = v, flip = v[12], [odds] = await vice.read(L['people.odds'] + 1, 1);
+  const job = on ? { on, next, lap, mins, secs, ticks, half, flip, odds } : { on, next, lap, flip };
   const [dk, dxl, dxh, dyl, dyh, dll, dlh] = await Promise.all(['dkind', 'dx_lo', 'dx_hi', 'dy_lo', 'dy_hi', 'dlife_lo', 'dlife_hi'].map((n) => get(n, K.DROPS)));
   const drops = dk.map((kind, i) => (kind === K.AWAY ? { kind } : { kind, x: dxl[i] | (dxh[i] << 8), y: dyl[i] | (dyh[i] << 8), life: dll[i] | (dlh[i] << 8) }));
   return {
