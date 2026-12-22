@@ -698,13 +698,25 @@ DROP_KNIFE_ODDS = 123                   ; ... else below this, a knife: 8 %
 ; Person X (people.asm), killed by the player: what they drop, if anything (drop_io, under the I/O area). X kept.
 drop            #io_gate drop_io
                 .section io_code
+; A skater killed by the player (drop_io): with a kill job (jobs.asm), one more on row 2, and the job done at
+; its goal. X kept.
+rider           bit people.odds + 1
+                bpl +
+                inc status.PANEL + status.ROW2 + jobs.COUNT_AT
+                lda status.PANEL + status.ROW2 + jobs.COUNT_AT
+                cmp status.PANEL + status.ROW2 + jobs.COUNT_AT + 2
+                bne +
+                stx keep_x
+                jsr jobs.done
+                ldx keep_x
++               rts
 drop_io         lda people.col,x        ; a rider: nothing (the design: they pay $0)
 .if C128 != 0
                 cmp people.RIDER_COL
 .else
                 cmp #people.SKATER
 .endif
-                beq no_drop
+                beq rider               ; (a skater: maybe one counted for a kill job)
                 jsr rnd
                 cmp #DROP_CASH_ODDS
                 bcc drop_cash

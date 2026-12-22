@@ -297,6 +297,18 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     packed file was over `TITLE_HOME`), the texts `m24`-`m27` in `io_more`. Room left (C64): low_code 48,
     io_code 104, io_more 74, the texts 55, MORE_CODE 31, extra_late 48, HIGH_CODE 45, TOP 17; on
     Sleazeburg128 the packed file ends exactly at `TITLE_HOME` (no byte to spare in the packed area there).
+  - SKATE OR DIE (22 December 2026, #9): a kill job is one whose `j_odds` is `KILL_ODDS` (128). `jobs.taken`
+    writes it into the operand of `people.odds` (the rider roll's `cmp #`), so the same byte is the passers-by's
+    rider odds and the flag that a kill job runs (bit 7: `jobs.target` gives no arrow, `pickups.rider` counts);
+    `jobs.ended` puts `RIDER_ODDS` back. Every kill by the player reaches `pickups.drop_io`, which already sends
+    a rider to no drop; `pickups.rider` there counts one by adding 1 to the count's screen code on row 2 and is
+    done when it equals the goal's two columns on (`COUNT_AT`), so the goal is only in the title's text
+    (`"skate or die   0/3"`). On Sleazeburg128 the title page's D key swaps the title's first 15 characters with
+    `job_title` and writes `jobs.j_msg + KILL_JOB` (MSG_JOB_2, or MSG_JOB_3, SCOOTER SEASON's words, which only
+    Sleazeburg128 has), as it swaps the riders' frames. To make room, `jobs.taken` moved under the I/O area
+    (`io_code`: only `pickups.take_io` calls it), so that the packed file shrank; `m28` is with the texts. Room
+    left (C64): low_code 18, io_code 3, io_more 74, the texts 19, MORE_CODE 31, extra_late 43, TOP 73; on
+    Sleazeburg128 low_code 0, io_code 8, the texts 17, TOP 1, and the packed area 8 bytes under `TITLE_HOME`.
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area
     through a gate (`status.heat_io`, in `io_late`; code already under the I/O area calls `status.heat_a`

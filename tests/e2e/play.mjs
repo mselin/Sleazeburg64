@@ -133,7 +133,10 @@ export class World {
     this.traffic.people = this.people; // (which traffic stops for)
     this.honk = honk ? new Honk() : null;
     this.pickups = pickups ? new Pickups(this.cam) : null;
-    if (this.pickups) this.people.onKill = (p) => p.rider || this.pickups.drop(p.px, p.py); // (a rider: nothing)
+    if (this.pickups) {
+      this.people.onKill = (p) => (p.rider ? this.pickups.rider() : this.pickups.drop(p.px, p.py)); // (a rider: nothing, maybe one for a kill job)
+      this.people.odds = () => this.pickups.job.odds; // (people.odds, which jobs.asm writes)
+    }
     this.people.items = this.pickups; // (the ammo, for the gun)
     this.people.playerAt = () => this.at; // (officers' bullets hit the player)
     this.people.onShot = () => this.harm(OFFICERS.SHOT_HURT, true);
