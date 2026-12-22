@@ -142,7 +142,8 @@ say             lda #' '                ; the row blank first: the texts are not
                 jmp said
 .endif
                 .send
-said            lda msg_lo,x            ; its text, unpacked from under the I/O area (where it waits) to msg_buf
+; Message X (msg_lo, msg_hi) to be unpacked: where it waits, for unpack. X kept.
+aim             lda msg_lo,x
                 sta get0 + 1
                 sta get1 + 1
                 sta get2 + 1
@@ -150,26 +151,47 @@ said            lda msg_lo,x            ; its text, unpacked from under the I/O 
                 sta get0 + 2
                 sta get1 + 2
                 sta get2 + 2
+                rts
+said            jsr aim                 ; its text, unpacked from under the I/O area (where it waits) to msg_buf
                 lda #<msg_buf
                 sta text
+                sta to
                 lda #>msg_buf
                 sta text + 1
+                sta to + 1
                 lda msg_most,x
                 sta most
                 clc
                 adc #40                 ; its length
                 sta length + 1
-                php                     ; (as the gate does, but keeping the port as it was: say is called from
-                sei                     ; under the I/O area too)
+                lda #0                  ; how long it stays: frames_of, which for every message is 7 * its
+                sta left + 1            ; length + 76 (a .cerror below)
+                ldx #7
+                lda #76
+-               clc
+                adc length + 1
+                bcc +
+                inc left + 1
++               dex
+                bne -
+                sta left
+                ldy #0                  ; (X = 0)
+                jsr unpack
+                lda #0                  ; and the message to be drawn
+                sta offset
+                lda #SCROLL_START + 1   ; (the same)
+                sta scroll_wait
+                lda #1
+                sta redraw3
+                rts
+; Unpack what aim aimed at, from its byte X, three bytes in to four characters out, to (to) + Y onwards, up to
+; (to) + length + 1 (Y below it). X: the byte after the last read. The port kept as it was (as the gate does, but
+; keeping it: say is called from under the I/O area too).
+unpack          php
+                sei
                 lda MEMORY
                 pha
                 #all_ram
-                lda msg_left_lo,x
-                sta left
-                lda msg_left_hi,x
-                sta left + 1
-                ldx #0                  ; three bytes in (X), four characters out (Y)
-                ldy #0
 quad
 get0            lda $ffff,x             ; (the addresses are written above)
                 inx
@@ -201,8 +223,8 @@ get2            lda $ffff,x
                 and #63
                 jsr one_more
                 jmp quad
-; A character more, or the end of the message: then the port as it was, and the message to be drawn.
-one_more        sta msg_buf,y
+; A character more, or the end: then the port as it was.
+one_more        sta (to),y
                 iny
 length          cpy #0                  ; (written above)
                 bcs +
@@ -212,14 +234,10 @@ length          cpy #0                  ; (written above)
                 pla
                 sta MEMORY
                 plp
-                lda #0
-                sta offset
-                lda #SCROLL_START + 1   ; (the same)
-                sta scroll_wait
-                lda #1
-                sta redraw3
                 rts
-first           .byte 0                 ; (said's working)
+to              = video.mp_loop         ; (unpack's: a zero page word only start uses, free once it has run; and
+                                        ; police.make_banner's)
+first           .byte 0                 ; (unpack's working)
 second          .byte 0
 
 ; Once a frame, after the window has moved: count the message's time and scrolling, and the
@@ -267,9 +285,8 @@ no_cooling
                 lda #1
                 sta stars_shown
 +               jsr screen_moves
-                bcc +
-                rts
-+               lda busy                ; colour memory this frame: only row 3, the rest waits
+                bcs written
+                lda busy                ; colour memory this frame: only row 3, the rest waits
                 bne row3_work
                 lda changed
                 beq +
@@ -285,9 +302,30 @@ no_cooling
 ; Row 3: its text if it has changed, else its colour if that has. (A new colour comes a frame after the text,
 ; so that no frame has to write both: 80 bytes is about 16 raster lines.)
 row3_work       lda redraw3
-                beq +
-                jmp draw_row3
-+               lda ink_due
+                beq ink_work
+; The message, scrolled as far as it has; or with none, in a car the radio (radio.asm), on foot the election fund.
+draw_row3       lda #0
+                sta redraw3
+                lda left
+                ora left + 1
+                bne +
+                jmp radio.idle
++               lda #WHITE
+                jsr row3_colour
+                clc
+                lda text
+                adc offset
+                sta from + 1
+                lda text + 1
+                adc #0
+                sta from + 2
+                ldx #39
+from            lda $ffff,x             ; (the address is written above)
+                sta PANEL + ROW3,x
+                dex
+                bpl from
+                rts
+ink_work        lda ink_due
                 bne write_ink
 written         rts
 write_ink       lda #0
@@ -420,10 +458,7 @@ heat_a
                 sta points
                 lda #>(2 * 230)
                 sta points + 1
-+               lda #<COOL_FRAMES              ; the time to cool counted afresh
-                sta cool
-                lda #>COOL_FRAMES
-                sta cool + 1
++               jsr afresh              ; the time to cool counted afresh
                 ldx #5                  ; the level the points reach
 -               lda points
                 cmp level_lo,x
@@ -492,12 +527,15 @@ cooling         lda cool
                 lda cool
                 ora cool + 1
                 bne +
-                lda #<COOL_FRAMES
+                dec heat
+                ldx heat
+                jsr level_at
+; The time to cool counted afresh (heat_io too).
+afresh          lda #<COOL_FRAMES
                 sta cool
                 lda #>COOL_FRAMES
                 sta cool + 1
-                dec heat
-                ldx heat
++               rts
 ; The points at the start of level X, and the stars coloured again. A = 1.
 level_at        lda level_lo,x
                 sta points
@@ -505,7 +543,7 @@ level_at        lda level_lo,x
                 sta points + 1
                 lda #1
                 sta stars_shown
-+               rts
+                rts
 COOL_FRAMES     = 9 * 50
 LEVELS          = (0, 8, 25, 60, 110, 180)      ; where each level starts, in points
 level_lo        .byte 0, <(2 * LEVELS[1]), <(2 * LEVELS[2]), <(2 * LEVELS[3]), <(2 * LEVELS[4]), <(2 * LEVELS[5])
@@ -581,28 +619,6 @@ put             sta PANEL,x
 
 ; ---------- row 3 ----------
 
-; The message, scrolled as far as it has; or with none, in a car the radio (radio.asm), on foot the election fund.
-draw_row3       lda #0
-                sta redraw3
-                lda left
-                ora left + 1
-                bne +
-                jmp radio.idle
-+               lda #WHITE
-                jsr row3_colour
-                clc
-                lda text
-                adc offset
-                sta from + 1
-                lda text + 1
-                adc #0
-                sta from + 2
-                ldx #39
-from            lda $ffff,x             ; (the address is written above)
-                sta PANEL + ROW3,x
-                dex
-                bpl from
-                rts
 fund            lda #DARK_GREY
                 jsr row3_colour
                 ldx #0
@@ -707,12 +723,12 @@ pk6             .function m, i
                 .endf i < len(m) ? m[i] & 63 : 0
 packed          .macro m
                 .for i = 0, i < len(\m), i += 4
-                .byte pk6(\m, i) << 2 | pk6(\m, i + 1) >> 4
+                .byte status.pk6(\m, i) << 2 | status.pk6(\m, i + 1) >> 4
                 .if i + 1 < len(\m)
-                .byte (pk6(\m, i + 1) & 15) << 4 | pk6(\m, i + 2) >> 2
+                .byte (status.pk6(\m, i + 1) & 15) << 4 | status.pk6(\m, i + 2) >> 2
                 .endif
                 .if i + 2 < len(\m)
-                .byte (pk6(\m, i + 2) & 3) << 6 | pk6(\m, i + 3)
+                .byte (status.pk6(\m, i + 2) & 3) << 6 | status.pk6(\m, i + 3)
                 .endif
                 .next
                 .endm
@@ -755,20 +771,15 @@ m29             #packed MESSAGES[29]
 .endif
                 .send
                 .section status
-MSG_AT          = (m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28) .. (C128 != 0 ? (m29,) : ())
+MSG_AT          = (m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28) .. (C128 != 0 ? (m29,) : ()) .. (police.reasons,)
+MSG_LINES       = len(MESSAGES)         ; (and after the messages: the banner's lines, which police.make_banner
+                                        ; unpacks with aim and unpack, a line at a time)
 msg_lo          .byte <MSG_AT
 msg_hi          .byte >MSG_AT
-msg_most                                ; how far each can scroll ...
+msg_most                                ; how far each can scroll (said works out how long it stays from it)
                 .for i = 0, i < len(MESSAGES), i += 1
                 .byte most_of(MESSAGES[i])
-                .next
-msg_left_lo                             ; ... and how long it stays (said reads these with all RAM in)
-                .for i = 0, i < len(MESSAGES), i += 1
-                .byte <frames_of(MESSAGES[i])
-                .next
-msg_left_hi
-                .for i = 0, i < len(MESSAGES), i += 1
-                .byte >frames_of(MESSAGES[i])
+                .cerror frames_of(MESSAGES[i]) != len(MESSAGES[i]) * 7 + 76 || len(MESSAGES[i]) > 63, "said's 7 * length + 76 frames"
                 .next
 most_of         .function m             ; (less than 0, for one shorter than the row: nothing to scroll)
                 .endf (len(m) - 40) & $ff
