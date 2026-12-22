@@ -101,8 +101,7 @@ init            ldx #COUNT - 1
                 .send
 
 ; Pickup who somewhere new: a pavement, grass or plaza tile, not by the start, its kind by the shares
-; (place_io, under the I/O area).
-place           #io_gate place_io
+; (place_io, under the I/O area: place, a gate).
                 .section io_more
 place_io        jsr rnd
                 cmp #MAP_SIZE
@@ -123,14 +122,8 @@ place_io        jsr rnd
                 cmp #2 * CLEAR + 1
                 bcc place_io
 +               ldx row_now             ; the tile's kind
-                lda video.row_lo,x
-                sta car.mp
-                lda video.row_hi,x
-                sta car.mp + 1
                 ldy col_now
-                lda (car.mp),y
-                tax
-                lda tile_kind,x
+                jsr kind_of
                 cmp #PAVEMENT
                 beq +
                 cmp #GRASS
@@ -150,6 +143,28 @@ place_io        jsr rnd
                 sta row,x
                 rts
 share           .byte 87, 159, 205, 241 ; a random byte below these: ammo, cash, donut, bandage; else a knife
+; A = the kind of the tile in row X, column Y (place_io, jobs.pick).
+kind_of         lda video.row_lo,x
+                sta car.mp
+                lda video.row_hi,x
+                sta car.mp + 1
+                lda (car.mp),y
+                tax
+                lda tile_kind,x
+                rts
+; The gates' (place and on), with all RAM in: on to target Y.
+io_go           lda io_hi,y
+                pha
+                lda io_lo,y
+                pha
+                rts
+.if CROWD != 0
+io_targets      = (place_io, arrow_copy_io, foot.take_io, gun.fire_io, take_drop_io, take_io, drop_io)
+.else
+io_targets      = (place_io, arrow_copy_io, foot.take_io, place_io, take_drop_io, take_io, drop_io)
+.endif
+io_lo           .byte <(io_targets - 1)
+io_hi           .byte >(io_targets - 1)
                 .send
 
 ; A = the window's top left tile across, Y = down: its position over 16 (under 1568, so it fits a byte).
@@ -234,16 +249,25 @@ look_each       ldx turn
                 bne look_each
                 rts
 jumped          sty last_row
-all_now         jmp all_near
+all_now         bcs all_near            ; (always)
 
 ; C clear if pickup X is picked up, the player on it (show): then away, having done what it does. C set if
-; not, and X kept.
+; not, and X kept. Picked up: what it does (take_io, under the I/O area: it happens now and then), then away
+; for 40 to 70 seconds. A donut that takes the last of the heat away quiets the police here, outside: that
+; writes the SID and the border.
 taking          jsr middle
                 jsr reached
-                bcs +
+                bcs ++                  ; (C set: not)
                 stx who
-                jsr take
-                clc                     ; (picked up)
+                lda status.heat
+                pha
+                jsr gate_take
+                pla
+                beq +
+                lda status.heat
+                bne +
+                jsr police.quiet
++               clc                     ; (picked up)
 +               rts
 
 ; C clear if the player's middle is within REACH of mid_x, mid_y either way.
@@ -254,16 +278,13 @@ reached         sec
                 lda mid_x + 1
                 sbc player_at + 1
                 jsr within
-                bcs +
+                bcs reach_out
                 sec
                 lda mid_y
                 sbc player_at + 2
                 tay
                 lda mid_y + 1
                 sbc player_at + 3
-                jmp within
-+               rts
-
 ; C clear if the difference A (high), Y (low) is REACH or less either way: the high byte 0 with the carry of
 ; low >= -REACH (so for -REACH to -1 and 0 to 255 - REACH), then low + REACH in range.
 within          cpy #256 - REACH
@@ -275,7 +296,7 @@ within          cpy #256 - REACH
                 cmp #2 * REACH + 1
                 rts
 +               sec
-                rts
+reach_out       rts
 
 ; Nearness for all of them, and the list of the near ones afresh.
 all_near        lda #0
@@ -360,19 +381,6 @@ middle          lda col,x
                 sta mid_y + 1
                 rts
 
-; Pickup who is picked up: what it does (take_io, under the I/O area: it happens now and then), then away
-; for 40 to 70 seconds. A donut that takes the last of the heat away quiets the police here, outside: that
-; writes the SID and the border.
-take            lda status.heat
-                pha
-                jsr gate_take
-                pla
-                beq +
-                lda status.heat
-                bne +
-                jmp police.quiet
-+               rts
-gate_take       #io_gate take_io
 
                 .section io_code        ; (under the I/O area: main.asm, run through a gate there)
 ; Dropped one X picked up, under the I/O area (take_drop). X kept.
@@ -389,7 +397,7 @@ take_drop_io    lda dkind,x
                 asl
                 asl
                 asl
-                ldy #0
+pay_tens        ldy #0                  ; (knife too)
                 jmp pay
 
 take_io         ldx who
@@ -423,8 +431,7 @@ knife           lda status.knife        ; a knife: kept, or a spare one pawned f
                 inc status.knife
                 rts
 +               lda #$10
-                ldy #0
-                jmp pay
+                bne pay_tens            ; (always)
 ammo            sed                     ; 12 more, to at most 99
                 clc
                 lda status.ammo
@@ -695,8 +702,6 @@ DROP_CASH_ODDS  = 102                   ; a random byte below this, cash: 40 %
 DROP_KNIFE_ODDS = 123                   ; ... else below this, a knife: 8 %
 
                 .section low_more       ; (where there is room: main.asm)
-; Person X (people.asm), killed by the player: what they drop, if anything (drop_io, under the I/O area). X kept.
-drop            #io_gate drop_io
                 .section io_code
 ; A skater killed by the player (drop_io): with a kill job (jobs.asm), one more on row 2, and the job done at
 ; its goal. X kept.
@@ -795,7 +800,7 @@ show_drops      ldx #DROPS - 1
                 jsr reached
                 bcs +
                 jsr take_drop
-                jmp next_drop
+                bcc next_drop           ; (always: the gate keeps the carry)
 +               lda dlife_hi,x          ; its last BLINK frames: hidden every other 8
                 bne +
                 lda dlife_lo,x
@@ -889,31 +894,25 @@ to_job          jsr jobs.target         ; ... else the job's (A its colour), wit
                 ldx #0
 aim             sta a_colour
                 stx s_from + 1
-                sty a_t
-                ldx #1                  ; its place (t_lo, t_hi), and less 13
--               txa
-                ora a_t
-                tay
-                lda t_lo,y
-                sta a_paint_lo,x
-                sec
-                sbc #13
-                sta a_pm_lo,x
-                lda t_hi,y
-                sta a_paint_hi,x
-                sbc #0
-                sta a_pm_hi,x
-                dex
-                bpl -
+                sty a_r                 ; (spare: which, 0 the shop or 2 the job's)
                 ldx #1                  ; y, then x
 -               txa
-                asl
+                ora a_r
                 tay
-                sec                     ; the shop in the view, less 13: in it if under SPAN
-                lda a_pm_lo,x
+                lda t_lo,y              ; its place (t_lo, t_hi) ...
+                sta a_d,x
+                sec                     ; ... less 13, in the view: in it if under SPAN
+                sbc #13
+                sta a_t
+                lda t_hi,y
+                sta a_dh,x
+                sbc #0
+                sta a_t + 1
+                sec
+                lda a_t
                 sbc cam_lo,x
                 sta a_t
-                lda a_pm_hi,x
+                lda a_t + 1
                 sbc cam_hi,x
                 sta a_t + 1
                 lda a_t
@@ -921,11 +920,14 @@ aim             sta a_colour
                 lda a_t + 1
                 sbc a_span_hi,x
                 rol a_in                ; (C clear: in)
+                txa
+                asl
+                tay
                 sec                     ; the way to it from the player, and its sign
-                lda a_paint_lo,x
+                lda a_d,x
                 sbc player_at,y
                 sta a_d,x
-                lda a_paint_hi,x
+                lda a_dh,x
                 sbc player_at + 1,y
                 sta a_dh,x
                 sta a_neg,x
@@ -1136,13 +1138,9 @@ a_s_at                                  ; 12 / sqrt(1 + r * r) by 16, and 12 r /
                 .for i = 0, i < 32, i += 1
                 .byte round(12 / sqrt(1 + (i / 32.0) ** 2)) * 16 + round(12.0 * i / 32 / sqrt(1 + (i / 32.0) ** 2))
                 .next
-; By axis (x, y): the shop, and less 13; how far in from that it is in the view (12 pixels in from each edge)
+; By axis (x, y): the target; and how far in the view, from 13 short of it, it is in sight (12 pixels in from each edge)
 t_lo            .byte <police.PAINT_X, <police.PAINT_Y, 0, 0  ; the shop's place, then the job's (jobs.target)
 t_hi            .byte >police.PAINT_X, >police.PAINT_Y, 0, 0
-a_paint_lo      .byte <police.PAINT_X, <police.PAINT_Y
-a_paint_hi      .byte >police.PAINT_X, >police.PAINT_Y
-a_pm_lo         .byte <(police.PAINT_X - 13), <(police.PAINT_Y - 13)
-a_pm_hi         .byte >(police.PAINT_X - 13), >(police.PAINT_Y - 13)
 a_span_lo       .byte <(VIEW_W - 25), <(VIEW_H - 25)
 a_span_hi       .byte >(VIEW_W - 25), >(VIEW_H - 25)
 a_k             .byte 26, 49            ; from the view to the arrow's sprite: its middle at its pixel 5, line 5
@@ -1171,9 +1169,8 @@ s_from          ldx #1                  ; (0 with no S: arrow_round)
                 ldx who
                 rts
                 .send
-; The arrow's frame for way a_way, into ARROW_FRAME (arrow_copy_io, under the I/O area).
-arrow_copy      #io_gate arrow_copy_io
                 .section io_late
+; The arrow's frame for way a_way, into ARROW_FRAME (arrow_copy_io, under the I/O area: arrow_copy, a gate).
 arrow_copy_io   lda a_way
                 ldy #0                  ; ways 0-8: their lines from the top down
                 ldx #3
@@ -1212,8 +1209,28 @@ arrow_ways      .binary "arrows.bin"    ; ways 0-8, each its 11 lines of 2 bytes
 
                 .section low_more
 
-; Dropped one X picked up (take_drop_io, under the I/O area). X kept.
-take_drop       #io_gate take_drop_io   ; (take_drop_io: before take_io)
+; The gates to what runs from under the I/O area (main.asm's io_gate, but one for them all, as police.asm's):
+; Y = which, for io_go. X goes through, Y does not; flags kept as the io_gate's are but for N, V and Z (no
+; caller reads them). (None of the targets reads Y.)
+place           ldy #0                  ; pickup who somewhere new (place_io)
+                .byte $2c               ; (bit: skips the next ldy)
+arrow_copy      ldy #1                  ; the arrow's frame for way a_way (arrow_copy_io)
+                .byte $2c
+gate_car        ldy #2                  ; car X becomes the player's (foot.take_io)
+                .byte $2c
+.if CROWD != 0
+gate_fire       ldy #3                  ; a shot (gun.fire_io)
+                .byte $2c
+.endif
+take_drop       ldy #4                  ; dropped one X picked up (take_drop_io). X kept.
+                .byte $2c
+gate_take       ldy #5                  ; pickup who picked up (take_io)
+                .byte $2c
+drop            ldy #6                  ; person X (people.asm), killed by the player: what they drop, if
+                php                     ; anything (drop_io). X kept.
+                jsr police.io_open
+                jsr io_go
+                jmp police.io_close
 
 dkind           .fill DROPS, AWAY
 dx_lo           .fill DROPS, 0          ; where, in pixels: where the one who dropped it was
