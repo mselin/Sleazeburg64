@@ -241,13 +241,13 @@ steps           jsr stride              ; (which keeps X)
                 jsr stride
 +               jsr ground
                 ldx who
-                ldy #0
-                cmp #ROADWAY
-                bne +
-                iny
-+               tya
+                cmp #ROADWAY + 1        ; (C clear: on a road)
+                lda #0
+                rol
+                eor #1
                 sta road,x
                 rts
+                .cerror ROADWAY != 0, "steps and pick expect a road to be kind 0"
 
 ; A car in the way: they stand HALT frames, then step to the side away from its middle, so round its nearer
 ; end, until their way is clear; with no way round, or after TURN_AFTER frames, they turn another way.
@@ -386,15 +386,14 @@ north           sec
 
 ; Pick a way for person who, and how long until they pick again.
 pick            jsr ground              ; ready to cross a road: on one already, or one time in ten
-                ldy #1
-                cmp #ROADWAY
-                beq +
-                jsr rnd                 ; (which keeps Y)
-                cmp #JAY_ODDS
+                cmp #ROADWAY + 1        ; (C clear: on a road)
                 bcc +
-                dey
-+               ldx who
-                tya
+                jsr rnd
+                cmp #JAY_ODDS
++               lda #0                  ; (C clear: ready)
+                rol
+                eor #1
+                ldx who
                 sta jay,x
                 jsr rnd                 ; the four ways in turn from a random one ...
                 sta try
@@ -522,28 +521,42 @@ arrive           lda status.heat         ; (with heat, nobody new: the places ar
                 bpl -
                 rts
 +               stx who
-                ldx #0                  ; 2 * (random - 128) from the player each way
-                jsr offset
-                ldx #2
-                jsr offset
-                sec                     ; out of sight: not within 12 pixels of the window
-                lda nx
-                sbc cam_lo
+                ldx #0                  ; nx, ny = the player's position + 2 * (r - 128) each way, r a random byte
+-               jsr rnd                 ; (which keeps X)
+                asl                     ; 2 * r - 256: the low byte, and the high, $ff or (with r over 127) 0
+                pha
+                lda #$ff
+                adc #0
                 tay
-                lda nx + 1
-                sbc cam_hi
-                ldx #0
-                jsr in_sight
-                bcs +                   ; off to one side: out of sight
+                pla
+                clc
+                adc player_at,x
+                sta nx,x
+                tya
+                adc player_at + 1,x
+                sta nx + 1,x
+                inx
+                inx
+                cpx #4
+                bne -
+                ldx #1                  ; out of sight: not within 12 pixels of the window down, or across
+-               txa
+                asl
+                tay                     ; (ny or nx)
                 sec
-                lda ny
-                sbc cam_lo + 1
+                lda nx,y
+                sbc cam_lo,x
+                pha
+                lda nx + 1,y
+                sbc cam_hi,x
+                sta first
+                pla
                 tay
-                lda ny + 1
-                sbc cam_hi + 1
-                ldx #1
-                jsr in_sight
-                bcc none                ; in sight
+                jsr sight_first
+                bcs +                   ; out of sight
+                dex
+                bpl -
+                rts                     ; in sight
 +               jsr kind
                 cmp #PAVEMENT
                 beq set_up
@@ -603,41 +616,23 @@ odds            cmp #RIDER_ODDS         ; their speed (half the time with a kill
                 sta wait,x
                 sta on,x
 nobody          rts
-; nx (X = 0) or ny (X = 2) = the player's position + 2 * (r - 128), r a random byte.
-offset          jsr rnd                 ; (which keeps X)
-                asl                     ; 2 * A - 256: the low byte, and the high, $ff or (with A over 127) 0
-                sta first
-                lda #$ff
-                adc #0
-                tay
-                clc
-                lda first
-                adc player_at,x
-                sta nx,x
-                tya
-                adc player_at + 1,x
-                sta nx + 1,x
-                rts
 ; C clear if the difference A (high), Y (low) from the window's corner is within 12 pixels of the window across
-; (X = 0) or down (X = 1).
+; (X = 0) or down (X = 1): plus 12, under its size plus 24 (below -12 it is a big number: out of sight). X kept.
 in_sight        sta first
-                tya
+sight_first     tya                     ; (or with the high byte in first)
                 clc
                 adc #12
                 tay
                 lda first
-                adc #0                  ; (below -12 it is a big number: out of sight)
+                adc #0
+                cmp sight_hi,x
                 bne +
-                cpx #1                  ; under 256: across, in sight (C clear); down, if under VIEW_H + 24
-                bcc sight_done
-                cpy #VIEW_H + 24
-                rts
-+               cmp #1
-                bne sight_done          ; (C set: 512 or more)
-                cpx #0
-                bne sight_done          ; (C set)
-                cpy #<(VIEW_W + 24)     ; across, 256 to VIEW_W + 23
-sight_done      rts
+                tya
+                cmp sight_lo,x
++               rts
+sight_lo        .byte <(VIEW_W + 24), VIEW_H + 24
+sight_hi        .byte >(VIEW_W + 24), 0
+                .cerror VIEW_H + 24 > 255, "in_sight expects the window's height + 24 under 256"
                 .send
                 .section tile_room2     ; (where there is room: main.asm; people_high was full)
 shirts          .byte PURPLE, ORANGE, CYAN, RED, LIGHT_RED, BROWN, GREEN, WHITE
@@ -774,15 +769,7 @@ car_io          #io_gate_fast car_under ; (every frame: the fast gate)
 ; The way the car's picture points, 0-15 (as car.show has it), worked out once a frame, the first time it is
 ; needed. chasing goes from 1 to 2.
 points          inc chasing
-                lda car.angle + 1
-                clc
-                adc #8
-                lsr
-                lsr
-                lsr
-                lsr
-                sta car_way
-                rts
+                jmp foot.way16          ; (car_way is foot.k)
 
                 .section io_more        ; (under the I/O area: main.asm, through car_io)
 car_under       bcs push_io
@@ -840,10 +827,7 @@ push_io         lda chasing
                 lda sum + 1
                 sbc #>(2 * PUSH_LONG + 1)
                 bcs clear
-                lda #32                 ; across: dx (-sin) + dy cos, rounded to pixels
-                sta sum
-                lda #0
-                sta sum + 1
+                jsr half_sum            ; across: dx (-sin) + dy cos, rounded to pixels
                 ldy #2
                 jsr uv
                 jsr in_pixels
@@ -928,10 +912,7 @@ moved           tya
                 clc
                 adc car_way
                 tax
-                lda #32
-                sta sum
-                lda #0
-                sta sum + 1
+                jsr half_sum
                 lda turns,x
                 ldx m
                 jsr pixels
@@ -940,6 +921,12 @@ moved           tya
                 bcc +
                 dey
 +               ldx who
+                rts
+; sum = 32, half a pixel: to round to whole pixels (push_io, moved). X, Y kept.
+half_sum        lda #32
+                sta sum
+                lda #0
+                sta sum + 1
                 rts
 ; A = the high byte of 4 * (sum + A * X): (sum + A * X) / 64, rounded down (term).
 pixels          jsr term
@@ -1398,36 +1385,7 @@ run_way         lda #1
                 sta jay,x
                 lda #0
                 sta stall,x
-                ldy #0                  ; |dx| and |dy|, and which way is away on each
-                jsr away
-                ldy #2
-                jsr away
-                lda a_x + 1             ; the further first (across, if neither)
-                cmp a_y + 1
-                bne +
-                lda a_x
-                cmp a_y
-+               lda f_x
-                ldy f_y
-                bcs +
-                lda f_y
-                ldy f_x
-+               sty f_other
-                ldx who
-                sta way,x
-                ldy #TREAD
-                jsr ahead
-                cmp #WALL
-                bne +
-                lda f_other             ; a wall that way: the other, if that is not one too
-                ldy #TREAD
-                jsr ahead
-                cmp #WALL
-                beq +
-                ldx who
-                lda f_other
-                sta way,x
-+               jmp step_on
+                ldy #0                  ; |dx| and |dy|, and which way is away on each (away)
 ; For person who on axis Y (0 across, 2 down): the way away from the player, turned round if turned is 2, in
 ; f_x + Y; how far, in a_x + Y.
 away            ldx who
@@ -1459,7 +1417,36 @@ away            ldx who
                 ora #2
 +               eor turned
                 sta f_x,y
-                rts
+                iny
+                iny
+                cpy #4
+                bne away
+                lda a_x + 1             ; the further first (across, if neither)
+                cmp a_y + 1
+                bne +
+                lda a_x
+                cmp a_y
++               lda f_x
+                ldy f_y
+                bcs +
+                lda f_y
+                ldy f_x
++               sty f_other
+                ldx who
+                sta way,x
+                ldy #TREAD
+                jsr ahead
+                cmp #WALL
+                bne +
+                lda f_other             ; a wall that way: the other, if that is not one too
+                ldy #TREAD
+                jsr ahead
+                cmp #WALL
+                beq +
+                ldx who
+                lda f_other
+                sta way,x
++               jmp step_on
 ko              .fill CROWD, 0          ; 1: knocked down by a punch (they get up); 0: run over (gone)
 flee            .fill CROWD, 0          ; turns left running away
 officer         .fill CROWD, 0          ; 1: a police officer on foot (police.get_out)
@@ -1500,7 +1487,7 @@ seed            .byte 0
 chasing            .byte 0                 ; show: 1 if the player's car can run someone over
 cx              .word 0                 ; punch: the point
 cy              .word 0
-car_way         .byte 0                 ; ... and the way its picture points (points)
+car_way         = foot.k                ; ... and the way its picture points (points: foot.way16)
 dx              .byte 0                 ; struck: from the car's middle to someone's, across and down
 dy              .byte 0
 of_axis         .byte 0                 ; ... the axis (2 across, 0 along) ...

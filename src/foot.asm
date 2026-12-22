@@ -230,7 +230,7 @@ along           ldy face
                 cpx #0
                 beq +
                 lda way_y,y
-                jmp ++
+                bcs ++                  ; (always: X is 3)
 +               lda way_x,y
 +               bne +
                 rts
@@ -400,7 +400,7 @@ not_this        dex
                 rts
 ; Car X becomes the player's (take_io, from under the I/O area: main.asm; a police car's, police.take_cop).
 take            jsr police.take_cop
-                #io_gate take_io
+                jmp pickups.gate_car
 
 ; C clear and A = the size of the 16-bit difference in A (high byte, the flags as A) and Y, if that is under 20;
 ; else C set.
@@ -416,6 +416,17 @@ span            beq +
 +               cmp #20
                 rts
 far             sec
+                rts
+
+; k = the way the car's picture points, 0-15, as car.show has it (leave; and people.points, as people.car_way).
+way16           lda car.angle + 1
+                clc
+                adc #8
+                lsr
+                lsr
+                lsr
+                lsr
+                sta k
                 rts
 
 ; Get out of the car, if it is slow enough and there is somewhere to stand.
@@ -443,14 +454,7 @@ leave           lda #0                  ; (left, not flooded)
                 bpl -
 no              rts
 +               stx slot
-                lda car.angle + 1       ; the car's picture: 0-15
-                clc
-                adc #8
-                lsr
-                lsr
-                lsr
-                lsr
-                sta k
+                jsr way16               ; the car's picture: 0-15
                 ldy #0
 spot            sty try
                 jsr car.here            ; tx, ty: the car's middle (car.px, py), ...
@@ -482,14 +486,13 @@ out_here        lda #0
                 sta pos + 3
                 sta phase
                 sta phase + 1
-                lda tx
-                sta pos + 1
-                lda tx + 1
-                sta pos + 2
-                lda ty
-                sta pos + 4
-                lda ty + 1
-                sta pos + 5
+                ldy #1
+-               lda tx,y
+                sta pos + 1,y
+                lda ty,y
+                sta pos + 4,y
+                dey
+                bpl -
                 lda k                   ; facing as the car does, to the nearest eighth of a turn
                 clc
                 adc #1

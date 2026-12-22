@@ -96,7 +96,7 @@ lost            jsr ended
 ; Done (the X reached: taken; the last skater: pickups.rider), paid by the job and the lap (half as much again each
 ; lap), and the next job.
 done            ldx next
-                lda j_pay_lo,x
+                lda #0                  ; (every job pays whole hundreds)
                 sta pay_lo
                 lda j_pay_hi,x
                 sta pay_hi
@@ -148,14 +148,8 @@ again           dec tries
                 bcs again
                 sta pickups.row + DROP
                 tax
-                lda video.row_lo,x
-                sta car.mp
-                lda video.row_hi,x
-                sta car.mp + 1
                 ldy pickups.col + DROP
-                lda (car.mp),y
-                tax
-                lda tile_kind,x
+                jsr pickups.kind_of
                 cmp #pickups.PAVEMENT
                 bne again
                 lda pickups.col + DROP  ; not in sight with the paint shop's P (the two share a frame): not
@@ -395,14 +389,16 @@ nearest         lda #$ff
                 lda #WHITE
 aim             pha
                 jsr pickups.middle
-                lda pickups.mid_x
-                sta pickups.t_lo + 2
-                lda pickups.mid_x + 1
-                sta pickups.t_hi + 2
-                lda pickups.mid_y
-                sta pickups.t_lo + 3
-                lda pickups.mid_y + 1
-                sta pickups.t_hi + 3
+                ldx #1                  ; (y, then x)
+                ldy #2
+-               lda pickups.mid_x,y
+                sta pickups.t_lo + 2,x
+                lda pickups.mid_x + 1,y
+                sta pickups.t_hi + 2,x
+                dey
+                dey
+                dex
+                bpl -
                 pla
                 clc
                 rts
@@ -424,8 +420,7 @@ far_j           lda pickups.col,x
 ; The jobs: time, pay and half of it, the title (row 2) and the words (a message).
 j_mins          .byte 1, 1, 1                   ; PIZZA? SURE. 70 seconds; SKATE OR DIE 110; CONSULTING FEE 60
 j_secs          .byte $10, $50, $00
-j_pay_lo        .byte $00, $00, $00             ; $1500, $2000, $2500 ...
-j_pay_hi        .byte $15, $20, $25
+j_pay_hi        .byte $15, $20, $25             ; $1500, $2000, $2500 (whole hundreds: done) ...
 j_half_lo       .byte $50, $00, $50             ; ... and half of each: $750, $1000, $1250
 j_half_hi       .byte $07, $10, $12
 j_title         .byte title_0 - lines, title_2 - lines, title_1 - lines
