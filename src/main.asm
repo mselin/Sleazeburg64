@@ -1020,10 +1020,13 @@ title_end
 .endif
 .endif
 .if TITLE != 0
-; The title page's code (title-page.asm), which runs first of all, waits above where the rest is unpacked to:
-; in the program file after the title picture in the build that is packed, and in the build that is not, only
-; where it would be (that build's title page is never shown).
-TITLE_HOME      = (program_end + 255) & $ff00
+; The title page's code (title-page.asm), which runs first of all, waits as high as it goes under the loader
+; (at $be00 while it loads the game), in whole pages: in the program file after the title picture in the build that is packed, and in
+; the build that is not, only where it would be (that build's title page is never shown). It is done before
+; start moves the packed copy up over it (PACK_HOME). Not from the end of what is unpacked, which a smaller
+; program would move down a page while the packed title's end hardly moves.
+TITLE_PAGES     = C128 != 0 ? 7 : 5     ; (the pages its code takes: the title_end check below holds it)
+TITLE_HOME      = $be00 - TITLE_PAGES * 256  ; (under the loader, src/loader.asm, at $be00-$bfff)
 .if PACKED == 0
                 .virtual TITLE_HOME
                 .dsection title_code
