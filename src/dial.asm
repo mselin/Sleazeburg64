@@ -28,18 +28,19 @@ F_PAUSED        = 1                     ; the flags src/bank1.asm reads (tools/r
 F_SIREN         = 2                     ; has no case, and honk is the goose)
 F_HELI          = 4
 F_HONK          = 8
+                .cerror F_PAUSED != 1 || F_SIREN != 2, "irq's flags count on foot.on (0, 1) being F_PAUSED, and inx for F_SIREN"
 TOP_LINE        = 40                    ; top's: 8 lines before the city's first bad line can be (48: 24 rows,
                                         ; fine scroll 0)
 
                 .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
-init            lda #0                  ; voices 2 and 3's pulse width $0800, for good, as the siren's (police.asm)
-                sta SID + 9
-                sta SID + 16
-                lda #8
+init            lda #8                  ; voices 2 and 3's pulse width $0800, for good, as the siren's (police.asm)
                 sta SID + 10
                 sta SID + 17
-                lda #0                  ; no driver assistance anywhere yet (after video.init, which fills where
-                ldx #assists_end - hold - 1 ; the bytes are with spaces)
+                lda #0
+                sta SID + 9
+                sta SID + 16
+                ldx #assists_end - hold - 1 ; no driver assistance anywhere yet (after video.init, which fills where
+                                        ; the bytes are with spaces)
 -               sta hold,x
                 dex
                 bpl -
@@ -72,16 +73,13 @@ irq             lda #<top               ; the next interrupt is top's, which han
                 sta VIC_RASTER
                 lda #1
                 sta VIC_IRQ             ; (an interrupt due while this runs is late, not lost)
-                ldx #0                  ; the flags (X): held on foot (bank 1 holds it with the music off too) ...
-                lda foot.on
-                beq +
-                ldx #F_PAUSED
-+               lda police.wail         ; ... and a voice for each of the game's sounds heard (src/radio-player.asm)
+                ldx foot.on             ; the flags (X): held on foot (F_PAUSED: foot.on is 1; bank 1 holds it with
+                                        ; the music off too) ...
+                lda police.wail         ; ... and a voice for each of the game's sounds heard (src/radio-player.asm)
                 ora police.tone
                 beq +
-                txa
-                ora #F_SIREN
-                tax
+                inx                     ; (F_SIREN: bit 1, still clear)
+                inx
 +               lda police.hook
                 cmp #$4c                ; (a jmp: the helicopter is about)
                 bne +
@@ -102,9 +100,8 @@ irq             lda #<top               ; the next interrupt is top's, which han
                 ldy #0
                 sty request
                 sty draw
-                jsr bridge
-                sta off                 ; (bank 1's, for idle)
-                rts                     ; (still at 2 MHz: the main loop goes on at it to top)
+                jmp bridge              ; (which returns from here: still at 2 MHz, the main loop goes on at it to
+                                        ; top)
 
 ; Line TOP_LINE, in the border above the city: 1 MHz again for the picture, then on to the interrupt
 ; sprites.show_frame chose for after the bottom one (the multiplexer's or the split's), whose address and line it
@@ -133,7 +130,7 @@ next_line       = * - 1
                 jmp ($fffe)
 
 ; A frame of the radio in RAM bank 1 (src/bank1.asm), with A the keys pressed (KEY_*) and KEY_ROW, and X the
-; flags: A = 1 if the music is off, else 0.
+; flags; then off = 1 if the music is off, else 0 (bank 1's A), and back to irq's caller.
 bridge          sta MMU_LOAD_C          ; RAM bank 1: the processor reads on there, `jsr entry` and `sta MMU_LOAD_A`
 off             .byte 0                 ; (these six bytes bank 0's own: never run) 1: the music off (M; bank 1's)
 keys            .byte 0                 ; KEY_*: down when frame last read them
@@ -142,7 +139,8 @@ row4            .byte 0                 ; (frame's)
 draw            .byte 0                 ; KEY_ROW: idle's, for the next bottom interrupt
                 .byte 0                 ; (free)
                 .cerror * - bridge != 9, "bank 1's bridge returns to bank 0 at bridge + 9"
-                rts                     ; (back in bank 0)
+                sta off                 ; (back in bank 0: bank 1's, for idle)
+                rts
 
 ; The end of the main loop (and of police.asm's downed): in a car, the keys pressed since it last looked; then
 ; a crime of bank 1's, if any.
@@ -273,8 +271,7 @@ got             lda police.stolen
                 cmp #1
                 beq +
                 jmp foot.hint
-+               lda #1
-                sta status.car_shown
++               sta status.car_shown    ; (A = 1)
                 rts
 
 ; out_here's park (C128): the car left keeps its driver assistance as far as it has counted, and its alarm if it
@@ -298,10 +295,9 @@ emergency       lda way_on
                 bne +
                 stx car.thr
                 beq again
-+               ldx way_on              ; the throttle against the way it goes
-                bmi brake_back
-                lda #$ff
++               eor #$fe                ; the throttle against the way it goes (way_on 1 or $ff): $ff or 1
                 sta car.thr
+                bpl brake_back
                 sec                     ; forward: nf = fwd - brake, at least 0
                 lda car.fwd
                 sbc brake_by
@@ -311,9 +307,7 @@ emergency       lda way_on
                 sta car.nf + 1
                 bpl drag
                 bmi stopped
-brake_back      lda #1
-                sta car.thr
-                clc                     ; backwards: nf = fwd + brake, at most 0
+brake_back      clc                     ; backwards: nf = fwd + brake, at most 0
                 lda car.fwd
                 adc brake_by
                 sta car.nf
@@ -335,12 +329,12 @@ latched         lda latch
                 bne released_it         ; ... or the other way
                 lda released
                 beq +
-                lda #0                  ; pressed again
+                lsr a                   ; pressed again (released is 1: 0)
                 sta latch
                 beq again
 +               lda #1                  ; held on from the stop
                 sta tell
-                lda #0
+                lsr a                   ; (0)
                 sta car.thr
                 beq again
 released_it     lda #1

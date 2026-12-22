@@ -1237,7 +1237,7 @@ lanes           .byte 24, 8, 8, 24      ; each direction's lane, from the road's
 colours         .byte PURPLE, GREEN, ORANGE, LIGHT_RED, LIGHT_GREEN, LIGHT_BLUE, CYAN, YELLOW
                 .endm
 .if C128 != 0                           ; (Sleazeburg128: TOP_CODE is five bytes shorter, for the MMU)
-                .section low_code
+                .section radio_data     ; (where there is room: main.asm)
                 #lanes_colours
                 .send
 .else

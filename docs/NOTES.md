@@ -569,8 +569,10 @@ A briefing for whoever picks this project up next, person or assistant. Written 
   - `TOP_CODE` (`$f300` up) has a hole: `src/waiting.asm` fills `$ff00`-`$ff04` with `.fill MMU_END - *` after
     `top_low` (which must end by `$ff00`: a `.cerror`), and `car_extra` comes after. Start copies `TOP_PAGES`
     whole pages up to `$ff00`, then the rest from `$ff05` (`lay_down`, `src/main.asm`). To make the part below
-    `$ff00` fit, `car.grip_of`, `status.m18` and (C128 only) traffic's `lanes` and `colours` (into `low_code`)
-    moved; the C64 build's bytes in `TOP_CODE` are in another order for it, the same code.
+    `$ff00` fit, `car.grip_of`, `status.m18` and (C128 only) traffic's `lanes` and `colours` (into the car
+    radio's page, `radio_data`, since size pass 2; `police.io_open` is in `radio_code`) moved; the C64 build's
+    bytes in `TOP_CODE` are in another order for it, the same code. `top_low` has room from the label `top_gap`
+    to `$ff00` (70 bytes at size pass 2), which `top_end`'s room past it does not show.
   - `COPY_END` (`$ff00`, or `$fffa` on the C64) is where what start copies, and the packed copy, must end. The
     packed copy's home is `PACK_HOME = (COPY_END - size) & $ff00`: it may overlap the end of where it unpacks to, as
     the unpacker writes there only once it has read all but about as many bytes (a `.cerror` checks the margin).

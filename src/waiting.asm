@@ -46,6 +46,7 @@ top_image
                 .include "traffic.asm"
                 .dsection top_low       ; (where there is room: the passers-by's jaywalking filled EXTRA_CODE)
 .if C128 != 0                           ; Sleazeburg128: the MMU's registers are at $ff00-$ff04 in every
+top_gap                                 ; (top_low's room is from here to MMU_CR, and car_extra's from top_end)
                 .cerror * > MMU_CR, format("%d over: ", * - MMU_CR) .. "the code at TOP_CODE runs into the MMU"
                 .fill MMU_END - *       ; configuration; start copies the code up to $ff00 and from MMU_END
 .endif
