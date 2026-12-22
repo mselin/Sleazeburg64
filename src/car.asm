@@ -762,8 +762,7 @@ gripped         stx held_grip
                 lda ground              ; on grass: 9/16 of it
                 cmp #GRASS
                 bne grip_set
-                ldx held_grip
-                lda #GRIP * 9 / 16
+                lda #GRIP * 9 / 16      ; (X: held_grip)
                 cpx #GRIP
                 beq on_grass
                 lda #GRIP_BRAKING * 9 / 16
@@ -959,14 +958,13 @@ look            jsr lead
                 bcc go
                 jsr spin_hit            ; a wreck, if that was hard, and a spin
 bounce          ldx vel_off             ; bounce: v = -(v >> 2)
-                lda vel_x + 1,x
+                ldy #2
+-               lda vel_x + 1,x
                 cmp #$80
                 ror vel_x + 1,x
                 ror vel_x,x
-                lda vel_x + 1,x
-                cmp #$80
-                ror vel_x + 1,x
-                ror vel_x,x
+                dey
+                bne -
                 sec
                 lda #0
                 sbc vel_x,x
@@ -1364,42 +1362,22 @@ hits            jsr survey              ; C clear if none of those is a wall (an
                 #mov16 px, qx
                 #mov16 py, qy
                 jsr box
-                bcs +
-                ldx d16
-                sec
-                lda px
-                sbc axis_x,x
-                sta qx
-                lda axis_x,x            ; sign of the offset, for the high byte
-                and #$80
-                beq of1
-                lda #$ff
-of1             eor #$ff                ; px - offset: borrow the complement
-                adc px + 1
-                sta qx + 1
-                sec
-                lda py
-                sbc axis_y,x
-                sta qy
-                lda axis_y,x
-                and #$80
-                beq of2
-                lda #$ff
-of2             eor #$ff
-                adc py + 1
-                sta qy + 1
-                jsr box
-                bcs +
-                ldx d16
+                bcs hit_done
+                lda d16                 ; the back: the axis the other way, half a turn on (axis_x and axis_y
+                eor #8                  ; are their own negatives there)
+                jsr box_at
+                bcs hit_done
+                lda d16                 ; and the front
+box_at          tax                     ; the box 6 pixels along sprite direction A from (px, py)
                 clc
                 lda px
                 adc axis_x,x
                 sta qx
-                lda axis_x,x
+                lda axis_x,x            ; sign of the offset, for the high byte
                 and #$80
-                beq of3
+                beq +
                 lda #$ff
-of3             adc px + 1
++               adc px + 1
                 sta qx + 1
                 clc
                 lda py
@@ -1407,62 +1385,47 @@ of3             adc px + 1
                 sta qy
                 lda axis_y,x
                 and #$80
-                beq of4
+                beq +
                 lda #$ff
-of4             adc py + 1
++               adc py + 1
                 sta qy + 1
                 jmp box
-+               rts
+hit_done        rts
 
 ; C set if the 9 by 9 box around (qx, qy) touches a wall or the edge. The box is narrower than a tile, so
 ; its edges are in the point's own tile or the next one: the one before if the point is less than 4 pixels
 ; into its tile, the one after if it is more than 11.
-box             lda qx + 1              ; off the west or north edge
+box             ldx #2                  ; down (qy: ty0, ty1), then across (qx: tx0, tx1)
+                .cerror qy != qx + 2 || ty0 != tx0 + 2 || ty1 != tx1 + 2, "box expects these two bytes apart"
+-               lda qx + 1,x            ; off the west or north edge: below 0 ...
                 bmi blocked
-                lda qy + 1
-                bmi blocked
-                lda qx
+                bne +
+                lda qx,x                ; ... or below 4
                 cmp #4
-                lda qx + 1
-                sbc #0
-                bcc blocked             ; qx < 4
-                lda qy
-                cmp #4
-                lda qy + 1
-                sbc #0
                 bcc blocked
-                lda qx                  ; tile column, and the columns of the box's two edges
-                ldx qx + 1
-                jsr tile_of
-                sta tx0
-                sta tx1
-                lda qx
++               ldy qx + 1,x            ; the tile, and the tiles of the box's two edges (tile_of)
+                lda qx,x
+                lsr
+                lsr
+                lsr
+                lsr
+                ora times16,y
+                sta tx0,x
+                sta tx1,x
+                lda qx,x
                 and #15
                 cmp #4
                 bcs +
-                dec tx0
+                dec tx0,x
 +               cmp #12
                 bcc +
-                inc tx1
-+               lda tx1
+                inc tx1,x
++               lda tx1,x
                 cmp #MAP_SIZE
-                bcs blocked             ; off the east edge
-                lda qy                  ; and the same for the rows
-                ldx qy + 1
-                jsr tile_of
-                sta ty0
-                sta ty1
-                lda qy
-                and #15
-                cmp #4
-                bcs +
-                dec ty0
-+               cmp #12
-                bcc +
-                inc ty1
-+               lda ty1
-                cmp #MAP_SIZE
-                bcs blocked             ; off the south edge
+                bcs blocked             ; off the east or south edge
+                dex
+                dex
+                bpl -
                 ldx ty0
                 jsr row_check
                 bcs blocked
@@ -1660,6 +1623,7 @@ axis_x
                 .for k := 0, k < 16, k += 1
                 .char int(round(6 * cos(k * pi / 8)))
                 .cerror int(round(6 * sin(k * pi / 8))) != int(round(6 * cos(((k + 12) % 16) * pi / 8))), "axis_y is not axis_x 4 back"
+                .cerror int(round(6 * cos(k * pi / 8))) != -int(round(6 * cos(((k + 8) % 16) * pi / 8))), "hits: axis_x half a turn on is not its negative"
                 .next
 
                 .bend
