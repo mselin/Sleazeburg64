@@ -1,6 +1,7 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; The status panel of the game, by the browser game's design (specs/design.md there, "The status panel"):
-; three rows of 40 characters under the city, on black.
+; three rows of 40 characters under the city, on black. And what it shows of the player: the money, health, weapons
+; and heat are kept here, and so are the rules of heat.
 ;
 ;   0         1         2         3
 ;   0123456789012345678901234567890123456789
@@ -17,28 +18,50 @@
 ; than 26. A character has one colour, so the part of a bar that is not filled is dark grey only in whole
 ; characters, and black in the one it ends in.
 ;
-; Row 2: the job. There are no jobs yet, so it is the line for no job, in grey.
+; Row 2: the job, or that there is none. jobs.asm writes it; only its first words are put there here (init).
 ;
 ; Row 3: the latest message, in white, for max(4, 0.14 s a character + 1.5) seconds; one longer than 40
 ; characters scrolls left after a second and stops at its end. The design scrolls 70 pixels a second; here it
-; is a character every 6 frames, 67. Otherwise ELECTION FUND: $ and the money / $25000, in dark grey.
+; is a character every 6 frames, 67. With no message, in a car what the radio plays (radio.idle);
+; on foot, or with Sleazeburg128's radio off, ELECTION FUND: $ and the money / $25000, in dark grey.
 ;
 ; Heat (add_heat): points, kept in halves (the design has 0.5 and 1.5), at most 230; its level, the stars, from
-; them: 1 from 8, 2 from 25, 3 from 60, 4 from 110, 5 from 180. A new level says so in row 3. With no police
-; yet, nothing keeps it up: it drops a level every 9 seconds (COOL_FRAMES), its points to that level's start, the
-; time counted afresh with every crime. Nothing changes the money, health or ammo yet. What does will set
-; `changed`, and row 1 is drawn again in the next frame that has the time.
+; them: 1 from 8, 2 from 25, 3 from 60, 4 from 110, 5 from 180. A new level says so in row 3. While no police are
+; near (police.around), it drops a level every 9 seconds (COOL_FRAMES), its points to that level's start, the
+; time counted afresh with every crime. (On Sleazeburg128 a GAGGLE camera that sees the player holds it up too:
+; cams.asm.)
 ;
-; It runs from EXTRA_CODE ($e000), with its variables that have values (the rest are full with sixteen cars).
+; Others call:
 ;
-; The time. Only what changed is written, and only in a frame that does not move the screen a character,
-; which has none to spare (as for the water and Big Honk): the frame after one never moves it. In a frame of
-; colour memory, the one after that, only row 3 is written, about 8 raster lines (16 when its colour
-; changes); the rest of the panel, row 1 whole about 25 lines and the car's part about 10, waits for a frame
+;   update               once a frame, by the main loop
+;   say                  a message, X = MSG_...
+;   add_heat, heat_a     a crime: from the main code, and from code under the I/O area
+;   level_at, spaces, row3_colour, fund, aim, unpack    parts of the work that others share
+;
+; Whatever changes the money, the health or the weapons (pickups, jobs, gun, police) writes them itself and sets
+; `changed`, and row 1 is drawn again in the next frame that has the time; car_shown does it for the car's part.
+;
+; The time is why it is made so. Only what changed is written, and only in a frame that does not move the screen a
+; character, which has none to spare (as for the water and Big Honk): the frame after one never moves it. In a frame
+; of colour memory, the one after that, only row 3 is written, about 8 raster lines: its text, or a frame later its
+; colour. The rest of the panel, row 1 whole about 25 lines and the car's part about 10, waits for a frame
 ; that does neither. Flat out there are none of those, so the car's part shows once the car slows.
+;
+; Start with update. The parts come in this order, much of it that in memory (the code runs from EXTRA_CODE, $e000,
+; with the values that others share ahead of it):
+;
+;   A message is said      say, aim, said, unpack
+;   Once a frame           update, row3_work, draw_row3
+;   Row 1                  draw_row1, digits, draw_car
+;   Heat                   add_heat, boost (Sleazeburg128), cooling, level_at
+;   Row 1's parts          colour_stars, scale, bar
+;   Row 3's parts          fund, digit, row3_colour
+;   What it says           the rows' texts, and the messages, packed
+;   A new game             init
 
 status          .block
 
+; ---------- where things are on it ----------
 PANEL           = PANEL_SCREEN + ROWS * 40      ; its three rows on the screen ...
 COLOURS         = COLOUR_RAM + ROWS * 40        ; ... and in colour memory
 ROW2            = 40
@@ -54,6 +77,8 @@ FLASH_FRAMES    = 12                    ; the stars: four times a second, to wit
 SCROLL_START    = 50                    ; a long message waits a second ...
 SCROLL_FRAMES   = 6                     ; ... then moves a character every 6 frames
 
+; ---------- what is remembered ----------
+; First the values, which others read and write; then how they are shown.
                 .section status         ; (the variables are full in a build with sixteen cars)
 money           .fill 3                 ; binary-coded decimal, the lowest two digits first
 heat            .byte ?                 ; the level, 0-5
@@ -85,51 +110,15 @@ sum             .word ?
 pixels          = value                 ; bar, which comes after scale
 cells           = sum
 ink             = sum + 1
-lead            = sum                   ; printing the money (whose byte is in value): 0 while its digits are leading zeros
+lead            = sum                   ; fund: 0 while the money's digits are leading zeros (its byte is in value)
 
                 .section status
-                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
-; The start of a game: nothing, full health, no ammo (no gun yet); and the first message.
-init            lda #0
-                ldx #2
--               sta money,x
-                dex
-                bpl -
-                sta heat
-                sta points
-                sta points + 1
-                sta knife
-                sta flash
-                sta changed
-                sta stars_shown
-                sta car_shown
-                lda #100
-                sta hp
-                sta car_hp
-                lda #0                  ; no ammo until there is a gun: fire on foot is a punch
-                sta ammo
-                lda #FLASH_FRAMES
-                sta flash_wait
-                lda #$ff                ; row 3's colour memory: not yet any colour
-                sta row3_ink
-                ldx #39
--               lda row2_text,x
-                sta PANEL + ROW2,x
-                lda #GREY
-                sta COLOURS + ROW2,x
-                dex
-                bpl -
-                jsr draw_row1
-                ldx #MSG_CAR
-                jsr say
-                jsr draw_row3
-                jmp write_ink
-                .enc "screen"
-row2_text       .text format("%-40s", 'no job. follow the arrow to a "j".')
-                .enc "none"
-                .send
-
-; Show message X in row 3, from the next frame that has the time.
+; ---------- a message is said ----------
+; Show message X (MSG_...) in row 3, from the next frame that has the time, in place of any there. From the main code
+; or from under the I/O area. A = 1 after it (foot.asm and others count on it).
+;
+; The messages are packed, six bits a character, and most wait under the I/O area, so the one to be shown is unpacked
+; to msg_buf, which draw_row3 reads.
                 .section say_more       ; (where there is room: waiting.asm)
 say             lda #' '                ; the row blank first: the texts are not padded to its width
                 ldy #39
@@ -240,6 +229,7 @@ to              = video.mp_loop         ; (unpack's: a zero page word only start
 first           .byte 0                 ; (unpack's working)
 second          .byte 0
 
+; ---------- once a frame ----------
 ; Once a frame, after the window has moved: count the message's time and scrolling, and the
 ; flashing, then write what has changed if this frame has the time.
 update          lda left
@@ -339,7 +329,7 @@ write_ink       lda #0
                 rts
 
 ; ---------- row 1 ----------
-
+; All of row 1: its fixed text and colours first, then the money, the stars, the two bars and the weapon over them.
 draw_row1       ldx #39
 -               lda row1_text,x
                 sta PANEL,x
@@ -435,8 +425,10 @@ draw_car        lda #0
                 ldy #3
                 jmp bar
 
-; Heat for a crime, A half points (people, foot): at most 230 points; a level higher says so.
-add_heat        tax                     ; (the work under the I/O area: heat_a, for callers there)
+; ---------- heat ----------
+; Heat for a crime, A half points: at most 230 points; a level higher says so. The work is under the I/O area, so
+; this is a gate to it, and callers that are there themselves call heat_a.
+add_heat        tax
                 #io_gate heat_io
                 .section io_late
 heat_io         txa
@@ -549,6 +541,7 @@ LEVELS          = (0, 8, 25, 60, 110, 180)      ; where each level starts, in po
 level_lo        .byte 0, <(2 * LEVELS[1]), <(2 * LEVELS[2]), <(2 * LEVELS[3]), <(2 * LEVELS[4]), <(2 * LEVELS[5])
 level_hi        .byte 0, >(2 * LEVELS[1]), >(2 * LEVELS[2]), >(2 * LEVELS[3]), >(2 * LEVELS[4]), >(2 * LEVELS[5])
 
+; ---------- row 1's parts ----------
 ; The stars: one for each level of heat, flashing; the rest dark grey.
 colour_stars    lda #0
                 sta stars_shown
@@ -617,8 +610,8 @@ put             sta PANEL,x
                 bne -
                 rts
 
-; ---------- row 3 ----------
-
+; ---------- row 3's parts ----------
+; With no message and no radio: the election fund, how far the money is on the way to $25000.
 fund            lda #DARK_GREY
                 jsr row3_colour
                 ldx #0
@@ -681,7 +674,7 @@ row3_colour     sta want_ink
 +               rts
 
 ; ---------- what it says ----------
-
+; Row 1's text and colours, and the words that are not messages.
                 .enc "screen"
 row1_text       .text "$000000 heat ***** hp      car    ammo12"
 ROW1_INKS       = [LIGHT_GREEN] x 7 .. [LIGHT_GREY] x 5 .. [DARK_GREY] x 6 .. [LIGHT_GREY] x 3 .. [DARK_GREY] x 6 .. [LIGHT_GREY] x 3 .. [DARK_GREY] x 4 .. [YELLOW] x 6
@@ -692,7 +685,9 @@ fund_text       .text "election fund: $"
 goal_text       .text " / $25000"
                 .send
 
-; The messages: each padded to at least 40 characters, how far it can scroll, and how long it stays.
+; ---------- the messages ----------
+; MSG_... is a message's place in MESSAGES. A new one goes at the end, but before Sleazeburg128's own, and its text,
+; packed, wherever there is room (the sections below), then into MSG_AT in the same place.
 MSG_CAR         = 0
 MSG_FOOT        = 1
 MSG_SUNK        = 2
@@ -794,12 +789,52 @@ most_of         .function m             ; (less than 0, for one shorter than the
 frames_of       .function m             ; 50 * max(4, 0.14 * its length + 1.5), and 1 for the frame it is said
                 .endf (len(m) * 7 + 75 > 200 ? len(m) * 7 + 75 : 200) + 1     ; in, which counts it down too
                 .send
-                .section status
                 .enc "none"
-
-                .send
 
                 .cerror len(ROW1_INKS) != 40, "row 1 is not 40 colours"
                 .cerror size(row1_text) != 40, "row 1 is not 40 characters"
+
+; ---------- a new game ----------
+; The start of a game: nothing, full health, no ammo (no gun yet); and the first message. After foot.init, as the
+; car's part of row 1 depends on where the player is.
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
+init            lda #0
+                ldx #2
+-               sta money,x
+                dex
+                bpl -
+                sta heat
+                sta points
+                sta points + 1
+                sta knife
+                sta flash
+                sta changed
+                sta stars_shown
+                sta car_shown
+                lda #100
+                sta hp
+                sta car_hp
+                lda #0                  ; no ammo until there is a gun: fire on foot is a punch
+                sta ammo
+                lda #FLASH_FRAMES
+                sta flash_wait
+                lda #$ff                ; row 3's colour memory: not yet any colour
+                sta row3_ink
+                ldx #39
+-               lda row2_text,x
+                sta PANEL + ROW2,x
+                lda #GREY
+                sta COLOURS + ROW2,x
+                dex
+                bpl -
+                jsr draw_row1
+                ldx #MSG_CAR
+                jsr say
+                jsr draw_row3
+                jmp write_ink
+                .enc "screen"
+row2_text       .text format("%-40s", 'no job. follow the arrow to a "j".')
+                .enc "none"
+                .send
 
                 .bend
