@@ -422,7 +422,7 @@ export function emit(c, source) {
     bytes(c.wctrl),
     `${label('w_note')}`,
     bytes(c.wnote),
-    ...octaveTables(),
+    ...frequencyTables('f', TABLE),
     '',
   ].join('\n');
 }
@@ -436,10 +436,10 @@ export const bytes = (list) => {
 export const hexByte = (b) => '$' + b.toString(16).padStart(2, '0');
 export const label = (name) => name.padEnd(16);
 
-/** The frequencies of the top octave, as both players read them. */
-export const octaveTables = () => [
-  `${label('f_lo')}.byte ${TABLE.map((f) => hexByte(f & 255)).join(', ')}`,
-  `${label('f_hi')}.byte ${TABLE.map((f) => hexByte(f >> 8)).join(', ')}`,
+/** Frequencies as the players read them, low bytes and high bytes: the tables `name`_lo and `name`_hi. */
+export const frequencyTables = (name, frequencies) => [
+  `${label(`${name}_lo`)}.byte ${frequencies.map((f) => hexByte(f & 255)).join(', ')}`,
+  `${label(`${name}_hi`)}.byte ${frequencies.map((f) => hexByte(f >> 8)).join(', ')}`,
 ];
 
 // ---------- the model of the player ----------

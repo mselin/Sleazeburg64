@@ -27,7 +27,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { FONT } from './font.mjs';
 import {
-  REST, TABLE, VOICES, bytes, duration, frequency, hexByte, label, octaveTables, parseTune, sequence,
+  REST, TABLE, VOICES, bytes, duration, frequency, frequencyTables, hexByte, label, parseTune, sequence,
 } from './tune.mjs';
 
 function main(args) {
@@ -94,7 +94,8 @@ export function compileRadio(tune, { page = true } = {}) {
 // they are in the file: as the model's after it is made (Radio's constructor).
 export const VAR_LIST = [
   ['tick', 1], ['shift', 1], ['opos', 3], ['pos', 3], ['trans', 3], ['inst', 3], ['dur', 3], ['left', 3],
-  ['pnote', 3], ['ins', 3], ['age', 3], ['gate', 3], ['s_flo', 3], ['s_fhi', 3], ['s_ctrl', 3], ['s_ad', 3], ['s_sr', 3],
+  ['pnote', 3], ['ins', 3], ['age', 3], ['gate', 3], ['s_flo', 3], ['s_fhi', 3],
+  ['s_ctrl', 3], ['s_ad', 3], ['s_sr', 3],
 ];
 export const VARS = VAR_LIST.reduce((n, [, size]) => n + size, 0);
 
@@ -141,7 +142,7 @@ const plus1 = (n) => (n & 0x80) | ((n + 1) & 0x7f);
 /** What every tune's player reads the same: each voice's registers and the frequencies of the top octave. */
 const playerTables = () => [
   `${label('voff')}.byte 0, 7, 14 ; each voice's registers (src/radio.asm's put)`,
-  ...octaveTables(),
+  ...frequencyTables('f', TABLE),
 ];
 
 /** The player's variables as they start (as the model's are when it is made), each a byte or one a voice. */
@@ -392,7 +393,7 @@ export function emitBank1(stations, source) {
     `${label('TUNES')}= ${tunes.length}`,
     `${label('VARS')}= ${VARS}                  ; the bytes of a tune's player's variables, from tick`,
     ...playerTables(),
-    ...noteTables(),
+    ...frequencyTables('n', NOTE_FREQS),
   ];
   tunes.forEach((t, i) => {
     const vars = variables(t.c);
@@ -430,10 +431,7 @@ export function emitBank1(stations, source) {
  * time it takes at the start of a note).
  */
 export const NOTE_FREQS = Array.from({ length: 128 }, (_, a) => frequency((a + 127) & 0x7f));
-const noteTables = () => [
-  `${label('n_lo')}.byte ${NOTE_FREQS.map((f) => hexByte(f & 255)).join(', ')}`,
-  `${label('n_hi')}.byte ${NOTE_FREQS.map((f) => hexByte(f >> 8)).join(', ')}`,
-];
+
 
 /** The .inc src/bank1.asm's dial is assembled with: the stations, their tunes and what the panel says of them. */
 export function emitDial(stations, source) {
