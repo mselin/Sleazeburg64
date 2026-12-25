@@ -403,7 +403,8 @@ const sameBytes = (a, b) => a.every((v, i) => v === b[i]);
 // A picture is 12 x 21 pixels here, an array row by row, each pixel two screen pixels wide: 0 nothing, 1 black,
 // 2 the sprite's own colour, 3 yellow. It is drawn with what follows, and goes into a frame of 64 bytes last.
 
-const blank = () => new Array(12 * 21).fill(0);
+/** The picture that at(m, j) draws: pixel m of line j. */
+const picture = (at) => Array.from({ length: 12 * 21 }, (_, i) => at(i % 12, Math.floor(i / 12)));
 
 function spriteBytes(px) {
   const bytes = new Uint8Array(64);
@@ -447,12 +448,11 @@ function honkFrames() {
   return frames;
 }
 function honkPixels(dir, flap) {
-  const [cs, sn] = turn(dir / 4), px = blank();
-  for (let j = 0; j < 21; j++)
-    for (let m = 0; m < 12; m++) {
-      const dx = 2 * m - 11, dy = j - 10;
-      px[j * 12 + m] = gooseAt(flap, cs * dx + sn * dy + 1, -sn * dx + cs * dy);
-    }
+  const [cs, sn] = turn(dir / 4);
+  const px = picture((m, j) => {
+    const dx = 2 * m - 11, dy = j - 10;
+    return gooseAt(flap, cs * dx + sn * dy + 1, -sn * dx + cs * dy);
+  });
   ring(px, 1);
   return px;
 }
@@ -485,14 +485,12 @@ const FIGURE = 1.2;
 
 /** What at(x, y) draws facing +x, with +y on its right, turned `part` of a turn clockwise. No outline yet. */
 function figure(part, at) {
-  const [cs, sn] = turn(part), px = blank();
-  for (let block = 0; block < 10; block++)
-    for (let m = 0; m < 12; m++) {
-      const dx = 2 * m + 1 - 12, dy = 2 * block + 1 - 10; // the middle of the block
-      const c = at(FIGURE * (cs * dx + sn * dy), FIGURE * (-sn * dx + cs * dy));
-      px[2 * block * 12 + m] = px[(2 * block + 1) * 12 + m] = c;
-    }
-  return px;
+  const [cs, sn] = turn(part);
+  return picture((m, j) => {
+    if (j === 20) return 0;
+    const dx = 2 * m + 1 - 12, dy = 2 * (j >> 1) + 1 - 10; // the middle of the block
+    return at(FIGURE * (cs * dx + sn * dy), FIGURE * (-sn * dx + cs * dy));
+  });
 }
 
 // Pose p is the browser game's stride p: 0 has the left foot a full stride back, 2 stands, 4 has it a full stride
@@ -587,7 +585,7 @@ function playerPixels(d, p, punch = false) {
  * reaching out, on one side and then the other; and ripples a little way off, which move between the two frames.
  */
 function swimmerPixels(f) {
-  const px = blank();
+  const px = picture(() => 0);
   const set = (m, j, c) => (px[j * 12 + m] = c);
   for (const m of [5, 6]) for (const j of [8, 9, 10, 11]) set(m, j, j < 10 ? 1 : 2);
   ring(px, 1);
@@ -724,13 +722,12 @@ const markerPixels = () =>
   square(['###.', '#..#', '#..#', '###.', '#...', '#...', '#...', '....'], { edge: 2, ink: 2, inside: 1 });
 
 function square(glyph, { edge, ink, inside }) {
-  const px = blank();
-  for (let j = 0; j < 12; j++)
-    for (let m = 0; m < 6; m++) {
-      const onEdge = j === 0 || j === 11 || m === 0 || m === 5;
-      px[(j + 4) * 12 + m + 3] = onEdge ? edge : glyph[j - 2]?.[m - 1] === '#' ? ink : inside;
-    }
-  return px;
+  return picture((m, j) => {
+    const left = m - 3, up = j - 4, inFrom = Math.min(left, 5 - left, up, 11 - up); // how far in from its nearest side
+    if (inFrom < 0) return 0;
+    if (inFrom === 0) return edge;
+    return glyph[up - 2]?.[left - 1] === '#' ? ink : inside;
+  });
 }
 
 /**
@@ -739,9 +736,7 @@ function square(glyph, { edge, ink, inside }) {
  */
 function signPixels() {
   const S = ['.##', '#..', '#..', '.#.', '..#', '..#', '##.'];
-  const px = blank();
-  for (let j = 0; j < 10; j++) for (let m = 0; m < 5; m++) px[j * 12 + m] = S[j - 1]?.[m - 1] === '#' ? 2 : 1;
-  return px;
+  return picture((m, j) => (m >= 5 || j >= 10 ? 0 : S[j - 1]?.[m - 1] === '#' ? 2 : 1));
 }
 
 // ---------- the arrow to the paint shop ----------
