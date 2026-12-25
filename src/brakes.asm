@@ -1453,8 +1453,8 @@ _off            jmp to_next
 ; by tables (shr3 ...).
 wc              .macro                  ; \3 (wcx, wcy) = (\2 256 + \1) / 8, \1 ox or oy, \2 lx or ly: its high byte
                 ldy #0                  ; is box's Qx (Qy), and only its sum's bits 0-10 are in it (as the truth
-                lda \1 + 1              ; stays within -3000 and 53000: lx within -5 and 1564, ox within 83 pixels, off the
-                bpl +                   ; city either way it is CELLS_ACROSS or more)
+                lda \1 + 1              ; stays within -3000 and 53000: lx within -5 and 1564, ox within 83 pixels,
+                bpl +                   ; off the city either way it is CELLS_ACROSS or more)
                 dey
 +               clc
                 adc \2
@@ -2300,8 +2300,8 @@ bit_at          .function tr, tc, j     ; bit j, for the tile in row tr, column 
 four            .function tr, tc        ; four tiles' bits, from column tc
                 .endf bit_at(tr, tc, 0) | bit_at(tr, tc, 1) | bit_at(tr, tc, 2) | bit_at(tr, tc, 3)
 ; They are run-length packed here, to save room in the program file, as only init needs their 1274 bytes (it unpacks
-; them to wall_bits, past the end of the code): a run of 3 to 255 of a byte, or the byte RLE_ESC itself, as RLE_ESC, its
-; length, the byte; other bytes as they are; RLE_ESC, 0 at the end.
+; them to wall_bits, past the end of the code): a run of 3 to 255 of a byte, or the byte RLE_ESC itself, as RLE_ESC,
+; its length, the byte; other bytes as they are; RLE_ESC, 0 at the end.
 RLE_ESC         = $ff
 WALL_LIST       := []
                 .for k := 0, k < 13, k += 1
