@@ -9,15 +9,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
-import { RIDER_SPRITE, assemble, assets } from './game.mjs';
-import { assertPicture, missed, pass, putCar, putOnFoot, quietCity } from './play.mjs';
+import { RIDER_SPRITE, assemble, assets, withProgram } from './game.mjs';
+import { World, assertPicture, missed, pass, putCar, putOnFoot } from './play.mjs';
 import { P, putPerson } from './people-model.mjs';
 import { K } from './pickups-model.mjs';
 
 const game = assemble('riders', { defs: { SPAWN: 0, HONK: 0 } });
 const L = game.labels;
 
-const run = (body) => quietCity(game, body);
+const run = (body) =>
+  withProgram(game.prg, async (vice) => {
+    await vice.runTo(L.ready);
+    const w = new World({ honk: false, traffic: { spawn: false } });
+    await pass(vice, L, w, 0, 'first');
+    await body(vice, w);
+  });
 
 async function hold(vice, w, bits, frames, what) {
   for (let i = 1; i <= frames; i++) await pass(vice, L, w, bits, `${what}, frame ${i}`);

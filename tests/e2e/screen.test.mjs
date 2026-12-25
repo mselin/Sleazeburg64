@@ -12,8 +12,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
-import { assemble } from './game.mjs';
-import { assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar, quietCity } from './play.mjs';
+import { assemble, withProgram } from './game.mjs';
+import { World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { putPerson } from './people-model.mjs';
 
 // No traffic and no Big Honk: nothing but the car and the window.
@@ -21,10 +21,11 @@ const game = assemble('screen', { defs: { SPAWN: 0, HONK: 0 } });
 const L = game.labels;
 const EAST = 5; // the copy for the window moving one character right: (0 + 1) * 3 + 1 + 1
 
-const run = (body) => quietCity(game, body);
-
 test('driving slowly east, the copy for each crossing is made ahead, and the picture is right after it', () =>
-  run(async (vice, w) => {
+  withProgram(game.prg, async (vice) => {
+    await vice.runTo(L.ready);
+    const w = new World({ honk: false, traffic: { spawn: false } });
+    await pass(vice, L, w, 0, 'first');
     // The long street at the top of the city, facing east.
     await putCar(vice, L, w, 200, 24, 0);
     for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `put there, ${i} frames`);
@@ -50,7 +51,10 @@ test('driving slowly east, the copy for each crossing is made ahead, and the pic
   }));
 
 test('whatever is on the screen not shown, and whatever copy is said to be begun, a crossing leaves the picture right', () =>
-  run(async (vice, w) => {
+  withProgram(game.prg, async (vice) => {
+    await vice.runTo(L.ready);
+    const w = new World({ honk: false, traffic: { spawn: false } });
+    await pass(vice, L, w, 0, 'first');
     await putCar(vice, L, w, 200, 24, 0);
     for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `put there, ${i} frames`);
     // Rubbish on the screen not shown, and a copy for the window moving down said to be begun on it, most of
@@ -72,9 +76,11 @@ test('whatever is on the screen not shown, and whatever copy is said to be begun
   }));
 
 test('an interrupt in the middle of a sum in decimal still counts in binary: every sprite is shown, in the same frame', () =>
-  run(async (vice, w) => {
+  withProgram(game.prg, async (vice) => {
+    await vice.runTo(L.ready);
+    const w = new World({ honk: false, traffic: { spawn: false } });
+    await pass(vice, L, w, 0, 'first');
     await putOnFoot(vice, L, w, 200, 24, 0);
-    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `put there, ${i} frames`);
     // More than seven beside the player, so that the multiplexer's interrupt has some to show.
     for (let i = 0; i < 4; i++) await putPerson(vice, L, w.people, i, { x: 150 + 30 * i, y: 8, way: 1, spd: 0, col: 3, wait: 255 });
     for (let i = 0; i < 4; i++) await putTrafficCar(vice, L, w, i, { x: 90 + 60 * i, y: 72 + 8 * i, dir: 0, cruise: 0, wreck: 1 });

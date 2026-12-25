@@ -19,7 +19,7 @@
 import assert from 'node:assert/strict';
 import { Car, direction16 } from './car-model.mjs';
 import {
-  ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assets, camera, pictureMismatches, planned, withProgram,
+  ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assets, camera, pictureMismatches, planned,
 } from './game.mjs';
 import { HAZARD, Traffic, TrafficCar, hazardBitmap, plan } from './traffic-model.mjs';
 import { Honk, readHonk } from './honk-model.mjs';
@@ -851,19 +851,6 @@ async function readLit(vice, L, t) {
   return { dir: [...d], want: b[0], used: b[1], blink: b[2], hooked: at.readUInt16LE(0) === L['police.lit_shade'],
     on: t.cars.map((c, i) => (c.on ? on[i] : 0)) };
 }
-
-/**
- * Run `body(vice, w)` with `game` (game.mjs's assemble) just started and `w` the World as it is then, a pass in: a
- * city with no traffic and no Big Honk, for a build with SPAWN 0 and HONK 0. The first frame after the start can be
- * late, so a test of late frames counts from here.
- */
-export const quietCity = (game, body) =>
-  withProgram(game.prg, async (vice) => {
-    await vice.runTo(game.labels.ready);
-    const w = new World({ honk: false, traffic: { spawn: false } });
-    await pass(vice, game.labels, w, 0, 'first');
-    await body(vice, w);
-  });
 
 // ---------- putting things somewhere ----------
 // In the program and in the model alike.

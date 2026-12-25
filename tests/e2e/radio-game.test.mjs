@@ -21,7 +21,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { JOY, ROOT } from './vice.mjs';
 import { assemble, withProgram } from './game.mjs';
-import { World, pass, putCar, putOnFoot, putTrafficCar, quietCity } from './play.mjs';
+import { World, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { H, putHeat } from './heat-model.mjs';
 import { BOTTOM, PW, Radio, SKIP, VAR_LIST, VARS, compileRadio } from '../../tools/radio.mjs';
 import { parseTune } from '../../tools/tune.mjs';
@@ -165,7 +165,10 @@ test('in the game, while the siren wails voice 1 is the siren\'s; the radio keep
   }));
 
 test('in the game flat out at heat 5, the radio plays from below the city\'s picture as near the bottom interrupt as a frame of it has room for, and is back in the main loop before it; nearer, it holds', () =>
-  quietCity(game, async (vice, w) => {
+  withProgram(game.prg, async (vice) => {
+    await vice.runTo(G.ready);
+    const w = new World({ honk: false, traffic: { spawn: false } });
+    await pass(vice, G, w, 0, 'first');
     await putCar(vice, G, w, 200, 24, 0);
     for (let i = 1; i <= 3; i++) await pass(vice, G, w, 0, `put there, ${i} frames`);
     await putHeat(vice, G, w.heat, { level: 5, points: H.LEVELS[5], cool: 60000 });
