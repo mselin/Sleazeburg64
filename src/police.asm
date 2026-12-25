@@ -1,41 +1,49 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; The police, by the browser game's design (specs/design.md there, "Heat and the police"): the chase, and
-; being busted.
+; The police, by the browser game's design (specs/design.md there, "Heat and the police"): the chase, the officers
+; on foot, being busted or wasted, and coming back from it. The heat itself is in status.asm, and the
+; helicopter in heli.asm.
 ;
-; With heat, the police keep up to min(5, heat) cars chasing, adding one every CHASE_GAP frames (2.2 seconds).
-; They are traffic cars (traffic.asm) marked in `cop`: white, at the fastest a traffic car goes (COP_CRUISE,
-; 100 pixels a second, where the design's police car does 188: a traffic car's speed is a byte), appearing
-; where traffic does. While there is heat no other traffic appears: on the C64 the traffic's few places are
-; the police's. At a crossing a police car takes the way that closes the longer of its gaps to the player,
-; across or down, else the other, else straight on, else the first way it can; with no heat it drives as
-; traffic does.
+; The idea is that the police are made of what drives and walks already. A police car is a traffic car (traffic.asm)
+; with a mark in `cop` (it chases) or `patrol` (it drives as traffic does, and watches); an officer is a passer-by
+; (people.asm) with a mark of their own there; an officer's bullet is one of the gun's (gun.asm). So the traffic
+; moves the police cars, and asks here only whether a car may appear, what it is, and which way it goes at a
+; crossing. The rest is distances: every frame, `watch` looks at who is near the player and what follows from it.
+; Distances are taken either way, across and down each on its own: a square, not a circle, as everywhere here.
 ;
-; The police around: a police car within NOTICE pixels of the player either way. Then, with heat, the siren:
-; the border flashes red and blue, changing every SIREN_TIME frames; and the heat does not cool
-; (status.update). The design's distance is 150 / ZOOM in the city at its scale; the C64's city is drawn a
-; pixel to a pixel, as at ZOOM 1.
+; To read it, start at `watch`, called once a frame, which calls most of the others in turn, and then `go_down`,
+; where a chase ends. The parts, each with its own numbers at its top:
 ;
-; Busted: with heat, in a car slower than SLOW (12 pixels a second) either way with a police car within BOXED
-; pixels either way (not a wreck), for BUSTED_AFTER frames on end. Then the police cars go; so do the heat, the
-; ammo, the knife and the fine (the design's "civil asset forfeiture"): by the heat at the arrest, $100 at heat 0
-; or 1, $250, $500, $750, $1000 at heat 5 (mselin/gta-c64#144); the car is left where it is, as when the player
-; gets out; and the player is on foot at the police station, the window there. The design ends the game when
-; the player is busted with less than the fine; with no game over yet, here the fine takes all the money and
-; they come back as ever.
-; The message cannot say how much was taken: the panel's messages are fixed.
-; The sound (wailing), with the siren: the SID's first voice, a square wave, the low note for NOTE frames, the
-; high one for NOTE, then a frame of nothing, over and over; quiet the moment the siren stops (quiet). `tone`
-; says what it plays, for the tests: the SID's registers cannot be read back.
+;   The chase                  allowed, new_car, chasing: what the traffic asks
+;   Once a frame               watch, and whether a car is near: hear, within
+;   What is remembered         and init, at start
+;   The siren's sound          wailing, siren_off
+;   Ramming                    shove
+;   Boxed in                   boxed_in; car_slow and close, which others use too
+;   A stolen police car        cruiser
+;   The gates                  respond, gate_join and on: the way to the code under the I/O area
+;   Lights and siren           lit_switch, hush, own_switch, take_cop, left_car: whose are on
+;   Officers on foot           get_out, seat_officer, on_foot, may_shoot, shoot_io
+;   The radio                  unit, backup, officer_down
+;   On the pavement            pave_look, pave_io
+;   The paint shop             paint_look, paint_io
+;   On patrol                  patrols, join_io
+;   The player hurt            hits, harm, cop_bullet
+;   Going down                 busted, wasted, go_down, and the pause: downed
+;   Coming back                back_io, jail_io, put_at
+;   What going down takes      down_io, calm
+;   A new game                 fresh_city
+;   A police car taken         jack_heat: the heat for it
+;   The banner                 make_banner, over the pause
+;   The light bar              lit_shade, make_lit, lit_make: how the lights are shown
 ;
-; A stolen police car (cruiser): the player at the wheel of a police car (foot.take sets `stolen`, foot.out_here
-; clears it and leaves the car a police car still), with heat 1 and the police around: heat 2, from its start.
+; Called from elsewhere, besides those the traffic asks: hits (foot.asm, once a frame on foot), cop_bullet (gun.asm),
+; officer_down (people.asm), take_cop, left_car and jack_heat (foot.asm, a car taken and left), quiet (pickups.asm),
+; make_banner (jobs.asm), fresh_city (main.asm), and io_open and io_close, the two halves of every io_gate.
 ;
-; Officers on foot (get_out, on_foot): a police car slower than CAR_STILL and the player slower than STILL (or
-; on foot), within OUT_NEAR of each other either way, and an officer gets out BESIDE pixels to its side, up to
-; OFFICERS, in a passer-by's place (people.asm); the car is left empty, a wreck that keeps its cop mark. Within
-; FOOT_NOTICE, an officer who is not down is the police around; within ARREST of the player on foot, they arrest
-; them; within AT_WINDOW of the player's car going slower than WINDOW_SLOW, for WINDOW_AFTER frames on end, so
-; do they. (Distances either way, as squares, as everywhere here.)
+; Memory decided some of the order: code stands in the file as it stands in memory within each .section, and the
+; pieces are where there was room. So down_io, what going down takes, comes after coming back; hush, the siren's
+; border, is among the lights; and the light bar is last. What happens seldom runs under the I/O area, behind a
+; gate; what the police's own gate leads to is named _io (but for seat_officer). Nothing there may touch a chip.
 ;
 ; In a frame that works out colour memory (`busy`, main.asm), the police cars' own checks wait for the next
 ; frame, which never is one (#247): each car's switch for its lights and siren (lit_switch), an officer getting
@@ -44,72 +52,26 @@
 ; for backup and the lights' blink go on. At heat 5 with five or six police cars near, they take 30-50 lines,
 ; and that frame has no room for them.
 ;
+; Where the C64 differs from the browser game:
+;   - a police car chases at 100 pixels a second, where the design's does 188: a traffic car's speed is a byte;
+;   - while there is heat no other traffic appears: the traffic's few places are the police's;
+;   - the police are near within 150 pixels. The design's distance is 150 / ZOOM in the city at its scale; the
+;     C64's city is drawn a pixel to a pixel, as at ZOOM 1;
+;   - police cars keep to their lanes, when ramming too, and turn only at crossings;
+;   - the message for being busted cannot say how much was taken: the panel's messages are fixed;
+;   - the radio names no districts, as the C64's city has none, and backup is not the nearest cars.
+;
 ; tests/e2e/traffic-model.mjs and play.mjs do the same in JavaScript, and the tests hold the two to each other.
 
 police          .block
 
+; ---------- the chase ----------
+; With heat, the police keep up to as many cars chasing as the heat's level, 1 to 5, adding one every CHASE_GAP
+; frames. They appear where traffic does, and at a crossing they take the way that brings them nearer.
 CHASE_GAP       = 110                   ; frames between police cars (2.2 seconds)
-COP_CRUISE      = 255                   ; their cruising speed, in the traffic's 1/128 pixel a frame
-NOTICE          = 150                   ; the police around: this many pixels either way
-RAM_HEAT        = 3                     ; ramming (shove): from this heat, with the player at the wheel
-RAM_AHEAD       = 36                    ; the player's car this far in front of a police car: it charges
-RAM_REACH       = 18                    ; this far: it knocks it
-RAM_SIDE        = 9                     ; at most this far to its side
-KNOCK           = 176                   ; the knock, 1/256 pixel a frame: under traffic.HARD, so it wrecks nothing
+COP_CRUISE      = 255                   ; their cruising speed, in the traffic's 1/128 pixel a frame: the fastest
+                                        ; a traffic car goes
 ON_PATROL       = 18                    ; a car in traffic is on patrol 18 times in 256 (the design's 7 %)
-PATROL_NOTICE   = 127                   ; a patrol car notices the player this near either way (the design's 130)
-SIREN_TIME      = 25                    ; frames each colour of the siren (half a second)
-WAIL_TIME       = 35                    ; the siren's sound: a wail every 0.7 seconds ...
-NOTE            = 17                    ; ... of two notes this long (the design's 0.33 seconds) ...
-LOW_NOTE        = 620 * 16777216 / 985248       ; ... 620 Hz then 830 Hz, in the SID's units (PAL)
-HIGH_NOTE       = 830 * 16777216 / 985248
-PULSE           = $40                   ; a square wave (pulse, half and half), the gate bit 0 or 1
-SLOW            = 61                    ; busted: slower than this, in 1/256 pixel a frame (12 pixels a second) ...
-BOXED           = 24                    ; ... with a police car this near either way ...
-BUSTED_AFTER    = 100                   ; ... for this many frames (2 seconds)
-OUT_NEAR        = 36                    ; an officer gets out: a police car this near the player either way ...
-CAR_STILL       = 77                    ; ... going slower than this (30 pixels a second, in the traffic's units) ...
-STILL           = 154                   ; ... and the player too, in 1/256 pixel a frame (or on foot)
-OFFICERS        = 4                     ; at most this many on foot
-BESIDE            = 12                    ; where: this far to the car's side (the design's, beside a door)
-FOOT_NOTICE     = 120                   ; an officer this near either way is the police around
-BACKUP_CARS     = 2                     ; backup: an officer on foot calls this many police cars ...
-RADIO_WAIT      = 750                   ; ... and none calls again for this many frames (15 seconds)
-ARREST          = 7                     ; an officer this near either way arrests the player on foot ...
-AT_WINDOW       = 13                    ; ... or this near the player's car ...
-WINDOW_SLOW     = 113                   ; ... going slower than this (22 pixels a second) ...
-WINDOW_AFTER    = 35                    ; ... for this many frames on end (0.7 seconds)
-HURT_FAST       = 115                   ; a car going faster than this (45 pixels a second, the traffic's units) ...
-HURT_LONG       = 12                    ; ... with its body this near the player's middle on foot, along it ...
-HURT_SHORT      = 7                     ; ... and across (its length and width and their shoulders) hurts them,
-HURT_WAIT       = 20                    ; ... and nothing more does for this many frames (0.4 seconds)
-HOSPITAL_X      = (1 * 12 + 7) * 16     ; the hospital: where the browser game has it (its HOSP)
-HOSPITAL_Y      = (1 * 12 + 2) * 16 + 8
-BILL            = $0500                 ; the most the hospital bills, in binary-coded decimal
-SHOOT_HEAT      = 3                     ; officers shoot from this heat ...
-SHOOT_RANGE     = 95                    ; ... at the player this near either way ...
-AIM_MIN         = 55                    ; ... every 55 to 86 frames (the design's 1.1 to 1.7 seconds) ...
-PAVE_FAST       = 77                    ; driving faster than this either way (15 pixels a second) on a pavement or
-PAVE_AGAIN      = 150                   ; a plaza where the police see it is a crime, at most every 3 seconds
-PAINT_X         = (1 * 12 + 7) * 16     ; the paint shop, PAINT & PRAY: where the browser game has it (its PAINT)
-PAINT_Y         = (6 * 12 + 2) * 16 + 8
-PAINT_NEAR      = 16                    ; driving this near it either way with heat ...
-PAINT_COST      = $0200                 ; ... costs $200 (binary-coded decimal) ...
-PAINT_AGAIN     = 200                   ; ... at most every 4 seconds
-DOWN_TIME       = 160                   ; busted or wasted: the pause, frames (the design's 3.2 seconds)
-BAND            = 9                     ; the banner: its rows of the screen, from this one ...
-BAND_ROWS       = 5                     ; ... this many: the title's sprites over the first two
-TITLE_Y         = 50 + BAND * 8 + 1     ; their top (as sprite registers have it)
-R_BUSTED        = 0                     ; the reasons under the banner's title, by what happened
-R_BOXED         = 1
-R_JAIL          = 2                     ; (the jail ending's lines: down_kind 2 too, down_io)
-R_CAR           = 3
-R_SHOT          = 4
-R_WINDOW        = 5
-SHOT_HURT       = 11                    ; ... and a shot that hits takes this much health
-STATION_X       = (6 * 12 + 7) * 16     ; the police station: where the browser game has it (its COPS)
-STATION_Y       = (2 * 12 + 2) * 16 + 8
-
 
                 .section police_high
 ; traffic.try_spawn, before anything else: C set if a car may appear. With no heat, any car; with heat, only a
@@ -166,7 +128,9 @@ painted_white   lda #WHITE
                 rts
 
 ; traffic.enter, at a crossing, the ways it can go worked out (traffic.ways, traffic.cnt): for car Y, a police
-; car with heat about, C set and A = the way to take; else C clear. Y kept.
+; car with heat about, C set and A = the way to take; else C clear, and it drives as traffic does. It takes the
+; way that closes the longer of its gaps to the player, across or down, else the other, else straight on, else
+; the first way it can. Y kept.
 chasing         lda cop,y
                 beq not_chasing
                 lda status.heat
@@ -241,8 +205,19 @@ negate          sec
                 sta dxh,x
                 rts
 
-; Once a frame, after the traffic has moved: the wait for the next police car, whether one is around, and the
-; siren.
+; ---------- once a frame ----------
+; What the police see and do. The police are around (`around`) when a police car that chases, and is not a wreck,
+; is within NOTICE pixels of the player either way, or an officer who is not down within FOOT_NOTICE. Then, with
+; heat, the siren is on, the border flashes red and blue, and the heat does not cool (status.update).
+NOTICE          = 150                   ; the police around: this many pixels either way
+SIREN_TIME      = 25                    ; frames each colour of the border (half a second)
+
+; Once a frame (main_loop), after the traffic has moved and before the status panel cools the heat: the wait for
+; the next police car, then all that the police do, then the siren. With no heat there is little to do: only a
+; patrol car near matters, to a player in a stolen police car or on the pavement (car.ground is the last the car
+; was on). No register is kept.
+; `hook` ends the frames with no heat. It is an rts, which heli.asm turns into a jmp to heli.about while the
+; helicopter is about (heli.arrive, heli.gone).
 watch           lda chase_wait
                 beq +
                 dec chase_wait
@@ -260,7 +235,7 @@ watch           lda chase_wait
                 lda stolen              ; (and in a police car, its switch: own_alone)
                 beq hook
                 jsr own_alone
-hook            rts                     ; (or, while the helicopter is about, a jmp to it: heli.arrive, heli.gone)
+hook            rts                     ; (or jmp heli.about)
                 .word heli.about
 with_heat       jsr lit_switch          ; (each police car's lights and siren switch; `around` afresh)
                 jsr make_lit            ; (the lights, before traffic.show)
@@ -326,17 +301,6 @@ flashing        dec siren
                 sta VIC_BORDER
                 jmp wailing             ; and the sound
 quiet           jmp siren_off           ; (where there is room)
-                .section radio_code     ; (main.asm)
-siren_off       jsr hush
-                lda tone                ; only as the siren stops, the gate off (silent): while it is quiet, voice 1
-                beq +                   ; is the car radio's
-                lda #PULSE
-                sta SID + 4
-+               lda #0
-                sta wail
-                sta tone
-                rts
-                .send
 ; lit_switch: within, for a car answering a radio call (lit_x bit 7: respond) the difference halved first, so
 ; that it is heard from twice as far (the design's "Heard coming"): from 2 * NOTICE one way, 2 * NOTICE + 1 the
 ; other (the halving rounds down). X kept.
@@ -368,7 +332,7 @@ far             sec
                 rts
 siren_colours   .byte RED, BLUE
 
-
+; ---------- what is remembered ----------
 cop             .fill SLOTS, 0          ; 1: this place in the traffic's tables is a police car
 chase_wait      .byte 0                 ; frames before another police car can appear
 around          .byte 0                 ; 1: a police car within NOTICE of the player, this frame
@@ -383,9 +347,226 @@ stolen          .byte 0                 ; 1: the player's car is a police car (f
 boxed_for       .byte 0                 ; frames boxed in (here: watch clears it in any build)
 window_for      .byte 0                 ; frames with an officer at the window
                 .send
+                .section tile_room1
+; (here for room: the police's sections are full)
+pave_wait       .byte 0                 ; frames before driving on the pavement is a crime again
+roll            .byte 0                 ; new_car: the cruising speed
+wail            .byte 0                 ; frames into the siren's wail
+tone            .byte 0                 ; what the siren's voice plays: 0 nothing, 1 the low note, 2 the high
+                .send
+
+                .section boot           ; (runs once: main.asm)
+; At start (boot, once what runs from higher up is there; nothing here is in the screens video.init clears):
+; no police, and none due yet; and the siren's voice, the SID's first, set up but for its pitch and gate.
+init            lda #15                 ; full volume, a square wave, at full sustain from the first moment
+                sta SID + $18           ; sustain from the first moment
+                lda #8
+                sta SID + 3
+                lda #$f0
+                sta SID + 6
+                ldx #SLOTS - 1
+                lda #0
+                sta SID + 2
+                sta SID + 5
+-               sta cop,x
+                dex
+                bpl -
+                sta chase_wait
+                sta around
+                sta siren
+                sta flash
+                sta lit_used
+                sta lit_blink
+                lda #$ff                ; (no lit car's frame wanted)
+                sta lit_want
+                rts
+                .send
+
+; ---------- the siren's sound ----------
+; With the siren on, the SID's first voice wails: a square wave, the low note for NOTE frames, the high one for
+; NOTE, then a frame of nothing, over and over. It is quiet the moment the siren stops. `tone` says what it plays,
+; for the tests, as the SID's registers cannot be read back, and for the car radio, which has the voice while the
+; siren does not (radio-player.asm).
+WAIL_TIME       = 35                    ; a wail every 0.7 seconds ...
+NOTE            = 17                    ; ... of two notes this long (the design's 0.33 seconds) ...
+LOW_NOTE        = 620 * 16777216 / 985248       ; ... 620 Hz then 830 Hz, in the SID's units (PAL)
+HIGH_NOTE       = 830 * 16777216 / 985248
+PULSE           = $40                   ; a square wave (pulse, half and half), the gate bit 0 or 1
+
+                .section gap_code       ; (where there is room: waiting.asm)
+; A frame of it (watch, with the siren on; own_alone), from the low note when it starts.
+wailing         ldx wail
+                inx
+                cpx #WAIL_TIME
+                bcc +
+                ldx #0
++               stx wail
+                ldy #0                  ; the tone
+                cpx #2 * NOTE
+                bcs +
+                iny
+                cpx #NOTE
+                bcc +
+                iny
++               sty tone
+                lda note_lo,y
+                sta SID
+                lda note_hi,y
+                sta SID + 1
+                lda gate,y
+                sta SID + 4
+                rts
+note_lo         .byte 0, <LOW_NOTE, <HIGH_NOTE
+note_hi         .byte 0, >LOW_NOTE, >HIGH_NOTE
+gate            .byte PULSE, PULSE | 1, PULSE | 1
+                .send
+
+                .section radio_code     ; (where there is room: main.asm)
+; The siren stops, or stays off (quiet): the border black, and the voice's gate off, but only once, as it stops:
+; while the siren is quiet, voice 1 is the car radio's.
+siren_off       jsr hush
+                lda tone
+                beq +
+                lda #PULSE
+                sta SID + 4
++               lda #0
+                sta wail
+                sta tone
+                rts
+                .send
+
+; ---------- ramming ----------
+; From RAM_HEAT, with the player at the wheel, a police car right behind them charges (the design's "Ramming, from
+; heat 3").
+RAM_HEAT        = 3                     ; from this heat
+RAM_AHEAD       = 36                    ; the player's car this far in front of a police car: it charges
+RAM_REACH       = 18                    ; this far: it knocks it
+RAM_SIDE        = 9                     ; at most this far to its side
+KNOCK           = 176                   ; the knock, 1/256 pixel a frame: under traffic.HARD, so it wrecks nothing
+
+                .section extra_late     ; (waiting past HIGH_CODE: waiting.asm)
+; watch, for police car X, chasing: with the player's car's middle up to RAM_AHEAD pixels in front of it and at
+; most RAM_SIDE to its side, it charges (it does not slow for them: traffic.look sets blocked, cleared here after
+; it); within RAM_REACH, it knocks the player's car, KNOCK faster its way, and stops dead, to charge again.
+; The traffic is lane-bound: the police car keeps to its lane, and drives through a car between them. X kept.
+shove_out       rts
+shove           lda patrol,x            ; (a car on patrol does not)
+                bne shove_out
+                lda status.heat
+                cmp #RAM_HEAT
+                bcc shove_out
+                lda foot.on
+                bne shove_out
+                sec                     ; from the police car to the player, across and down
+                lda traffic.pl + SLOTS
+                sbc traffic.pl,x
+                sta rd
+                lda traffic.ph + SLOTS
+                sbc traffic.ph,x
+                sta rd + 1
+                sec
+                lda traffic.pl + SLOTS + N1
+                sbc traffic.pl + N1,x
+                sta rd + 2
+                lda traffic.ph + SLOTS + N1
+                sbc traffic.ph + N1,x
+                sta rd + 3
+                lda traffic.dir,x       ; rm: $ff going back (west or north), else 0
+                and #2
+                beq +
+                lda #$ff
++               sta rm
+                lda traffic.dir,x       ; across its way, rd,y (0 across, 2 down): at most RAM_SIDE
+                and #1
+                eor #1
+                asl
+                tay
+                lda #RAM_SIDE
+                jsr rd_near
+                bcc no_shove
+                tya                     ; along it: in front, up to RAM_AHEAD
+                eor #2
+                tay
+                lda #RAM_AHEAD
+                jsr rd_near
+                bcc no_shove
+                lda rd,y
+                eor rm                  ; (in front: 0-36 forward, or -1 to -36 back, turned round 0-35)
+                bmi no_shove
+                lda #0                  ; it charges
+                sta traffic.blocked,x
+                lda rd,y
+                eor rm
+                cmp #RAM_REACH
+                bcs no_shove
+                lda #0                  ; and knocks them: it stops dead, and the player's car goes KNOCK faster
+                sta traffic.sp,x        ; its way, along it (car.vel_x, then vel_y; going back, -KNOCK - 1)
+                clc
+                lda #<KNOCK
+                eor rm
+                adc car.vel_x,y
+                sta car.vel_x,y
+                lda #>KNOCK
+                eor rm
+                adc car.vel_x + 1,y
+                sta car.vel_x + 1,y
+no_shove        rts
+; C set if rd,y (two bytes) is within A either way. Keeps X and Y.
+rd_near         sta rk
+                clc
+                adc rd,y
+                sta rk + 1
+                lda rd + 1,y
+                adc #0
+                bne +
+                lda rk
+                asl
+                cmp rk + 1
+                rts
++               clc
+                rts
+                .send
+
+; Scratch. shove's variables are written before they are read, so they take no room in the program file: they are
+; in the room left at the ends of places copied there at start (waiting.asm). Others share the bytes, as none of
+; them runs while another is using them: chasing's and shoot_io's gaps (negate), make_banner's and backup's are
+; rd's, and on_foot's are rk's.
+                .virtual stack_end
+rd              .fill 4                 ; shove: from the police car to the player's car, across and down
+                .endv
+                .cerror stack_end + 4 > $0200 - STACK_KEPT, "shove's rd reaches the stack"
+dxl             = rd                    ; chasing, shoot_io: from the car or the officer to the player, across
+dxh             = rd + 1
+dyl             = rd + 2                ; ... and down
+dyh             = rd + 3
+column          = rd                    ; make_banner: the title's column
+columns         = rd + 1                ; ... how many
+shifts          = rd + 2                ; ... the bits it shifts in a row
+glyph_bits      = rd + 3                ; ... and a row of the glyph
+b_left          = rd                    ; backup: how many cars are still to send
+                .virtual panel_end
+rk              .fill 2                 ; rd_near: how near, and the sum (shove's, which is done before on_foot)
+slow_car        = rk                    ; on_foot: 1 if the player's car is slow enough to be arrested in
+windowed        = rk + 1                ; ... and 1 with an officer at its window this frame
+first           .byte ?                 ; chasing, shoot_io: the ways that close the gaps, the longer's first
+second          .byte ?
+bullet          .byte ?                 ; shoot_io: the gun's bullet
+                .endv
+                .cerror panel_end + 5 > PANEL_CLEAR, "rd_near's rk, first, second and bullet are where video.init clears"
+                .virtual gap_end
+rm              .fill 1                 ; shove: $ff for a police car going back, else 0
+                .endv
+                .cerror gap_end + 1 > video.COLOUR_11, "shove's rm is in the first colour routine"
+
+; ---------- boxed in ----------
+; In a car going slower than SLOW either way, with a police car that is not a wreck within BOXED pixels either way,
+; for BUSTED_AFTER frames on end, the player is busted.
+SLOW            = 61                    ; slower than this, in 1/256 pixel a frame (12 pixels a second) ...
+BOXED           = 24                    ; ... with a police car this near either way ...
+BUSTED_AFTER    = 100                   ; ... for this many frames (2 seconds)
 
                 .section panel_code     ; (where there is room: waiting.asm)
-; Once a frame with heat (watch): boxed in, slow, by a police car, BUSTED_AFTER frames on end, the player is busted.
+; Once a frame with heat (watch).
 boxed_in        lda foot.on             ; in a car ...
                 bne not_boxed
                 lda #SLOW               ; ... slow either way ...
@@ -476,146 +657,50 @@ close           tax
 
 reach           .byte 0                 ; close: how near
 span            .byte 0
-how_slow            .byte 0                 ; slower: how slow
+how_slow        .byte 0                 ; slower: how slow
                 .send
 
-                .section low_more       ; (where there is room: main.asm)
-space_down      .byte 0                 ; own_switch: $10 if Space was down last time (here for room)
-lit_now         .byte 0                 ; lit_switch: 1 if switched on this frame
-lit_x           .byte 0                 ; lit_switch: the car looked at's switch (bit 7, answering a call: hear)
-                .send
-
-                .section stack_code     ; (where there is room: waiting.asm)
-; In watch, with heat: the officers on foot who are not down. One within FOOT_NOTICE is the police around; one
-; within ARREST of the player on foot arrests them; one within AT_WINDOW of the player's car going slower than
-; WINDOW_SLOW, for WINDOW_AFTER frames on end, however many, arrests them too.
-on_foot         ldy #0                  ; (1: the car is slow enough)
-                lda foot.on
+; ---------- a stolen police car ----------
+; The player's car is a stolen police car (`stolen`) from when they take it (take_cop) till they get out
+; (foot.out_here). Driving it where the police are around, or a patrol car is near, puts the heat at 2 if it was
+; below.
+                .section tile_room5     ; (room for a police car's frame at $0800: COP_FRAMES)
+; Once a frame with heat, or in a stolen police car (watch; with heat, after boxed_in). It is no crime, so the
+; heat goes straight to level 2's start, and the panel says the police know the car. Again whenever that holds; but
+; not in the frame that goes down (paused), busted or wasted with the car still the player's: the heat stays gone.
+cruiser         lda paused
                 bne +
-                lda #WINDOW_SLOW
-                jsr car_slow
-                bcs +
-                iny
-+               sty slow_car
-                lda #0
-                sta windowed
-                ldx #CROWD - 1
-each_officer    stx looked
-                lda people.on,x
-                beq next_officer
-                lda people.officer,x
-                beq next_officer
-                lda people.down,x
-                bne next_officer
-                lda aim,x               ; (the time to their next shot)
+                lda stolen
                 beq +
-                dec aim,x
-+               lda #FOOT_NOTICE
-                jsr officer_near
-                bcs next_officer
-                jsr backup              ; (the police are around)
-                jsr may_shoot
-                lda foot.on
-                beq at_car
-                lda #ARREST
-                jsr officer_near
-                bcs next_officer
-                lda #R_BUSTED
-                jmp busted
-at_car          lda slow_car
-                beq next_officer
-                lda #AT_WINDOW
-                jsr officer_near
-                bcs next_officer
-                lda #1
-                sta windowed
-next_officer    ldx looked
-                dex
-                bpl each_officer
-                lda windowed
-                bne +
-                sta window_for
-                rts
-+               inc window_for
-                lda window_for
-                cmp #WINDOW_AFTER
-                bcc +
-                lda #R_WINDOW
-                jmp busted
-+               rts
-                .send
-
-                .section boot           ; (runs once: main.asm)
-; At start (boot, once what runs from higher up is there; nothing here is in the screens video.init clears):
-; no police, and none due yet.
-init            lda #15                 ; the siren's voice (the first): full volume, a square wave, at full
-                sta SID + $18           ; sustain from the first moment
-                lda #8
-                sta SID + 3
-                lda #$f0
-                sta SID + 6
-                ldx #SLOTS - 1
-                lda #0
-                sta SID + 2
-                sta SID + 5
--               sta cop,x
-                dex
-                bpl -
-                sta chase_wait
-                sta around
-                sta siren
-                sta flash
-                sta lit_used
-                sta lit_blink
-                lda #$ff                ; (no lit car's frame wanted)
-                sta lit_want
-                rts
-
-                .send
-
-                .section tile_room6     ; (where there is room: main.asm)
-; Once a frame with heat (watch): at the wheel within PAINT_NEAR of the paint shop, no sooner than PAINT_AGAIN
-; frames after the last time, the paint shop (paint_io).
-paint_look      lda paint_wait
+                lda around
+                ora patrol_near
                 beq +
-                dec paint_wait
-                rts
-+               lda foot.on
-                bne +
-                lda #PAINT_NEAR
-                sta reach
-                sec
-                lda player_at
-                sbc #<PAINT_X
-                tay
-                lda player_at + 1
-                sbc #>PAINT_X
-                jsr close
+                lda status.heat
+                cmp #2
                 bcs +
                 sec
-                lda player_at + 2
-                sbc #<PAINT_Y
-                tay
-                lda player_at + 3
-                sbc #>PAINT_Y
-                jsr close
-                bcs +
-                jmp gate_paint
+                lda status.level_lo + 2
+                sbc status.points
+.if C128 != 0
+                jsr add_flat            ; (Sleazeburg128: no crime, so no camera's boost)
+.else
+                jsr status.add_heat
+.endif
+                ldx #status.MSG_CRUISER
+                jmp status.say
 +               rts
-paint_wait      .byte 0                 ; frames before the paint shop can be used again
                 .send
-                .section tile_room4
-paint_heli      jsr paint_look
-                jmp heli.update
+.if C128 != 0
+; A top-up to a level (officer_down's, cruiser's): flat, with no camera's boost (status.asm's boost).
+                .section radio_data     ; (where there is room: main.asm)
+add_flat        inc status.cam_flat
+                jmp status.add_heat
                 .send
-                .section tile_room1
-; (here for room: the police's sections are full)
-pave_wait       .byte 0                 ; frames before driving on the pavement is a crime again
-roll            .byte 0                 ; new_car: the cruising speed
-wail            .byte 0                 ; frames into the siren's wail
-tone            .byte 0                 ; what the siren's voice plays: 0 nothing, 1 the low note, 2 the high
-                .send
+.endif
 
+; ---------- the gates ----------
+; What runs from under the I/O area (main.asm, IO_CODE) is reached through a gate, which has all RAM in while it
+; runs, with interrupts off. The police have one gate for all their own, with X for which.
                 .section police_extra   ; (where there is room: waiting.asm)
 ; Police car X (looked), with an officer at the wheel, sent by a radio call (backup, officer_down): one on patrol
 ; answers it, its lights and siren on at once and marked as answering (lit_on bit 7: heard from twice as far,
@@ -625,8 +710,8 @@ respond         lda patrol,x
                 beq gate_join
                 lda #$81
                 sta lit_on,x
-; The gates to what runs from under the I/O area (main.asm's io_gate, but one for them all): X = which, for
-; io_jump. Flags kept as the io_gate's are but for N, V and Z (no caller reads them).
+; The gates (main.asm's io_gate, but one for them all): X = which, for io_jump. Flags kept
+; as the io_gate's are but for N, V and Z (no caller reads them).
 gate_join       ldx #0
                 .byte $2c               ; (bit: skips the next ldx)
 gate_shoot      ldx #1
@@ -644,128 +729,57 @@ gate_officer    ldx #6
                 jsr io_open
                 jsr io_jump
                 jmp io_close
-
                 .send
-                .section extra_late     ; (waiting past HIGH_CODE: waiting.asm)
-; Ramming (the design's "Ramming, from heat 3"; watch, for police car X, chasing): from RAM_HEAT, with the
-; player at the wheel and their car's middle up to RAM_AHEAD pixels in front of the police car and at most
-; RAM_SIDE to its side, it charges (it does not slow for them: traffic.look sets blocked, cleared here after it);
-; within RAM_REACH, it knocks the player's car, KNOCK faster its way, and stops dead, to charge again.
-; The traffic is lane-bound: the police car keeps to its lane, and drives through a car between them.
-shove_out       rts
-shove           lda patrol,x            ; (a car on patrol does not)
-                bne shove_out
-                lda status.heat
-                cmp #RAM_HEAT
-                bcc shove_out
-                lda foot.on
-                bne shove_out
-                sec                     ; from the police car to the player, across and down
-                lda traffic.pl + SLOTS
-                sbc traffic.pl,x
-                sta rd
-                lda traffic.ph + SLOTS
-                sbc traffic.ph,x
-                sta rd + 1
-                sec
-                lda traffic.pl + SLOTS + N1
-                sbc traffic.pl + N1,x
-                sta rd + 2
-                lda traffic.ph + SLOTS + N1
-                sbc traffic.ph + N1,x
-                sta rd + 3
-                lda traffic.dir,x       ; rm: $ff going back (west or north), else 0
-                and #2
-                beq +
-                lda #$ff
-+               sta rm
-                lda traffic.dir,x       ; across its way, rd,y (0 across, 2 down): at most RAM_SIDE
-                and #1
-                eor #1
-                asl
-                tay
-                lda #RAM_SIDE
-                jsr rd_near
-                bcc no_shove
-                tya                     ; along it: in front, up to RAM_AHEAD
-                eor #2
-                tay
-                lda #RAM_AHEAD
-                jsr rd_near
-                bcc no_shove
-                lda rd,y
-                eor rm                  ; (in front: 0-36 forward, or -1 to -36 back, turned round 0-35)
-                bmi no_shove
-                lda #0                  ; it charges
-                sta traffic.blocked,x
-                lda rd,y
-                eor rm
-                cmp #RAM_REACH
-                bcs no_shove
-                lda #0                  ; and knocks them: it stops dead, and the player's car goes KNOCK faster
-                sta traffic.sp,x        ; its way, along it (car.vel_x, then vel_y; going back, -KNOCK - 1)
-                clc
-                lda #<KNOCK
-                eor rm
-                adc car.vel_x,y
-                sta car.vel_x,y
-                lda #>KNOCK
-                eor rm
-                adc car.vel_x + 1,y
-                sta car.vel_x + 1,y
-no_shove        rts
-; C set if rd,y (two bytes) is within A either way. Keeps X and Y.
-rd_near         sta rk
-                clc
-                adc rd,y
-                sta rk + 1
-                lda rd + 1,y
-                adc #0
-                bne +
-                lda rk
-                asl
-                cmp rk + 1
+                .section io_more        ; (under the I/O area too: main.asm)
+; On to target X of io_targets, with all RAM in (gate_join and on): its address less one is pushed, for rts.
+io_jump         lda io_hi,x
+                pha
+                lda io_lo,x
+                pha
                 rts
-+               clc
+io_targets      = (join_io, shoot_io, pave_io, paint_io, down_io, back_io, seat_officer)
+io_lo           .byte <(io_targets - 1)
+io_hi           .byte >(io_targets - 1)
+                .send
+
+; The two halves of every gate but the fast one (io_gate, main.asm): the caller has pushed the flags.
+io_open_code    .segment                ; (a macro whose labels are police's own)
+io_open         sei
+                #all_ram
                 rts
-; Its variables, written before they are read, in the room left at the ends of places copied there at start
-; (waiting.asm): nothing in the program file.
-; rd's bytes are others' too, as none of them runs while another is using them: chasing's and shoot_io's
-; gaps (negate), make_banner's and backup's variables.
-                .virtual stack_end
-rd              .fill 4                 ; shove: from the police car to the player's car, across and down
-                .endv
-                .cerror stack_end + 4 > $0200 - STACK_KEPT, "shove's rd reaches the stack"
-dxl             = rd                    ; chasing, shoot_io: from the car or the officer to the player, across
-dxh             = rd + 1
-dyl             = rd + 2                ; ... and down
-dyh             = rd + 3
-column          = rd                    ; make_banner: the title's column
-columns         = rd + 1                ; ... how many
-shifts          = rd + 2                ; ... the bits it shifts in a row
-glyph_bits      = rd + 3                ; ... and a row of the glyph
-b_left          = rd                    ; backup: how many cars are still to send
-                .virtual panel_end
-rk              .fill 2                 ; rd_near: how near, and the sum (shove's, which is done before on_foot)
-slow_car        = rk                    ; on_foot: 1 if the player's car is slow enough to be arrested in
-windowed        = rk + 1                ; ... and 1 with an officer at its window this frame
-first           .byte ?                 ; chasing, shoot_io: the ways that close the gaps, the longer's first
-second          .byte ?
-bullet          .byte ?                 ; shoot_io: the gun's bullet
-                .endv
-                .cerror panel_end + 5 > PANEL_CLEAR, "rd_near's rk, first, second and bullet are where video.init clears"
-                .virtual gap_end
-rm              .fill 1                 ; shove: $ff for a police car going back, else 0
-                .endv
-                .cerror gap_end + 1 > video.COLOUR_11, "shove's rm is in the first colour routine"
+                .endm
+.if C128 != 0
+                .section radio_code     ; (where there is room: main.asm)
+                #io_open_code
+                .send
+.else
+                .section tile_room2     ; (where there is room: main.asm; low_code has none in the autopilot build)
+                #io_open_code
+                .send
+.endif
+                .section low_code
+io_close        #io_in
+                plp
+                rts
+                .send
+
+; ---------- lights and siren ----------
+; Whose lights and siren are on (the design's "Lights and siren"): each police car has a switch, lit_on, that the
+; police turn, and the police car the player drives has one of its own, mine_on, that Space turns. How the lights
+; are shown is the light bar's, at the end of the file.
+                .section low_more       ; (where there is room: main.asm)
+space_down      .byte 0                 ; own_switch: $10 if Space was down last time (here for room)
+lit_now         .byte 0                 ; lit_switch: 1 if switched on this frame
+lit_x           .byte 0                 ; lit_switch: the car looked at's switch (bit 7, answering a call: hear)
                 .send
                 .section police_extra
-; Once a frame with heat (watch): each police car's switch for its lights and siren (the design's "Lights and
-; siren"). The police switch it on in a chasing car, and from heat 3 in one on patrol with an officer at the
-; wheel; switching on wins over switching off. It stays as it is with the officer out (traffic.wreck 2); it goes
-; off for good when the car floods (and for a wreck, traffic.wreck 1, which shows none); and it goes off with the
-; heat below 3 and the player further than NOTICE either way, or with the heat at 0 (lit_shade). lit_near: a car
-; with its switch on is within NOTICE of the player, for the siren, the player's own included (own_switch).
+; Once a frame with heat (watch): each police car's switch. The police switch it on in a chasing car, and from
+; heat 3 in one on patrol with an officer at the wheel; switching on wins over switching off. It stays as it is
+; with the officer out (traffic.wreck 2); it goes off for good when the car floods (and for a wreck, traffic.wreck
+; 1, which shows none); and it goes off with the heat below 3 and the player too far to hear it (hear), or with
+; the heat at 0 (lit_shade). lit_near: a car with its switch on is near enough to be heard, for the siren, the
+; player's own included (own_switch). This is also where `around` starts afresh, for watch's cars and on_foot's
+; officers to set.
 lit_switch      jsr backup_tick         ; (first: the wait before an officer may radio for backup)
                 lda stolen
                 beq +
@@ -830,18 +844,19 @@ lit_off         lda #0
 lit_next        dex
                 bpl lit_each
                 rts
-; The border black and the counts to an arrest afresh, with none of the police near (watch).
-hush            lda #0                  ; (afresh when they come back)
+; The border black and the counts to an arrest afresh, as with none of the police near nobody can arrest the
+; player (watch, siren_off).
+hush            lda #0
                 sta siren
                 sta flash
-                sta boxed_for           ; (and the counts to an arrest, with nobody near to arrest the player)
+                sta boxed_for
                 sta window_for
                 sta VIC_BORDER          ; (black)
                 rts
-; Once a frame at the wheel of a police car (watch, lit_switch): Space is its switch, the horn button of the
-; design's "The player's own" (the C64 reads only the joystick in port 2, whose fire gets in and out and is the
-; handbrake). Pressed, the switch turns over and the panel says so. The police do not touch it (the player's
-; car is no slot of theirs); foot.take_io sets it from the car's, and left_car leaves it in the car.
+; Once a frame at the wheel of a police car (lit_switch with heat, own_alone without): Space is its switch, the
+; horn button of the design's "The player's own" (the C64 reads only the joystick in port 2, whose fire gets in and
+; out and is the handbrake). Pressed, the switch turns over and the panel says so. The police do not touch it (the
+; player's car is no slot of theirs); take_cop sets it from the car's, and left_car leaves it in the car.
 own_switch      php                     ; Space: row 7 (port A bit 7 low), column 4 (port B bit 4 low if down)
                 sei                     ; (no interrupt sees port A as outputs)
                 lda #$7f
@@ -900,210 +915,30 @@ mine_on         .byte 0                 ; 1: the switch of the police car the pl
 lit_on          .fill SLOTS, 0          ; 1: police car X's lights and siren are switched on
 lit_near        .byte 0                 ; 1: one switched on is within NOTICE of the player, this frame
                 .send
-                .section police_extra
-; Officer down (the design's "Officer down"): police officer X killed by the player (people.crime, after its 28
-; heat). Another officer sees it if they are on foot, standing, within FOOT_NOTICE of the one killed either way,
-; or at the wheel of a police car (unit) within NOTICE: then the heat goes up to at least 3, every police car with
-; an officer at the wheel chases the player, and the radio says so (no banner: no sprites to spare for one, and
-; no districts to name). X kept.
-officer_down    txa
-                pha
-                jsr people.at_person    ; (where they fell)
-                ldx #CROWD - 1          ; an officer on foot (the one killed is down already)
--               lda people.on,x
-                beq +
-                lda people.officer,x
-                beq +
-                lda people.down,x
-                bne +
-                lda #FOOT_NOTICE
-                ldy #0
-                jsr people.beside
-                bcc seen
-+               dex
-                bpl -
-                ldx #SLOTS - 1          ; or a police car with an officer at the wheel (unit) within NOTICE either
-each_car        stx looked              ; way of people.cx, cy
-                jsr unit
-                bcs next_car
-                jsr off_x
-                bcs next_car
-                jsr off_y
-                bcc seen
-next_car        ldx looked
-                dex
-                bpl each_car
-                bmi not_seen            ; (always)
-seen            lda status.heat         ; at least 3, with the 28 added already (one rise more at most)
-                cmp #3
-                bcs +
-                sec                     ; (below 3, the points are less than a page)
-                lda status.level_lo + 3
-                sbc status.points
-.if C128 != 0
-                jsr add_flat            ; (Sleazeburg128: not boosted by a camera, as the 28 may have been)
-.else
-                jsr status.add_heat
-.endif
-+               ldx #SLOTS - 1          ; every police car with an officer at the wheel chases the player: one on
--               stx looked              ; patrol answers the call (respond)
-                jsr unit
-                bcs +
-                jsr respond
-+               ldx looked
-                dex
-                bpl -
-                ldx #status.MSG_DOWN    ; (said over what the rise said)
-                jsr status.say
-not_seen        pla
-                tax
-                rts
-; C clear if car looked is within NOTICE either way of people.cy (off_y) or cx (off_x). X = looked.
-off_y           txa
-                clc
-                adc #N1
-                tax
-                ldy #people.cy - people.cx
-                bne +
-off_x           ldy #0
-+               sec
-                lda traffic.pl,x
-                sbc people.cx,y
-                pha
-                lda traffic.ph,x
-                sbc people.cx + 1,y
-                tax
-                pla
-                tay
-                txa
-                jsr within
-                ldx looked
-                rts
-                .send
-                .section police_high
-; Once a frame with heat, or on the pavement (watch): driving on it faster than PAVE_FAST either way, the police
-; around or a patrol car near, is a crime (pave_io), no sooner than PAVE_AGAIN frames after the last.
-pave_look       lda pave_wait
-                beq +
-                dec pave_wait
-                rts
-+               lda foot.on
-                bne +
-                lda car.ground
-                cmp #PAVEMENT
-                bne +
-                lda around
-                ora patrol_near
-                beq +
-                lda #PAVE_FAST
-                jsr car_slow
-                bcc +
-                jmp gate_pave
-+               rts
-; Once a frame with heat, or with a stolen police car (watch): the patrol cars. One within PATROL_NOTICE of the
-; player either way (not a wreck) notices them (patrol_near); with heat it joins the chase, a chasing police car
-; from now on, at COP_CRUISE.
-patrols         lda #0
-                sta patrol_near
-                lda #PATROL_NOTICE
-                sta reach
-                ldx #SLOTS - 1
-each_patrol     stx looked
-                lda traffic.on,x
-                beq next_patrol
-                lda patrol,x
-                beq next_patrol
-                lda traffic.wreck,x
-                bne next_patrol
-                sec
-                lda traffic.pl,x
-                sbc player_at
-                tay
-                lda traffic.ph,x
-                sbc player_at + 1
-                jsr close
-                bcs next_patrol
-                ldx looked
-                sec
-                lda traffic.pl + N1,x
-                sbc player_at + 2
-                tay
-                lda traffic.ph + N1,x
-                sbc player_at + 3
-                jsr close
-                bcs next_patrol
-                lda #1
-                sta patrol_near
-                lda status.heat
-                beq next_patrol
-                jsr gate_join
-next_patrol     ldx looked
-                dex
-                bpl each_patrol
-                rts
-                .send
 
-                .section tile_room5     ; (room for a police car's frame at $0800: COP_FRAMES)
-; A stolen police car (watch, after boxed_in): driven with heat 1, the police around, the heat goes up to 2 (no
-; crime: straight to the level's start), and the panel says they know it. Again whenever that holds; but not in
-; the frame that goes down (paused), busted or wasted with the car still the player's: the heat stays gone.
-cruiser         lda paused
-                bne +
-                lda stolen
-                beq +
-                lda around
-                ora patrol_near
-                beq +
-                lda status.heat
-                cmp #2
-                bcs +
-                sec
-                lda status.level_lo + 2
-                sbc status.points
-.if C128 != 0
-                jsr add_flat            ; (Sleazeburg128: no crime, so no camera's boost)
-.else
-                jsr status.add_heat
-.endif
-                ldx #status.MSG_CRUISER
-                jmp status.say
-+               rts
-                .send
-
-                .section gap_code       ; (where there is room: waiting.asm)
-; The siren's sound, a frame of it (watch, with the siren on): the low note, then the high, then a frame of
-; nothing, over and over, from the low note when it starts.
-wailing         ldx wail
-                inx
-                cpx #WAIL_TIME
-                bcc +
-                ldx #0
-+               stx wail
-                ldy #0                  ; the tone
-                cpx #2 * NOTE
-                bcs +
-                iny
-                cpx #NOTE
-                bcc +
-                iny
-+               sty tone
-                lda note_lo,y
-                sta SID
-                lda note_hi,y
-                sta SID + 1
-                lda gate,y
-                sta SID + 4
-                rts
-note_lo         .byte 0, <LOW_NOTE, <HIGH_NOTE
-note_hi         .byte 0, >LOW_NOTE, >HIGH_NOTE
-gate            .byte PULSE, PULSE | 1, PULSE | 1
-                .send
+; ---------- officers on foot ----------
+; With a police car slower than CAR_STILL and the player slower than STILL (or on foot), within OUT_NEAR of each
+; other either way, an officer gets out and stands to the car's side, up to OFFICERS of them, each in a passer-by's
+; place. people.asm walks them at the player. The car is left empty: a car that goes nowhere (traffic.wreck 2) and
+; keeps its cop mark. An officer near enough arrests the player, on foot or at the window of a slow car, and shoots
+; from SHOOT_HEAT.
+OUT_NEAR        = 36                    ; an officer gets out: a police car this near the player either way ...
+CAR_STILL       = 77                    ; ... going slower than this (30 pixels a second, in the traffic's units) ...
+STILL           = 154                   ; ... and the player too, in 1/256 pixel a frame (or on foot)
+OFFICERS        = 4                     ; at most this many on foot
+BESIDE          = 12                    ; where: this far to the car's side (the design's, beside a door)
+FOOT_NOTICE     = 120                   ; an officer this near either way is the police around
+ARREST          = 7                     ; an officer this near either way arrests the player on foot ...
+AT_WINDOW       = 13                    ; ... or this near the player's car ...
+WINDOW_SLOW     = 113                   ; ... going slower than this (22 pixels a second) ...
+WINDOW_AFTER    = 35                    ; ... for this many frames on end (0.7 seconds)
+SHOOT_HEAT      = 3                     ; officers shoot from this heat ...
+SHOOT_RANGE     = 95                    ; ... at the player this near either way ...
+AIM_MIN         = 55                    ; ... every 55 to 86 frames (the design's 1.1 to 1.7 seconds)
 
                 .section tile_room5     ; (where there is room: main.asm)
-; In watch, police car X (not empty) with heat: an officer gets out of it if it and the player are both slow,
-; and near each other, with fewer than OFFICERS on foot and a place for one among the passers-by's (a free
-; one, or a passer-by out of sight, who goes). They stand beside it, in the middle of the tile there, and
-; the car is left empty.
+; watch, for police car X (= looked; not empty), with heat: an officer gets out of it if it and the player are both
+; slow and near each other, and there is a place for one (seat_officer).
 get_out         lda traffic.sp,x
                 cmp #CAR_STILL
                 bcs no_officer
@@ -1136,98 +971,11 @@ get_out         lda traffic.sp,x
 no_officer      rts
                 .send
 
-                .section tile_room4
-                .send
-
-                .section io_late        ; (under the I/O area too: main.asm)
-; The rest of jail_io's new game, and with WAKE the first game's (main.asm's inits), as the browser game starts
-; every game: the player on foot outside St. Invoice hospital, the window there, facing the car beside it, 40
-; pixels east (WAKE_CAR_X): parked, standing, with no driver assistance (jail_io; radio.init at the start), and
-; the car the player left (traffic.mine); and Big Honk back where he starts (honk.init), facing south. In the
-; car first (foot.on 0: jail_io, foot.init), which step_out gets them out of.
-fresh_city      ldx #START_BYTES - 1
--               lda car_start,x
-                sta car.pos_x,x
-  .if WITH_HONK
-                lda honk_start,x
-                sta honk.pos,x
-  .endif
-                dex
-                bpl -
-                jmp awake               ; (out of it, at the hospital: places + 10)
-WAKE_CAR_X      = HOSPITAL_X + 40
-                .cerror car.colour - car.pos_x != 13, "fresh_city expects the car's bytes in a row"
-  .if WITH_HONK
-                .cerror honk.nx - honk.pos != 13, "fresh_city expects Big Honk's bytes in a row"
-  .endif
-; The heat for a police car taken from its officer (foot.take_io, through the gate): 16, and with heat below 2,
-; enough for 2 in the one rise (mselin/gta-c64#126). In A. On Sleazeburg128, 16 for heat_a to boost if a camera
-; sees it, and the least it adds, boosted or not, in cam_least (status.asm's boost).
-jack_heat       lda status.heat
-                cmp #2
-                bcs jack_16
-                sec                     ; (below 2, the points are less than a page)
-                lda status.level_lo + 2
-                sbc status.points
-.if C128 != 0
-                sta status.cam_least
-.else
-                cmp #2 * 16
-                bcs jack_more
-.endif
-jack_16         lda #2 * 16
-jack_more       rts
-                .send
-.if C128 != 0
-; A top-up to a level (officer_down's, cruiser's): flat, with no camera's boost (status.asm's boost).
-                .section radio_data     ; (where there is room: main.asm)
-add_flat        inc status.cam_flat
-                jmp status.add_heat
-                .send
-.endif
-
-                .section tile_room6     ; (where there is room: main.asm)
-                .send
-
-                .section panel_code
-; Officer looked, near (on_foot): with heat SHOOT_HEAT or more, within SHOOT_RANGE, and ready, they shoot.
-may_shoot       lda status.heat
-                cmp #SHOOT_HEAT
-                bcc +
-                ldx looked
-                lda aim,x
-                bne +
-                lda #SHOOT_RANGE
-                jsr officer_near
-                bcs +
-                jmp gate_shoot
-+               rts
-; C clear if officer looked is within A of the player either way.
-officer_near    sta reach
-                ldx looked
-                sec
-                lda people.xl,x
-                sbc player_at
-                tay
-                lda people.xh,x
-                sbc player_at + 1
-                jsr close
-                bcs +
-                ldx looked
-                sec
-                lda people.yl,x
-                sbc player_at + 2
-                tay
-                lda people.yh,x
-                sbc player_at + 3
-                jmp close
-+               rts
-                .send
-
                 .section io_code        ; (under the I/O area: main.asm, run through a gate there)
-; An officer gets out (get_out, all else holding): a place for them among the passers-by's, and where.
-seat_officer
-                ldy #0                  ; how many are out, and a place
+; An officer gets out of car looked (get_out, all else holding), with fewer than OFFICERS on foot and a place for
+; one among the passers-by's: a free one, or that of a passer-by out of sight, who goes. They stand beside the car,
+; in the middle of the tile there, on one side or, if that is a wall, the other; with a wall on both, nobody does.
+seat_officer    ldy #0                  ; how many are out, and a place
                 ldx #CROWD - 1
 -               lda people.on,x
                 beq free_place
@@ -1320,6 +1068,104 @@ side_by         ldy #0
                 ldx reach
                 cmp #WALL
                 rts
+                .send
+
+                .section stack_code     ; (where there is room: waiting.asm)
+; Once a frame with heat (watch): the officers on foot who are not down. One within FOOT_NOTICE is the police
+; around; one within ARREST of the player on foot arrests them; one within AT_WINDOW of the player's car going
+; slower than WINDOW_SLOW, for WINDOW_AFTER frames on end, however many, arrests them too.
+on_foot         ldy #0                  ; (1: the car is slow enough)
+                lda foot.on
+                bne +
+                lda #WINDOW_SLOW
+                jsr car_slow
+                bcs +
+                iny
++               sty slow_car
+                lda #0
+                sta windowed
+                ldx #CROWD - 1
+each_officer    stx looked
+                lda people.on,x
+                beq next_officer
+                lda people.officer,x
+                beq next_officer
+                lda people.down,x
+                bne next_officer
+                lda aim,x               ; (the time to their next shot)
+                beq +
+                dec aim,x
++               lda #FOOT_NOTICE
+                jsr officer_near
+                bcs next_officer
+                jsr backup              ; (the police are around)
+                jsr may_shoot
+                lda foot.on
+                beq at_car
+                lda #ARREST
+                jsr officer_near
+                bcs next_officer
+                lda #R_BUSTED
+                jmp busted
+at_car          lda slow_car
+                beq next_officer
+                lda #AT_WINDOW
+                jsr officer_near
+                bcs next_officer
+                lda #1
+                sta windowed
+next_officer    ldx looked
+                dex
+                bpl each_officer
+                lda windowed
+                bne +
+                sta window_for
+                rts
++               inc window_for
+                lda window_for
+                cmp #WINDOW_AFTER
+                bcc +
+                lda #R_WINDOW
+                jmp busted
++               rts
+                .send
+
+                .section panel_code
+; Officer looked, near (on_foot): with heat SHOOT_HEAT or more, within SHOOT_RANGE, and ready, they shoot.
+may_shoot       lda status.heat
+                cmp #SHOOT_HEAT
+                bcc +
+                ldx looked
+                lda aim,x
+                bne +
+                lda #SHOOT_RANGE
+                jsr officer_near
+                bcs +
+                jmp gate_shoot
++               rts
+; C clear if officer looked is within A of the player either way.
+officer_near    sta reach
+                ldx looked
+                sec
+                lda people.xl,x
+                sbc player_at
+                tay
+                lda people.xh,x
+                sbc player_at + 1
+                jsr close
+                bcs +
+                ldx looked
+                sec
+                lda people.yl,x
+                sbc player_at + 2
+                tay
+                lda people.yh,x
+                sbc player_at + 3
+                jmp close
++               rts
+                .send
+
+                .section io_code
 ; Officer looked shoots (may_shoot, the gate), unless in the water: a bullet, an officer's (gun.own), from
 ; their middle at the gun's speed, the one of eight ways nearest the player's; and the next shot in AIM_MIN to
 ; AIM_MIN + 31 frames. With all the gun's bullets flying, no shot yet.
@@ -1418,9 +1264,191 @@ aimed           ldx bullet
                 ldx looked
                 sta aim,x
                 rts
-; Driving on the pavement where the police see it (pave_look, the gate): 4 heat, and one of the police's four
-; lines, unless the heat goes up a level, whose own announcement is the line then. On Sleazeburg128 the line
-; first, then the crime, as the browser has it (js/heat.js): a GAGGLE camera's line, or the rise's, says over it.
+                .send
+
+; ---------- the radio ----------
+; An officer can call the others: for backup, or when one of them is killed. A police car with an officer at the
+; wheel (unit) then chases the player, and the panel says what the radio said.
+BACKUP_CARS     = 2                     ; backup: an officer on foot calls this many police cars ...
+RADIO_WAIT      = 750                   ; ... and none calls again for this many frames (15 seconds)
+
+                .section low_code       ; (where there is room: main.asm)
+; C clear if car X is a police car with an officer at the wheel: on, cop or patrol, not a wreck, not going down.
+; X kept.
+unit            lda traffic.on,x
+                beq +
+                lda traffic.wreck,x
+                ora traffic.sink,x
+                bne +
+                lda cop,x
+                ora patrol,x
+                beq +
+                clc
+                rts
++               sec
+                rts
+                .send
+                .section low_code       ; (where there is room: main.asm)
+; on_foot, officer `looked` on foot, not down, within FOOT_NOTICE of the player, with heat: the police are around,
+; and they radio for backup (the design's "Backup") unless an officer did in the last RADIO_WAIT frames with heat.
+; BACKUP_CARS police cars with an officer at the wheel that are not chasing yet (unit, on patrol) chase the
+; player, and the radio says so (no districts to name). With none to send, nobody calls. Not the nearest, as in
+; the design: the later in the tables first. (There are at most CARS cars, and few of them on patrol, ON_PATROL in
+; 256: more than BACKUP_CARS on patrol at once is rare, and else all of them is the same.) X lost.
+backup          lda #1
+                sta around
+                lda backup_wait
+                ora backup_wait + 1
+                bne b_out
+                lda looked              ; (the officer calling, kept)
+                pha
+                lda #BACKUP_CARS
+                sta b_left
+                ldx #SLOTS - 1
+b_each          stx looked
+                jsr unit
+                bcs b_next
+                lda patrol,x            ; (not chasing: join_io clears it)
+                beq b_next
+                jsr respond
+                dec b_left
+                beq +
+b_next          ldx looked
+                dex
+                bpl b_each
++               pla
+                sta looked
+                lda b_left
+                cmp #BACKUP_CARS
+                beq b_out
+                lda #<RADIO_WAIT
+                sta backup_wait
+                lda #>RADIO_WAIT
+                sta backup_wait + 1
+                ldx #status.MSG_BACKUP
+                jmp status.say
+b_out           rts
+; lit_switch, once a frame with heat, before on_foot: the wait before an officer may radio for backup again.
+backup_tick     lda backup_wait
+                bne +
+                lda backup_wait + 1
+                beq ++
+                dec backup_wait + 1
++               dec backup_wait
++               rts
+backup_wait     .word 0                 ; frames with heat before an officer may radio for backup again
+                .send
+                .section police_extra
+; Officer down (the design's "Officer down"): police officer X killed by the player (people.crime, after its 28
+; heat). Another officer sees it if they are on foot, standing, within FOOT_NOTICE of the one killed either way,
+; or at the wheel of a police car (unit) within NOTICE: then the heat goes up to at least 3, every police car with
+; an officer at the wheel chases the player, and the radio says so (no banner: no sprites to spare for one, and
+; no districts to name). X kept.
+officer_down    txa
+                pha
+                jsr people.at_person    ; (where they fell)
+                ldx #CROWD - 1          ; an officer on foot (the one killed is down already)
+-               lda people.on,x
+                beq +
+                lda people.officer,x
+                beq +
+                lda people.down,x
+                bne +
+                lda #FOOT_NOTICE
+                ldy #0
+                jsr people.beside
+                bcc seen
++               dex
+                bpl -
+                ldx #SLOTS - 1          ; or a police car with an officer at the wheel (unit) within NOTICE either
+each_car        stx looked              ; way of people.cx, cy
+                jsr unit
+                bcs next_car
+                jsr off_x
+                bcs next_car
+                jsr off_y
+                bcc seen
+next_car        ldx looked
+                dex
+                bpl each_car
+                bmi not_seen            ; (always)
+seen            lda status.heat         ; at least 3, with the 28 added already (one rise more at most)
+                cmp #3
+                bcs +
+                sec                     ; (below 3, the points are less than a page)
+                lda status.level_lo + 3
+                sbc status.points
+.if C128 != 0
+                jsr add_flat            ; (Sleazeburg128: not boosted by a camera, as the 28 may have been)
+.else
+                jsr status.add_heat
+.endif
++               ldx #SLOTS - 1          ; every police car with an officer at the wheel chases the player: one on
+-               stx looked              ; patrol answers the call (respond)
+                jsr unit
+                bcs +
+                jsr respond
++               ldx looked
+                dex
+                bpl -
+                ldx #status.MSG_DOWN    ; (said over what the rise said)
+                jsr status.say
+not_seen        pla
+                tax
+                rts
+; C clear if car looked is within NOTICE either way of people.cy (off_y) or cx (off_x). X = looked.
+off_y           txa
+                clc
+                adc #N1
+                tax
+                ldy #people.cy - people.cx
+                bne +
+off_x           ldy #0
++               sec
+                lda traffic.pl,x
+                sbc people.cx,y
+                pha
+                lda traffic.ph,x
+                sbc people.cx + 1,y
+                tax
+                pla
+                tay
+                txa
+                jsr within
+                ldx looked
+                rts
+                .send
+
+; ---------- on the pavement ----------
+; Driving on a pavement or a plaza faster than PAVE_FAST either way, where the police see it, is a crime.
+PAVE_FAST       = 77                    ; faster than this (15 pixels a second) ...
+PAVE_AGAIN      = 150                   ; ... at most every 3 seconds
+
+                .section police_high
+; Once a frame with heat, on the pavement or in a stolen police car (watch): is the player at it, with the police
+; around or a patrol car near to see it? PAVE_AGAIN counts only the frames that look.
+pave_look       lda pave_wait
+                beq +
+                dec pave_wait
+                rts
++               lda foot.on
+                bne +
+                lda car.ground
+                cmp #PAVEMENT
+                bne +
+                lda around
+                ora patrol_near
+                beq +
+                lda #PAVE_FAST
+                jsr car_slow
+                bcc +
+                jmp gate_pave
++               rts
+                .send
+                .section io_code
+; The crime (pave_look, the gate): 4 heat, and one of the police's four lines, unless the heat goes up a level,
+; whose own announcement is the line then. On Sleazeburg128 the line first, then the crime, as the browser has it
+; (js/heat.js): a GAGGLE camera's line, or the rise's, says over it.
 pave_io         lda #PAVE_AGAIN
                 sta pave_wait
 .if C128 != 0
@@ -1448,6 +1476,53 @@ pave_io         lda #PAVE_AGAIN
                 jmp status.say
 +               rts
 .endif
+                .send
+
+; ---------- the paint shop ----------
+; PAINT & PRAY: driving up to it with heat, $200 buys the heat away, and a new colour.
+PAINT_X         = (1 * 12 + 7) * 16     ; where the browser game has it (its PAINT)
+PAINT_Y         = (6 * 12 + 2) * 16 + 8
+PAINT_NEAR      = 16                    ; driving this near it either way with heat ...
+PAINT_COST      = $0200                 ; ... costs $200 (binary-coded decimal) ...
+PAINT_AGAIN     = 200                   ; ... at most every 4 seconds
+
+                .section tile_room6     ; (where there is room: main.asm)
+; Once a frame with heat (watch): at the wheel within PAINT_NEAR of the paint shop, no sooner than PAINT_AGAIN
+; frames after the last time, the paint shop (paint_io).
+paint_look      lda paint_wait
+                beq +
+                dec paint_wait
+                rts
++               lda foot.on
+                bne +
+                lda #PAINT_NEAR
+                sta reach
+                sec
+                lda player_at
+                sbc #<PAINT_X
+                tay
+                lda player_at + 1
+                sbc #>PAINT_X
+                jsr close
+                bcs +
+                sec
+                lda player_at + 2
+                sbc #<PAINT_Y
+                tay
+                lda player_at + 3
+                sbc #>PAINT_Y
+                jsr close
+                bcs +
+                jmp gate_paint
++               rts
+paint_wait      .byte 0                 ; frames before the paint shop can be used again
+                .send
+                .section tile_room4
+; The end of what watch does with heat: the paint shop, then the helicopter (together, as one jsr there).
+paint_heli      jsr paint_look
+                jmp heli.update
+                .send
+                .section io_code
 ; The paint shop (paint_look, the gate): with $200 or more, $200 less, no heat, and a new colour, at random,
 ; unless the car is a police car; else nothing but the line that says so.
 paint_io        lda #PAINT_AGAIN
@@ -1472,7 +1547,59 @@ paint_io        lda #PAINT_AGAIN
 +               sta car.colour
 painted         ldx #status.MSG_PAINTED
                 jmp status.say
-; Patrol car looked joins the chase (patrols, with heat, the gate): a chasing police car, at COP_CRUISE.
+                .send
+
+; ---------- on patrol ----------
+; A police car on patrol is a car in ordinary traffic that notices things: it sees a stolen police car, and driving
+; on the pavement, with no heat too, and with heat it joins the chase. It does not keep the heat from cooling, nor
+; set the siren off.
+PATROL_NOTICE   = 127                   ; it notices the player this near either way (the design's 130; 127 is the
+                                        ; most that `close` takes)
+
+                .section police_high
+; Once a frame with heat, on the pavement or in a stolen police car (watch): whether a patrol car, not a wreck,
+; notices the player (patrol_near); with heat it joins the chase.
+patrols         lda #0
+                sta patrol_near
+                lda #PATROL_NOTICE
+                sta reach
+                ldx #SLOTS - 1
+each_patrol     stx looked
+                lda traffic.on,x
+                beq next_patrol
+                lda patrol,x
+                beq next_patrol
+                lda traffic.wreck,x
+                bne next_patrol
+                sec
+                lda traffic.pl,x
+                sbc player_at
+                tay
+                lda traffic.ph,x
+                sbc player_at + 1
+                jsr close
+                bcs next_patrol
+                ldx looked
+                sec
+                lda traffic.pl + N1,x
+                sbc player_at + 2
+                tay
+                lda traffic.ph + N1,x
+                sbc player_at + 3
+                jsr close
+                bcs next_patrol
+                lda #1
+                sta patrol_near
+                lda status.heat
+                beq next_patrol
+                jsr gate_join
+next_patrol     ldx looked
+                dex
+                bpl each_patrol
+                rts
+                .send
+                .section io_code
+; Patrol car looked joins the chase (gate_join): a chasing police car from here on, at COP_CRUISE.
 join_io         ldx looked
                 lda #1
                 sta cop,x
@@ -1480,7 +1607,235 @@ join_io         ldx looked
                 lda #COP_CRUISE
                 sta traffic.cruise,x
                 rts
-; With at least A hundred dollars (binary-coded decimal), that much less, and carry set; else carry clear.
+                .send
+
+; ---------- the player hurt ----------
+; By a car while on foot, or by an officer's shot. At no health left, the player is wasted.
+HURT_FAST       = 115                   ; a car going faster than this (45 pixels a second, the traffic's units) ...
+HURT_LONG       = 12                    ; ... with its body this near the player's middle on foot, along it ...
+HURT_SHORT      = 7                     ; ... and across (its length and width and their shoulders) hurts them,
+HURT_WAIT       = 20                    ; ... and nothing more does for this many frames (0.4 seconds)
+SHOT_HURT       = 11                    ; a shot that hits takes this much health
+
+                .section low_more
+; On foot, once a frame (foot.update): a car on the move hits the player, for its speed * 0.28 (in pixels a
+; second: the traffic's speed * 7/64), unless one has in the last HURT_WAIT frames; at no health left, wasted.
+; Its body is turned to the axis it faces nearer (the design turns it all the way: the cars turn only at
+; crossings).
+hits            lda hit_wait
+                beq +
+                dec hit_wait
+                rts
++               ldx #SLOTS - 1
+each_hitter     stx looked
+                lda traffic.on,x
+                beq next_hitter
+                lda traffic.sp,x
+                cmp #HURT_FAST + 1
+                bcc next_hitter
+                lda traffic.face,x      ; (C set: + 2) 4 if it faces nearer north or south
+                adc #1
+                and #4
+                beq +
+                lda #HURT_LONG ^ HURT_SHORT
++               eor #HURT_LONG          ; HURT_LONG east or west, else HURT_SHORT
+                sta reach
+                sec
+                lda traffic.pl,x
+                sbc player_at
+                tay
+                lda traffic.ph,x
+                sbc player_at + 1
+                jsr close
+                bcs next_hitter
+                lda reach               ; the other way
+                eor #HURT_LONG ^ HURT_SHORT
+                sta reach
+                ldx looked
+                sec
+                lda traffic.pl + N1,x
+                sbc player_at + 2
+                tay
+                lda traffic.ph + N1,x
+                sbc player_at + 3
+                jsr close
+                bcc struck
+next_hitter     ldx looked
+                dex
+                bpl each_hitter
+                rts
+struck          ldx looked
+                lda traffic.sp,x        ; speed / 8 - speed / 64
+                lsr
+                lsr
+                lsr
+                sta hurt
+                lsr
+                lsr
+                lsr
+                eor #$ff
+                sec
+                adc hurt
+                ldx #HURT_WAIT
+                stx hit_wait
+; A health less; at none left, wasted: by an officer's shot if `shot` is set, else by a car.
+harm            sta hurt
+                lda status.hp
+                sec
+                sbc hurt
+                beq +
+                bcs survived
++               lda #R_CAR
+                ldx shot
+                beq +
+                lda #R_SHOT
++               jmp wasted
+survived        sta status.hp
+                lda #1
+                sta status.changed
+                rts
+hit_wait        .byte 0                 ; frames before a car can hurt the player again
+hurt            .byte 0
+                .send
+                .section low_code       ; (where there is room: main.asm)
+; Bullet gun.who, an officer's, not spent on a wall (gun.hits): it hits the player if it is within
+; gun.HIT_PERSON of their middle either way, in a car or on foot: SHOT_HURT, and wasted by it, the police take
+; the weapons.
+cop_bullet      lda #gun.HIT_PERSON
+                sta reach
+                ldx gun.who
+                sec
+                lda gun.xl,x
+                sbc player_at
+                tay
+                lda gun.xh,x
+                sbc player_at + 1
+                jsr close
+                bcs +
+                ldx gun.who
+                sec
+                lda gun.yl,x
+                sbc player_at + 2
+                tay
+                lda gun.yh,x
+                sbc player_at + 3
+                jsr close
+                bcs +
+                lda #1
+                sta shot
+                lda #SHOT_HURT
+                jsr harm
+                lda #0
+                sta shot
+                jmp gun.spent
++               rts
+                .send
+
+; ---------- going down ----------
+; Busted, or wasted: the police take what they take at once, the banner says what happened, and everything stands
+; still for DOWN_TIME frames. Then the player is back on foot somewhere: at the police station, or at the hospital,
+; which bills them. Without the money for the fine it is jail, where the game is over, and fire starts a new one.
+; During the pause the main loop's `ready` calls downed in place of input.read.
+DOWN_TIME       = 160                   ; the pause, frames (the design's 3.2 seconds)
+R_BUSTED        = 0                     ; the reasons under the banner's title, by what happened: arrested on foot,
+R_BOXED         = 1                     ; ... boxed in,
+R_JAIL          = 2                     ; ... jailed (the jail ending's lines: down_kind 2 too, down_io),
+R_CAR           = 3                     ; ... hit by a car,
+R_SHOT          = 4                     ; ... shot,
+R_WINDOW        = 5                     ; ... arrested in the car
+
+                .section tile_room2     ; (where there is room: main.asm)
+; Busted, or wasted, for the reason A (R_...).
+busted          ldx #0
+                .byte $2c               ; (bit: skips the ldx)
+wasted          ldx #1
+; What goes now (down_io: the weapons, the police, the heat; the banner), and the siren off. downed does the rest.
+go_down         sta down_reason
+                stx down_kind
+                jsr gate_down
+                lda #<downed            ; (ready: jsr downed, for the pause)
+                sta ready + 1
+                lda #>downed
+                sta ready + 2
+                lda #DOWN_TIME
+                sta paused
+                ldx #BAND_ROWS * 40     ; the band's text in white (as a character's own colour: 0-7)
+                lda #WHITE
+-               sta COLOUR_RAM + BAND * 40 - 1,x
+                dex
+                bne -
+                jmp quiet
+                .send
+                .section tile_room3     ; (where there is room: main.asm)
+; A frame of the pause (from ready): only the banner's sprites, the picture still; at the end, back (back_io),
+; and on with the frame as ever. In jail (down_kind 2), the end waits for fire: a new game.
+downed          dec paused
+                bne +
+                lda down_kind
+                lsr
+                beq back
+                jsr input.read
+                and #JOY_FIRE
+                bne back
+                inc paused
+                bne +
+back            jsr gate_back           ; (back_io: ready as it was)
+                jmp input.read          ; (and back to ready, as input.read would be)
++               pla                     ; (not back to ready)
+                pla
+                ldx banner_n            ; (none in jail)
+                beq planned
+-               dex
+                txa                     ; its x: 24 a sprite along
+                asl
+                asl
+                asl
+                sta sprites.sx
+                asl
+                adc sprites.sx          ; (24 x, no carry: at most 5 * 24)
+                adc banner_x
+                sta sprites.sx
+                lda #0
+                adc #0
+                sta sprites.sx + 1
+                lda #TITLE_Y
+                sta sprites.sy
+                lda banner_colour
+                sta sprites.sc
+                txa                     ; (no carry: adc #0 above)
+                adc banner_sprite
+                sta sprites.sp
+                txa
+                pha
+                jsr sprites.add
+                pla
+                tax
+                bne -
+planned         jsr sprites.plan
+                jsr video.follow        ; (and published)
+                jmp radio.frame         ; (the car radio plays on, and goes on to main_loop)
+paused          .byte 0                 ; frames of the pause left; 0: playing
+                .send
+                .section bss            ; (set by go_down and make_banner before they are read)
+down_kind       .byte ?                 ; 0 busted, 1 wasted, 2 jail (less than the fine: down_io)
+down_reason     .byte ?                 ; R_...
+banner_x        .byte ?                 ; the title: its left edge (sprite x) ...
+banner_n        .byte ?                 ; ... how many sprites ...
+banner_sprite   .byte ?                 ; ... the first's frame (a pointer, the other screen's) ...
+banner_colour   .byte ?                 ; ... and their colour
+                .send
+
+; ---------- coming back ----------
+; Under the I/O area. back_io is where to start; what it needs stands before it.
+STATION_X       = (6 * 12 + 7) * 16     ; the police station: where the browser game has it (its COPS)
+STATION_Y       = (2 * 12 + 2) * 16 + 8
+HOSPITAL_X      = (1 * 12 + 7) * 16     ; the hospital: where the browser game has it (its HOSP)
+HOSPITAL_Y      = (1 * 12 + 2) * 16 + 8
+BILL            = $0500                 ; the most the hospital bills, in binary-coded decimal
+
+                .section io_code
+; With at least A hundred dollars (binary-coded decimal), that much less, and carry set; else carry clear
+; (paint_io, back_io).
 spend           sta less + 1
                 sed
                 sec
@@ -1494,7 +1849,7 @@ less            sbc #0
                 stx status.money + 1
                 sta status.money + 2
 spent           rts
-; The player out of the car, as getting out does, where it is, into a free place (busted_io, fresh_city): not
+; The player out of the car, as getting out does, where it is, into a free place (busted_io, awake): not
 ; on foot already, and not with none free (wasted in a car: as wasted is). Busted, one is free: a police car has
 ; gone.
 step_out        lda foot.on
@@ -1607,13 +1962,19 @@ place           .function px, py        ; cam_lo to cam_hi + 1, then pos to + 5 
 places          .byte place(STATION_X, STATION_Y), place(HOSPITAL_X, HOSPITAL_Y)
                 .cerror cam_hi - cam_lo != 2, "put_at expects cam_hi two bytes after cam_lo"
 said            .byte 0
-; No heat (calm, paint_io).
+; No heat (calm, paint_io). A = 1.
 cool_off        lda #0
                 sta status.heat
                 tax
                 jsr status.level_at     ; (A = 1)
                 sta status.changed
                 rts
+                .send
+
+; ---------- what going down takes ----------
+; Busted, the police take the ammo, the knife and the fine (the design's "civil asset forfeiture"), by the heat at
+; the arrest (mselin/gta-c64#144). The car is left where it is, as when the player gets out.
+                .section io_code
 ; Going down (go_down, the gate), busted or wasted. Busted, or wasted with less than the hospital's bill: the
 ; fine, by the heat; with less than that, jail, with no money (down_kind 2: the game is over). The police take the
 ; weapons (busted, always; wasted, with the police about, a patrol car near, or shot by an officer); the police
@@ -1657,7 +2018,7 @@ seized          lda #0
                 sta status.knife
                 ldx #status.MSG_SEIZED
 said_it         stx said
-; Busted or wasted: the police go, and the heat, and the counts to an arrest. (A = 0)
+; Busted or wasted: the police go, and the heat, and the count to being boxed in. (A = 0)
 calm            sta boxed_for
                 ldx #SLOTS - 1          ; the police cars ...
 -               ldy cop,x
@@ -1679,6 +2040,12 @@ calm            sta boxed_for
 ; The fine by the heat, 0 to 5, in binary-coded decimal: $100, $100, $250, $500, $750, $1000.
 fine_lo         .byte $00, $00, $50, $00, $50, $00
 fine_hi         .byte $01, $01, $02, $05, $07, $10
+                .send
+
+; ---------- a new game ----------
+; A new game after jail starts in a fresh city, as the browser game starts every game, and so does the first game
+; with WAKE: on foot outside St. Invoice hospital, a car standing beside it.
+                .section io_code
 ; What fresh_city puts in the car and Big Honk: the car beside the hospital, as car.place has a car but there,
 ; facing east, light blue (the browser game's colour 14), and Big Honk as honk.init has him, but for try, tries
 ; and nx's low byte, which pick and ahead set before they are read (here, the car's first three).
@@ -1688,304 +2055,61 @@ honk_start      .byte 0, <HONK_START_X, >HONK_START_X, 0, <HONK_START_Y, >HONK_S
   .endif
 car_start       .byte 0, <WAKE_CAR_X, >WAKE_CAR_X, 0, <HOSPITAL_Y, >HOSPITAL_Y, 0, 0, 0, 0, 0, 0, 1, LIGHT_BLUE
                 .send
+                .section io_late        ; (under the I/O area too: main.asm)
+; The rest of jail_io's new game, and with WAKE the first game's (main.asm's inits): the player on foot outside
+; the hospital, the window there, facing the car beside it, 40 pixels east (WAKE_CAR_X): parked, standing, with no
+; driver assistance (jail_io; radio.init at the start), and the car the player left (traffic.mine); and Big Honk
+; back where he starts (honk.init), facing south. In the car first (foot.on 0: jail_io, foot.init), which step_out
+; gets them out of.
+fresh_city      ldx #START_BYTES - 1
+-               lda car_start,x
+                sta car.pos_x,x
+  .if WITH_HONK
+                lda honk_start,x
+                sta honk.pos,x
+  .endif
+                dex
+                bpl -
+                jmp awake               ; (out of it, at the hospital: places + 10)
+WAKE_CAR_X      = HOSPITAL_X + 40
+                .cerror car.colour - car.pos_x != 13, "fresh_city expects the car's bytes in a row"
+  .if WITH_HONK
+                .cerror honk.nx - honk.pos != 13, "fresh_city expects Big Honk's bytes in a row"
+  .endif
+                .send
 
-; The two halves of every gate but the fast one (io_gate, main.asm): the caller has pushed the flags.
-io_open_code    .segment                ; (a macro whose labels are police's own)
-io_open         sei
-                #all_ram
-                rts
-                .endm
+; ---------- a police car taken from its officer ----------
+                .section io_late
+; The heat for a police car taken from its officer (foot.take_io, through the gate): 16, and with heat below 2,
+; enough for 2 in the one rise (mselin/gta-c64#126). In A. On Sleazeburg128, 16 for heat_a to boost if a camera
+; sees it, and the least it adds, boosted or not, in cam_least (status.asm's boost).
+jack_heat       lda status.heat
+                cmp #2
+                bcs jack_16
+                sec                     ; (below 2, the points are less than a page)
+                lda status.level_lo + 2
+                sbc status.points
 .if C128 != 0
-                .section radio_code     ; (where there is room: main.asm)
-                #io_open_code
-                .send
+                sta status.cam_least
 .else
-                .section tile_room2     ; (where there is room: main.asm; low_code has none in the autopilot build)
-                #io_open_code
-                .send
+                cmp #2 * 16
+                bcs jack_more
 .endif
-                .section low_code
-io_close        #io_in
-                plp
-                rts
-                .send
-                .section low_more
-
-; On foot, once a frame (foot.update): a car on the move hits the player, for its speed * 0.28 (in pixels a
-; second: the traffic's speed * 7/64), unless one has in the last HURT_WAIT frames; at no health left, wasted.
-; Its body is turned to the axis it faces nearer (the design turns it all the way: the cars turn only at
-; crossings).
-hits            lda hit_wait
-                beq +
-                dec hit_wait
-                rts
-+               ldx #SLOTS - 1
-each_hitter     stx looked
-                lda traffic.on,x
-                beq next_hitter
-                lda traffic.sp,x
-                cmp #HURT_FAST + 1
-                bcc next_hitter
-                lda traffic.face,x      ; (C set: + 2) 4 if it faces nearer north or south
-                adc #1
-                and #4
-                beq +
-                lda #HURT_LONG ^ HURT_SHORT
-+               eor #HURT_LONG          ; HURT_LONG east or west, else HURT_SHORT
-                sta reach
-                sec
-                lda traffic.pl,x
-                sbc player_at
-                tay
-                lda traffic.ph,x
-                sbc player_at + 1
-                jsr close
-                bcs next_hitter
-                lda reach               ; the other way
-                eor #HURT_LONG ^ HURT_SHORT
-                sta reach
-                ldx looked
-                sec
-                lda traffic.pl + N1,x
-                sbc player_at + 2
-                tay
-                lda traffic.ph + N1,x
-                sbc player_at + 3
-                jsr close
-                bcc struck
-next_hitter     ldx looked
-                dex
-                bpl each_hitter
-                rts
-struck          ldx looked
-                lda traffic.sp,x        ; speed / 8 - speed / 64
-                lsr
-                lsr
-                lsr
-                sta hurt
-                lsr
-                lsr
-                lsr
-                eor #$ff
-                sec
-                adc hurt
-                ldx #HURT_WAIT
-                stx hit_wait
-; A health less; at none left, wasted (and no siren).
-harm            sta hurt
-                lda status.hp
-                sec
-                sbc hurt
-                beq +
-                bcs survived
-+               lda #R_CAR              ; (wasted: by a car, or by an officer's shot)
-                ldx shot
-                beq +
-                lda #R_SHOT
-+               jmp wasted
-survived        sta status.hp
-                lda #1
-                sta status.changed
-                rts
-hit_wait        .byte 0                 ; frames before a car can hurt the player again
-hurt            .byte 0
+jack_16         lda #2 * 16
+jack_more       rts
                 .send
 
-                .section low_code       ; (where there is room: main.asm)
-; C clear if car X is a police car with an officer at the wheel: on, cop or patrol, not a wreck, not going down.
-; X kept.
-unit            lda traffic.on,x
-                beq +
-                lda traffic.wreck,x
-                ora traffic.sink,x
-                bne +
-                lda cop,x
-                ora patrol,x
-                beq +
-                clc
-                rts
-+               sec
-                rts
-                .send
-                .section low_code       ; (where there is room: main.asm)
-; on_foot, officer `looked` on foot, not down, within FOOT_NOTICE of the player, with heat: the police are around,
-; and they radio for backup (the design's "Backup") unless an officer did in the last RADIO_WAIT frames with heat.
-; BACKUP_CARS police cars with an officer at the wheel that are not chasing yet (unit, on patrol) chase the
-; player, and the radio says so (no districts to name). With none to send, nobody calls. Not the nearest, as in
-; the design: the later in the tables first. (At most CARS cars, a patrol one in eight: more than BACKUP_CARS on
-; patrol at once is rare, and then all of them is the same.) X lost.
-backup          lda #1
-                sta around
-                lda backup_wait
-                ora backup_wait + 1
-                bne b_out
-                lda looked              ; (the officer calling, kept)
-                pha
-                lda #BACKUP_CARS
-                sta b_left
-                ldx #SLOTS - 1
-b_each          stx looked
-                jsr unit
-                bcs b_next
-                lda patrol,x            ; (not chasing: join_io clears it)
-                beq b_next
-                jsr respond
-                dec b_left
-                beq +
-b_next          ldx looked
-                dex
-                bpl b_each
-+               pla
-                sta looked
-                lda b_left
-                cmp #BACKUP_CARS
-                beq b_out
-                lda #<RADIO_WAIT
-                sta backup_wait
-                lda #>RADIO_WAIT
-                sta backup_wait + 1
-                ldx #status.MSG_BACKUP
-                jmp status.say
-b_out           rts
-; lit_switch, once a frame with heat, before on_foot: the wait before an officer may radio for backup again.
-backup_tick     lda backup_wait
-                bne +
-                lda backup_wait + 1
-                beq ++
-                dec backup_wait + 1
-+               dec backup_wait
-+               rts
-backup_wait     .word 0                 ; frames with heat before an officer may radio for backup again
-                .send
-                .section low_code       ; (where there is room: main.asm)
-; Bullet gun.who, an officer's, not spent on a wall (gun.hits): it hits the player if it is within
-; gun.HIT_PERSON of their middle either way, in a car or on foot: SHOT_HURT, and wasted by it, the police take
-; the weapons.
-cop_bullet      lda #gun.HIT_PERSON
-                sta reach
-                ldx gun.who
-                sec
-                lda gun.xl,x
-                sbc player_at
-                tay
-                lda gun.xh,x
-                sbc player_at + 1
-                jsr close
-                bcs +
-                ldx gun.who
-                sec
-                lda gun.yl,x
-                sbc player_at + 2
-                tay
-                lda gun.yh,x
-                sbc player_at + 3
-                jsr close
-                bcs +
-                lda #1
-                sta shot
-                lda #SHOT_HURT
-                jsr harm
-                lda #0
-                sta shot
-                jmp gun.spent
-+               rts
-                .send
-                .section tile_room2     ; (where there is room: main.asm)
-; Busted (A: the reason, R_...), or wasted: go down, and the pause.
-busted          ldx #0
-                .byte $2c               ; (bit: skips the ldx)
-wasted          ldx #1
-; Going down: what goes now (down_io: the weapons, the police, the heat; the banner), the siren off, and then
-; DOWN_TIME frames with everything still (downed, which ready calls meanwhile), the banner over it all; in jail,
-; till fire.
-go_down         sta down_reason
-                stx down_kind
-                jsr gate_down
-                lda #<downed            ; (ready: jsr downed, for the pause)
-                sta ready + 1
-                lda #>downed
-                sta ready + 2
-                lda #DOWN_TIME
-                sta paused
-                ldx #BAND_ROWS * 40     ; the band's text in white (as a character's own colour: 0-7)
-                lda #WHITE
--               sta COLOUR_RAM + BAND * 40 - 1,x
-                dex
-                bne -
-                jmp quiet
-                .send
-                .section tile_room3     ; (where there is room: main.asm)
-; A frame of the pause (from ready): only the banner's sprites, the picture still; at the end, back (back_io),
-; and on with the frame as ever. In jail (down_kind 2), the end waits for fire: a new game.
-downed          dec paused
-                bne +
-                lda down_kind
-                lsr
-                beq back
-                jsr input.read
-                and #JOY_FIRE
-                bne back
-                inc paused
-                bne +
-back            jsr gate_back           ; (back_io: ready as it was)
-                jmp input.read          ; (and back to ready, as input.read would be)
-+               pla                     ; (not back to ready)
-                pla
-                ldx banner_n            ; (none in jail)
-                beq planned
--               dex
-                txa                     ; its x: 24 a sprite along
-                asl
-                asl
-                asl
-                sta sprites.sx
-                asl
-                adc sprites.sx          ; (24 x, no carry: at most 5 * 24)
-                adc banner_x
-                sta sprites.sx
-                lda #0
-                adc #0
-                sta sprites.sx + 1
-                lda #TITLE_Y
-                sta sprites.sy
-                lda banner_colour
-                sta sprites.sc
-                txa                     ; (no carry: adc #0 above)
-                adc banner_sprite
-                sta sprites.sp
-                txa
-                pha
-                jsr sprites.add
-                pla
-                tax
-                bne -
-planned         jsr sprites.plan
-                jsr video.follow        ; (and published)
-                jmp radio.frame         ; (the car radio plays on, and goes on to main_loop)
-paused          .byte 0                 ; frames of the pause left; 0: playing
-                .send
-                .section bss            ; (set by go_down and make_banner before they are read)
-down_kind       .byte ?                 ; 0 busted, 1 wasted, 2 jail (busted with less than the fine)
-down_reason     .byte ?                 ; R_...
-banner_x        .byte ?                 ; the title: its left edge (sprite x) ...
-banner_n        .byte ?                 ; ... how many sprites ...
-banner_sprite   .byte ?                 ; ... the first's frame (a pointer, the other screen's) ...
-banner_colour   .byte ?                 ; ... and their colour
-                .send
+; ---------- the banner ----------
+; What the pause shows: BUSTED or FLATLINED over the city, and the reason under it.
+BAND            = 9                     ; its rows of the screen, from this one ...
+BAND_ROWS       = 5                     ; ... this many: the title's sprites over the first two
+TITLE_Y         = 50 + BAND * 8 + 1     ; their top (as sprite registers have it)
 
                 .section io_more        ; (under the I/O area too: main.asm)
-; The gates' (gate_join and on), with all RAM in: on to target X.
-io_jump         lda io_hi,x
-                pha
-                lda io_lo,x
-                pha
-                rts
-io_targets      = (join_io, shoot_io, pave_io, paint_io, down_io, back_io, seat_officer)
-io_lo           .byte <(io_targets - 1)
-io_hi           .byte >(io_targets - 1)
-; The banner (down_io): the title, BUSTED in light blue or FLATLINED in red, in letters twice the font's size,
-; made into sprites 24 pixels wide in the screen not shown (nothing scrolls in the pause: video.ahead does not
-; run), centred; and across the screen shown, the band: its rows blank, the reason in the middle ones.
+; Called with all RAM in, by down_io through jobs.lost. The title, BUSTED in light blue or FLATLINED in red, in
+; letters twice the font's size, is made into sprites 24 pixels wide in the screen not shown (nothing scrolls in
+; the pause: video.ahead does not run), centred. Across the screen shown goes the band: its rows blank, the reason
+; in the middle ones. In jail there is no title, and the lines fill the band.
 text_at         = video.mp_loop         ; (a zero page word only start uses: free once it has run)
 make_banner     ldx video.front         ; the band, across the screen shown: blank, and its lines in it
                 lda video.screen_hi,x
@@ -2151,14 +2275,16 @@ title_x         .byte 24 + (320 - 6 * 16) / 2, 24 + (320 - 9 * 16) / 2
 title_colour    .byte LIGHT_BLUE, RED           ; (hi-res sprites: bit 7 clear)
                 .send
 
-; A lit police car (the design's "Lights and siren"): one chasing while there is heat, or any with an officer at
-; the wheel (not a wreck, which an empty one is here) from heat 3, not in the water. The car stays white; a
-; second sprite at the same place, listed after it and so in front of it (sprites.plan), shows the light bar
-; across its roof, all light red or all light blue, swapping every 8 frames (6 times a second). The bar's
-; frames are made from bar (tools/assets.mjs) into three slots, COP_FRAME_0 and COP_FRAMES (main.asm), one for
-; each of three ways (the bar is the same for a way and its opposite, face and face + 8). A frame is made for
-; a way a lit car faced with none made (lit_want), at most one a frame and only in a frame with time to spare,
-; into one the frame on the screen does not show (lit_used); till then the car shows without its bar.
+; ---------- the light bar ----------
+; How a police car's lights are shown (the design's "Lights and siren"): with heat, on every car whose switch is
+; on (lit_switch). The car stays white; a second sprite at the same place, listed after it and so in front of it
+; (sprites.plan), shows the light bar across its roof, all light red or all light blue, swapping every 8 frames (6
+; times a second). The bar's frames are made from bar (tools/assets.mjs) into three slots, COP_FRAME_0 and
+; COP_FRAMES (main.asm), one for each of three ways (the bar is the same for a way and its opposite, face and
+; face + 8). A frame is made for a way a lit car faced with none made (lit_want), at most one a frame and only in a
+; frame with time to spare, into one the frame on the screen does not show (lit_used); till then the car shows
+; without its bar.
+;
 ; traffic.show calls lit_shade in place of water.shade (SHADE: on Sleazeburg128, radio.shade, which lists an
 ; alarmed car's hazard lights) only from a frame with heat (make_lit puts it there): lit_shade puts SHADE back
 ; once the heat is 0.
@@ -2296,13 +2422,15 @@ lit_make        tya
 lit_pointer     .byte COP_FRAME_0 / 64, COP_FRAMES / 64, COP_FRAMES / 64 + 1
 lit_bit         .byte 1, 2, 4
                 .send
+; The bar's bytes, by row 6-14, then by way 0-7: the first BAR_HALF of them, as the rest are the same as 72 minus
+; where they would be (tools/assets.mjs).
 BAR_HALF        = 37
 ; (In the test build with more cars, which never has heat, nor the room for them, the bar's bytes are left out.)
 .if SLOTS <= 6
                 .section police_high    ; (the same: waiting.asm)
-bar             .binary "bar.bin"       ; by row 6-14, then by way 0-7: the first BAR_HALF of them (the rest
-                .cerror * - bar != BAR_HALF, "the light bar's table" ; are the same as 72 minus where they
-                .send                   ; would be: tools/assets.mjs)
+bar             .binary "bar.bin"
+                .cerror * - bar != BAR_HALF, "the light bar's table"
+                .send
 .else
 bar             = lit_make
 .endif

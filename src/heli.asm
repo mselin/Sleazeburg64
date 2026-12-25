@@ -1,21 +1,36 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; The police helicopter, by the browser game's design (specs/design.md there, "The police helicopter"): its
-; searchlight (part 1), its body and rotor (part 2), facing the way it went most, and its chop (part 3). At heat 5 it comes from out of sight, above or below, and follows the player wherever they
-; go, straight over buildings and water; once in view the panel says so. It keeps up with the player and closes
-; the gap on top of that, drifting up to 4 pixels round them. While it is over them, within 21 pixels either
-; way, and no police car is near, the heat does not cool. Below heat 5 it flies straight on, up or down the way
-; it came, lighting nobody up, and is gone once it is out of view; wasted or busted, it is gone at once
-; (police.calm).
+; searchlight, its body and rotor, facing the way it went most, and its chop. At heat 5 it comes from out of sight,
+; above or below, and follows the player wherever they go, straight over buildings and water; once in view the panel
+; says so. It keeps up with the player and closes the gap on top of that, drifting up to 4 pixels round them. While
+; it is over them, within 21 pixels either way, and no police are near, the heat does not cool. Below heat 5 it
+; flies straight on, up or down the way it came, lighting nobody up, and is gone once it is out of view; wasted or
+; busted, it is gone at once (police.calm).
 ;
-; How the C64 does it (docs/ROADMAP.md): where it is is kept from the player, each axis on its own, and a
-; thirty-second of the gap to where it drifts to is closed each frame (none in a frame that moves the colour
-; memory, and a sixteenth in the frame before); distances are boxes, not circles; the ring is one frame. With
-; heat 5, in a frame that moves the colour memory, its sprites are those listed the frame before (look, #233).
-; tests/e2e/heli-model.mjs does the same in JavaScript.
+; The idea is to keep where it is from the player, each axis on its own, not where it is in the city. Then it keeps
+; up at any speed by itself, and each frame only has to close some of the gap: a thirty-second of what is left to
+; where it drifts to.
 ;
-; Where it is: in pieces, where there is room (main.asm), joined by jmp: the city screens' rows 21-24, which the
-; panel hides (screen B's in the program file where they are, screen A's copied there at start), the font's
-; blank characters and the tables by tile. Its variables are in zero page the game leaves free.
+; A frame that moves the colour memory (`busy`, main.asm) has no time to spare (#233). At heat 5 the helicopter does
+; less in it, and makes up for it where it can:
+;   - it closes none of the gap, and in the frame before, twice as much, a sixteenth (drift);
+;   - its sprites are those listed the frame before (look).
+;
+; To read it, start at `update`, called once a frame while there is heat. While the helicopter is about, police.hook
+; is a jmp to `about`, a frame of it, so that it goes on without heat too. The parts:
+;
+;   It comes                   update, arrive
+;   A frame of it              about, and the window's corner
+;   Its sound                  chop
+;   Where it is                drift, each, close, where
+;   What is seen               look, lit, face, tell; gone, its end; and the ring
+;
+; It is in pieces, where there is room (main.asm), joined by jmp: the city screens' rows 21-24, which the panel
+; hides (screen B's in the program file where they are, screen A's copied there at start), the font's blank
+; characters, the tables by tile and the code copied up. Its variables are in zero page the game leaves free.
+;
+; Where the C64 differs from the browser game: distances are boxes, not circles, and the ring of light is one frame
+; of dots. tests/e2e/heli-model.mjs does the same in JavaScript, and the tests hold the two to each other.
 
 heli            .block
 
@@ -48,7 +63,8 @@ closing         .word ?                 ; how much of the gap it closes this fra
 kept            .byte ?                 ; how many things were listed once its sprites were (look)
                 .send
 
-; Once a frame from police.sound with heat, and through police.hook (a jmp to about while it is about) without.
+; ---------- it comes ----------
+; Once a frame from police.watch with heat (paint_heli), and through police.hook without.
                 .section tile_room2     ; (where there is room: main.asm)
 update          lda status.heat         ; heat 5 and not about: it comes
                 cmp #5
@@ -58,7 +74,7 @@ update          lda status.heat         ; heat 5 and not about: it comes
                 beq arrive
 +               jmp police.hook
 ; Not about, and heat 5: it comes from FROM above or below, facing away, the way it will go once the heat drops.
-arrive           lda #0
+arrive          lda #0
                 ldx #last + 3 - d
 -               sta d,x
                 dex
@@ -81,10 +97,13 @@ spawn2          sta SID + 13            ; (A 0 or 1: sustain 0, the quickest rel
                 .section heli_font2     ; (the font's blank character 59: main.asm)
 come_from       .char -FROM, FROM
 away            .char -GO, GO
-axis_k          .byte 4, 0, 0           ; the drift: across a quarter on from down
                 .send
 
+; ---------- a frame of it ----------
                 .section heli_b1        ; (screen B's hidden rows: main.asm)
+; From police.hook, while it is about. The window's corner and the sound first (corner goes on to chop). Then, with
+; heat 5, where it is (drift), whether it keeps the heat from cooling, and its sprites (look); below heat 5 it flies
+; straight on, fs pixels down or up, and its sprites are listed afresh (fresh), which ends it once out of view.
 about           jsr corner              ; (for pickups.in_view, in light)
                 lda status.heat
                 cmp #5
@@ -99,8 +118,8 @@ leave           clc
                 inc h + 3
                 bcs light               ; (always)
 +               jsr drift
-                lda nears               ; over the player both ways with heat 5, and no police car near: no
-                and #$c0                ; cooling (status.update cools after this, by one frame)
+                lda nears               ; over the player both ways with heat 5, and no police near: no cooling
+                and #$c0                ; (status.update cools after this, by one frame)
                 ora police.around
                 bne seen
                 inc status.cool
@@ -110,6 +129,45 @@ seen            jmp look                ; (with heat 5: perhaps as listed the fr
 light           jmp fresh
                 .send
 
+; The window's corner, as traffic.show works it out, for pickups.in_view: the helicopter is listed before the cars
+; (main.asm), and police.make_lit uses traffic.cx and cy until then.
+                .section tile_room4
+corner          sec
+                lda cam_lo
+                sbc #11
+                sta traffic.cx
+                lda cam_hi
+                sbc #0
+                sta traffic.cx + 1
+                jmp corner_y
+                .send
+                .section tile_room5
+corner_y        sec
+                lda cam_lo + 1
+                sbc #10
+                sta traffic.cy
+                lda cam_hi + 1
+                sbc #0
+                sta traffic.cy + 1
+                jmp chop
+                .send
+
+; ---------- its sound ----------
+; A chop every 4 frames (0.08 seconds; the design's is 0.09), a burst of low noise from the SID's second voice, the
+; gate on for 2 frames of them. foot.init sets the voice up: noise at $0700, the quickest attack, a decay longer
+; than the burst; spawn2 sets silence after that (sustain 0) and a quick release, so that a chop left with its gate
+; on, when it goes at once, fades out by itself.
+                .section police_high    ; (with the code copied up: HIGH_CODE)
+; Every frame while it is about, as the end of corner.
+chop            lda pickups.clock
+                and #2
+                lsr
+                ora #$80                ; (noise, the gate in bit 0)
+chop_at         sta SID + 11
+                rts
+                .send
+
+; ---------- where it is ----------
 ; With heat 5, from about: the drift both ways, but in a frame that moves the colour memory (busy), which has no
 ; time to spare (#233). There it keeps where it is from the player, so it takes the player's step alone, and
 ; the frame before one, the screen moving a character, closes twice as much of the gap (t, for each).
@@ -129,25 +187,12 @@ keep            ldx #2                  ; (where keeps X; nears stays as it was,
                 bpl -
                 rts
 
-; Its sprites with heat 5, from about: in a frame that moves the colour memory (busy), which has no time to spare
-; (#233), once it has been in view (said), not listed afresh but those listed the frame before again (kept): it
-; is listed first, so they are still first in the list (sprites.plan leaves the list alone), and near where they
-; were on the screen, as it keeps where it is from the player then (drift) and the window follows the player. It
-; still turns the way it goes (face). Otherwise, and below heat 5, listed afresh (lit).
-look            lda busy
-                and said
-                beq fresh
-                lda kept
-                sta sprites.n
-                jmp face
-fresh           jsr lit
-                lda sprites.n
-                sta kept
-                rts
-
+                .section heli_font2
+axis_k          .byte 4, 0, 0           ; the drift: across a quarter on from down (each, by X = 0 or 2)
+                .send
 ; Each way (X): where it drifts to, a triangle of 4 either way every 256 frames, and a thirty-second of the gap
-; to there closed (a sixteenth with bit 7 of t set: drift), the player's own step being kept by keeping where
-; it is from them.
+; to there closed (a sixteenth with bit 7 of t set: drift). The player's own step comes by itself, as where it is
+; is kept from them.
                 .section heli_b2        ; (screen B's hidden rows: main.asm)
 each            lda pickups.clock
                 lsr
@@ -197,7 +242,8 @@ close           sec
                 jmp where
                 .send
                 .section tile_room1
-where           ldy #0                  ; where it is in the city
+; Where it is in the city, each way (X), from the player: h. C clear on the way in; X kept.
+where           ldy #0
                 lda d + 1,x
                 bpl +
                 dey
@@ -209,41 +255,22 @@ where           ldy #0                  ; where it is in the city
                 rts
                 .send
 
-; The window's corner, as traffic.show works it out, for pickups.in_view: the ring is listed before the cars
-; (main.asm), and police.make_lit uses traffic.cx and cy until then.
-                .section tile_room4
-corner          sec
-                lda cam_lo
-                sbc #11
-                sta traffic.cx
-                lda cam_hi
-                sbc #0
-                sta traffic.cx + 1
-                jmp corner_y
-                .send
-                .section tile_room5
-corner_y        sec
-                lda cam_lo + 1
-                sbc #10
-                sta traffic.cy
-                lda cam_hi + 1
-                sbc #0
-                sta traffic.cy + 1
-                jmp chop
-                .send
-
-; Its sound, every frame while it is about: a chop every 4 frames (0.08 seconds; the design's is 0.09), a burst
-; of low noise from the SID's second voice, the gate on for 2 frames of them. foot.init sets the voice up: noise
-; at $0700, the quickest attack, a decay longer than the burst; spawn2 sets nothing after that (sustain 0) and
-; a quick release, so that a chop left with its gate on, when it goes at once, fades out by itself.
-                .section police_high    ; (with the code copied up: HIGH_CODE)
-chop            lda pickups.clock
-                and #2
-                lsr
-                ora #$80                ; (noise, the gate in bit 0)
-chop_at         sta SID + 11
+; ---------- what is seen ----------
+; Its sprites with heat 5, from about: in a frame that moves the colour memory (busy), which has no time to spare
+; (#233), once it has been in view (said), not listed afresh but those listed the frame before again (kept): it
+; is listed first, so they are still first in the list (sprites.plan leaves the list alone), and near where they
+; were on the screen, as it keeps where it is from the player then (drift) and the window follows the player. It
+; still turns the way it goes (face). Otherwise, and below heat 5, listed afresh (lit).
+look            lda busy
+                and said
+                beq fresh
+                lda kept
+                sta sprites.n
+                jmp face
+fresh           jsr lit
+                lda sprites.n
+                sta kept
                 rts
-                .send
 
 ; The rotor, the body under it and, with heat 5, the ring, 14 pixels lower; once in view the panel's message.
 ; All three are in view at the same times (pickups.in_view measures from mid_x, mid_y alone), so it works out
@@ -345,16 +372,19 @@ upright         lda #17
 flipped         rts
                 .send
                 .section tile_room5
-tell            lda said                ; in view with heat 5: the panel says so, once
+; In view with heat 5: the panel says so, once.
+tell            lda said
                 bne +
                 inc said
                 ldx #status.MSG_HELI
                 jmp status.say
+; It is about no longer: out of view below heat 5 (lit), or at once (police.calm). police.hook is an rts again.
 gone            lda #$60                ; (rts)
                 sta police.hook
 +               rts
                 .send
 
+; The ring: 16 dots, a sprite's frame.
                 .section heli_ring
                 .byte %00000000, %00000000, %00000000
                 .byte %00000000, %00000000, %00000000
