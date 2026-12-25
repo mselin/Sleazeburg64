@@ -4,7 +4,7 @@ The working state of whatever task is in hand, kept by the short-context workflo
 Rewrite sections in place; history belongs in git. The project's standing notes (the two games, the memory map,
 the environment, the owner's working rules, open threads, don'ts) are in `docs/NOTES.md`; the plan is
 `docs/ROADMAP.md`; the rules of the game are the browser game's `specs/design.md` in mselin/gta-c64. Working
-agreements for every session are in `.claude/CLAUDE.md`. Never put secrets, tokens or anyone's private details
+agreements for every session are in `AGENTS.md`. Never put secrets, tokens or anyone's private details
 in it: it is committed and public.
 
 ## Task

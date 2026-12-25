@@ -1,0 +1,20 @@
+# One regular expression per line, matched against the paths a change touches. tools/blast-radius
+# prints "high" for a change that touches any of them, and the owner merges a high one.
+
+# The guardrails: what the agents load, the checks, and what runs them. The rest of tools/ builds the
+# game, and is not one.
+^AGENTS\.md$
+^CLAUDE\.md$
+^\.claude/
+^\.codex/
+^\.gates/
+^\.github/workflows/
+^\.github/dependabot\.yml$
+^tools/hooks/
+^tools/gates/
+^tools/blast\-radius$
+^tools/hotspots$
+^tools/lint\-file$
+^tools/test\-kit$
+^Makefile$
+^\.blast\-radius\-critical$

@@ -1,0 +1,11 @@
+{
+  "minTokens": 50,
+  "minLines": 5,
+  "ignoreIdentifiers": true,
+  "ignoreLiterals": true,
+  "ignore": [
+    "tools/gates/**",
+    "tools/hooks/**",
+    "tools/test-kit"
+  ]
+}
