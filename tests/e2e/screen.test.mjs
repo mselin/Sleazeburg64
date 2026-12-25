@@ -21,11 +21,16 @@ const game = assemble('screen', { defs: { SPAWN: 0, HONK: 0 } });
 const L = game.labels;
 const EAST = 5; // the copy for the window moving one character right: (0 + 1) * 3 + 1 + 1
 
-test('driving slowly east, the copy for each crossing is made ahead, and the picture is right after it', () =>
+const run = (body) =>
   withProgram(game.prg, async (vice) => {
     await vice.runTo(L.ready);
     const w = new World({ honk: false, traffic: { spawn: false } });
     await pass(vice, L, w, 0, 'first');
+    await body(vice, w);
+  });
+
+test('driving slowly east, the copy for each crossing is made ahead, and the picture is right after it', () =>
+  run(async (vice, w) => {
     // The long street at the top of the city, facing east.
     await putCar(vice, L, w, 200, 24, 0);
     for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `put there, ${i} frames`);
@@ -51,10 +56,7 @@ test('driving slowly east, the copy for each crossing is made ahead, and the pic
   }));
 
 test('whatever is on the screen not shown, and whatever copy is said to be begun, a crossing leaves the picture right', () =>
-  withProgram(game.prg, async (vice) => {
-    await vice.runTo(L.ready);
-    const w = new World({ honk: false, traffic: { spawn: false } });
-    await pass(vice, L, w, 0, 'first');
+  run(async (vice, w) => {
     await putCar(vice, L, w, 200, 24, 0);
     for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `put there, ${i} frames`);
     // Rubbish on the screen not shown, and a copy for the window moving down said to be begun on it, most of
@@ -76,10 +78,7 @@ test('whatever is on the screen not shown, and whatever copy is said to be begun
   }));
 
 test('an interrupt in the middle of a sum in decimal still counts in binary: every sprite is shown, in the same frame', () =>
-  withProgram(game.prg, async (vice) => {
-    await vice.runTo(L.ready);
-    const w = new World({ honk: false, traffic: { spawn: false } });
-    await pass(vice, L, w, 0, 'first');
+  run(async (vice, w) => {
     await putOnFoot(vice, L, w, 200, 24, 0);
     for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `put there, ${i} frames`);
     // More than seven beside the player, so that the multiplexer's interrupt has some to show.
