@@ -913,7 +913,7 @@ left_car        lda cop,x
 +               jmp quiet
 mine_on         .byte 0                 ; 1: the switch of the police car the player is driving is on
 lit_on          .fill SLOTS, 0          ; 1: police car X's lights and siren are switched on
-lit_near        .byte 0                 ; 1: one switched on is within NOTICE of the player, this frame
+lit_near        .byte 0                 ; 1: one switched on is near enough to be heard, this frame (hear)
                 .send
 
 ; ---------- officers on foot ----------
@@ -2320,7 +2320,7 @@ unhook          stx traffic.t0          ; with no heat, every switch off
                 sta traffic.shade_at + 2
                 jmp SHADE
                 .send
-                .section tile_room4     ; (the same)
+                .section tile_room4     ; (where there is room: main.asm)
 lit_hit         lda lit_bit,x
                 ora lit_used
                 sta lit_used
@@ -2348,7 +2348,7 @@ lit_want        .byte ?                 ; a way wanted ($ff: none)
 lit_used        .byte ?                 ; which of lit_pointer's frames the frame worked out shows (bits 0-2)
 lit_blink       .byte ?                 ; frames with heat, for the flashing
                 .send
-                .section tile_room1     ; (the same)
+                .section tile_room1     ; (where there is room: main.asm)
 ; Once a frame with heat (watch, before traffic.show): the hook, the flashing, and a frame for a way wanted, if
 ; there is time.
 make_lit        inc lit_blink
@@ -2377,7 +2377,7 @@ lit_none        lda #0                  ; (traffic.show says which the next show
 lit_dir         .byte $ff, $ff, $ff     ; the way (face & 7) each of lit_pointer's frames is for ($ff: none
                                         ; made yet)
                 .send
-                .section tile_room3     ; (the same)
+                .section tile_room3     ; (where there is room: main.asm)
 ; Make frame X, for way Y (0-7): empty but for the bar, rows 6-14, from bar's column 1 (column 2 is its
 ; bit 7, where the bar lying across reaches x 16; column 0 is empty).
 lit_make        tya
@@ -2427,7 +2427,7 @@ lit_bit         .byte 1, 2, 4
 BAR_HALF        = 37
 ; (In the test build with more cars, which never has heat, nor the room for them, the bar's bytes are left out.)
 .if SLOTS <= 6
-                .section police_high    ; (the same: waiting.asm)
+                .section police_high    ; (where there is room: waiting.asm)
 bar             .binary "bar.bin"
                 .cerror * - bar != BAR_HALF, "the light bar's table"
                 .send
