@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# The quick check for one file, by its kind: `make lint-file FILE=path`, which a hook runs after each edit.
+# Only checks that need nothing downloaded. A kind with no check here passes.
+# usage: tools/lint-file <path>
+set -euo pipefail
+
+file=${1:?usage: tools/lint-file <path>}
+[ -f "$file" ] || exit 0
+have() { command -v "$1" >/dev/null 2>&1; }
+
+shell_script() {
+  bash -n "$file"
+  # -x and -P: a hook's `source=tools/hooks/lib.sh` is followed from the repository root.
+  if have shellcheck; then shellcheck -x -P "$(cd "$(dirname "$0")/.." && pwd)" "$file"; fi
+}
+
+case "$file" in
+  *.py)
+    python3 - "$file" <<'PY'
+import ast, sys
+try:
+    ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])
+except SyntaxError as e:
+    sys.exit(f"{e.filename}:{e.lineno}: {e.msg}")
+PY
+    ;;
+  *.json|*.webmanifest)
+    python3 - "$file" <<'PY'
+import json, sys
+try:
+    json.load(open(sys.argv[1], encoding="utf-8"))
+except ValueError as e:
+    sys.exit(f"{sys.argv[1]}: {e}")
+PY
+    ;;
+  *.svg)
+    python3 - "$file" <<'PY'
+import sys, xml.etree.ElementTree as ET
+try:
+    ET.parse(sys.argv[1])
+except ET.ParseError as e:
+    sys.exit(f"{sys.argv[1]}: {e}")
+PY
+    ;;
+  *.js|*.cjs|*.mjs)
+    if have node; then node --check "$file"; fi
+    ;;
+  *.sh)
+    shell_script
+    ;;
+  *)
+    first=
+    IFS= read -r -n 80 first <"$file" || true
+    if [[ $first =~ ^'#!'.*[/\ ](ba)?sh(\ |$) ]]; then shell_script; fi
+    ;;
+esac
