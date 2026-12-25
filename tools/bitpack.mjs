@@ -25,7 +25,7 @@
 //
 // How to read it: bitunpack, at the end, is the stream read back, and the shortest way to see it. bitpack works out
 // which tokens to use (cheapest) and writes them (written).
-import { packProgram } from './pack.mjs';
+import { alike, packProgram } from './pack.mjs';
 
 const FAR = 65280, LONGEST = 65535, END = 256;
 const TRIES = 1024; // how many places are looked at for copies from each, the nearest first
@@ -64,23 +64,25 @@ function cheapest(bytes) {
       if (c < lit[i]) [lit[i], litFrom[i]] = [c, from];
     }
   };
+  // A copy from i, from far bytes back, of each length from shortest to longest.
+  const copy = (i, far, shortest, longest) => {
+    const afterLit = lit[i] <= cop[i] + 1, base = (afterLit ? lit[i] : cop[i] + 1) + farBits(far);
+    for (let len = shortest; len <= longest; len++) {
+      const c = base + bits(len - 1), at = i + len;
+      if (c < cop[at]) [cop[at], copFrom[at], copFar[at], copAfterLit[at]] = [c, i, far, afterLit ? 1 : 0];
+    }
+  };
   // Copies from i, of what is at places with the same two bytes: the nearest place back first, and only lengths
   // longer than a nearer one gave.
   const places = new Map(), before = new Int32Array(n).fill(-1);
   const startCopies = (i) => {
-    const afterLit = lit[i] <= cop[i] + 1, base = afterLit ? lit[i] : cop[i] + 1;
     const key = bytes[i] | (bytes[i + 1] << 8), nearest = places.get(key) ?? -1;
     let longest = 1;
     for (let j = nearest, tries = 0; j >= 0 && i - j <= FAR && tries < TRIES; j = before[j], tries++) {
       if (bytes[j + longest] !== bytes[i + longest]) continue;
-      let len = 0;
-      while (i + len < n && len < LONGEST && bytes[j + len] === bytes[i + len]) len++;
+      const len = alike(bytes, j, i, LONGEST);
       if (len <= longest) continue;
-      const c0 = base + farBits(i - j);
-      for (let l = longest + 1; l <= len; l++) {
-        const c = c0 + bits(l - 1), at = i + l;
-        if (c < cop[at]) [cop[at], copFrom[at], copFar[at], copAfterLit[at]] = [c, i, i - j, afterLit ? 1 : 0];
-      }
+      copy(i, i - j, longest + 1, len);
       longest = len;
       if (i + len === n || len === LONGEST) break;
     }

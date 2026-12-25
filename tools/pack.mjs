@@ -89,14 +89,20 @@ function placesIn(bytes) {
       if (atEnd(i)) return best;
       let j = newest.get(key(i)) ?? -1;
       for (let tries = 0; j >= 0 && i - j <= FAR && tries < TRIES && best.length < MAX; tries++) {
-        let length = 0;
-        while (length < MAX && i + length < bytes.length && bytes[j + length] === bytes[i + length]) length++;
+        const length = alike(bytes, j, i, MAX);
         if (length > best.length) best = { length, from: j };
         j = before[j];
       }
       return best;
     },
   };
+}
+
+/** How many bytes are the same from `earlier` on as from `i` on: `most`, or to the end, at most. */
+export function alike(bytes, earlier, i, most) {
+  let n = 0;
+  while (n < most && i + n < bytes.length && bytes[earlier + n] === bytes[i + n]) n++;
+  return n;
 }
 
 /** Unpack a token stream: what start does, in JavaScript, for the tests and to check what was packed. */

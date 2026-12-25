@@ -75,8 +75,7 @@ const YELLOW = 7, ORANGE = 8, BLUE = 6, PURPLE = 4, LIGHT_RED = 10, DARK_GREY = 
 
 /**
  * A digit's colour at x, y (picture pixels), as the 64 has it on that line. Where one band goes over
- * into the next, a 4 x 4 pattern (BAYER) says which pixels have which: the lower its number there, the sooner a
- * pixel has the second colour named.
+ * into the next, a 4 x 4 pattern (BAYER) says which pixels change first: those with the lowest numbers.
  */
 function paint(x, y, leftEdge, rightEdge) {
   const t = BAYER[(y & 3) * 4 + (x & 3)];
