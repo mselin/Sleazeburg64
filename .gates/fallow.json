@@ -1,7 +1,8 @@
 {
   "entry": [
     "tests/e2e/*.test.mjs",
-    "tools/*.test.mjs"
+    "tools/*.test.mjs",
+    "tools/sound-check.mjs"
   ],
   "duplication": {
     "enabled": false
