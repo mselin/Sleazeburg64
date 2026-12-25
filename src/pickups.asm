@@ -2,25 +2,36 @@
 ; Pickups, by the browser game's design (specs/design.md there, "Pickups"): COUNT at once, each in the middle
 ; of a pavement, grass or plaza tile picked at random, never within 32 pixels of where the player starts.
 ; Ammo (A, a third of them), cash ($), a donut (O), a bandage (+) and a knife (K), in the design's shares.
-; The player picks one up within REACH of its middle, on foot or in the car, and it comes back 40 to 70
-; seconds later somewhere else.
+; The player picks one up within REACH of its middle, on foot or in the car, and later it comes back somewhere else.
+; Someone the player kills may drop cash or a knife where they fell, which is picked up the same way.
 ;
-; What they do: ammo, 12 more, to at most 99 (there is no gun yet, so fire on foot is still a punch); cash,
-; $50 to $300 in steps of $50; a donut, a level of heat less; a bandage, 40 health back, to at most 100, for
-; $20; a knife, the panel shows KNIFE (a spare one is pawned for $10).
+; What they do: ammo, 12 more, to at most 99; cash, $50 to $300 in steps of $50; a donut, a level of heat less; a
+; bandage, 40 health back, to at most 100, for $20; a knife, the panel shows KNIFE (a spare one is pawned for $10).
 ;
-; How they look: a multicolour sprite each, listed for the multiplexer when in sight (tools/assets.mjs draws
-; the five, at PICKUP_FRAMES): a square in the kind's colour, its edge black and its letter in one of the
-; shared colours, yellow or black, as a sprite has no other. It bobs up and down a pixel.
+; The idea is to look closely only at what is near. Looking at all of them every frame costs too much, so each frame
+; looks at TURN_EACH of them, by turns, for whether they are near the window (within NEAR_TILES tiles of it): what the
+; window can reach before their turn comes round again. Only the near ones, a short list, are looked at for being
+; picked up and shown. When the window jumps, all of them are looked at at once. In a frame of colour memory they are
+; only shown: neither looked at for nearness nor picked up; in one that moves the screen a character, not looked at
+; for nearness.
 ;
-; Time. In a frame of colour memory they are only shown: neither looked at for nearness nor picked up; in one
-; that moves the screen a character, not looked at for nearness. Looking at
-; all of them every frame costs too much, so each frame looks at TURN_EACH of them, by turns,
-; for whether they are near the window (within NEAR_TILES tiles of it): what the window can reach before their
-; turn comes round again. Only the near ones are looked at for being picked up and shown. When the window
-; jumps, all of them are looked at at once.
+; To read it, start at update and show, each called once a frame: update keeps the list, and show goes through it.
+; The parts come in this order:
 ;
-; Someone the player kills may drop cash or a knife where they fell (drop, at the end): it lies 20 seconds.
+;   Once a frame        update
+;   Picked up           taking, reached; take_io, what each kind does; pay
+;   Near the window     near_one, middle
+;   Placed              init, place_io, place_all
+;   On the screen       show, one, sight, in_view
+;   What is remembered
+;   Dropped             rider, drop_io, age, show_drops
+;   The paint shop      show_paint, its marker, and paint_near
+;   The arrow to it     arrow_round, arrow_axes, show_arrow
+;   The gates           place, drop, gate_take and the others, to what runs under the I/O area
+;
+; The jobs' markers (jobs.asm) are six more slots after the COUNT pickups, so they are near, shown and reached by the
+; same code; what one looks like and does is in jobs.asm (show_marker, marker_reached). The arrow, too, points to a
+; job's marker when it is not to the paint shop. in_view lists the bullets as well (gun.show).
 ;
 ; tests/e2e/pickups-model.mjs does the same in JavaScript, and the tests hold the two to each other.
 
@@ -29,14 +40,15 @@ pickups         .block
 COUNT           = 12                    ; (the design has 34: on the C64 a third as many, for the frame time)
 ALL             = COUNT + 6             ; with the jobs' five J's and their X (jobs.asm), looked at as these are
 REACH           = 11                    ; how near the player's middle comes to one's to pick it up, either way
-TURN_EACH       = 2                     ; looked at for nearness each frame: each every 6 frames
+TURN_EACH       = 2                     ; looked at for nearness each frame: each every 9 frames
 PAINT_COL       = police.PAINT_X / 16   ; the paint shop's tile
 PAINT_ROW       = police.PAINT_Y / 16
 NEAR_TILES      = 5                     ; tiles round the window (19 by 10 of them) to be looked at closely: the
                                         ; window moves at most 4 pixels a frame, 68 before a pickup's turn again
-BACK_MIN        = 83                    ; back after this many of every fourth round of turns, 24 frames (40 seconds)
-BACK_SPREAD     = 63                    ; ... and up to this many more (70)
-START_COL       = START_CX / 16          ; the tile the player starts on (with WAKE, the hospital's: main.asm)
+BACK_MIN        = 83                    ; back after this many of every fourth round of turns ...
+BACK_SPREAD     = 63                    ; ... and up to this many more. (The design's 40 to 70 seconds, with a round
+                                        ; of 6 frames, for COUNT; it is ALL / TURN_EACH, 9: 60 to 104 seconds)
+START_COL       = START_CX / 16         ; the tile the player starts on (with WAKE, the hospital's: main.asm)
 START_ROW       = START_CY / 16
 CLEAR           = 2                     ; none within this many tiles of it, either way (32 pixels)
 PAVEMENT        = 4                     ; a tile's kind (tools/assets.mjs): pavements and plazas ...
@@ -49,124 +61,7 @@ KIND_BANDAGE    = 3
 KIND_KNIFE      = 4
 PICKUP_SPRITE   = PICKUP_FRAMES / 64
 
-A_CAP           = 53                    ; r from which the arrow's offset along the smaller distance is 255
-A_LOWEST        = 55 + VIEW_H - 1 - 21  ; the arrow's and the S's lowest sprite position: all 21 lines above the band
-; The arrow's working (arrow_round), in zero page: what it keeps after the helicopter's (main.asm), as both are
-; kept with heat 5 at the wheel ...
-                .section arrow_zp
-a_shown         .byte ?                 ; the way in ARROW_FRAME
-a_at_lo         .byte ?, ?, ?, ?        ; where: the arrow's x, the S's x, the arrow's y, the S's y
-a_at_hi         .byte ?, ?, ?, ?
-a_in            .byte ?                 ; the shop in the view: a bit clear by axis
-a_so            .byte ?                 ; the S's two offsets
-a_i             .byte ?
-                .send
-; ... and the rest on the car's working, car.qx to car.mp: arrow_round runs in the main loop, calls nothing of
-; the car's, and the car's code writes all of these before it reads them.
-                .virtual car.qx
-a_t             .word ?                 ; a value worked on (and the bigger distance, shifted)
-a_big           = a_t
-a_d             .byte ?, ?              ; how far to the shop, x then y: low ...
-a_dh            .byte ?, ?              ; ... and high
-a_neg           .byte ?, ?              ; bit 7: it is the other way (left, up)
-a_swap          .byte ?                 ; 0: x is the bigger; 1: y
-a_r             .byte ?
-a_way           .byte ?                 ; 0-15: clockwise from east
-a_off           .byte ?                 ; along the smaller
-                .cerror * > car.mp + 2, "the arrow's working runs past the car's (car.qx to car.mp)"
-                .endv
-
-; Place them all, at start.
-                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
-init            ldx #COUNT - 1
--               stx who
-                jsr place
-                ldx who
-                dex
-                bpl -
-                lda #0
-                sta turn
-                sta clock
-                ldx #$ff                ; no way in the arrow's frame yet
-                stx a_shown
-                jsr jobs.reset
-                jsr window_tile
-                sta last_col
-                sty last_row
-                jsr all_near
-                lda #$60                ; (rts: no arrow before the first round, player_at not yet set; and no
-                sta paint_tail          ; marker, the shop being far from the start)
-                sta paint_hook
-                rts
-                .send
-
-; Pickup who somewhere new: a pavement, grass or plaza tile, not by the start, its kind by the shares
-; (place_io, under the I/O area: place, a gate).
-                .section io_more
-place_io        jsr rnd
-                cmp #MAP_SIZE
-                bcs place_io
-                sta col_now
--               jsr rnd
-                cmp #MAP_SIZE
-                bcs -
-                sta row_now
-                sec                     ; not within CLEAR tiles of the start
-                lda col_now
-                sbc #START_COL - CLEAR
-                cmp #2 * CLEAR + 1
-                bcs +
-                sec
-                lda row_now
-                sbc #START_ROW - CLEAR
-                cmp #2 * CLEAR + 1
-                bcc place_io
-+               ldx row_now             ; the tile's kind
-                ldy col_now
-                jsr kind_of
-                cmp #PAVEMENT
-                beq +
-                cmp #GRASS
-                bne place_io
-+               jsr rnd                 ; which: 34 %, 28 %, 18 %, 14 % and 6 %
-                ldy #KIND_KNIFE
--               cmp share - 1,y
-                bcs +
-                dey
-                bne -
-+               ldx who
-                tya
-                sta kind,x
-                lda col_now
-                sta col,x
-                lda row_now
-                sta row,x
-                rts
-share           .byte 87, 159, 205, 241 ; a random byte below these: ammo, cash, donut, bandage; else a knife
-; A = the kind of the tile in row X, column Y (place_io, jobs.pick_drop).
-kind_of         lda video.row_lo,x
-                sta car.mp
-                lda video.row_hi,x
-                sta car.mp + 1
-                lda (car.mp),y
-                tax
-                lda tile_kind,x
-                rts
-; The gates' (place and on), with all RAM in: on to target Y.
-io_go           lda io_hi,y
-                pha
-                lda io_lo,y
-                pha
-                rts
-.if CROWD != 0
-io_targets      = (place_io, arrow_copy_io, foot.take_io, gun.fire_io, take_drop_io, take_io, drop_io)
-.else
-io_targets      = (place_io, arrow_copy_io, foot.take_io, place_io, take_drop_io, take_io, drop_io)
-.endif
-io_lo           .byte <(io_targets - 1)
-io_hi           .byte >(io_targets - 1)
-                .send
-
+; ---------- once a frame ----------
 ; A = the window's top left tile across, Y = down: its position over 16 (under 1568, so it fits a byte).
 window_tile     lda cam_lo + 1
                 lsr
@@ -195,8 +90,8 @@ window_tile     lda cam_lo + 1
                 ora col_now
                 rts
 
-; Once a pass, after the window has moved: those taken come back in time; TURN_EACH of them are looked at for
-; nearness (all of them if the window jumped); and the near ones are picked up if the player is on them.
+; Once a pass, after the window has moved: those taken come back in time (back); TURN_EACH of them are looked at for
+; nearness (all of them if the window jumped). Whether the player is on a near one is looked at in show.
 update          inc clock
                 jsr age                 ; (what has been dropped, every frame)
                 lda busy                ; colour memory this frame, or the screen moving a character: nothing
@@ -251,10 +146,11 @@ look_each       ldx turn
 jumped          sty last_row
 all_now         bcs all_near            ; (always)
 
+; ---------- picked up ----------
 ; C clear if pickup X is picked up, the player on it (show): then away, having done what it does. C set if
 ; not, and X kept. Picked up: what it does (take_io, under the I/O area: it happens now and then), then away
-; for 40 to 70 seconds. A donut that takes the last of the heat away quiets the police here, outside: that
-; writes the SID and the border.
+; for a while. A donut that takes the last of the heat away quiets the police here, outside: that writes the SID
+; and the border.
 taking          jsr middle
                 jsr reached
                 bcs ++                  ; (C set: not)
@@ -298,90 +194,6 @@ within          cpy #256 - REACH
 +               sec
 reach_out       rts
 
-; Nearness for all of them, and the list of the near ones afresh.
-all_near        lda #0
-                sta listed
-                ldx #ALL - 1
--               sta close,x
-                dex
-                bpl -
-                ldx #ALL - 1
--               jsr near_one
-                dex
-                bpl -
-                jmp paint_near
-
-; close,x = 1 if pickup X is within NEAR_TILES tiles of the window's tiles (from last_col, last_row), and the
-; list of the near ones (near_list, listed of them) to match: one that comes near goes on its end; one that is
-; no longer near is taken off, the last in its place. X kept.
-near_one        sec
-                lda col,x
-                sbc last_col
-                clc
-                adc #NEAR_TILES
-                cmp #19 + 2 * NEAR_TILES + 1    ; (the window is 19 tiles across ...
-                bcs far
-                sec
-                lda row,x
-                sbc last_row
-                clc
-                adc #NEAR_TILES
-                cmp #10 + 2 * NEAR_TILES + 1    ; ... and 10 down)
-                bcs far
-                lda close,x             ; near
-                bne +
-                inc close,x
-                txa
-                ldy listed
-                sta near_list,y
-                inc listed
-+               rts
-far             lda close,x             ; not near
-                beq done
-                dec close,x             ; (1 to 0)
-                ldy listed              ; off the list: find it (it is there), and the last in its place
-find            dey
-                txa
-                cmp near_list,y
-                bne find
-                dec listed
-                stx keep_x
-                ldx listed
-                lda near_list,x
-                sta near_list,y
-                ldx keep_x
-done            rts
-
-; mid_x, mid_y = the middle of pickup X's tile, in pixels. X kept.
-middle          lda col,x
-                asl
-                asl
-                asl
-                asl
-                ora #8
-                sta mid_x
-                lda col,x
-                lsr
-                lsr
-                lsr
-                lsr
-                sta mid_x + 1
-                lda row,x
-                asl
-                asl
-                asl
-                asl
-                ora #8
-                sta mid_y
-                lda row,x
-                lsr
-                lsr
-                lsr
-                lsr
-                sta mid_y + 1
-                rts
-
-
                 .section io_code        ; (under the I/O area: main.asm, run through a gate there)
 ; Dropped one X picked up, under the I/O area (take_drop). X kept.
 take_drop_io    lda dkind,x
@@ -400,13 +212,14 @@ take_drop_io    lda dkind,x
 pay_tens        ldy #0                  ; (knife too)
                 jmp pay
 
+; Pickup who picked up, under the I/O area (gate_take): it goes, to come back after a time picked at random, and does
+; what its kind does.
 take_io         ldx who
                 lda kind,x
                 cmp #jobs.KIND_J        ; (a J or the X: jobs.marker_reached)
                 bcc +
                 jmp jobs.marker_reached
-+
-                pha
++               pha
                 lda #AWAY
                 sta kind,x
                 jsr rnd
@@ -501,6 +314,169 @@ pay             sty mid_hi
                 rts
                 .send
 
+; ---------- near the window ----------
+; Nearness for all of them, and the list of the near ones afresh.
+all_near        lda #0
+                sta listed
+                ldx #ALL - 1
+-               sta close,x
+                dex
+                bpl -
+                ldx #ALL - 1
+-               jsr near_one
+                dex
+                bpl -
+                jmp paint_near
+
+; close,x = 1 if pickup X is within NEAR_TILES tiles of the window's tiles (from last_col, last_row), and the
+; list of the near ones (near_list, listed of them) to match: one that comes near goes on its end; one that is
+; no longer near is taken off, the last in its place. X kept.
+near_one        sec
+                lda col,x
+                sbc last_col
+                clc
+                adc #NEAR_TILES
+                cmp #19 + 2 * NEAR_TILES + 1    ; (the window is 19 tiles across ...
+                bcs far
+                sec
+                lda row,x
+                sbc last_row
+                clc
+                adc #NEAR_TILES
+                cmp #10 + 2 * NEAR_TILES + 1    ; ... and 10 down)
+                bcs far
+                lda close,x             ; near
+                bne +
+                inc close,x
+                txa
+                ldy listed
+                sta near_list,y
+                inc listed
++               rts
+far             lda close,x             ; not near
+                beq done
+                dec close,x             ; (1 to 0)
+                ldy listed              ; off the list: find it (it is there), and the last in its place
+find            dey
+                txa
+                cmp near_list,y
+                bne find
+                dec listed
+                stx keep_x
+                ldx listed
+                lda near_list,x
+                sta near_list,y
+                ldx keep_x
+done            rts
+
+; mid_x, mid_y = the middle of pickup X's tile, in pixels. X kept.
+middle          lda col,x
+                asl
+                asl
+                asl
+                asl
+                ora #8
+                sta mid_x
+                lda col,x
+                lsr
+                lsr
+                lsr
+                lsr
+                sta mid_x + 1
+                lda row,x
+                asl
+                asl
+                asl
+                asl
+                ora #8
+                sta mid_y
+                lda row,x
+                lsr
+                lsr
+                lsr
+                lsr
+                sta mid_y + 1
+                rts
+
+; ---------- placed ----------
+; Place them all, at start.
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
+init            ldx #COUNT - 1
+-               stx who
+                jsr place
+                ldx who
+                dex
+                bpl -
+                lda #0
+                sta turn
+                sta clock
+                ldx #$ff                ; no way in the arrow's frame yet
+                stx a_shown
+                jsr jobs.reset
+                jsr window_tile
+                sta last_col
+                sty last_row
+                jsr all_near
+                lda #$60                ; (rts: no arrow before the first round, player_at not yet set; and no
+                sta paint_tail          ; marker, the shop being far from the start)
+                sta paint_hook
+                rts
+                .send
+
+; Pickup who somewhere new: a pavement, grass or plaza tile, not by the start, its kind by the shares
+; (place_io, under the I/O area: place, a gate).
+                .section io_more
+place_io        jsr rnd
+                cmp #MAP_SIZE
+                bcs place_io
+                sta col_now
+-               jsr rnd
+                cmp #MAP_SIZE
+                bcs -
+                sta row_now
+                sec                     ; not within CLEAR tiles of the start
+                lda col_now
+                sbc #START_COL - CLEAR
+                cmp #2 * CLEAR + 1
+                bcs +
+                sec
+                lda row_now
+                sbc #START_ROW - CLEAR
+                cmp #2 * CLEAR + 1
+                bcc place_io
++               ldx row_now             ; the tile's kind
+                ldy col_now
+                jsr kind_of
+                cmp #PAVEMENT
+                beq +
+                cmp #GRASS
+                bne place_io
++               jsr rnd                 ; which: 34 %, 28 %, 18 %, 14 % and 6 %
+                ldy #KIND_KNIFE
+-               cmp share - 1,y
+                bcs +
+                dey
+                bne -
++               ldx who
+                tya
+                sta kind,x
+                lda col_now
+                sta col,x
+                lda row_now
+                sta row,x
+                rts
+share           .byte 87, 159, 205, 241 ; a random byte below these: ammo, cash, donut, bandage; else a knife
+; A = the kind of the tile in row X, column Y (place_io, jobs.pick_drop).
+kind_of         lda video.row_lo,x
+                sta car.mp
+                lda video.row_hi,x
+                sta car.mp + 1
+                lda (car.mp),y
+                tax
+                lda tile_kind,x
+                rts
+                .send
+
                 .section pickups_more   ; (where there is room: waiting.asm)
 ; Place them all again, in the order init does (police.fresh_city, under the I/O area).
 place_all       ldx #COUNT - 1
@@ -511,8 +487,15 @@ place_all       ldx #COUNT - 1
                 bpl -
                 jmp jobs.reset          ; (and the jobs, as at start)
 none_here       rts                     ; (and one's)
+                .send
+
+; ---------- on the screen ----------
+; A multicolour sprite each, listed for the multiplexer when in sight (tools/assets.mjs draws the five, at
+; PICKUP_FRAMES): a square in the kind's colour, its edge black and its letter in one of the shared colours, yellow or
+; black, as a sprite has no other. It bobs up and down a pixel.
+                .section pickups_more
 ; The near ones: picked up if the player is on one; else listed for the multiplexer if in sight, after the
-; passers-by, as a car's sprite (traffic.show), a pixel lower every other quarter second.
+; passers-by, as a car's sprite (traffic.show), a pixel lower every other 16 frames.
 show            lda player_at           ; the player's tile, for a quick look at whether they can be on one
                 lsr
                 lsr
@@ -649,6 +632,7 @@ hidden          rts
 colour          .byte ORANGE | $80, GREEN | $80, LIGHT_RED | $80, WHITE | $80, LIGHT_GREY | $80
                 .send
 
+; ---------- what is remembered ----------
 ; Their own random numbers, 16 bits (a shift register of 65535 steps: the passers-by's 8 bits would place them
 ; in pairs, as placing one takes three numbers): A = its low byte.
 rnd             asl seed
@@ -822,6 +806,7 @@ paint_hook      rts                     ; then the paint shop's marker: written 
                 .send
                 .section low_code       ; (where there is room: main.asm)
 
+; ---------- the paint shop ----------
 ; The paint shop's marker (the browser game's `marker`): a P, flashing cyan and white each 16 frames, at the
 ; shop's middle; always shown, heat or not.
 show_paint
@@ -869,8 +854,38 @@ paint_near      sec
                 sty paint_hook
                 jmp arrow_round
                 .send
-                .section low_more
+
 ; ---------- the arrow to the paint shop ----------
+; Or to the job's marker, when it is not to the shop (jobs.target). arrow_round works it out, once a round of turns,
+; and show_arrow puts it on the screen each frame. First its numbers and its working.
+A_CAP           = 53                    ; r from which the arrow's offset along the smaller distance is 255
+A_LOWEST        = 55 + VIEW_H - 1 - 21  ; the arrow's and the S's lowest sprite position: all 21 lines above the band
+; The arrow's working (arrow_round), in zero page: what it keeps after the helicopter's (main.asm), as both are
+; kept with heat 5 at the wheel ...
+                .section arrow_zp
+a_shown         .byte ?                 ; the way in ARROW_FRAME
+a_at_lo         .byte ?, ?, ?, ?        ; where: the arrow's x, the S's x, the arrow's y, the S's y
+a_at_hi         .byte ?, ?, ?, ?
+a_in            .byte ?                 ; the shop in the view: a bit clear by axis
+a_so            .byte ?                 ; the S's two offsets
+a_i             .byte ?
+                .send
+; ... and the rest on the car's working, car.qx to car.mp: arrow_round runs in the main loop, calls nothing of
+; the car's, and the car's code writes all of these before it reads them.
+                .virtual car.qx
+a_t             .word ?                 ; a value worked on (and the bigger distance, shifted)
+a_big           = a_t
+a_d             .byte ?, ?              ; how far to the shop, x then y: low ...
+a_dh            .byte ?, ?              ; ... and high
+a_neg           .byte ?, ?              ; bit 7: it is the other way (left, up)
+a_swap          .byte ?                 ; 0: x is the bigger; 1: y
+a_r             .byte ?
+a_way           .byte ?                 ; 0-15: clockwise from east
+a_off           .byte ?                 ; along the smaller
+                .cerror * > car.mp + 2, "the arrow's working runs past the car's (car.qx to car.mp)"
+                .endv
+
+                .section low_more
 ; With heat, at the wheel, and the shop not on the screen (12 pixels in from its edges), the browser game's
 ; `edgeArrow`: a cyan arrow at the edge of the view towards the shop, and an S on black beside it. Worked out
 ; once a round, here (from paint_near): the way to the shop from the player, as r = 64 * small / big of the
@@ -1138,7 +1153,8 @@ a_s_at                                  ; 12 / sqrt(1 + r * r) by 16, and 12 r /
                 .for i = 0, i < 32, i += 1
                 .byte round(12 / sqrt(1 + (i / 32.0) ** 2)) * 16 + round(12.0 * i / 32 / sqrt(1 + (i / 32.0) ** 2))
                 .next
-; By axis (x, y): the target; and how far in the view, from 13 short of it, it is in sight (12 pixels in from each edge)
+; By axis (x, y): the target; and how far in the view, from 13 short of it, it is in sight (12 pixels in from each
+; edge).
 t_lo            .byte <police.PAINT_X, <police.PAINT_Y, 0, 0  ; the shop's place, then the job's (jobs.target)
 t_hi            .byte >police.PAINT_X, >police.PAINT_Y, 0, 0
 a_span_lo       .byte <(VIEW_W - 25), <(VIEW_H - 25)
@@ -1207,8 +1223,24 @@ arrow_copy_io   lda a_way
 arrow_ways      .binary "arrows.bin"    ; ways 0-8, each its 11 lines of 2 bytes (tools/assets.mjs)
                 .send
 
-                .section low_more
+; ---------- the gates ----------
+                .section io_more
+; On to target Y, with all RAM in: the gates below come here.
+io_go           lda io_hi,y
+                pha
+                lda io_lo,y
+                pha
+                rts
+.if CROWD != 0
+io_targets      = (place_io, arrow_copy_io, foot.take_io, gun.fire_io, take_drop_io, take_io, drop_io)
+.else
+io_targets      = (place_io, arrow_copy_io, foot.take_io, place_io, take_drop_io, take_io, drop_io)
+.endif
+io_lo           .byte <(io_targets - 1)
+io_hi           .byte >(io_targets - 1)
+                .send
 
+                .section low_more
 ; The gates to what runs from under the I/O area (main.asm's io_gate, but one for them all, as police.asm's):
 ; Y = which, for io_go. X goes through, Y does not; flags kept as the io_gate's are but for N, V and Z (no
 ; caller reads them). (None of the targets reads Y.)
