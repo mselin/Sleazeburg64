@@ -107,7 +107,7 @@ export class Player {
     const i = this.reach(traffic);
     if (i < 0) return;
     const c = traffic.cars[i], car = this.car;
-    this.jobs?.taking(i); // (the limo job's: jobs.taking)
+    this.jobs?.carTaken(i); // (the limo job's: jobs.car_taken)
     traffic.stolen = c.cop || c.patrol ? 1 : 0; // a police car, chasing or on patrol: a stolen one (police.cruiser)
     traffic.mineOn = (c.lit ?? 0) & 1; // (its switch, the player's now, no longer answering a call: police.take_cop)
     // Taken from its driver (heat-model.mjs): 4, or a police car's 16, and that police car's heat straight up to 2 in
@@ -169,7 +169,7 @@ export class Player {
     if (cop && !heat) traffic.wail = traffic.tone = 0;
     traffic.stolen = 0;
     traffic.mine = slot;
-    this.jobs?.left(slot, sink); // (jobs.left: the limo kept)
+    this.jobs?.carLeft(slot, sink); // (jobs.car_left: the limo kept)
     car.vx = car.vy = 0;
     this.heat?.cams?.said(); // (foot.hint)
   }

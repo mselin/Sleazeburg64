@@ -1,24 +1,47 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; The jobs, by the browser game's design (specs/design.md there, "Jobs"): so far the deliveries, SKATE OR DIE and
-; EXECUTIVE TRANSPORT. A job starts at one of five J markers. A delivery's drop is an X on a pavement 650-1300
-; pixels away; reaching it within the time pays. SKATE OR DIE pays for 3 skaters killed by the player within the
-; time (rider): no X, no arrow, and while it runs half the passers-by who come are skaters (people.odds).
-; EXECUTIVE TRANSPORT parks a white car with no driver, the limo, facing east on a pavement 500-1100 pixels
-; away (limo_put), a flashing ! over it; getting in (taking) is 10 heat and puts the X at the chop shop; reaching
-; that at the wheel of the limo (at_x), the player steps out and the limo is gone (chop). Sinking it botches the
-; job (left). Both happen in the next frame's tick (soon), outside the I/O area's gates.
-; The markers are pickups (pickups.asm): the J's are its slots J_FIRST on, the X the slot after (DROP), so they
-; are looked at, shown and reached as pickups are. They share the paint shop's marker frame, its letter written
-; in when another is wanted (letter). The arrow is the paint shop's (pickups.arrow_round), pointed here when it
-; is not pointing there (target). Row 2 of the panel says the job and its time (tick).
+; The jobs: what there is to do in the city for money, by the browser game's design (specs/design.md there,
+; "Jobs"). Four of them so far, and they come in turn:
 ;
-; Where the C64 differs: the jobs come in turn, PIZZA? SURE., SKATE OR DIE, EXECUTIVE TRANSPORT and CONSULTING
-; FEE, the others between them still to come, and a lap is once round the four; the limo is a car like any
-; other, white (the C64 has one picture for every car), and its ! is a marker a tile north of it; it is
-; reached as the X is, within 11 pixels, not 18; with no car damage yet it cannot blow up; the skaters counted are on row 2, after the
-; title (0/3, 1/3 ...), not above where each fell; the drop is a pavement or plaza tile picked by a distance within about 6 % (big + small / 2 in
-; tiles, 41 to 81); markers are at a tile's middle (a J 8 pixels east of the browser's); JOB DONE and JOB
-; BOTCHED are messages on the message row (the banners along the top are #187); no sounds yet.
+;   PIZZA? SURE. and CONSULTING FEE   deliveries: reach the X, a pavement tile across town, in time
+;   SKATE OR DIE                      a kill job: kill 3 skaters in time
+;   EXECUTIVE TRANSPORT               take the limo that is parked somewhere, and bring it to the chop shop
+;
+; With no job on, five J markers stand in the city, and any of them starts the next one. Doing it pays, more on
+; every lap of the four; running out of time, or being busted or wasted, loses the job, and it is next again.
+;
+; The idea is that a job is mostly made of what the game has already. Its markers are pickups (pickups.asm): the
+; J's are the slots from J_FIRST and the job's own marker is the slot after them, DROP, so the pickups' code finds
+; them, shows them and says when one is reached. Their picture is the paint shop's marker with another letter
+; written into it, their arrow is the arrow to the paint shop, and the limo is a car in the traffic's tables. What
+; is here is what is left: which job, how long, where its marker goes and what it pays. A job is a column of the
+; tables at the end, so another delivery is another column.
+;
+; To read it, start at marker_reached, where a job starts, then tick, its clock, called once a frame, and
+; x_reached and done, where it ends well. The parts come in this order:
+;
+;   No job             reset, ended, lost
+;   A job starts       marker_reached
+;   Its clock          tick
+;   Its end            x_reached, end_next_tick, done
+;   Its marker         pick_drop, show_drop
+;   What is seen       show_marker, target
+;   The limo           car_taken, limo_put, said_got, car_left, chop
+;   The tables
+;
+; Memory decided some of it: code runs on from one routine into the next, and a .section goes where there is
+; room for it. Two things follow that a caller has to know. marker_reached and x_reached run under the I/O area,
+; behind the pickups' gate, so nothing they call may touch a chip, and what a limo's end needs (foot.leave) does:
+; so it is only noted there (end_next_tick), and tick does it.
+;
+; Where the C64 differs from the browser game:
+;   - the jobs still to come are skipped, so a lap is four jobs;
+;   - the skaters killed are counted on row 2 after the title (0/3, 1/3 ...), not above where each fell;
+;   - a drop's distance is big + small / 2, within about 6 % of the true one, and it is on pavement or plaza;
+;   - markers are at a tile's middle, so a J is 8 pixels east of the browser's;
+;   - the limo is a car like any other, white, as the C64 has one picture for every car; its ! is a tile north of
+;     it, it is delivered within 11 pixels, not 18, and with no car damage yet it cannot blow up;
+;   - JOB DONE and JOB BOTCHED are messages on the message row (the banners along the top are #187), and there are
+;     no sounds yet.
 jobs            .block
 J_FIRST         = pickups.COUNT         ; the J's slots ...
 DROP            = J_FIRST + 5           ; ... and the X's
@@ -31,7 +54,8 @@ COUNT_AT        = 15                    ; row 2: the skaters counted, after the 
 KILL_JOB        = 1                     ; SKATE OR DIE: its words and title are swapped for SCOOTER SEASON's on
                                         ; Sleazeburg128's modern (title-page.asm)
 
-; Variables, in the car's sprite frames' last bytes, which the video chip does not show.
+; ---------- what is remembered ----------
+; In the last byte of each of the car's sprite frames, and the pickups', which the video chip does not show.
 on              = CAR_FRAMES + 0 * 64 + 63      ; 1 while a job runs
 next            = CAR_FRAMES + 1 * 64 + 63      ; the job a J starts: 0 to JOBS - 1
 lap             = CAR_FRAMES + 2 * 64 + 63      ; times round them
@@ -43,7 +67,7 @@ ink             = CAR_FRAMES + 7 * 64 + 63      ; row 2's colour, to be ...
 inked           = CAR_FRAMES + 8 * 64 + 63      ; ... and as it is
 shown           = CAR_FRAMES + 9 * 64 + 63      ; the letter in the marker's frame: 0 P, 1 J, 2 X, 3 !
 tries           = CAR_FRAMES + 10 * 64 + 63
-dist            = CAR_FRAMES + 11 * 64 + 63     ; (pick: the bigger distance, then the sum)
+dist            = CAR_FRAMES + 11 * 64 + 63     ; (pick_drop: the bigger distance, then the sum)
 flip            = CAR_FRAMES + 12 * 64 + 63     ; the arrow's flash, a round each
 best            = CAR_FRAMES + 13 * 64 + 63     ; (target: the nearest J so far)
 pay_lo          = CAR_FRAMES + 14 * 64 + 63
@@ -54,7 +78,7 @@ steal           = PICKUP_FRAMES + 1 * 64 + 63   ; 1 while a limo job runs
 in_limo         = PICKUP_FRAMES + 2 * 64 + 63   ; 1 while the player drives the limo
 end_as          = PICKUP_FRAMES + 3 * 64 + 63   ; 0; or in the next tick, $ff the limo at the chop shop (chop), or
                                                 ; the message of a job botched (the limo sunk)
-got             = PICKUP_FRAMES + 4 * 64 + 63   ; 1: NICE LIMO to say, after the car's hint (taking, said_got)
+got             = PICKUP_FRAMES + 4 * 64 + 63   ; 1: NICE LIMO to say, after the car's hint (car_taken, said_got)
 HALL_COL        = 31                    ; the drop when no pavement is found: city hall (496, 1000)
 HALL_ROW        = 62
 NEAR            = 41                    ; the drop's distance in tiles: 650 / 16 ...
@@ -69,12 +93,14 @@ J_COL           = (2 * 12 + 7, 5 * 12 + 7, 3 * 12 + 7, 7 * 12 + 7, 0 * 12 + 7) ;
 J_ROW           = (2 * 12 + 2, 4 * 12 + 2, 7 * 12 + 2, 0 * 12 + 2, 4 * 12 + 2) ; game's JOBPTS, in tiles
 DONE_AT         = 12                    ; where the pay's digits go in MSG_DONE
 
-                .section top_low        ; (where there is room: TOP_CODE, waiting.asm)
-; A new game: the first job next, the J's in their places; then as at a job's end.
+; ---------- no job ----------
+; The city with no job on: the J's are out, row 2 says so in grey, and nothing counts down.
+                .section top_low        ; where there is room: TOP_CODE, waiting.asm
+; A new game: the first job is next, on the first lap; then as at any job's end.
 reset           lda #0
                 sta next
                 sta lap
-; No job (done, botched, busted or wasted): the J's back, the X gone, row 2 says so in grey.
+; No job, however the last one ended. All that a job changed is put back here, so no end can forget some of it.
 ended           lda #0
                 sta on
                 sta steal
@@ -90,11 +116,12 @@ ended           lda #0
                 lda #KIND_J
                 jsr j_kinds
                 lda #GREY
-                ldx #no_job - lines
-; Row 2: text X of lines (to a 0), in colour A, the rest of it blank.
+                ldx #no_job - words
+; Row 2 says text X of words (up to its 0) in colour A, blank after it. The text shows at once, and the colour in
+; the next tick: colour memory is a chip's, and this is called under the I/O area too.
 row2            sta ink
                 ldy #0
--               lda lines,x
+-               lda words,x
                 beq +
                 sta status.PANEL + status.ROW2,y
                 inx
@@ -107,33 +134,158 @@ row2            sta ink
                 bne -
                 rts
 
-; The J's all of kind A.
+; The five J's all become kind A: out (KIND_J) or away.
 j_kinds         ldx #4
 -               sta pickups.kind + J_FIRST,x
                 dex
                 bpl -
                 rts
 
-; Busted or wasted (police.down_io, under the I/O area): the job is lost, the same one next.
+; Busted or wasted (police.down_io, under the I/O area). The job is lost, and it is the next one again.
 lost            jsr ended
                 jmp police.make_banner
+                .send
 
-; The X or the ! reached (taken, kind A compared with KIND_X): a delivery's X is done; the chop shop's, at the
-; wheel of the limo, is in the next tick (chop); the ! is nothing.
-at_x            bne no_x
+; ---------- a job starts ----------
+                .section io_code        ; under the I/O area, where there is room: main.asm
+; A marker of the jobs' is reached (pickups.take_io): kind A. The job's own is x_reached's. A J starts the next
+; job: the J's go, a kill job brings out the skaters, any other puts its marker down, and the clock starts.
+marker_reached  cmp #KIND_X
+                bcc +
+                jmp x_reached
++               lda #pickups.AWAY       ; a J: the J's go ...
+                jsr j_kinds
+                ldx next
+                lda j_odds,x            ; ... a kill job has more skaters ...
+                sta people.odds + 1
+                bmi +
+                jsr pick_drop           ; ... a delivery its X, or the limo and its ! ...
+                ldx next
++                                       ; ... and the job's time, title and words
+                lda j_mins,x
+                sta mins
+                lda j_secs,x
+                sta secs
+                lda #1
+                sta on
+                sta ticks
+                lsr half                ; (0 or 1: to 0)
+                lda j_msg,x
+                pha
+                lda j_title,x
+                tax
+                lda #YELLOW
+                jsr row2
+                pla
+                tax
+                jmp status.say
+                .send
+
+; ---------- its clock ----------
+                .section police_high    ; where there is room: HIGH_CODE, waiting.asm
+; Once a frame (main.asm). Row 2's colour first, if it is to change; then, with a job on, its time. It counts in
+; half seconds, as the time flashes red by halves when little is left. No gate is open here, so this is also where
+; a limo job that ended behind one is seen to (end_as).
+tick            lda ink
+                cmp inked
+                beq +
+                sta inked
+                ldx #TIME_COL - 1
+-               sta status.COLOURS + status.ROW2,x
+                dex
+                bpl -
++               lda on
+                beq out
+                dec ticks
+                bne out
+                lda #25
+                sta ticks
+                lda half
+                eor #1
+                sta half
+                bne show_time
+                lda end_as              ; the limo at the chop shop, or sunk: now (end_next_tick)
+                bne ending
+                lda secs                ; a second gone: none left is botched
+                ora mins
+                beq botched
+                sed
+                sec
+                lda secs
+                sbc #1
+                bcs +
+                dec mins
+                lda #$59
++               sta secs
+                cld
+show_time       lda mins
+                ora #'0'
+                sta status.PANEL + status.ROW2 + TIME_COL
+                lda #':'
+                sta status.PANEL + status.ROW2 + TIME_COL + 1
+                lda secs
+                lsr
+                lsr
+                lsr
+                lsr
+                ora #'0'
+                sta status.PANEL + status.ROW2 + TIME_COL + 2
+                lda secs
+                and #15
+                ora #'0'
+                sta status.PANEL + status.ROW2 + TIME_COL + 3
+                lda #YELLOW             ; under 15 seconds, red every other half second
+                ldx mins
+                bne +
+                ldx secs
+                cpx #$15
+                bcs +
+                ldx half
+                beq +
+                lda #RED
++               ldx #3
+-               sta status.COLOURS + status.ROW2 + TIME_COL,x
+                dex
+                bpl -
+out             rts
+ending          jmp chop
+botched         ldx #status.MSG_BOTCHED
+said_end        jsr status.say
+                jmp ended
+; The pay's two digits in A go into the message JOB DONE, at DONE_AT + X (done). X on to the next.
+digits          pha
+                lsr
+                lsr
+                lsr
+                lsr
+                jsr digit
+                pla
+                and #15
+digit           ora #'0'
+                sta msg_buf + DONE_AT,x
+                inx
+                rts
+                .send
+
+; ---------- its end ----------
+                .section top_low
+; The job's own marker is reached (marker_reached, with kind A just compared with KIND_X). A delivery's X: done.
+; The chop shop's X, at the wheel of the limo: done too, but in the next tick. On foot or in another car it is
+; nothing, and so is the ! over the limo, which only shows where to go.
+x_reached       bne nothing
                 lda steal
                 beq done
                 lda in_limo
-                beq no_x
+                beq nothing
                 lda #$ff
-; The job ends in the next tick, as end_as A says (tick): outside the gates, after the frame's pickups.
-soon            sta end_as
+; The job ends in the next tick, as end_as A says (chop): the clock is set to run out of its half second then.
+end_next_tick   sta end_as
                 lda #1
                 sta ticks
                 sta half
-no_x            rts
-; Done (the X reached: taken; the last skater: pickups.rider; the limo at the chop shop: chop), paid by the job and the lap (half as much again each
-; lap), and the next job.
+nothing         rts
+; Done: from x_reached, pickups.rider (the last skater) and chop. It pays the job's pay and half of that again for
+; each lap, up to about $9999, says so, and the next job is next. All in decimal, as the money is.
 done            ldx next
                 lda #0                  ; (every job pays whole hundreds)
                 sta pay_lo
@@ -172,9 +324,13 @@ done            ldx next
                 sta next
                 inc lap
 +               jmp ended
-; The drop: a pavement or plaza tile NEAR to FAR tiles from the player's (pickups.p_col, p_row), as the
-; distance big + small / 2 has it, and out of sight of the paint shop; city hall if none in 255 tries.
-pick            ldx next                ; (the job's distances, and whether it is the limo's)
+
+; ---------- its marker ----------
+; A place for the job's marker: a pavement or plaza tile, picked at random until one is far enough from the
+; player (pickups.p_col, p_row) and not too far, by the job's own limits. The distance is big + small / 2, which
+; needs no multiplying. It must be out of sight of the paint shop, whose marker shares its one picture. After 255
+; tries it is city hall.
+pick_drop       ldx next                ; (the job's distances, and whether it is the limo's)
                 lda j_near,x
                 sta near_at + 1
                 lda j_far,x
@@ -223,15 +379,15 @@ again           dec tries
                 adc dist
 near_at         cmp #NEAR
                 bcc again
-far_at          cmp #FAR + 1            ; (the operands: the job's, pick)
+far_at          cmp #FAR + 1            ; (the operands: the job's, pick_drop)
                 bcs again
-                bcc placed
+                bcc show_drop
 hall            lda #HALL_COL
                 sta pickups.col + DROP
                 lda #HALL_ROW
                 sta pickups.row + DROP
-; The X there; or the limo, and the ! a tile north of it.
-placed          lda #KIND_X
+; The marker is put there: an X. For the limo job it is the limo, with a ! a tile north of it.
+show_drop       lda #KIND_X
                 ldx steal
                 beq +
                 jsr limo_put
@@ -239,156 +395,14 @@ placed          lda #KIND_X
                 lda #KIND_LIMO
 +               sta pickups.kind + DROP
                 rts
-; Car X got into (foot.take_io, under the I/O area): the limo is driven from now; the first time, a crime of 10,
-; the X at the chop shop, and NICE LIMO to say after the car's hint (said_got). X kept.
-taking          lda #0
-                cpx limo
-                bne +
-                lda #$ff                ; (the player's car now, not in the tables)
-                sta limo
-                lda pickups.kind + DROP
-                cmp #KIND_LIMO
-                bne in_it
-                txa
-                pha
-                lda #LIMO_HEAT
-                jsr status.heat_a
-                pla
-                tax
-                lda #CHOP_COL
-                sta pickups.col + DROP
-                lda #CHOP_ROW
-                sta pickups.row + DROP
-                lda #KIND_X
-                sta pickups.kind + DROP
-                sta got                 ; (not 0)
-in_it           lda #1
-+               sta in_limo
-                rts
                 .send
 
-                .section io_code        ; (under the I/O area, where there is room: main.asm)
-; A J or the X reached (pickups.take_io, under the I/O area): kind A.
-taken           cmp #KIND_X
-                bcc +
-                jmp at_x
-+               lda #pickups.AWAY       ; a J: the J's go ...
-                jsr j_kinds
-                ldx next
-                lda j_odds,x            ; ... a kill job has more skaters ...
-                sta people.odds + 1
-                bmi +
-                jsr pick                ; ... a delivery its X, or the limo and its ! ...
-                ldx next
-+                                       ; ... and the job's time, title and words
-                lda j_mins,x
-                sta mins
-                lda j_secs,x
-                sta secs
-                lda #1
-                sta on
-                sta ticks
-                lsr half                ; (0 or 1: to 0)
-                lda j_msg,x
-                pha
-                lda j_title,x
-                tax
-                lda #YELLOW
-                jsr row2
-                pla
-                tax
-                jmp status.say
-                .send
-
-
-                .section police_high    ; (where there is room: HIGH_CODE, waiting.asm)
-; Once a frame (main.asm): row 2's colour if it is to change; with a job, its time, a second at a time.
-tick            lda ink
-                cmp inked
-                beq +
-                sta inked
-                ldx #TIME_COL - 1
--               sta status.COLOURS + status.ROW2,x
-                dex
-                bpl -
-+               lda on
-                beq out
-                dec ticks
-                bne out
-                lda #25
-                sta ticks
-                lda half
-                eor #1
-                sta half
-                bne show_time
-                lda end_as              ; the limo at the chop shop, or sunk: now (soon)
-                bne ending
-                lda secs                ; a second gone: none left is botched
-                ora mins
-                beq botched
-                sed
-                sec
-                lda secs
-                sbc #1
-                bcs +
-                dec mins
-                lda #$59
-+               sta secs
-                cld
-show_time       lda mins
-                ora #'0'
-                sta status.PANEL + status.ROW2 + TIME_COL
-                lda #':'
-                sta status.PANEL + status.ROW2 + TIME_COL + 1
-                lda secs
-                lsr
-                lsr
-                lsr
-                lsr
-                ora #'0'
-                sta status.PANEL + status.ROW2 + TIME_COL + 2
-                lda secs
-                and #15
-                ora #'0'
-                sta status.PANEL + status.ROW2 + TIME_COL + 3
-                lda #YELLOW             ; under 15 seconds, red every other half second
-                ldx mins
-                bne +
-                ldx secs
-                cpx #$15
-                bcs +
-                ldx half
-                beq +
-                lda #RED
-+               ldx #3
--               sta status.COLOURS + status.ROW2 + TIME_COL,x
-                dex
-                bpl -
-out             rts
-ending          jmp chop
-botched         ldx #status.MSG_BOTCHED
-said_end        jsr status.say
-                jmp ended
-; The two digits of A into the message at DONE_AT + X.
-digits          pha
-                lsr
-                lsr
-                lsr
-                lsr
-                jsr digit
-                pla
-                and #15
-digit           ora #'0'
-                sta msg_buf + DONE_AT,x
-                inx
-                rts
-                .send
-
-                .section police_high    ; (where there is room: HIGH_CODE, waiting.asm)
-                .section low_code       ; (in the main code, which is not packed: main.asm)
-; A J or the X in sight (pickups.sight, Y = A = its kind): the marker's frame with its letter, flashing.
-mark            sbc #KIND_J - 1         ; (the carry is set) 1 J, 2 X, 3 !
-                jsr letter
+; ---------- what is seen: the markers and the arrow ----------
+                .section low_code       ; in the main code, which is not packed: main.asm
+; A marker of the jobs' is in sight (pickups.sight, Y = A = its kind): the one picture gets its letter, and it
+; flashes, yellow and the colour of its kind.
+show_marker     sbc #KIND_J - 1         ; (the carry is set) 1 J, 2 X, 3 !
+                jsr show_letter
                 lda #MARKER_FRAMES / 64
                 sta sprites.sp
                 lda pickups.clock
@@ -401,15 +415,17 @@ mark            sbc #KIND_J - 1         ; (the carry is set) 1 J, 2 X, 3 !
                 lda #0
                 jmp pickups.in_view
 flash           .byte PURPLE | $80, RED | $80, BLACK | $80
-; Four pixel pairs by eight lines each, '#' the sprite's colour (10), else black (01): tools/assets.mjs's.
+; The letters, eight lines of four pixel pairs: 10 is the sprite's own colour, and 01 is black.
 glyphs          .byte $a9, $96, $96, $a9, $95, $95, $95, $55    ; P
                 .byte $6a, $56, $56, $56, $56, $96, $69, $55    ; J
                 .byte $96, $96, $69, $69, $69, $96, $96, $55    ; X
                 .byte $69, $69, $69, $69, $69, $55, $69, $55    ; !
-
                 .send
-; The marker's frame with letter A (0 P, 1 J, 2 X, 3 !), if it has not. X, Y kept.
-letter          cmp shown
+
+                .section police_high
+; The marker's picture gets letter A (0 P, 1 J, 2 X, 3 !), unless it has it: there is one picture for them all, as
+; no two kinds are ever in sight together. X, Y kept.
+show_letter     cmp shown
                 beq +
                 sta shown
                 stx pickups.keep_x
@@ -431,8 +447,9 @@ letter          cmp shown
                 ldy dist
 +               rts
 
-; The arrow's target (pickups.arrow_round) when it is not the paint shop: the X with a job, white and yellow by
-; turns; else the nearest J (the bigger distance in tiles), white. C clear, A its colour, t_lo + 2 on its place.
+; Where the arrow points when it is not to the paint shop (pickups.arrow_round). With a job, its marker, white and
+; yellow by turns; with none, the nearest J, white; on a kill job there is none, and this returns past its caller.
+; C clear, A the arrow's colour, and pickups.t_lo + 2 on the place.
 target          bit people.odds + 1     ; a kill job: no arrow
                 bpl +
                 pla
@@ -477,7 +494,7 @@ aim             pha
                 pla
                 clc
                 rts
-; How far J X is from the player: the bigger of its distances in tiles. X kept.
+; How far J X is from the player: the bigger of its distances across and down, in tiles. X kept.
 far_j           lda pickups.col,x
                 ldy #0
                 jsr apart
@@ -491,10 +508,68 @@ far_j           lda pickups.col,x
 +               rts
                 .send
 
-                .section extra_late     ; (where there is room: waiting.asm)
-; The limo parked in the middle of the drop's tile, facing east, white, with no driver: in a free place in the
-; traffic's tables if that leaves one for the player's car (traffic.asm), else in place of a car that is not the
-; player's and not a police car; else in the one free place, or with none, the player's car left (limo_put, in HIGH_CODE): place X.
+; ---------- the limo ----------
+                .section top_low
+; The player gets into car X (foot.take_io, under the I/O area). If it is the limo, it is being driven from now.
+; The first time that is a crime, the X goes to the chop shop, and NICE LIMO waits to be said (said_got). X kept.
+car_taken       lda #0
+                cpx limo
+                bne +
+                lda #$ff                ; (the player's car now, not in the tables)
+                sta limo
+                lda pickups.kind + DROP
+                cmp #KIND_LIMO
+                bne in_it
+                txa
+                pha
+                lda #LIMO_HEAT
+                jsr status.heat_a
+                pla
+                tax
+                lda #CHOP_COL
+                sta pickups.col + DROP
+                lda #CHOP_ROW
+                sta pickups.row + DROP
+                lda #KIND_X
+                sta pickups.kind + DROP
+                sta got                 ; (not 0)
+in_it           lda #1
++               sta in_limo
+                rts
+                .send
+
+                .section police_high
+; Where the limo goes in the traffic's tables (show_drop). One place has to stay free for the player's own car
+; (traffic.asm), so: a free one if there are two; else that of a car that is not the player's nor the police's;
+; else the one that is free after all, or with none, that of the car the player left.
+limo_put        ldx traffic.mine    ; (none free: the player's car left is one, and every other a police car)
+                stx best
+                ldy #0
+                ldx #SLOTS - 1
+-               lda traffic.on,x
+                bne +
+                iny
+                stx best
++               dex
+                bpl -
+                cpy #2
+                bcs free
+                ldx #SLOTS - 1
+-               cpx traffic.mine
+                beq +
+                lda traffic.on,x        ; (a car, not the free place, kept for the player's car)
+                beq +
+                lda police.cop,x
+                beq found
++               dex
+                bpl -
+free            ldx best
+found           jmp park_it
+                .send
+
+                .section extra_late     ; where there is room: waiting.asm
+; The limo in place X, standing in the middle of the drop's tile: facing east, white, with nobody in it. It is a
+; car as the player leaves one (wreck 1), which is what keeps the traffic's code from driving it away.
 park_it         stx limo
                 stx traffic.slot
                 ldx #DROP
@@ -522,35 +597,9 @@ park_it         stx limo
                 rts
                 .send
 
-                .section police_high    ; (where there is room: HIGH_CODE, waiting.asm)
-; The limo's place in the traffic's tables (placed): see park_it.
-limo_put        ldx traffic.mine    ; (none free: the player's car left is one, and every other a police car)
-                stx best
-                ldy #0
-                ldx #SLOTS - 1
--               lda traffic.on,x
-                bne +
-                iny
-                stx best
-+               dex
-                bpl -
-                cpy #2
-                bcs free
-                ldx #SLOTS - 1
--               cpx traffic.mine
-                beq +
-                lda traffic.on,x        ; (a car, not the free place, kept for the player's car)
-                beq +
-                lda police.cop,x
-                beq found
-+               dex
-                bpl -
-free            ldx best
-found           jmp park_it
-                .send
-
-                .section io_late        ; (under the I/O area, where there is room: main.asm)
-; After the car's hint (foot.take_io): NICE LIMO, if the limo was just got into.
+                .section io_late        ; under the I/O area, where there is room: main.asm
+; NICE LIMO, if the limo was just got into: after the car's own hint, which it would else be lost under
+; (foot.take_io).
 said_got        lda got
                 beq +
                 lda #0
@@ -560,10 +609,10 @@ said_got        lda got
 +               rts
                 .send
 
-                .section low_more       ; (where there is room: main.asm)
-; The car left in place X of the traffic's tables (foot.out_here): the one left last, kept; if it is the limo,
-; kept as the limo, and if it flooded, the job is botched in the next tick.
-left            stx traffic.mine
+                .section low_more       ; where there is room: main.asm
+; The player leaves a car in place X (foot.out_here), which the traffic keeps for them. If it is the limo, it is
+; still the limo there; and if it flooded, the job is botched in the next tick.
+car_left        stx traffic.mine
                 lda in_limo
                 beq +
                 stx limo
@@ -571,13 +620,14 @@ left            stx traffic.mine
                 lda foot.sinking
                 beq +
                 lda #status.MSG_SUBMARINE
-                jmp soon
+                jmp end_next_tick
 +               rts
                 .send
 
-                .section car_more       ; (where there is room: MORE_CODE, waiting.asm)
-; The job's end in the tick after soon (end_as A): the limo sunk, botched with its message; or at the chop
-; shop ($ff), the player steps out beside it, if there is room, and it is gone; then done.
+                .section car_more       ; where there is room: MORE_CODE, waiting.asm
+; A limo job's end, in the tick after end_next_tick, by end_as in A. The message of a job botched: the limo sank.
+; $ff: it is at the chop shop, so the player steps out beside it, it is gone, and the job is done. With no room to
+; step out, the player keeps it, and is paid.
 chop            bmi +                   ; (A: end_as)
                 tax                     ; the limo sunk: botched, with its message
                 jmp said_end
@@ -597,33 +647,38 @@ chop            bmi +                   ; (A: end_as)
 +               jmp paid
                 .send
 
-                .section extra_late     ; (where there is room: waiting.asm)
-; How far tile A is from the player's, across (Y 0) or down (1), either way.
+                .section extra_late
+; How far tile A is from the player's, across (Y 0) or down (Y 1), whichever way (pick_drop, far_j).
 apart           sec
                 sbc pickups.p_col,y
                 bcs +
                 eor #$ff
                 adc #1
 +               rts
-; Done from tick (chop), through a gate: it pays with pickups.pay, under the I/O area.
+; done, for chop: through a gate, as pickups.pay is under the I/O area.
 paid            #io_gate done
                 .send
 
-                .section low_code       ; (where there is room: main.asm)
-; The jobs: time, pay and half of it, the title (row 2) and the words (a message).
-j_mins          .byte 1, 1, 2, 1                ; PIZZA? SURE. 70 seconds; SKATE OR DIE 110; EXECUTIVE TRANSPORT
-j_secs          .byte $10, $50, $40, $00        ; 160; CONSULTING FEE 60
-j_pay_hi        .byte $15, $20, $40, $25        ; $1500, $2000, $4000, $2500 (whole hundreds: done) ...
-j_half_lo       .byte $50, $00, $00, $50        ; ... and half of each: $750, $1000, $2000, $1250
+; ---------- the tables ----------
+                .section low_code
+; A job in each column: PIZZA? SURE., SKATE OR DIE, EXECUTIVE TRANSPORT, CONSULTING FEE.
+j_mins          .byte 1, 1, 2, 1                        ; the time: minutes ...
+j_secs          .byte $10, $50, $40, $00                ; ... and seconds, in decimal
+j_pay_hi        .byte $15, $20, $40, $25                ; the pay, in whole hundreds: $1500 is $15 ...
+j_half_lo       .byte $50, $00, $00, $50                ; ... and half of it, for each lap ...
 j_half_hi       .byte $07, $10, $20, $12
-j_title         .byte title_0 - lines, title_2 - lines, title_3 - lines, title_1 - lines
+; What row 2 says while it runs, and the message it starts with.
+j_title         .byte title_0 - words, title_2 - words, title_3 - words, title_1 - words
 j_msg           .byte status.MSG_JOB_0, status.MSG_JOB_2, status.MSG_JOB_4, status.MSG_JOB_1
+; Who comes as a skater: a random byte below this. Bit 7 set makes it a kill job, with no marker of its own.
 j_odds          .byte people.RIDER_ODDS, KILL_ODDS, people.RIDER_ODDS, people.RIDER_ODDS
-j_near          .byte NEAR, 0, NEAR_LIMO, NEAR  ; (pick: the drop's distance, or the limo's)
+; How far off its marker is, from and to (the byte after), in tiles, and whether that is the limo.
+j_near          .byte NEAR, 0, NEAR_LIMO, NEAR
 j_far           .byte FAR + 1, 0, FAR_LIMO + 1, FAR + 1
 j_steal         .byte 0, 0, 1, 0
                 .enc "screen"
-lines
+; The texts of row 2.
+words
 no_job          .null 'no job. follow the arrow to a "j".'
 title_0         .null "pizza? sure."
 title_1         .null "consulting fee"

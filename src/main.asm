@@ -1,10 +1,33 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; Sleazeburg 64 for the Commodore 64.
 ;
-; Milestone 2, under way: a car to drive around a city with traffic in it, and to get out of and walk. A
-; joystick in port 2 does both, the view scrolls smoothly to follow, and a raster split keeps the status panel
-; still under the city. Traffic follows the lanes, shown with a sprite multiplexer, and Big Honk wanders The
-; Moat. Other people and the game itself come later.
+; The browser game GTA: Sleazeburg (mselin/gta-c64), by the rules in its design document, specs/design.md: a city to
+; drive and walk around in, seen from above, with traffic, passers-by, police and jobs in it. A joystick in port 2
+; does it all.
+;
+; This is the entry module. It says what the game remembers of the window onto the city, starts everything
+; (start), runs the frame loop (main_loop), and puts every other module where it goes in memory.
+;
+; The game is one loop, a pass for each frame. The bottom raster interrupt puts on screen what the pass before left
+; ready, and the pass works out the next frame: first what moves, then what it looks like. A pass that takes too
+; long shows a frame late, and never half made. Two things shape all the rest: a frame is 19656 cycles at the most,
+; so a module does what it can now and then rather than always, and the 64K are full, so code is in pieces, each in
+; a .section where there was room, some of it under the I/O area and the KERNAL. That is why a module's order is
+; not always that of its explanation; its opening says where to start.
+;
+; To read the game, begin with main_loop below, and follow the calls in it. The modules, in an order that needs
+; little of what comes later:
+;
+;   The screen     irq (the interrupts, and the handshake with this loop), video (the city, scrolled), sprites
+;                  (more things than there are sprites), status (the panel under the city)
+;   The player     input, car, water, foot, frames (the player on foot's pictures)
+;   The city       traffic, honk (Big Honk), people (the passers-by), gun, pickups, jobs
+;   The police     police, heli
+;   The sound      radio and radio-player (in a car), player (tunes on the title page)
+;   Around it      title-page, loader (from disk), waiting (what the program file carries, and where it goes)
+;   Sleazeburg128  c128 (its program file), dial (its half in this bank), then bank1 and what it includes: assist,
+;                  brakes, alarm, cams
+;   Test builds    panel, digits, music, title
 ;
 ; Assemble with 64tass (see the Makefile). Build options, set with -D on the command line:
 ;   START_X, START_Y   the tile in the top left corner of the view at start; the car starts in its middle

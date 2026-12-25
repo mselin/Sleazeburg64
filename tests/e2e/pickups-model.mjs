@@ -46,7 +46,7 @@ export const AMMO = 0, CASH = 1, DONUT = 2, BANDAGE = 3, KNIFE = 4;
 const PAVEMENT = 4, GRASS = 2;
 const kindOfTile = (col, row) => assets.tiles[1280 + assets.map[row * MAP_SIZE + col]];
 const w16 = (v) => v & 0xffff;
-/** The marker's frame with letter n (0 P, 1 J, 2 X), as jobs.letter writes it in: 8 lines of a byte each. */
+/** The marker's frame with letter n (0 P, 1 J, 2 X), as jobs.show_letter writes it in: 8 lines of a byte each. */
 const GLYPHS = [[0xa9, 0x96, 0x96, 0xa9, 0x95, 0x95, 0x95, 0x55], [0x6a, 0x56, 0x56, 0x56, 0x56, 0x96, 0x69, 0x55], [0x96, 0x96, 0x69, 0x69, 0x69, 0x96, 0x96, 0x55], [0x69, 0x69, 0x69, 0x69, 0x69, 0x55, 0x69, 0x55]];
 function markerFrame(n) {
   const frame = Uint8Array.from(spriteData(K.MARKER));
@@ -245,7 +245,7 @@ export class Pickups {
   }
   take(i) {
     const p = this.items[i];
-    if (p.kind >= K.KIND_J) return this.taken_(p.kind);
+    if (p.kind >= K.KIND_J) return this.markerReached(p.kind);
     this.taken.push(p.kind);
     const kind = p.kind;
     if (kind === KNIFE) this.knife = 1; // (a spare one is pawned)
@@ -273,7 +273,7 @@ export class Pickups {
       }
       const t = w16(y - (cam.y - 10)), u = w16(x - (cam.x - 11));
       if (t >= 160 || u > 326) continue;
-      if (p.kind >= K.KIND_J) { // (jobs.mark: the marker's frame, its letter J or X, flashing)
+      if (p.kind >= K.KIND_J) { // (jobs.show_marker: the marker's frame, its letter J or X, flashing)
         const colour = this.clock & 8 ? K.FLASH_J[p.kind - K.KIND_J] : K.YELLOW | 0x80;
         list.push({ y: t + 34, x: u + 8, pointer: K.MARKER, colour, bitmap: markerFrame(p.kind - K.KIND_J + 1) });
       } else list.push(this.sprite(t, u, p.kind));
@@ -318,21 +318,21 @@ export class Pickups {
     this.ended();
   }
   /**
-   * jobs.taken: a J (the job starts: the J's go, and a delivery's X is put down, or the limo and its !) or the X
+   * jobs.marker_reached: a J (the job starts: the J's go, and a delivery's X is put down, or the limo and its !) or the X
    * (at_x: done; the chop shop's only at the wheel of the limo, and then in the next tick); the ! is nothing.
    */
-  taken_(kind) {
+  markerReached(kind) {
     const job = this.job;
     if (kind >= K.KIND_X) {
       if (kind !== K.KIND_X) return;
       if (!job.steal) return this.done();
-      if (job.inLimo) this.soon(0xff);
+      if (job.inLimo) this.endNextTick(0xff);
       return;
     }
     for (let j = 0; j < 5; j++) this.items[K.J_FIRST + j].kind = K.AWAY;
     const j = K.JOBS[job.next];
     job.odds = j.odds;
-    if (j.odds < 0x80) this.pick();
+    if (j.odds < 0x80) this.pickDrop();
     Object.assign(job, { mins: j.mins, secs: j.secs, on: 1, ticks: 1, half: 0 });
     this.row2 = { text: j.title, ink: 'yellow' };
     this.said.push('job');
@@ -356,8 +356,8 @@ export class Pickups {
     this.ended();
   }
 
-  /** jobs.pick: the X on a pavement or plaza tile NEAR to FAR tiles (big + small / 2) away, out of sight of the paint shop; city hall if none in 255 tries. */
-  pick() {
+  /** jobs.pick_drop: the X on a pavement or plaza tile NEAR to FAR tiles (big + small / 2) away, out of sight of the paint shop; city hall if none in 255 tries. */
+  pickDrop() {
     const x = this.items[K.DROP], j = K.JOBS[this.job.next];
     this.job.steal = j.steal ?? 0;
     const placed = () => {
@@ -397,8 +397,8 @@ export class Pickups {
     t.assist[slot] = 0;
     this.job.limo = t.limo = slot;
   }
-  /** jobs.taking: car `i` got into (foot.take_io); the limo the first time, a crime of 10 and the X at the chop shop. */
-  taking(i) {
+  /** jobs.car_taken: car `i` got into (foot.take_io); the limo the first time, a crime of 10 and the X at the chop shop. */
+  carTaken(i) {
     const job = this.job, x = this.items[K.DROP];
     job.inLimo = 0;
     if (i !== job.limo) return;
@@ -415,16 +415,16 @@ export class Pickups {
     this.job.got = 0;
     this.said.push('limo');
   }
-  /** jobs.left: the car the player left is in place `slot`; the limo kept, and botched in the next tick if it flooded. */
-  left(slot, sink) {
+  /** jobs.car_left: the car the player left is in place `slot`; the limo kept, and botched in the next tick if it flooded. */
+  carLeft(slot, sink) {
     const job = this.job;
     if (!job.inLimo) return;
     job.limo = this.traffic.limo = slot;
     job.inLimo = 0;
-    if (sink) this.soon(0x1f); // (status.MSG_SUBMARINE)
+    if (sink) this.endNextTick(0x1f); // (status.MSG_SUBMARINE)
   }
-  /** jobs.soon: the job ends in the next tick, as `a` says (tick). */
-  soon(a) {
+  /** jobs.end_next_tick: the job ends in the next tick, as `a` says (tick). */
+  endNextTick(a) {
     Object.assign(this.job, { endAs: a, ticks: 1, half: 1 });
   }
   /** jobs.chop: the limo sunk, botched; or at the chop shop, the player steps out, if there is room, and it is gone; done. */
