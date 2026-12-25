@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // End-to-end tests of Sleazeburg128's driver assistance on modern (the design's "Cursed driver assistance";
 // src/assist.asm in bank 1, src/dial.asm in bank 0), set to modern on the title page as a player sets it.
-// Anti-theft: every police car has it, and one car in five else; 10 to 25 seconds after the player takes one it
-// stops the car for good, with its message, and getting back in, the immobiliser says no. Lane assist: one car in
-// five that is not a police car; driven forward fast enough, every 5 to 15 seconds it takes the wheel for 40
-// frames, with its message. Emergency braking: one car in four that is not a police car; driven at something it
-// sees in time, a person or a car (always seen if moving, about one time in three if not) or a wall, it brakes to
-// a stop short of it, with its message, and the gas held that way does nothing till let go of. The real program in
-// x128, the models held to it frame by frame (play.mjs; assist-model.mjs and brakes-model.mjs, with car-model.mjs,
-// traffic-model.mjs and foot-model.mjs). On classic there is none: c128.test.mjs.
+//
+// The real program runs in x128, the models held to it frame by frame (play.mjs; assist-model.mjs and
+// brakes-model.mjs, with car-model.mjs, traffic-model.mjs and foot-model.mjs). On classic there is no driver
+// assistance: c128.test.mjs.
+//
+// A car can have three kinds, a part of this file each:
+//
+// - Anti-theft: every police car has it, and one car in five else. 10 to 25 seconds after the player takes one it
+//   stops the car for good, with its message, and getting back in, the immobiliser says no. It sets off the car's
+//   alarm and its hazard lights too, which have the last two parts.
+// - Lane assist: one car in five that is not a police car. Driven forward fast enough, every 5 to 15 seconds it
+//   takes the wheel for 40 frames, with its message.
+// - Emergency braking: one car in four that is not a police car. Driven at something it sees in time, a person or a
+//   car (always seen if moving, about one time in three if not) or a wall, it brakes to a stop short of it, with its
+//   message, and the gas held that way does nothing till let go of.
+//
+// Between lane assist and emergency braking, one long drive counts how many of the cars that come have which.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -23,6 +33,8 @@ import { B } from './brakes-model.mjs';
 import { C, box, direction16 } from './car-model.mjs';
 import { readPng, title128 } from '../../tools/picture.mjs';
 
+// ---------- the set-up ----------
+
 const THEFT = 'ANTI-THEFT ENGAGED: ENGINE IMMOBILISED', NO = 'THE IMMOBILISER SAYS NO', LANE = 'CURSED LANE ASSIST TOOK OVER';
 const BRAKE = 'EMERGENCY BRAKING ENGAGED', LIFT = 'LIFT OFF THE GAS, THEN PRESS AGAIN';
 const HINT_CAR = 'FIRE: HANDBRAKE. STANDING STILL: GET OUT';
@@ -34,6 +46,7 @@ const SEEN = [0x80, 0x01], UNSEEN = [0x01, 0x00];
 // The title picture as the build makes it (Makefile), for the title page the game starts with.
 writeFileSync(join(ROOT, 'build/title128.bin'),
   title128(readPng(readFileSync(join(ROOT, 'assets/title-sunset.png'))), readFileSync(join(ROOT, 'music/sunset.txt'), 'utf8')).bin);
+
 /** Sleazeburg128 built with `defs`: L the game's labels, F the whole program's (bank 1's among them). */
 function build(dir, defs) {
   const game = assemble(`${dir}/game`, { defs: { TITLE: 1, C128: 1, HONK: 0, ...defs } });
@@ -42,24 +55,28 @@ function build(dir, defs) {
   });
   return { L: game.labels, F: file.labels, prg: file.prg };
 }
+
+// With no traffic but what a test puts there, and with it.
 const quiet = build('assist128', { SPAWN: 0 });
 const busy = build('assist128-traffic', {});
+
 const CIA1_PORT_B = 0xdc01, CIA1_DDR_B = 0xdc03, D_ROW = 0x04; // D: the keyboard's column 2 (port A), row 2 (port B)
 const RIDER_COL = 0xff; // people.RIDER_COL: modern's riders' colour (a constant: not in the labels)
+
+/** The row of the panel the messages are on. */
 const hint = async (vice) => (await readPanel(vice))[2];
+
 /** The SID's voice 3 as the program left it: frequency, control register, attack and decay, sustain and release. */
 async function voice3(vice) {
   const s = await vice.read(0xd40e, 7);
   return { f: s[0] | (s[1] << 8), ctrl: s[4], ad: s[5], sr: s[6] };
 }
-/** The frames of `heard` (voice3's, a pass each) with the gate on, as [frequency, control, attack and decay, sustain and release]. */
-const gates = (heard) => heard.filter((v) => v.ctrl & 1).map((v) => [v.f, v.ctrl, v.ad, v.sr]);
-// The alarm's words, and the police car's (src/assist.asm).
-const ALARM_SAID = {
-  BWEEP: 'BWEEP BWEEP. NOBODY LOOKS UP.', WAILS: 'THE CAR ALARM WAILS. NOBODY CARES.', ANTHEM: "CAR ALARM: SLEAZEBURG'S CITY ANTHEM",
-  'NO ONE': 'THE ALARM REPORTS YOU TO NO ONE', 1987: 'CAR ALARMS: IGNORED SINCE 1987', EXPECT: 'CAR ALARM: WHAT DID YOU EXPECT?',
-};
 
+/**
+ * The frames of `heard` (voice3's, a pass each) with the gate on, as [frequency, control, attack and decay, sustain
+ * and release].
+ */
+const gates = (heard) => heard.filter((v) => v.ctrl & 1).map((v) => [v.f, v.ctrl, v.ad, v.sr]);
 /** Run `body` on a game set to modern on the title page (D, then fire: as riders128.test.mjs), with its models. */
 const run = ({ L, F, prg }, spawn, body) =>
   withProgram(prg, async (vice) => {
@@ -82,6 +99,7 @@ const run = ({ L, F, prg }, spawn, body) =>
 async function hold(vice, L, w, bits, frames, what) {
   for (let i = 1; i <= frames; i++) await pass(vice, L, w, bits, `${what}, frame ${i}`);
 }
+
 /** Fire with the stick centred, held on into the next pass if it is pressed in one of colour memory (#205). */
 async function press(vice, L, w, what) {
   await pass(vice, L, w, 0, `before ${what}`);
@@ -89,63 +107,37 @@ async function press(vice, L, w, what) {
   await pass(vice, L, w, JOY.FIRE, what);
   if (busy) await pass(vice, L, w, JOY.FIRE, `${what}, held into the next frame`);
 }
+
 /** A car with no driver in place `i`, as the player leaves one, with driver assistance `assist`. */
 async function putLeftCar(vice, L, w, i, at, assist) {
   await putTrafficCar(vice, L, w, i, { ...at, cruise: 0, col: 3, wreck: 1 });
   await vice.write(L['radio.assist'] + i, [assist]);
   w.traffic.assist[i] = assist;
 }
+
 /** The forward speed of the player's car, along the way it faces west. */
 const westward = (w) => -w.car.vx;
-/** The player's car's driver assistance `assist`, and bank 1's random numbers from `seed`, in the program and models. */
+
+/**
+ * The player's car's driver assistance `assist`, and bank 1's random numbers from `seed`, in the program and the
+ * models.
+ */
 async function fit(vice, L, F, w, assist, seed) {
   await vice.write(L['radio.assist'] + w.traffic.n, [assist]);
   w.car.assist = assist;
   await vice.write(F['assist.seed'], seed, 'ram01');
   w.assist.rnd = new Rnd(...seed);
 }
+
 /** The player's car put standing at (x, y) facing `angle`, and that pass (a whole new screen: may be late). */
 async function putAt(vice, L, w, x, y, angle) {
   await putCar(vice, L, w, x, y, angle);
   await pass(vice, L, w, 0, `put at ${x}, ${y}`);
 }
-/**
- * Drive with `bits` held until emergency braking engages (at most `most` frames), then on through the braking to
- * the stop, the speed the way it goes (`speed`: w => the speed) never rising and never turning back as a crash
- * would; at the stop, latched that way. What it braked for, and the frames it took.
- */
-async function brakeTo(vice, L, w, bits, speed, way, most = 150) {
-  let frame = 0;
-  while (!w.car.wayOn && frame++ < most) await pass(vice, L, w, bits, `driving to it, ${frame}`);
-  assert.equal(w.car.wayOn, way, `emergency braking engaged, ${frame} frames in`);
-  assert.equal(w.assist.said, 'BRAKE');
-  const { what, moving } = w.assist.brakes, from = speed(w);
-  assert.ok(from >= (way === 1 ? B.AHEAD : B.BACK), `going fast enough to look (${from})`);
-  let braking = 0;
-  const heard = [await voice3(vice)];
-  for (frame = 1; w.car.wayOn && frame <= 200; frame++) {
-    const was = speed(w);
-    await pass(vice, L, w, bits, `braking, ${frame}`);
-    if (heard.length < 16) heard.push(await voice3(vice));
-    if (frame === 1) assert.equal(await hint(vice), BRAKE, 'its message');
-    assert.ok(speed(w) >= 0 && speed(w) <= was, `slowing, never turned back (${was} to ${speed(w)})`);
-    if (w.car.brakeBy) braking++;
-  }
-  assert.equal(w.car.wayOn, 0, 'braked to a stop');
-  assert.ok(braking > 5, `it braked (${braking} frames)`);
-  assert.deepEqual([w.car.latch, w.car.released], [way, 0], 'latched the way it went');
-  return { what, moving, from, frames: frame, heard };
-}
-/** Hold `bits` the way it latched: it does not go, and says to lift off the gas. */
-async function latched(vice, L, w, bits) {
-  const at = [w.car.x, w.car.y];
-  await hold(vice, L, w, bits, 30, 'the gas held after it');
-  assert.equal(w.assist.said, 'LIFT');
-  assert.equal(await hint(vice), LIFT, 'lift off the gas, then press again');
-  assert.deepEqual([w.car.x, w.car.y], at, 'it did not go');
-  assert.ok(w.car.latch, 'still latched');
-}
+
 const ahead = (w) => -w.car.vy, astern = (w) => -w.car.vy; // forward facing north; backwards facing south
+
+// ---------- anti-theft ----------
 
 test('anti-theft: the car stops for good at its last step, braking, never backing; the throttle does nothing, and getting back in the immobiliser says no', () =>
   run(quiet, false, async (vice, w, L) => {
@@ -213,6 +205,8 @@ test('a clean car, on modern, drives as ever; a car counting down keeps its coun
     assert.equal(w.car.assist, left, 'taken again, as it was');
   }));
 
+// ---------- lane assist ----------
+
 test('lane assist: driven fast, it takes the wheel for 40 frames with its message, whatever the stick says, and rolls the steps to the next time afresh; getting out ends it', () =>
   run(quiet, false, async (vice, w, L, F) => {
     await press(vice, L, w, 'getting out');
@@ -269,6 +263,8 @@ test('lane assist: driven fast, it takes the wheel for 40 frames with its messag
     assert.equal(lateBefore + (await missed(vice, L) - resumed), 0, 'no frame was late');
   }));
 
+// ---------- which cars have which ----------
+
 test('the traffic on modern: every police car has anti-theft, and about one car in five else, 17 to 39 steps; lane assist in about one car in five and emergency braking in one in four, never a police car', () =>
   run(busy, true, async (vice, w, L) => {
     const seen = new Map(); // each car that came, by the frame it came, with its driver assistance
@@ -300,6 +296,49 @@ test('the traffic on modern: every police car has anti-theft, and about one car 
     assert.ok(aeb > 0 && aeb < 0.5, `some other cars have emergency braking, not most (${aeb.toFixed(2)})`);
     assert.deepEqual(late, [], 'no frame was late');
   }));
+
+// ---------- emergency braking ----------
+// It looks ahead (backwards when reversing) for something in the way, and brakes in time to stop short. The walls it
+// looks at come first, as bank 1 has a table of its own of them. Then each thing it can brake for, what it does not
+// see, and a long drive in traffic.
+
+/**
+ * Drive with `bits` held until emergency braking engages (at most `most` frames), then on through the braking to
+ * the stop, the speed the way it goes (`speed`: w => the speed) never rising and never turning back as a crash
+ * would; at the stop, latched that way. What it braked for, and the frames it took.
+ */
+async function brakeTo(vice, L, w, bits, speed, way, most = 150) {
+  let frame = 0;
+  while (!w.car.wayOn && frame++ < most) await pass(vice, L, w, bits, `driving to it, ${frame}`);
+  assert.equal(w.car.wayOn, way, `emergency braking engaged, ${frame} frames in`);
+  assert.equal(w.assist.said, 'BRAKE');
+  const { what, moving } = w.assist.brakes, from = speed(w);
+  assert.ok(from >= (way === 1 ? B.AHEAD : B.BACK), `going fast enough to look (${from})`);
+  let braking = 0;
+  const heard = [await voice3(vice)];
+  for (frame = 1; w.car.wayOn && frame <= 200; frame++) {
+    const was = speed(w);
+    await pass(vice, L, w, bits, `braking, ${frame}`);
+    if (heard.length < 16) heard.push(await voice3(vice));
+    if (frame === 1) assert.equal(await hint(vice), BRAKE, 'its message');
+    assert.ok(speed(w) >= 0 && speed(w) <= was, `slowing, never turned back (${was} to ${speed(w)})`);
+    if (w.car.brakeBy) braking++;
+  }
+  assert.equal(w.car.wayOn, 0, 'braked to a stop');
+  assert.ok(braking > 5, `it braked (${braking} frames)`);
+  assert.deepEqual([w.car.latch, w.car.released], [way, 0], 'latched the way it went');
+  return { what, moving, from, frames: frame, heard };
+}
+
+/** Hold `bits` the way it latched: it does not go, and says to lift off the gas. */
+async function latched(vice, L, w, bits) {
+  const at = [w.car.x, w.car.y];
+  await hold(vice, L, w, bits, 30, 'the gas held after it');
+  assert.equal(w.assist.said, 'LIFT');
+  assert.equal(await hint(vice), LIFT, 'lift off the gas, then press again');
+  assert.deepEqual([w.car.x, w.car.y], at, 'it did not go');
+  assert.ok(w.car.latch, 'still latched');
+}
 
 test('the walls the look sees: unpacked in bank 1 at the start, every cell of the city as car.box finds it', () =>
   run(quiet, false, async (vice, w, L, F) => {
@@ -436,6 +475,14 @@ test('driven about in traffic with emergency braking: the program and models agr
     assert.equal(w.assist.brakes.aborts, 0, 'no look ran out of time');
     assert.equal(await missed(vice, L) - before, 0, 'no frame was late');
   }));
+
+// ---------- the alarm and the hazard lights ----------
+
+// The alarm's words, and the police car's (src/assist.asm).
+const ALARM_SAID = {
+  BWEEP: 'BWEEP BWEEP. NOBODY LOOKS UP.', WAILS: 'THE CAR ALARM WAILS. NOBODY CARES.', ANTHEM: "CAR ALARM: SLEAZEBURG'S CITY ANTHEM",
+  'NO ONE': 'THE ALARM REPORTS YOU TO NO ONE', 1987: 'CAR ALARMS: IGNORED SINCE 1987', EXPECT: 'CAR ALARM: WHAT DID YOU EXPECT?',
+};
 
 test('the car alarm: anti-theft stopping the car sets it off on voice 3, the radio held for it, high and low notes in turn; quieter further off, and not heard from 285 pixels; its word 7 seconds in, near it; and its end at 20 seconds', () =>
   run(quiet, false, async (vice, w, L, F) => {
