@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of Big Honk: the real program in VICE, with him held frame by frame to the model in
-// honk-model.mjs (the player's car and the traffic to theirs), and his picture compared pixel by pixel.
+// End-to-end tests of Big Honk (src/honk.asm), the goose of The Moat: nothing hurts him; he flaps, runs and honks.
+//
+// The real program runs in VICE, with him held frame by frame to the model in honk-model.mjs (the player's car and
+// the traffic to theirs), and his picture compared pixel by pixel. This file steps the few models it needs itself
+// (step, pass) and not with play.mjs's World.
+//
+// He wanders and is drawn; then he is run over, by the player and by the traffic; and last comes what is heard of it.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
@@ -13,14 +19,16 @@ import { Player } from './foot-model.mjs';
 import { waterStep } from './water-model.mjs';
 import { H, Honk, putHonk, readHonk, rowMod12 } from './honk-model.mjs';
 
-// No traffic of its own: the tests put a car where they want one.
-const game = assemble('honk', { defs: { SPAWN: 0, ITEMS: 0 } }); // (no pickups: these tests are about Big Honk)
+// ---------- the set-up ----------
+// No traffic of its own: the tests put a car where they want one. No pickups: these tests are about Big Honk.
+const game = assemble('honk', { defs: { SPAWN: 0, ITEMS: 0 } });
 const L = game.labels;
 const START = [9 * 16, 8 * 16];
 const RED = 2;
 const WATER = 3; // a tile's kind (tools/assets.mjs)
 const kindAt = (x, y) => assets.tiles[1280 + assets.map[(y >> 4) * MAP_SIZE + (x >> 4)]];
 
+/** The player's car, as the program has it and as the model does. */
 const signed = (lo, hi) => ((hi << 8) | lo) << 16 >> 16;
 async function readCar(vice) {
   const b = await vice.read(L['car.pos_x'], 12);
@@ -98,12 +106,15 @@ async function putTrafficCar(vice, m, i, { x, y, dir, cruise, col = 5 }) {
   return car;
 }
 
+/** How many frames have been late so far. */
 const missed = async (vice) => (await vice.read(L['frame.missed'], 2)).readUInt16LE(0);
+
 /** From now on: a function that says how many frames have been late since. */
 async function lateFrom(vice) {
   const before = await missed(vice);
   return async () => (await missed(vice)) - before;
 }
+
 const run = (body) =>
   withProgram(game.prg, async (vice) => {
     await vice.runTo(L.ready);
@@ -121,6 +132,8 @@ async function settleAt(vice, m, x, y, angle = 0) {
   for (let i = 0; i < 3; i++) await pass(vice, m, 0, `after the car was put there (${i + 1})`);
   return lateFrom(vice);
 }
+
+// ---------- where he is, and how he looks ----------
 
 test('a new game finds Big Honk on the west bank of The Moat, by the water, in his own colours', () =>
   withProgram(game.prg, async (vice) => {
@@ -189,6 +202,8 @@ test('drawn as tools/assets.mjs draws him: facing each way, swaying, flapping, o
     assert.equal(await late(), 0, 'no frame was late');
   }));
 
+// ---------- run over ----------
+
 test('run over by the player\'s car he only flaps, wings beating, and runs off; nothing ruffles him again until he stops', () =>
   run(async (vice, m) => {
     // The car on the street west of The Moat, facing east, and Big Honk on the bank in front of it.
@@ -255,6 +270,8 @@ test('driven into flat out while the screen scrolls, he still flaps, and no fram
     for (let k = 1; k <= 20; k++) await pass(vice, m, JOY.UP, `${k} frames after`);
     assert.equal(await late(), 0, 'no frame was late');
   }));
+
+// ---------- what is heard ----------
 
 /**
  * One pass, as pass() does, stopping on the way where honking sets the third voice: the top pitch byte it

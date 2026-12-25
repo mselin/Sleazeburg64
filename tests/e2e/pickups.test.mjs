@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the pickups (src/pickups.asm): the real program in VICE, held frame by frame to the
-// model (pickups-model.mjs, stepped with everything else by play.mjs), their pictures pixel by pixel, and what
-// each kind does to the money, health, ammo, knife and heat.
+// End-to-end tests of the pickups (src/pickups.asm), and of the marker and the arrow to the paint shop, which are
+// shown with them.
+//
+// The real program runs in VICE, held frame by frame to the model (pickups-model.mjs, stepped with everything else by
+// play.mjs), their pictures pixel by pixel, and what each kind does to the money, health, ammo, knife and heat.
+//
+// The twelve that lie about the city come first, then the paint shop, and last what someone killed drops. The J's
+// and the X of the jobs, in the slots after them, have their own tests (jobs.test.mjs).
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
@@ -11,6 +17,8 @@ import { AMMO, BANDAGE, CASH, DONUT, K, KNIFE } from './pickups-model.mjs';
 import { P, People, putPerson } from './people-model.mjs';
 import { putHeat } from './heat-model.mjs';
 import { kindAt } from './foot-model.mjs';
+
+// ---------- the set-up ----------
 
 const game = assemble('pickups', { defs: { SPAWN: 0, HONK: 0 } });
 const L = game.labels;
@@ -23,9 +31,12 @@ const run = (body) =>
     await pass(vice, L, w, 0, 'first');
     await body(vice, w);
   });
+
 async function hold(vice, w, bits, frames, what) {
   for (let i = 1; i <= frames; i++) await pass(vice, L, w, bits, `${what}, frame ${i}`);
 }
+
+/** The money, health, ammo, knife and heat, as the program has them. */
 const bcd = (b) => (b >> 4) * 10 + (b & 15);
 async function status(vice) {
   const m = await vice.read(L['status.money'], 3);
@@ -33,11 +44,13 @@ async function status(vice) {
   const [knife] = await vice.read(L['status.knife'], 1), [heat] = await vice.read(L['status.heat'], 1);
   return { money: bcd(m[0]) + 100 * bcd(m[1]) + 10000 * bcd(m[2]), hp, ammo: bcd(ammo), knife, heat };
 }
+
 /** Put pickup `i` on tile (col, row), of `kind`, in the program and the model. */
 async function putPickup(vice, w, i, col, row, kind) {
   Object.assign(w.pickups.items[i], { col, row, kind });
   for (const [name, value] of [['col', col], ['row', row], ['kind', kind]]) await vice.write(L[`pickups.${name}`] + i, [value]);
 }
+
 /**
  * A pickup of `kind` on the pavement down the west side of the first block, the player put 14 pixels south of it
  * (so the window jumps there and every pickup is looked at afresh), walking north onto it.
@@ -53,6 +66,8 @@ async function walkOnto(vice, w, kind, what) {
   for (let i = 1; i <= 20 && p.kind !== K.AWAY; i++) await pass(vice, L, w, JOY.UP, `${what}: walking onto it, ${i} frames`);
   assert.equal(p.kind, K.AWAY, `${what}: picked up`);
 }
+
+// ---------- those that lie about ----------
 
 test('at the start: twelve on pavements, plazas and grass, none by the start, in their five frames', () =>
   run(async (vice, w) => {
@@ -127,6 +142,21 @@ test('what each does: ammo, cash, a donut, a bandage, a knife and a spare knife'
     await walkOnto(vice, w, DONUT, 'a donut with no heat');
     assert.equal((await status(vice)).heat, 0, 'nothing');
   }));
+
+test('one picked up comes back 40 to 70 seconds later, somewhere else', () =>
+  run(async (vice, w) => {
+    await walkOnto(vice, w, CASH, 'cash');
+    const p = w.pickups.items[0];
+    let frames = 0;
+    while (p.kind === K.AWAY && frames < 71 * 50) {
+      await pass(vice, L, w, 0, `waiting, ${++frames} frames`);
+    }
+    assert.ok(frames >= 40 * 50 && frames <= 70 * 50, `back after ${frames} frames`);
+    assert.notDeepEqual([p.col, p.row], [2, 8], 'somewhere else');
+    assert.ok([PAVEMENT, GRASS].includes(People.kind(p.col * 16 + 8, p.row * 16 + 8)));
+  }));
+
+// ---------- the paint shop's marker and arrow ----------
 
 test('the paint shop is marked on the map with a P, flashing cyan and white, heat or not', () =>
   run(async (vice, w) => {
@@ -210,18 +240,8 @@ test('with heat, at the wheel and the paint shop off screen, an arrow at the edg
     toJ('no heat');
   }));
 
-test('one picked up comes back 40 to 70 seconds later, somewhere else', () =>
-  run(async (vice, w) => {
-    await walkOnto(vice, w, CASH, 'cash');
-    const p = w.pickups.items[0];
-    let frames = 0;
-    while (p.kind === K.AWAY && frames < 71 * 50) {
-      await pass(vice, L, w, 0, `waiting, ${++frames} frames`);
-    }
-    assert.ok(frames >= 40 * 50 && frames <= 70 * 50, `back after ${frames} frames`);
-    assert.notDeepEqual([p.col, p.row], [2, 8], 'somewhere else');
-    assert.ok([PAVEMENT, GRASS].includes(People.kind(p.col * 16 + 8, p.row * 16 + 8)));
-  }));
+// ---------- what someone killed drops ----------
+// A roll decides it, so these tests choose the seed the roll comes from.
 
 /** A seed for the pickups' random numbers whose next byte is at least `lo` and below `hi`. */
 function seedFor(lo, hi) {
@@ -231,10 +251,12 @@ function seedFor(lo, hi) {
     if ((a & 255) >= lo && (a & 255) < hi) return seed;
   }
 }
+
 async function putSeed(vice, w, seed) {
   w.pickups.seed = seed;
   await vice.write(L['pickups.seed'], [seed & 255, seed >> 8]);
 }
+
 /** With a knife, the player on the pavement facing north stabs someone STAB_REACH ahead, the roll from `seed`. */
 async function stab(vice, w, seed) {
   await vice.write(L['status.knife'], [1]);
@@ -243,6 +265,8 @@ async function stab(vice, w, seed) {
   await hold(vice, w, 0, P.STAB_WAIT, 'put on the pavement');
   return stabNow(vice, w, seed);
 }
+
+/** The stab itself, the player in place and ready. */
 async function stabNow(vice, w, seed) {
   await putSeed(vice, w, seed);
   const p = await putPerson(vice, L, w.people, 3, { x: 40, y: 150 - P.STAB_REACH, way: 1, spd: 0, col: 3, wait: 255 });
@@ -252,6 +276,7 @@ async function stabNow(vice, w, seed) {
   await pass(vice, L, w, 0, 'let go');
   return p;
 }
+
 const shown = (w, kind) => w.list.some((s) => s.pointer === PICKUP_SPRITE + kind);
 
 test('someone stabbed may drop cash at their feet: the player, standing within reach, has $10 to $90 at once', () =>
@@ -268,9 +293,11 @@ test('someone stabbed may drop cash at their feet: the player, standing within r
     assert.equal(await missed(vice, L) - late, 0, 'no frame was late');
   }));
 
-/** Run over someone in the road at the top of the city, the roll from `seed`. The car hits them with its whole body,
+/**
+ * Run over someone in the road at the top of the city, the roll from `seed`. The car hits them with its whole body,
  * here 12 px ahead of its middle (the car is where it is each frame, from the same start): just out of the reach of
- * what they drop, which it would pick up at once if it hit them nearer. */
+ * what they drop, which it would pick up at once if it hit them nearer.
+ */
 async function runOver(vice, w, seed) {
   await putCar(vice, L, w, 200, 24, 0);
   await hold(vice, w, 0, 3, 'put there');
