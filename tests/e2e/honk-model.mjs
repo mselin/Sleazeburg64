@@ -9,7 +9,7 @@ export const H = {
   RUN_OVER: 154, TRAFFIC_RUN_OVER: 77, SPRITE: HONK_SPRITE, COLOUR: 1 | 0x80, // white, multicolour
 };
 /** Each way: 0 east, 1 south, 2 west, 3 north. */
-export const WAYS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const WAYS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const w16 = (v) => v & 0xffff;
 
 /** The tile row % 12 at pixel y (16 bits), 0 and 1 being a road; null outside the city. As honk.row works it out. */
@@ -22,7 +22,7 @@ export function rowMod12(y) {
  * His honk as he flaps (honk.honking), with flap already counted down this frame: the SID's top pitch byte, or
  * null with the gate off. Two frames a step: the first blast, a gap, the second, then nothing.
  */
-export function honkTone(flap) {
+function honkTone(flap) {
   const v = flap >> 1;
   if (v < 22 || v === 26) return null;
   return v > 26 ? v - 5 : v - 3;

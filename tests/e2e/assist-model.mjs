@@ -11,7 +11,7 @@ import { Rnd, hazardBitmap } from './traffic-model.mjs';
 import { Brakes } from './brakes-model.mjs';
 import { direction16 } from './car-model.mjs';
 
-export const ASSIST = {
+const ASSIST = {
   SEED: [0x28, 0xc1], // assist.seed: its own random numbers, so that the traffic's are as on classic
   STOPPED: 1, // anti-theft's last step: stopped for good
   SWERVING: 40, // the frames lane assist holds the wheel
@@ -22,7 +22,7 @@ export const ASSIST = {
  * then the GAGGLE cameras' six lines from 12 (cams-model.mjs), their three on being tampered with from 18, and
  * their four as they go dark from 21.
  */
-export const SAID = [null, 'THEFT', 'NO', 'LANE', 'BRAKE', 'LIFT', 'BWEEP', 'WAILS', 'ANTHEM', 'NO ONE', '1987', 'EXPECT',
+const SAID = [null, 'THEFT', 'NO', 'LANE', 'BRAKE', 'LIFT', 'BWEEP', 'WAILS', 'ANTHEM', 'NO ONE', '1987', 'EXPECT',
   'CAM 3,000', 'CAM COPS', 'CAM SMILE', 'CAM SIDE', 'CAM SOLD', 'CAM 64',
   'CAM HELP', 'CAM LOGGED', 'CAM CLOUD', 'CAM PRIVACY', 'CAM PIGEON', 'CAM 404', 'CAM GEESE'];
 
@@ -75,7 +75,7 @@ export const loudness = (sum) => SOUND.RATE_BY[SOUND.LIMITS.filter((l) => sum >=
  * chime and braking's beeps. `voice` is what they last wrote there (frequency low, high, attack and decay, sustain
  * and release, control register), or null when the radio or Big Honk may have written since.
  */
-export class Sound {
+class Sound {
   constructor() {
     Object.assign(this, { left: 0, beat: 0, hi: 0, noteRate: 0, rate: 0, near: 0, owned: 0, cueAt: 0, cueLeft: 0, busy: 0, cop: 0, due: 0, mute: 0, held: 0 });
     this.scripts = [...SCRIPTS];

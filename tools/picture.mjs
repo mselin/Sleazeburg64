@@ -30,8 +30,10 @@ import { parseTune } from './tune.mjs';
 /** The C64's colours (as the browser game has them: specs/design.md there). */
 export const PALETTE = ['000000', 'ffffff', '68372b', '70a4b2', '6f3d86', '588d43', '352879', 'b8c76f',
   '6f4f25', '433900', '9a6759', '444444', '6c6c6c', '9ad284', '6c5eb5', '959595'].map((h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)));
-export const WIDTH = 160, HEIGHT = 200, TOP = 10, BACKGROUND = 0, TEXT_COLOUR = 1;
-export const TEXT = 'PRESS FIRE TO COMMIT CRIMES', LOADING = 'LOADING', TEXT_ROW = 24;
+export const WIDTH = 160, HEIGHT = 200, TOP = 10, BACKGROUND = 0;
+const TEXT_COLOUR = 1;
+const TEXT = 'PRESS FIRE TO COMMIT CRIMES';
+export const LOADING = 'LOADING', TEXT_ROW = 24;
 export const CREDIT_ROW = 0, CREDIT_COLOUR = 15; // (light grey)
 const SPACE = 4; // a space's width in pixels: with a whole glyph's, the text would be wider than the screen
 /**
@@ -40,7 +42,8 @@ const SPACE = 4; // a space's width in pixels: with a whole glyph's, the text wo
  * a narrow colon it fits the 160 pixels across. The title page (src/title-page.asm) copies the top row's bitmap
  * from STASH128, where title128 puts classic's line, modern's and the credit, and sets colour 1 of the row.
  */
-export const DIFFICULTIES = ['CLASSIC', 'MODERN'], LINE_COLOURS = [12, 7], LINE_ROW = 0, LINE_SPACE = 3;
+const DIFFICULTIES = ['CLASSIC', 'MODERN'], LINE_SPACE = 3;
+export const LINE_COLOURS = [12, 7], LINE_ROW = 0;
 export const STASH128 = 0x2800; // where in what goes from $c000 the three top rows are, after colour memory: $e800
 export const line = (d) => `DIFFICULTY: ${DIFFICULTIES[d]} - PRESS D`;
 const NARROW = new Set([':']); // glyphs as wide as their ink, not five

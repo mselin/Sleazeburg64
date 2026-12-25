@@ -19,7 +19,8 @@ export const P = {
   // Police officers on foot (police.get_out): light blue, at 47 pixels a second.
   OFFICER: 14, COP_PACE: 241,
 };
-export const ROADWAY = 0, WALL = 1, GRASS = 2, PAVEMENT = 4; // a tile's kind (tools/assets.mjs)
+const GRASS = 2;
+export const ROADWAY = 0, WALL = 1, PAVEMENT = 4; // a tile's kind (tools/assets.mjs)
 let modern = false;
 /** The difficulty as Sleazeburg128's title page left it (`modern`): the riders, and their frames (assets.riders). */
 export function setRiders(on) {
@@ -35,12 +36,12 @@ export const G = {
 G.VELOCITY = ((s, d) => [[s, 0], [d, d], [0, s], [-d, d], [-s, 0], [-d, -d], [0, -s], [d, -d]])(G.STRAIGHT, G.DIAGONAL);
 const CYCLE = [2, 3, 4, 3, 2, 1, 0, 1];
 /** cos((k - 4) pi / 8) in 64ths, k = 0-23 (people.turns): sin k is TURNS[k], cos k TURNS[k + 4], -sin k TURNS[k + 8]. */
-export const TURNS = Array.from({ length: 24 }, (_, k) => Math.round(64 * Math.cos(((k - 4) * Math.PI) / 8)));
+const TURNS = Array.from({ length: 24 }, (_, k) => Math.round(64 * Math.cos(((k - 4) * Math.PI) / 8)));
 const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
 const w16 = (v) => v & 0xffff;
 const kindAt = (x, y) => assets.tiles[1280 + assets.map[(y >> 4) * MAP_SIZE + (x >> 4)]];
 
-export class Person {
+class Person {
   constructor(fields = {}) {
     // Positions in 1/256 pixel, 24 bits, as the program keeps them.
     // down: frames left lying, once run over; 0 walking.

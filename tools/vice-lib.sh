@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Shared by the emulator tests: running a program in VICE without a display. Source this, do not run it.
 #
@@ -28,8 +29,6 @@ while read -r _ rom; do
   [ -s "$ROMS/$rom" ] || curl -fsSL -o "$ROMS/$rom" "$ROM_URL/$rom"
 done <<<"$ROM_SUMS"
 (cd "$ROMS" && sha256sum --quiet -c - <<<"$ROM_SUMS") || { echo "the ROMs in $ROMS are not the expected ones" >&2; exit 1; }
-
-ASMFLAGS="--cbm-prg --ascii --quiet -Wall -Wno-implied-reg"
 
 # vice_shot <name> <cycles to run> <program> [extra VICE options...]
 # Runs the program, saves build/screenshot-<name>.png when the cycles are up, and fails if it looks blank.

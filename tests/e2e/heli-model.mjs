@@ -7,17 +7,17 @@
 import { readFileSync } from 'node:fs';
 
 /** heli.FROM, heli.GO, heli.OVER; the ring's colour (YELLOW). */
-export const HELI = { FROM: 120, GO: 4, OVER: 21, COLOUR: 7, HEAT: 5 };
+const HELI = { FROM: 120, GO: 4, OVER: 21, COLOUR: 7, HEAT: 5 };
 
 /** The ring's frame (heli_ring), 21 rows of 3 bytes. */
-export const RING = Uint8Array.from([
+const RING = Uint8Array.from([
   0, 0, 0, 0, 0, 0, 0, 0x08, 0, 0, 0x41, 0, 0x02, 0, 0x20, 0, 0, 0, 0, 0, 0, 0x04, 0, 0x10, 0, 0, 0, 0, 0, 0,
   0x08, 0, 0x08, 0, 0, 0, 0, 0, 0, 0x04, 0, 0x10, 0, 0, 0, 0, 0, 0, 0x02, 0, 0x20, 0, 0x41, 0, 0, 0x08, 0, 0, 0, 0,
   0, 0, 0,
 ]);
 
 /** Its five frames, as src/waiting.asm has them (heli_frames): the rotor's two, the body east, west and north. */
-export const FRAMES = (() => {
+const FRAMES = (() => {
   const src = readFileSync(new URL('../../src/waiting.asm', import.meta.url), 'utf8');
   const part = src.slice(src.indexOf('\nheli_frames'), src.indexOf('.cerror * - heli_frames'));
   const bytes = [...part.matchAll(/^\s+\.byte (.*)$/gm)].flatMap((m) => m[1].split(',').map((b) => parseInt(b.trim().replace('%', ''), b.includes('%') ? 2 : 10)));

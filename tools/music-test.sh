@@ -35,7 +35,7 @@ fi
 mkdir -p build/music-test
 tools/build-game.sh build/music-test/sleazeburg64-ingame.prg build/music-test/labels-ingame.txt \
   -D AUTOPILOT=1 -D SPAWN=0
-64tass $ASMFLAGS -I src -I build/music-test -I build -D AUTOPILOT=1 -o build/music-test/sleazeburg64-music.prg \
+64tass --cbm-prg --ascii --quiet -Wall -Wno-implied-reg -I src -I build/music-test -I build -D AUTOPILOT=1 -o build/music-test/sleazeburg64-music.prg \
   src/title.asm
 vice_shot music-ingame 60000000 build/music-test/sleazeburg64-ingame.prg
 vice_shot music-chain 80000000 build/music-test/sleazeburg64-music.prg
@@ -53,14 +53,6 @@ sound() {
   xvfb-run -a x64sc -default -kernal "$KERNAL" -basic "$BASIC" \
     -chargen "$CHARGEN" -sounddev wav -soundarg "build/sound-$name.wav" \
     -limitcycles 12000000 -autostartprgmode 1 -autostart "$prg" >"build/vice-sound-$name.log" 2>&1 || true
-  node -e '
-    const b = require("fs").readFileSync(process.argv[1]);
-    const at = b.indexOf("data") + 8;
-    let lo = 32767, hi = -32768;
-    for (let i = at; i + 1 < b.length; i += 2) { const v = b.readInt16LE(i); if (v < lo) lo = v; if (v > hi) hi = v; }
-    const seconds = ((b.length - at) / 2 / b.readUInt32LE(24) / b.readUInt16LE(22)).toFixed(1);
-    if (!(hi - lo > 1000)) { console.error(`${process.argv[1]} is silent`); process.exit(1); }
-    console.log(`ok: ${process.argv[1]} (${seconds} s of sound, peak to peak ${hi - lo})`);
-  ' "build/sound-$name.wav"
+  node tools/sound-check.mjs "build/sound-$name.wav"
 }
 sound title build/sleazeburg64-music.prg

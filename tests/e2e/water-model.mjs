@@ -8,7 +8,7 @@ import { kindAt } from './foot-model.mjs';
 const WATER = 3; // a tile's kind
 
 /** Thirds of the car in the water: its middle and the points 6 pixels ahead of and behind it. */
-export function wetness(car) {
+function wetness(car) {
   const [ox, oy] = AXIS[direction16(car.angle)];
   let n = 0;
   for (const t of [0, 1, -1]) if (kindAt(car.px + t * ox, car.py + t * oy) === WATER) n++;
