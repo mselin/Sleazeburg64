@@ -67,16 +67,16 @@ export const assets = {
   car: built('car.bin'),
   bar: built('bar.bin'), // a lit police car's light bar: by row 6-14, by way 0-7, half of it
   hazard: built('hazard.bin'), // modern's hazard lights on an alarmed car (Sleazeburg128): 8 ways
+  marker: marker.subarray(0, 64), // the paint shop's marker, a P
+  sign: marker.subarray(64, 128), // the S beside the arrow to it
+  arrows: built('arrows.bin'), // the arrow's ways 0-8: 11 lines of 2 bytes each
+  bullet: new Uint8Array(63), // a 2 x 2 square at pixels 12-13 of lines 10-11
   player: built('player-all.bin'), // all 50 frames, as the program should show them
   playerMade: built('player-made.bin'), // for each, the stored frame * 4 + how it is flipped
   people: built('people.bin'), // the passers-by's 20 frames
   pickups: built('pickups.bin'), // the five pickups
   skaters: built('skaters.bin'), // the riders, skaters: four ways, then lying
   scooters: built('scooters.bin'), // modern's, scooter riders (Sleazeburg128)
-  marker: marker.subarray(0, 64), // the paint shop's marker, a P
-  sign: marker.subarray(64, 128), // the S beside the arrow to it
-  arrows: built('arrows.bin'), // the arrow's ways 0-8: 11 lines of 2 bytes each
-  bullet: new Uint8Array(63), // a 2 x 2 square at pixels 12-13 of lines 10-11
 };
 assets.bullet[10 * 3 + 1] = assets.bullet[11 * 3 + 1] = 0x0c;
 assets.riders = assets.skaters; // the riders' frames as the program has them (people-model.mjs, setRiders)

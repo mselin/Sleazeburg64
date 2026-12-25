@@ -17,25 +17,23 @@
 //
 // Three things that act on the car are worked out elsewhere: how wet it is (water-model.mjs), and on Sleazeburg128
 // lane assist's hands on the stick (assist-model.mjs) and how hard emergency braking brakes (brakes-model.mjs).
+//
+// The numbers in C are per frame, at 50 frames a second, from the browser game's sports car.
+//
+// The forward speed: what the throttle (ACCEL), the brake, reverse and the handbrake add or take, what it loses with
+// no throttle (COAST), the most either way (TOP, TOP_BACK), and BRAKING, the speed above which down is the brake and
+// not reverse. GRIP is what the tyres hold sideways, less when braking and on the handbrake. Steering is fastest from
+// forward speed TURN_SPEED up. The car settles onto one of the eight ways from SETTLE_NEAR, at a steering rate of
+// SETTLE_SLOW or more (5 pixels a second), and turns at least SETTLE_LEAST and at most SETTLE_MOST a frame.
+//
+// How near the edge of the city the car's middle goes: EDGE west and north, and FAR east and south, where its sprite
+// must stay off the black band under the city. WALL and GRASS are a tile's kinds (tools/assets.mjs).
 import { MAP_PIXELS, MAP_SIZE, assets } from './game.mjs';
 
-/** Per frame, at 50 frames a second, from the browser game's sports car. */
 export const C = {
-  // The forward speed: what the throttle, the brake, reverse and the handbrake add or take, what it loses with no
-  // throttle, the most either way, and the speed above which down is the brake and not reverse.
   ACCEL: 18, BRAKE: 40, REVERSE: 11, HANDBRAKE: 22, COAST: 5, TOP: 1024, TOP_BACK: 410, BRAKING: 26,
-  // What the tyres hold sideways: rolling, braking, and on the handbrake.
-  GRIP: 50, GRIP_BRAKING: 30, GRIP_HAND: 14,
-  // Steering is fastest from this forward speed up.
-  TURN_SPEED: 280,
-  // Settling onto one of the eight ways: from this near, at this steering rate or more (5 pixels a second), and
-  // the least and the most it turns a frame.
-  SETTLE_NEAR: 0x800, SETTLE_SLOW: 58, SETTLE_LEAST: 17, SETTLE_MOST: 104,
-  // How near the edge of the city the car's middle goes: west and north, and east and south, where its sprite must
-  // stay off the black band under the city.
-  EDGE: 8, FAR: 11,
-  // A tile's kinds (tools/assets.mjs).
-  WALL: 1, GRASS: 2,
+  GRIP: 50, GRIP_BRAKING: 30, GRIP_HAND: 14, TURN_SPEED: 280,
+  SETTLE_NEAR: 0x800, SETTLE_SLOW: 58, SETTLE_LEAST: 17, SETTLE_MOST: 104, EDGE: 8, FAR: 11, WALL: 1, GRASS: 2,
 };
 /** In the water, by thirds of the car in it (water.asm): acceleration, top speed, and top speed backwards. */
 export const WADE = { ACCEL: [18, 14, 11, 7], TOP: [1024, 785, 546, 307] };

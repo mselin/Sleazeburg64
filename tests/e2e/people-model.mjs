@@ -21,30 +21,34 @@
 // Whoever steps the models sets `heat` (heat-model.mjs), `items` (pickups-model.mjs, which has the ammo), `knife`,
 // `odds` (of a rider) and what is to happen when someone is killed (onKill, onOfficerDown), when the player is shot
 // (onShot), and where they are (playerAt).
+//
+// The numbers in P are the passers-by's, CROWD at once.
+//
+// Walking: what is REACH pixels ahead decides whether they like the way, TREAD ahead whether they can step; the odds,
+// of 256, that they will not turn back (BACK_ODDS), and that they are ready to cross a road (JAY_ODDS). A try at
+// someone new comes each ARRIVE_GAP frames; further than FAR from the player, they go. With a car in the way they
+// stand for HALT turns, then step round it, and turn another way after TURN_AFTER. CAR_LONG and CAR_SHORT are half a
+// car's length and width to them, and CAR_SQUARE of the player's car, which may point any way.
+//
+// The player's car on them: run over at RUN_OVER (1/256 pixel a frame) with their middle in its body and their
+// shoulders, half its length and width in 64ths of a pixel (BODY_LONG, BODY_SHORT); else, if it moves at all
+// (MOVING), pushed out to PUSH_OUT pixels from its middle (PUSH_LONG: along it, how far that goes). They lie for
+// DOWN_TIME frames.
+//
+// A punch and a stab: the frames before another (WAIT), how far ahead (REACH), how near someone must be to that point
+// (PUNCH_LIM), and the frames the arm stays out. Those within SCARE of the one hit run for FLEE_TURNS turns.
+//
+// Their frames are at SPRITE, way * 5 + pose, and DOWN_FRAME is the one lying down.
 import { MAP_PIXELS, VIEW_H, VIEW_W, assets, MAP_SIZE } from './game.mjs';
 import { direction16 } from './car-model.mjs';
 import { LOWEST } from './traffic-model.mjs';
 
 export const P = {
-  CROWD: 4, // how many at once
-  // Walking: what is REACH pixels ahead decides whether they like the way, TREAD ahead whether they can step; the
-  // odds, of 256, that they will not turn back, and that they are ready to cross a road.
-  REACH: 9, TREAD: 4, BACK_ODDS: 205, JAY_ODDS: 26,
-  // Coming and going: a try at someone new each ARRIVE_GAP frames; further than FAR from the player, they go.
-  ARRIVE_GAP: 16, FAR: 0x180,
-  // A car in the way: they stand for HALT turns, then step round it, and turn another way after TURN_AFTER. Half
-  // a car's length and width to them, and of the player's car, which may point any way.
-  HALT: 10, TURN_AFTER: 75, CAR_LONG: 13, CAR_SHORT: 8, CAR_SQUARE: 10,
-  // The player's car on them: run over at this speed (1/256 pixel a frame) with their middle in its body and their
-  // shoulders, half its length and width in 64ths of a pixel; else, if it moves at all, pushed out to PUSH_OUT
-  // pixels from its middle.
+  CROWD: 4, REACH: 9, TREAD: 4, ARRIVE_GAP: 16, FAR: 0x180, BACK_ODDS: 205, SPRITE: 0x2000 / 64, DOWN_FRAME: 20,
   RUN_OVER: 154, BODY_LONG: 64 * 25 / 2, BODY_SHORT: 64 * 8, MOVING: 5, PUSH_LONG: 64 * 23 / 2, PUSH_OUT: 8,
-  DOWN_TIME: 200, // lying, in frames
-  // A punch and a stab: the frames before another, how far ahead, how near someone must be to that point, and the
-  // frames the arm stays out. Those within SCARE of the one hit run for FLEE_TURNS turns.
-  PUNCH_WAIT: 18, STAB_WAIT: 14, PUNCH_REACH: 7, STAB_REACH: 10, PUNCH_LIM: 7, ARM_OUT: 10, SCARE: 60, FLEE_TURNS: 50,
-  // Their frames, way * 5 + pose, and the one lying down.
-  SPRITE: 0x2000 / 64, DOWN_FRAME: 20,
+  HALT: 10, TURN_AFTER: 75, CAR_LONG: 13, CAR_SHORT: 8, CAR_SQUARE: 10,
+  JAY_ODDS: 26, DOWN_TIME: 200, PUNCH_WAIT: 18, STAB_WAIT: 14, PUNCH_REACH: 7, STAB_REACH: 10, PUNCH_LIM: 7,
+  ARM_OUT: 10, SCARE: 60, FLEE_TURNS: 50,
   SHIRTS: [4, 8, 3, 2, 10, 9, 5, 1], // purple, orange, cyan, red, light red, brown, green, white
   // Riders, one time in seven or so: skaters in a light grey hoodie at 46 pixels a second; on modern (Sleazeburg128
   // only: setRiders), scooter riders in light green at about 50. No passer-by's shirt is either colour. Their
@@ -91,16 +95,15 @@ export function setRiders(on) {
 
 class Person {
   constructor(fields = {}) {
-    // Where they are, in 1/256 pixel, 24 bits, as the program keeps it, the way they walk, 0 east, 1 south, 2 west,
-    // 3 north, and how fast, their colour, and the walk's phase.
-    Object.assign(this, { on: 0, x: 0, y: 0, way: 0, spd: 0, col: 0, ph: 0 });
-    // Turns before they pick a way again, and 1 when ready to cross a road; road: on one as of their last step.
-    Object.assign(this, { wait: 0, jay: 0, road: 0 });
-    // A car in the way: stuck, frames left before they turn another way; stall, frames left standing; aside,
-    // the way they step round it + 1.
-    Object.assign(this, { stuck: 0, stall: 0, aside: 0 });
-    // down: frames left lying (0: walking); ko: only knocked down, so they get up; flee: turns left running away.
-    Object.assign(this, { down: 0, ko: 0, flee: 0, officer: 0 }, fields);
+    // x, y: where they are, in 1/256 pixel, 24 bits, as the program keeps it; way: 0 east, 1 south, 2 west, 3 north;
+    // ph: the walk's phase. wait: turns before they pick a way again; jay: 1 when ready to cross a road; road: on one
+    // as of their last step. A car in the way: stuck, frames left before they turn another way; stall, frames left
+    // standing; aside, the way they step round it + 1. down: frames left lying (0: walking); ko: only knocked down,
+    // so they get up; flee: turns left running away.
+    Object.assign(this, {
+      on: 0, x: 0, y: 0, way: 0, spd: 0, col: 0, ph: 0, wait: 0, jay: 0, road: 0,
+      stuck: 0, stall: 0, aside: 0, down: 0, ko: 0, flee: 0, officer: 0,
+    }, fields);
   }
   get px() {
     return (this.x >> 8) & 0xffff;

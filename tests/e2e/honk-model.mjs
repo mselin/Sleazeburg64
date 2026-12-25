@@ -10,19 +10,20 @@
 //
 // Start at Honk.step, his part of a pass of the main loop. After it come how he picks a way (pick), what a car does
 // to him (hits), and how he looks (show). His random numbers are his own, so the traffic's do not depend on him.
+import { inARow } from './vice.mjs';
 import { HONK_SPRITE, MAP_SIZE } from './game.mjs';
 import { LOWEST } from './traffic-model.mjs';
 
+/**
+ * Where he is: on The Moat, from X0 to X1 (not included); X, Y is where a new game finds him, on the west bank. How
+ * he goes, in 1/256 pixel a frame: WALK, 18 pixels a second, and RUN, 44, as he flaps, which is for FLAP frames. A
+ * random byte below ROAD_ODDS, and he is ready to cross a road (three times in ten). REACH is how far ahead he looks,
+ * in pixels. A car runs into him with its middle within HIT of his both ways, at RUN_OVER, 0.6 pixels a frame (a
+ * traffic car's speed is in 1/128 pixel: TRAFFIC_RUN_OVER).
+ */
 export const H = {
-  X0: 800, X1: 960, // The Moat: from here to here, not included
-  X: 808, Y: 840, // where a new game finds him: the west bank
-  WALK: 92, RUN: 225, // 1/256 pixel a frame: 18 pixels a second, and 44 as he flaps, ...
-  FLAP: 60, // ... which is for this many frames
-  ROAD_ODDS: 77, // a random byte below this, and he is ready to cross a road (three times in ten)
-  REACH: 9, // how far ahead he looks, in pixels
-  HIT: 10, // a car runs into him with its middle this near his both ways, ...
-  RUN_OVER: 154, TRAFFIC_RUN_OVER: 77, // ... at 0.6 pixels a frame (a traffic car's speed is in 1/128 pixel)
-  SPRITE: HONK_SPRITE, COLOUR: 1 | 0x80, // white, multicolour
+  X0: 800, X1: 960, X: 808, Y: 840, WALK: 92, RUN: 225, FLAP: 60, ROAD_ODDS: 77, REACH: 9, HIT: 10,
+  RUN_OVER: 154, TRAFFIC_RUN_OVER: 77, SPRITE: HONK_SPRITE, COLOUR: 1 | 0x80, // white, multicolour
 };
 /** Each way: 0 east, 1 south, 2 west, 3 north. */
 const WAYS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -194,9 +195,7 @@ function honkTone(flap) {
 
 /** The same, read from the program. */
 export async function readHonk(vice, L) {
-  if (L['honk.seed'] - L['honk.pos'] !== 10) {
-    throw new Error('readHonk expects pos, way, wait, flap, jay and seed in a row');
-  }
+  inARow(L, 'honk.pos', 'honk.seed', 10, 'readHonk expects pos, way, wait, flap, jay and seed');
   const b = await vice.read(L['honk.pos'], 11);
   return { x: b[0] | (b[1] << 8) | (b[2] << 16), y: b[3] | (b[4] << 8) | (b[5] << 16), way: b[6], wait: b[7],
     flap: b[8], jay: b[9], seed: b[10] };

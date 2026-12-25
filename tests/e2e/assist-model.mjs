@@ -206,14 +206,14 @@ export const loudness = (sum) => SOUND.RATE_BY[SOUND.LIMITS.filter((l) => sum >=
  */
 class Sound {
   constructor() {
-    // The alarm: the frames left of it (0: none), the frame of its note, whether that is the high one, the attack
-    // rate of the note, and as the player is now, whether they are near enough for its word, whether voice 3 is the
-    // note's (owned), whether the car is the police's and whether its word is due.
-    Object.assign(this, { left: 0, beat: 0, hi: 0, noteRate: 0, rate: 0, near: 0, owned: 0, cop: 0, due: 0 });
-    // The chime, the beeps or a camera's beep: where in the scripts it is (0: none), and that step's frames left.
-    Object.assign(this, { cueAt: 0, cueLeft: 0 });
-    // busy: the sounds have voice 3, not the radio; mute: Big Honk has; held: he or a chime has it from the alarm.
-    Object.assign(this, { busy: 0, mute: 0, held: 0 });
+    // The alarm: left, the frames of it left (0: none); beat, the frame of its note; hi, whether that is the high
+    // one; noteRate, the attack rate of the note, and rate, as the player is now; near, whether they are near enough
+    // for its word; owned, whether voice 3 is the note's; cop, whether the car is the police's; due, whether its word
+    // is due. The chime, the beeps or a camera's beep: cueAt, where in the scripts it is (0: none), and that step's
+    // frames left. busy: the sounds have voice 3, not the radio; mute: Big Honk has; held: he or a chime has it from
+    // the alarm.
+    const alarm = { left: 0, beat: 0, hi: 0, noteRate: 0, rate: 0, near: 0, owned: 0, cop: 0, due: 0 };
+    Object.assign(this, alarm, { cueAt: 0, cueLeft: 0, busy: 0, mute: 0, held: 0 });
     this.scripts = [...SCRIPTS];
     // What they last wrote to voice 3 (frequency low, high, attack and decay, sustain and release, control
     // register), or null when the radio or Big Honk may have written since.

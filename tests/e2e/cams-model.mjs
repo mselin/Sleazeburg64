@@ -28,22 +28,28 @@ import { VIEW_H, VIEW_W, assets128 } from './game.mjs';
 import { SIN } from './car-model.mjs';
 import { loudness, quarters } from './assist-model.mjs';
 
+/**
+ * How they look: the clock's round (PERIOD) and its frames with the light lit; a report's flashing, lit in frames
+ * 7-12 and 19-24 of each BEAT of the clock, for FLASH frames; the looks; and NOT_YET, none drawn yet.
+ *
+ * There are N. Each sees a square of CELLS by CELLS cells of 8 pixels, SIDE pixels wide, in TABLE bytes. KIND_B is
+ * the bit of x that says which half of its tile it stands in. No camera sees the player: NONE_SEES.
+ *
+ * Reckless driving is faster than SPEEDING (1/256 pixel a frame), or on a tile of kind PAVEMENT, than ON_PAVEMENT; a
+ * crime of 2 (in halves, as every crime), once in AGAIN frames a camera. COOL is the heat's time to cool, put back
+ * while one sees the player (heat-model.mjs).
+ *
+ * What it says: the first line of a report, on tampering, and going dark (MSG_...); the report's LINES; SAY_GAP, the
+ * frames before another; and SAID, the mark on CAM_SAW that something has been said since.
+ *
+ * Ramming one: at speed KNOCK, with its foot in the car's body, looked at within NEAR of the car's middle either way;
+ * BODY_U and BODY_V are half the body's length and width, in 1/256 pixel.
+ */
 export const CAMS = {
-  // How they look: the clock's round and its frames with the light lit; a report's flashing, lit in frames 7-12 and
-  // 19-24 of each BEAT of the clock, for FLASH frames; the looks; and none drawn yet.
-  PERIOD: 100, LIT_FOR: 34, BEAT: 25, FLASH: 50, NONE: 0, UNLIT: 16, LIT: 32, DOWN: 48, NOT_YET: 0xff,
-  // How many there are, and what each sees: a square of CELLS by CELLS cells of 8 pixels, SIDE pixels wide, in TABLE
-  // bytes. KIND_B: the bit of x that says which half of its tile it stands in. No camera sees the player: NONE_SEES.
-  N: 17, CELLS: 24, SIDE: 192, TABLE: 72, KIND_B: 8, NONE_SEES: 0xff,
-  // Reckless driving: faster than this (1/256 pixel a frame), or on a tile of this kind, than this; a crime of 2 (in
-  // halves, as every crime), once in AGAIN frames a camera.
-  SPEEDING: 640, PAVEMENT: 4, ON_PAVEMENT: 307, RECKLESS: 2 * 2, AGAIN: 4 * 50,
-  // What it says: the first line of a report, on tampering, and going dark; the report's lines; the frames before
-  // another; and the mark on CAM_SAW that something has been said since.
-  MSG_CAM: 12, MSG_TAMPER: 18, MSG_DOWN: 21, LINES: 6, SAY_GAP: 6 * 50, SAID: 0x40,
-  COOL: 9 * 50, // the heat's time to cool, put back while one sees the player (heat-model.mjs)
-  // Ramming one: at this speed, with its foot in the car's body, looked at within NEAR of the car's middle either
-  // way; half the body's length and width, in 1/256 pixel.
+  PERIOD: 100, LIT_FOR: 34, BEAT: 25, NONE: 0, UNLIT: 16, LIT: 32, DOWN: 48, NOT_YET: 0xff, NONE_SEES: 0xff,
+  N: 17, CELLS: 24, SIDE: 192, TABLE: 72, KIND_B: 8, PAVEMENT: 4,
+  SPEEDING: 640, ON_PAVEMENT: 307, RECKLESS: 2 * 2, AGAIN: 4 * 50, FLASH: 50, SAY_GAP: 6 * 50, LINES: 6,
+  MSG_CAM: 12, MSG_TAMPER: 18, MSG_DOWN: 21, COOL: 9 * 50, SAID: 0x40,
   KNOCK: 77, NEAR: 13, BODY_U: 2944, BODY_V: 1792,
   // Shooting one: a bullet within 6 pixels of the point SHOT up from its foot, a circle as each row's first pixel
   // across and how many.

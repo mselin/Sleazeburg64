@@ -14,22 +14,22 @@
 //
 // Whoever steps the models sets `heat` (heat-model.mjs), which taking a car adds to, and `jobs` (pickups-model.mjs),
 // as the limo may be the car.
+import { inARow } from './vice.mjs';
 import { MAP_PIXELS, MAP_SIZE, PLAYER_PUNCH, assets } from './game.mjs';
 import { direction16 } from './car-model.mjs';
 import { TrafficCar } from './traffic-model.mjs';
 import { H } from './heat-model.mjs';
 
+/**
+ * WALK and WALK_DIAGONAL: a frame's walk on each axis, straight and along a diagonal, in 1/256 pixel, 58 pixels a
+ * second; and SWIM, the same swimming, 22 a second. STRIDE: how far a frame takes them through the walk's eight
+ * poses, in 1/256 pose. SLOW: a car faster than this on either axis cannot be got out of (0.9 pixels a frame). REACH:
+ * a car is within reach if a quarter of the distance squared is less than this (19 pixels). SOUTH: as far south as
+ * they go, as further, their sprite would reach the black band under the city.
+ */
 export const F = {
-  // A frame's walk on each axis, straight and along a diagonal, in 1/256 pixel: 58 pixels a second, and 22 swimming.
-  WALK: 297, WALK_DIAGONAL: 210, SWIM: 113, SWIM_DIAGONAL: 80,
-  // How far a frame takes them through the walk's eight poses, in 1/256 pose.
-  STRIDE: 184,
-  // A car faster than this on either axis cannot be got out of (0.9 pixels a frame), and one is within reach if a
-  // quarter of the distance squared is less than this (19 pixels).
-  SLOW: 230, REACH: 90,
-  // As far south as they go: further, and their sprite would reach the black band under the city.
-  SOUTH: MAP_PIXELS - 11,
-  COLOUR: 1 | 0x80, // white, multicolour
+  WALK: 297, WALK_DIAGONAL: 210, SWIM: 113, SWIM_DIAGONAL: 80, STRIDE: 184, SLOW: 230, REACH: 90,
+  SOUTH: MAP_PIXELS - 11, COLOUR: 1 | 0x80, // white, multicolour
 };
 /** The way the stick points, by its direction bits (up 1, down 2, left 4, right 8): 0 east, clockwise in eighths. */
 const WAY_OF = [-1, 6, 2, -1, 4, 5, 3, 4, 0, 7, 1, 0, -1, 6, 2, -1];
@@ -59,12 +59,10 @@ export class Player {
   /** The player starts in `car` (car-model.mjs), with fire counted as held, so that it must be let go of first. */
   constructor(car) {
     // on: 1 on foot, and then where they are, in 1/256 pixel, 24 bits, as the program keeps it, the way they face,
-    // of eight, the walk's part and whether they swim.
-    Object.assign(this, { car, on: 0, x: 0, y: 0, face: 0, phase: 0, swim: 0 });
-    // fireWas: fire was held in the last pass; arm: frames left with the arm out (people-model.mjs sets it).
-    Object.assign(this, { fireWas: 1, arm: 0 });
-    // The picture (frames.asm): the frames the two buffers hold (-1: none), the one shown from last, and the 63
-    // bytes drawn this pass (null in the car).
+    // of eight, the walk's part and whether they swim. fireWas: fire was held in the last pass; arm: frames left with
+    // the arm out (people-model.mjs sets it). The picture (frames.asm): held, the frames the two buffers hold (-1:
+    // none); shown, the one shown from last; and drawn, the 63 bytes drawn this pass (null in the car).
+    Object.assign(this, { car, on: 0, x: 0, y: 0, face: 0, phase: 0, swim: 0, fireWas: 1, arm: 0 });
     Object.assign(this, { held: [-1, -1], shown: 0, drawn: null });
   }
   /** Where the player is, in pixels: on foot, or their car. */
@@ -282,9 +280,7 @@ export class Player {
 
 /** The same, read from the program. */
 export async function readPlayer(vice, L) {
-  if (L['foot.fire_was'] - L['foot.on'] !== 11) {
-    throw new Error('readPlayer expects on, pos, face, phase, swim and fire_was in a row');
-  }
+  inARow(L, 'foot.on', 'foot.fire_was', 11, 'readPlayer expects on, pos, face, phase, swim and fire_was');
   const b = await vice.read(L['foot.on'], 12);
   if (!b[0]) return { on: 0, fireWas: b[11] };
   const [arm] = await vice.read(L['foot.arm'], 1);

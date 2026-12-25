@@ -28,23 +28,25 @@
 // rest of the police.
 import { CAR_SPRITE, MAP_PIXELS, assets, barBitmap } from './game.mjs';
 
+/**
+ * How the cars drive: what they gain and lose a frame (ACCEL, BRAKE), and CRUISE_MIN, the least one cruises at (120
+ * to 183, 47 to 71 pixels a second). Slower than SLOW for HELD frames, a car has been held up long enough, and drives
+ * on without looking for GHOST frames, so that cars waiting for each other at a crossing cannot wait for ever. How
+ * far ahead a car looks for a car (AHEAD_MIN to AHEAD_MAX), and how far to the side (SIDE); and P_AHEAD and P_SIDE,
+ * the same for someone on foot.
+ *
+ * How they come and go: a car further from the player than FAR_X or FAR_Y goes. A new one comes with none within NEAR
+ * of it both ways, no other for SPAWN_GAP frames, and not where it would be on the screen, with 30 pixels to spare
+ * (SHOWN_X, SHOWN_Y).
+ *
+ * Hit by the player's car at HARD (1/256 pixel a frame) one is a wreck, and at RAM it is ramming. BOX_LONG and
+ * BOX_SHORT are half a car's length and width, and NEAR_BOX how near the player's car one must be to be looked at.
+ */
 export const T = {
-  // Speeding up and slowing down, and the least a car cruises at (120 to 183, 47 to 71 pixels a second).
-  ACCEL: 4, BRAKE: 11, CRUISE_MIN: 120,
-  // Slower than SLOW for HELD frames, a car has been held up long enough, and drives on without looking for GHOST
-  // frames, so that cars waiting for each other at a crossing cannot wait for ever.
-  SLOW: 8, HELD: 175, GHOST: 80,
-  // How far ahead a car looks for a car, and how far to the side; and the same for someone on foot.
+  ACCEL: 4, BRAKE: 11, CRUISE_MIN: 120, SLOW: 8, HELD: 175, GHOST: 80,
   AHEAD_MIN: 4, AHEAD_MAX: 36, SIDE: 8, P_AHEAD: 26, P_SIDE: 9,
-  // A car further from the player than this goes.
-  FAR_X: 400, FAR_Y: 320,
-  // A new car: none within NEAR of it both ways, no other for SPAWN_GAP frames, and not where it would be on the
-  // screen, with 30 pixels to spare.
-  NEAR: 37, SPAWN_GAP: 16, SHOWN_X: 182, SHOWN_Y: 110,
-  // Hit by the player's car: at this speed (1/256 pixel a frame) it is a wreck, and at this it is ramming.
-  HARD: 180, RAM: 205,
-  // A car's box, half its length and width, and how near the player's car one must be to be looked at.
-  BOX_LONG: 10, BOX_SHORT: 5, NEAR_BOX: 31,
+  FAR_X: 400, FAR_Y: 320, NEAR: 37, SPAWN_GAP: 16, SHOWN_X: 182, SHOWN_Y: 110,
+  HARD: 180, RAM: 205, BOX_LONG: 10, BOX_SHORT: 5, NEAR_BOX: 31,
 };
 /** Where each way's lane is, in pixels from the road's west or north edge. */
 const LANES = [24, 8, 8, 24];
@@ -65,18 +67,15 @@ export const SINK = { AWASH: 60, UNDER: 150, DONE: 200 };
 /** One traffic car. Positions are in 1/256 pixel along both axes; only the axis it moves on has a fraction. */
 export class TrafficCar {
   constructor(fields) {
-    // Where it is and how it goes: the way it drives and its speed, the speed it wants (0: no driver), and the way
-    // its picture faces, of sixteen.
-    Object.assign(this, { on: 1, x: 0, y: 0, dir: 0, sp: 0, cruise: 0, face: 0, col: 0 });
-    // The turn it has decided on (0xff: none) and where on its lane it turns; entered: it is in another tile.
-    Object.assign(this, { turn: 0xff, ta: 0, entered: 0 });
-    // Something is in its way, how long it has been held up, and the frames it goes without looking.
-    Object.assign(this, { blocked: 0, held: 0, ghost: 0 });
-    // wreck: 1 a wreck, or any car with no driver; 2 a police car its officer got out of. sink: 0, or for a car that
-    // flooded the frames since, from 1 (water.asm).
-    Object.assign(this, { wreck: 0, sink: 0 });
-    // The police's: chasing, on patrol, and the switch for its lights and siren (police.lit_on).
-    Object.assign(this, { cop: 0, patrol: 0, lit: 0 }, fields);
+    // dir: the way it drives; sp: its speed, and cruise the speed it wants (0: no driver); face: the way its picture
+    // faces, of sixteen. turn: the turn it has decided on (0xff: none), and ta where on its lane it turns; entered:
+    // it is in another tile. blocked: something is in its way; held: how long it has been held up; ghost: the frames
+    // it goes without looking. wreck: 1 a wreck, or any car with no driver; 2 a police car its officer got out of.
+    // sink: 0, or for a car that flooded the frames since, from 1 (water.asm). The police's: cop, chasing; patrol;
+    // and lit, the switch for its lights and siren (police.lit_on).
+    const drive = { on: 1, x: 0, y: 0, dir: 0, sp: 0, cruise: 0, face: 0, col: 0, turn: 0xff, ta: 0, entered: 0 };
+    const state = { blocked: 0, held: 0, ghost: 0, wreck: 0, sink: 0, cop: 0, patrol: 0, lit: 0 };
+    Object.assign(this, drive, state, fields);
   }
   get px() {
     return this.x >> 8;

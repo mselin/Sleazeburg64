@@ -10,6 +10,27 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+// ---------- a tune's file ----------
+
+/** A SID file, version 2: a header of 124 bytes, then the load address and the code. */
+function sidFile({ format, title, author, released, load, init, play, songs, code }) {
+  const b = Buffer.alloc(124 + 2 + code.length);
+  b.write(format, 0, 'latin1');
+  b.writeUInt16BE(2, 4); // version
+  b.writeUInt16BE(124, 6); // where the data starts
+  b.writeUInt16BE(0, 8); // load address: taken from the data
+  b.writeUInt16BE(init, 10);
+  b.writeUInt16BE(play, 12);
+  b.writeUInt16BE(songs, 14);
+  b.writeUInt16BE(1, 16);
+  b.write(title, 22, 'latin1');
+  b.write(author, 54, 'latin1');
+  b.write(released, 86, 'latin1');
+  b.writeUInt16LE(load, 124);
+  Buffer.from(code).copy(b, 126);
+  return b;
+}
+
 // ---------- the tune in the game ----------
 
 // Plays during the game, from $e000 like the real one. init keeps the subtune it was asked for and clears a
@@ -90,26 +111,7 @@ export const TITLE = (() => {
   return { load, mark, irqCount, nmiCount, code };
 })();
 
-// ---------- the files ----------
-
-/** A SID file, version 2: a header of 124 bytes, then the load address and the code. */
-function sidFile({ format, title, author, released, load, init, play, songs, code }) {
-  const b = Buffer.alloc(124 + 2 + code.length);
-  b.write(format, 0, 'latin1');
-  b.writeUInt16BE(2, 4); // version
-  b.writeUInt16BE(124, 6); // where the data starts
-  b.writeUInt16BE(0, 8); // load address: taken from the data
-  b.writeUInt16BE(init, 10);
-  b.writeUInt16BE(play, 12);
-  b.writeUInt16BE(songs, 14);
-  b.writeUInt16BE(1, 16);
-  b.write(title, 22, 'latin1');
-  b.write(author, 54, 'latin1');
-  b.write(released, 86, 'latin1');
-  b.writeUInt16LE(load, 124);
-  Buffer.from(code).copy(b, 126);
-  return b;
-}
+// ---------- both, for a build ----------
 
 /** Write both tunes and a manifest for them into a directory, and return the manifest's path. */
 export function writeTestTunes(dir) {

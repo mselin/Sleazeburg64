@@ -140,6 +140,14 @@ export function readLabels(file) {
   return labels;
 }
 
+/**
+ * For a reader that reads several variables at once: they must lie in a row, so the last, labelled `last`, `distance`
+ * bytes after the first. `what` it expects is the error if a change to the program has parted them.
+ */
+export function inARow(L, first, last, distance, what) {
+  if (L[last] - L[first] !== distance) throw new Error(`${what} in a row`);
+}
+
 // ---------- VICE ----------
 
 /** The joystick's lines in port 2, a bit each, as joystick() takes them. */
@@ -151,11 +159,9 @@ export const JOY = {
 };
 
 // Binary monitor commands and replies, from the VICE manual ("Binary monitor").
-const CMD = {
-  MEM_GET: 0x01, MEM_SET: 0x02, CHECKPOINT_SET: 0x12, CHECKPOINT_DELETE: 0x13, REGISTERS_GET: 0x31,
-  BANKS_AVAILABLE: 0x82, REGISTERS_AVAILABLE: 0x83, DISPLAY_GET: 0x84, JOYPORT_SET: 0xa2, EXIT: 0xaa, QUIT: 0xbb,
-  AUTOSTART: 0xdd,
-};
+const CMD = { MEM_GET: 0x01, MEM_SET: 0x02, CHECKPOINT_SET: 0x12, CHECKPOINT_DELETE: 0x13, REGISTERS_GET: 0x31,
+  BANKS_AVAILABLE: 0x82, REGISTERS_AVAILABLE: 0x83, DISPLAY_GET: 0x84, JOYPORT_SET: 0xa2,
+  EXIT: 0xaa, QUIT: 0xbb, AUTOSTART: 0xdd };
 const REPLY = { CHECKPOINT: 0x11, REGISTERS: 0x31, STOPPED: 0x62, RESUMED: 0x63 };
 const EVENT = 0xffffffff; // the request id of what VICE says unasked, as that it has stopped
 

@@ -31,46 +31,49 @@ import { H, Heat, readHeat } from './heat-model.mjs';
 import { Heli, readHeli } from './heli-model.mjs';
 import { Assist, assistState, readAssist } from './assist-model.mjs';
 import { Cams, readCams } from './cams-model.mjs';
-import { JOY } from './vice.mjs';
+import { JOY, inARow } from './vice.mjs';
 
 // ---------- the police's numbers ----------
 // Distances are in pixels either way, the player's car's speeds in 1/256 pixel a frame, on either axis, and times in
 // frames.
 
-/** Busted (police.boxed_in, police.busted): slower than SLOW, a police car within BOXED, for AFTER frames. */
+/**
+ * Busted (police.boxed_in, police.busted): slower than SLOW, a police car within BOXED, for AFTER frames. Then DOWN
+ * frames with everything still (wasted too), the FINE, by the heat at the arrest, and the police STATION's door.
+ */
 export const BUSTED = {
-  SLOW: 61, BOXED: 24, AFTER: 100,
-  DOWN: 160, // the pause, busted or wasted, everything still
-  FINE: [100, 100, 250, 500, 750, 1000], // by the heat at the arrest
-  STATION: [(6 * 12 + 7) * 16, (2 * 12 + 2) * 16 + 8], // the police station's door
+  FINE: [100, 100, 250, 500, 750, 1000], STATION: [(6 * 12 + 7) * 16, (2 * 12 + 2) * 16 + 8],
+  SLOW: 61, BOXED: 24, AFTER: 100, DOWN: 160,
 };
-/** Hurt, and wasted (police.hits, police.wasted). */
+/**
+ * Hurt, and wasted (police.hits, police.wasted): a car faster than FAST with its body so near (LONG along it, SHORT
+ * across) hurts, once in WAIT frames. Wasted, it is to the HOSPITAL's door.
+ */
 export const HURT = {
-  FAST: 115, LONG: 12, SHORT: 7, WAIT: 20, // a car faster than FAST with its body so near hurts, once in WAIT frames
-  HOSPITAL: [(1 * 12 + 7) * 16, (1 * 12 + 2) * 16 + 8],
-};
-/** Officers on foot (police.get_out, police.on_foot). */
-export const OFFICERS = {
-  // Getting out: a police car within NEAR of the player, slower than CAR_STILL (in the traffic's units), the player
-  // slower than STILL; BESIDE its middle. At most MOST officers when nobody's place is free.
-  NEAR: 36, CAR_STILL: 77, STILL: 154, MOST: 4, BESIDE: 12,
-  // They notice the player within NOTICE, arrest them on foot within ARREST, and in a car slower than WINDOW_SLOW
-  // within WINDOW, for WINDOW_AFTER frames on end.
-  NOTICE: 120, ARREST: 7, WINDOW: 13, WINDOW_SLOW: 113, WINDOW_AFTER: 35,
-  // Shooting (police.may_shoot, shoot_io, cop_bullet): from this heat, within this range, the least time between two
-  // shots, and what one takes of the player's health.
-  SHOOT_HEAT: 3, SHOOT_RANGE: 95, AIM_MIN: 55, SHOT_HURT: 11,
-  // Radioing for backup (police.backup): so many cars, once in so many frames with heat.
-  BACKUP_CARS: 2, RADIO_WAIT: 750,
+  FAST: 115, LONG: 12, SHORT: 7, WAIT: 20, HOSPITAL: [(1 * 12 + 7) * 16, (1 * 12 + 2) * 16 + 8],
 };
 /** Ramming (police.shove): from this heat; how far in front it charges, and knocks; to the side; the knock. */
 export const RAM = { HEAT: 3, AHEAD: 36, REACH: 18, SIDE: 9, KNOCK: 176 };
-/** The siren's sound (police.wailing): a wail every WAIL frames, two notes of NOTE frames; `tone` 1 low, 2 high. */
-const SIREN = { WAIL: 35, NOTE: 17 };
 /** The police and the pavement (police.pave_look): a tile's kind, the speed (1/256 pixel a frame), frames between. */
 const PAVE = { KIND: 4, FAST: 77, AGAIN: 150 };
 /** The paint shop (police.paint_look): where, how near, frames between. */
 export const PAINT = { AT: [(1 * 12 + 7) * 16, (6 * 12 + 2) * 16 + 8], NEAR: 16, AGAIN: 200 };
+/**
+ * Officers on foot (police.get_out, police.on_foot). One gets out of a police car within NEAR of the player, slower
+ * than CAR_STILL (in the traffic's units), the player slower than STILL, BESIDE its middle; at most MOST officers
+ * when nobody's place is free. They notice the player within NOTICE, arrest them on foot within ARREST, and in a car
+ * slower than WINDOW_SLOW within WINDOW, for WINDOW_AFTER frames on end.
+ *
+ * Shooting (police.may_shoot, shoot_io, cop_bullet): from SHOOT_HEAT, within SHOOT_RANGE; AIM_MIN is the least time
+ * between two shots, and SHOT_HURT what one takes of the player's health. Radioing for backup (police.backup) sends
+ * BACKUP_CARS, once in RADIO_WAIT frames with heat.
+ */
+export const OFFICERS = {
+  NEAR: 36, CAR_STILL: 77, STILL: 154, MOST: 4, BESIDE: 12,
+  NOTICE: 120, ARREST: 7, WINDOW: 13, WINDOW_SLOW: 113, WINDOW_AFTER: 35,
+  SHOOT_HEAT: 3, SHOOT_RANGE: 95, AIM_MIN: 55, SHOT_HURT: 11, BACKUP_CARS: 2, RADIO_WAIT: 750 };
+/** The siren's sound (police.wailing): a wail every WAIL frames, two notes of NOTE frames; `tone` 1 low, 2 high. */
+const SIREN = { WAIL: 35, NOTE: 17 };
 const TRAFFIC_COLOURS = [4, 5, 8, 10, 13, 14, 3, 7]; // (traffic.colours)
 
 const START = [9 * 16, 8 * 16]; // the window's top left corner at start; the car is in its middle
@@ -817,10 +820,8 @@ const signed = (lo, hi) => ((hi << 8) | lo) << 16 >> 16;
  * whether it owes the last frame's steering and tyres (car.owed).
  */
 async function readCar(vice, L) {
-  if (L['car.colour'] - L['car.pos_x'] !== 13) {
-    throw new Error('readCar expects pos, vel, angle, inside and colour in a row');
-  }
-  if (L['car.spin_way'] - L['car.spin'] !== 1) throw new Error('readCar expects spin and spin_way in a row');
+  inARow(L, 'car.pos_x', 'car.colour', 13, 'readCar expects pos, vel, angle, inside and colour');
+  inARow(L, 'car.spin', 'car.spin_way', 1, 'readCar expects spin and spin_way');
   const b = await vice.read(L['car.pos_x'], 14), spin = await vice.read(L['car.spin'], 2);
   return {
     x: b[0] | (b[1] << 8) | (b[2] << 16), y: b[3] | (b[4] << 8) | (b[5] << 16),

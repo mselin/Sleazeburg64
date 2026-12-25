@@ -14,27 +14,27 @@
 // (src/dial.asm's).
 import { SIN, axisOf, box, hits } from './car-model.mjs';
 
+/**
+ * How it looks, in pixels: AHEAD and BACK, the speeds from which it looks forward and backwards (30 and 10 pixels a
+ * second), and GOING, slower than which it has stopped; STEP, how far on the car is tried each time; STILL, a random
+ * byte below which it sees what stands still; SEEN_FRAMES, the passes of nothing until it forgets what it saw; and
+ * REACH_BACK, how far behind it looks past its bumper: its length.
+ *
+ * For people, in 1/256 pixel from the car's middle: FROM_AHEAD and FROM_BACK, where its reach starts; ACROSS, how far
+ * to the side they can be; and BEHIND, what the distance to them is less by.
+ *
+ * How it brakes: to stop SHORT of what it sees, never as if there were less than LEAST to go (both in 1/256 pixel);
+ * slower than SLOW, it lets the car roll out; HARD_AHEAD and HARD_BACK are the hardest it brakes, a frame. MSG_BRAKE
+ * and MSG_LIFT are what it says (assist-model.mjs).
+ */
 export const B = {
-  AHEAD: 154, BACK: 52, // it looks from these speeds up, forward and backwards (30 and 10 pixels a second)
-  GOING: 3, // slower than this, it has stopped
-  STEP: 8, // the car is tried this far on each time, in pixels
-  STILL: 90, // a random byte below this, and it sees what stands still
-  SEEN_FRAMES: 50, // passes of nothing until it forgets what it saw
-  REACH_BACK: 20, // how far behind it looks past its bumper: its length
-  // For people, in 1/256 pixel from the car's middle: where its reach starts, ahead and behind; how far to the side
-  // they can be; and what the distance to them is less by.
+  AHEAD: 154, BACK: 52, GOING: 3, STEP: 8, STILL: 90, SEEN_FRAMES: 50, REACH_BACK: 20,
   FROM_AHEAD: 3200, FROM_BACK: 2560, ACROSS: 0x880, BEHIND: 2944,
-  SHORT: 768, LEAST: 64, // it stops this short, in 1/256 pixel, and never brakes as if there were less than LEAST
-  SLOW: 26, // slower than this, it lets the car roll out
-  HARD_AHEAD: 60, HARD_BACK: 27, // the hardest it brakes, a frame
-  MSG_BRAKE: 4, MSG_LIFT: 5, // what it says (assist-model.mjs)
-};
-/** What it sees by `what`: people 1-4, a car's place in the traffic's tables + CAR, or a WALL. */
-const CAR = 0x10, WALL = 0xff;
-/** The places of the traffic's tables it looks at, and how fast a car must go to be one that moves. */
-const PLACES = 6, MOVES = 52;
+  SHORT: 768, LEAST: 64, SLOW: 26, HARD_AHEAD: 60, HARD_BACK: 27, MSG_BRAKE: 4, MSG_LIFT: 5 };
 
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
 const s16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
 /** `d`, if it is within `lim` either way, else null. */
 const within = (d, lim) => (d >= -lim && d <= lim ? d : null);
@@ -42,6 +42,10 @@ const within = (d, lim) => (d >= -lim && d <= lim ? d : null);
 const reachOf = (v) => clamp(Math.floor((v * v) / 30720) + Math.floor((3 * v) / 256) + 4, 40, 76);
 /** brakes.reach_tab: by the speed's 32nds of a pixel a frame, the top of each. */
 const REACH_TAB = Array.from({ length: 64 }, (_, i) => reachOf(i * 32 + 31));
+/** What it sees by `what`: people 1-4, a car's place in the traffic's tables + CAR, or a WALL. */
+const CAR = 0x10, WALL = 0xff;
+/** The places of the traffic's tables it looks at, and how fast a car must go to be one that moves. */
+const PLACES = 6, MOVES = 52;
 
 export class Brakes {
   constructor() {
