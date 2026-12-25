@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of heat (status.add_heat, status.cooling in src/status.asm): the crimes the game has so far
-// adding the design's points, the level and its stars from them, the message for a new level, and cooling a
-// level every 9 seconds with no police about. The real program in VICE, with the models (play.mjs) held to it
-// frame by frame as everywhere else.
+// End-to-end tests of heat (status.add_heat, status.cooling in src/status.asm).
+//
+// Each crime adds the design's points; the level and its stars come from them, with a message for a new level; and
+// with no police about, it cools a level every 9 seconds. The crimes tried here are punches, running someone over,
+// taking a car and ramming one; police.test.mjs, gun.test.mjs and jobs.test.mjs have more of them. The real program
+// runs in VICE, with the models (play.mjs) held to it frame by frame as everywhere else.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
@@ -21,9 +24,11 @@ const run = (body) =>
     await pass(vice, L, w, 0, 'first');
     await body(vice, w);
   });
+
 async function hold(vice, w, bits, frames, what) {
   for (let i = 1; i <= frames; i++) await pass(vice, L, w, bits, `${what}, frame ${i}`);
 }
+
 /** Heat: points (the program keeps halves), the level, and frames before it cools. */
 async function heat(vice) {
   const [lo, hi] = await vice.read(L['status.points'], 2), [level] = await vice.read(L['status.heat'], 1);

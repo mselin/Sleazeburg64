@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the traffic: the real program in VICE, with its cars held frame by frame to the model
-// in traffic-model.mjs, the player's car and the window to the models the car tests use, Big Honk to his in
-// honk-model.mjs, and the picture, every sprite included, compared pixel by pixel.
+// End-to-end tests of the traffic (src/traffic.asm) and of the sprites it is shown with (src/sprites.asm).
+//
+// The real program runs in VICE with its cars held frame by frame to the model in traffic-model.mjs, the player's
+// car and the window to the models the car tests use, Big Honk to his in honk-model.mjs, and the picture, every
+// sprite included, is compared pixel by pixel. This file steps the models itself (step, pass) and not with play.mjs's
+// World; the player stays at the wheel throughout.
+//
+// First come two long drives through the traffic as the game has it, for the rules that hold everywhere and for the
+// time a frame takes. Then cars are put one by one where a test wants them: behind the player, behind and in front
+// of passers-by, and in the player's way. The last part is the multiplexer: sixteen cars standing still, so that
+// sprites 1 to 7 have to be shared (sprite 0 is the player's car).
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
@@ -15,6 +24,8 @@ import { Player } from './foot-model.mjs';
 import { waterStep } from './water-model.mjs';
 import { P as PEOPLE, People, ROADWAY, putPerson, readPeople } from './people-model.mjs';
 import { Pickups, readPickups } from './pickups-model.mjs';
+
+// ---------- the models, stepped together ----------
 
 const START = [9 * 16, 8 * 16];
 const RED = 2;
@@ -61,6 +72,7 @@ function step(m, bits) {
     .slice(0, 16); // the multiplexer lists sixteen
 }
 
+/** The player's car, as the program has it and as the model does. */
 const signed = (lo, hi) => ((hi << 8) | lo) << 16 >> 16;
 async function readCar(vice, L) {
   const b = await vice.read(L['car.pos_x'], 12), spin = await vice.read(L['car.spin'], 2);
@@ -100,6 +112,8 @@ function assertInLanes(traffic, what) {
     assert.equal((c.dir & 1 ? c.x : c.y) & 255, 0, `exactly on the lane line ${what}`);
   }
 }
+
+// ---------- long drives ----------
 
 const game = assemble('traffic');
 const G = game.labels;
@@ -148,7 +162,9 @@ test('flat out east with traffic: the window keeps up and every frame is in time
     assert.equal(await missed() - before, 0, 'no frame was late');
   }));
 
+// ---------- traffic among others: the player's car, and people ----------
 // With no traffic of its own the tests can put cars where they like.
+
 const placed = assemble('traffic-placed', { defs: { SPAWN: 0 } });
 const P = placed.labels;
 
@@ -350,6 +366,7 @@ test('a car that has driven into the player\'s car does not hold it: it drives o
 
 // ---------- the multiplexer ----------
 // Sixteen cars, standing where the tests put them, so that sprites have to be shared.
+
 const many = assemble('traffic-many', { defs: { SPAWN: 0, CARS: 16 } });
 const M = many.labels;
 
@@ -371,6 +388,7 @@ async function putPlayer(vice, m, x, y) {
 /** Cars standing still (cruise 0) at pixel positions relative to the window's top left corner. */
 const standing = (m, list) => list.map(([dx, dy, dir, col]) => ({ x: m.cam.x + dx, y: m.cam.y + dy, dir, cruise: 0, col }));
 
+/** Passes until the window is drawn where it was put. */
 async function settle(vice, m, frames = 3) {
   for (let i = 0; i < frames; i++) await pass(vice, M, m, 0, `after setting up (${i + 1})`);
 }

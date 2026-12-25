@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Builds Sleazeburg128's program file (src/c128.asm) with RAM bank 1's part packed: assembles it once carrying
-# that part alone, as it runs, packs it (tools/bitpack.mjs, from BANK1_AT to bank1_top), and assembles it again
-# carrying it packed (BANK1_PACKED=1). Everything but the packed part's own labels is in the same place both times.
+# Builds Sleazeburg128's program file (src/c128.asm) with RAM bank 1's part packed.
+#
+#   tools/build-c128.sh <program.prg> <labels.txt> [64tass options, such as -D GAME_FILE=...]
+#
+# As tools/build-game.sh, it assembles twice: once carrying that part alone, as it runs, from which
+# tools/bitpack.mjs packs it (from BANK1_AT to bank1_top), and again carrying it packed (BANK1_PACKED=1).
+# Everything but the packed part's own labels must be in the same place both times, and the last step checks that
+# it is.
 #
 # The packed bytes are found in the program's own directory first, so builds in other directories never pick
 # up another build's.
-#
-# Usage: tools/build-c128.sh <program.prg> <labels.txt> [64tass options, such as -D GAME_FILE=...]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$1 labels=$2

@@ -73,7 +73,8 @@ update          lda status.heat         ; heat 5 and not about: it comes
                 cmp #$60                ; (rts)
                 beq arrive
 +               jmp police.hook
-; Not about, and heat 5: it comes from FROM above or below, facing away, the way it will go once the heat drops.
+; Not about, and heat 5: it comes from FROM above or below, which is also the way it goes once the heat drops (away).
+; It faces east until it has flown far enough to tell (faces).
 arrive          lda #0
                 ldx #last + 3 - d
 -               sta d,x

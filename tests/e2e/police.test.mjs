@@ -1,8 +1,40 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the police (src/police.asm): with heat, police cars come, white, at most the heat's level of
-// them, and only they; at a crossing they take the way to the player; near the player, the siren wails, the border
-// flashes red and blue and the heat does not cool; boxed in by one, slow, for two seconds, the player is busted. The real program in VICE, the models (traffic-model.mjs, heat-model.mjs) held
-// to it frame by frame, as everywhere else.
+// End-to-end tests of the police (src/police.asm) and their helicopter (src/heli.asm).
+//
+// With heat, police cars come, white, at most the heat's level of them, and only they; at a crossing they take the
+// way to the player. Near the player the siren wails, the border flashes red and blue and the heat does not cool.
+// What they do when they are there is most of this file: they box the player in, ram them, get out, arrest and
+// shoot; the player goes down, busted or wasted, and pays for it; and there are ways round them, a donut, the paint
+// shop, or a police car of one's own.
+//
+// How the program is held to that: every pass() runs a frame of it in VICE and a frame of the models, and compares
+// all they have (play.mjs's World; heat-model.mjs has the heat's rules, heli-model.mjs the helicopter's). So a test
+// here sets a scene, in the program and the models alike, plays it, and asserts what has to come of it. Where it
+// reads the program itself, that is for something no model has, such as the panel's words or the border's colour,
+// or to be sure of the program too.
+//
+// The parts:
+//
+//   The police come            cars, the siren and the border; and the build with traffic that these tests run
+//   Busted                     boxed in, what it costs, and jail; and the quiet build, for most of the rest
+//   Ramming                    from heat 3
+//   Going down                 the banner, the pause and jail, as the tests of busted and wasted play them
+//   Officers on foot           out of the car, whose lights stay on; arresting, and knocked down
+//   Calls on the radio         officer down, backup, and the cars they send, heard coming
+//   A stolen police car        taking one, and its switch
+//   Hurt, and wasted           cars that hit the player, the hospital and its bill
+//   Jail, and a new game       short of the fine; and the game's own start, which is the same
+//   Officers shoot
+//   Patrol cars                the police with no heat
+//   The pavement
+//   The paint shop
+//   The helicopter             at heat 5
+//
+// The stage is mostly the street along the top of the city, at y 24: the player at x 200, facing east, put there
+// with putOnFoot or putCar, and three passes, as the window jumps; the police further along it, facing west at them
+// (dir 2). Heat that is not to cool in a test gets a long time to go (cool: 60000). Its points are counted in
+// halves: 2 * 14 of them are 14 heat.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ARROW_SPRITE, CAR_SPRITE, SIGN_SPRITE, arrowFrame, assemble, readPanel, screenText, withProgram } from './game.mjs';
@@ -13,6 +45,9 @@ import { DONUT, K as PICKUPS } from './pickups-model.mjs';
 import { JOY } from './vice.mjs';
 import { H, putHeat } from './heat-model.mjs';
 import { H as HONK, putHonk } from './honk-model.mjs';
+
+// ---------- the police come ----------
+// The build with traffic, L, but without Big Honk: with heat, what comes is police cars, and nothing else.
 
 const game = assemble('police', { defs: { HONK: 0 } });
 const L = game.labels;
@@ -25,6 +60,7 @@ const run = (body) =>
     await pass(vice, L, w, 0, 'first');
     await body(vice, w);
   });
+// The police cars that are chasing, and the border's colour.
 const cops = (w) => w.traffic.cars.filter((c) => c.on && c.cop);
 const border = async (vice) => (await vice.read(0xd020, 1))[0] & 15;
 
@@ -90,14 +126,21 @@ test('with no heat, no siren, and new cars are traffic again', () =>
   }));
 
 // ---------- busted ----------
+// Boxed in by a police car, slow, for two seconds, the player goes down: on foot at the police station, out of
+// pocket; or, with less than the fine, in jail. From here on most tests want nobody about but those they put
+// there: the quiet build, Q, where neither traffic nor passers-by come by themselves.
+
 const quiet = assemble('busted', { defs: { HONK: 0, SPAWN: 0 } });
 const Q = quiet.labels;
+
+// The program keeps money and ammo in binary-coded decimal.
 const bcd = (n) => [n % 100, Math.floor(n / 100) % 100, Math.floor(n / 10000)].map((d) => (d / 10 << 4) | d % 10);
 const unbcd = (b) => b.reduce((n, d, i) => n + ((d >> 4) * 10 + (d & 15)) * 100 ** i, 0);
 
 /**
- * The player's car standing at the top of the city, facing east, a police car standing `gap` pixels ahead.
- * Four officers lie knocked down out of sight, so that none gets out of the police car (no more than four).
+ * The player's car standing at the top of the city, facing east, armed, with $12345, and a police car standing `gap`
+ * pixels ahead. Four officers lie knocked down out of sight, so that none gets out of the police car (there are
+ * never more than four).
  */
 const boxedIn = (gap, body) =>
   withProgram(quiet.prg, async (vice) => {
@@ -189,9 +232,29 @@ test('boxed in in a stolen police car with less than the fine: jail, and fire fo
     await jailTillFire(vice, w);
   }));
 
+test('not busted: a police car too far, or driving off before two seconds', () =>
+  boxedIn(BUSTED.BOXED + 1, async (vice, w, cop) => {
+    for (let i = 1; i <= BUSTED.AFTER + 10; i++) await pass(vice, Q, w, 0, `a police car ${BUSTED.BOXED + 1} pixels off, ${i} frames`);
+    assert.equal(w.player.on, 0, 'still in the car');
+    assert.equal(w.boxed, 0, 'not boxed in');
+    // Nearer, then reversing away before the two seconds are up.
+    Object.assign(cop, { x: (200 + 16) << 8 });
+    await vice.write(Q['traffic.pl'], [216 & 255]);
+    for (let i = 1; i <= BUSTED.AFTER - 20; i++) await pass(vice, Q, w, 0, `boxed in, ${i} frames`);
+    assert.equal(w.boxed, BUSTED.AFTER - 20);
+    let i = 0;
+    while (w.boxed && i < 60) await pass(vice, Q, w, JOY.DOWN, `reversing away, ${++i} frames`);
+    assert.equal(w.boxed, 0, 'free again');
+    for (let k = 1; k <= 40; k++) await pass(vice, Q, w, 0, `rolling on, ${k} frames`);
+    assert.equal(w.player.on, 0, 'not busted');
+  }));
+
+// ---------- ramming ----------
+// From heat 3 a chasing police car does not stop behind the player's car: it drives into it (police.shove).
+
 /**
- * Ramming (police.shove): the player's car standing at the top of the city, facing east, a chasing police car
- * coming east from 30 pixels behind it, at heat `level`; four officers down out of sight, so none gets out.
+ * The player's car standing at the top of the city, facing east, and a chasing police car coming east from 30 pixels
+ * behind it, at heat `level`; four officers down out of sight, as above, so none gets out.
  */
 const rammed = (level, body) =>
   withProgram(quiet.prg, async (vice) => {
@@ -243,28 +306,13 @@ test('below heat 3 a chasing police car stops behind the player\'s car', () =>
     assert.ok(cop.x < w.car.x, `behind it (${cop.x >> 8})`);
   }));
 
-test('not busted: a police car too far, or driving off before two seconds', () =>
-  boxedIn(BUSTED.BOXED + 1, async (vice, w, cop) => {
-    for (let i = 1; i <= BUSTED.AFTER + 10; i++) await pass(vice, Q, w, 0, `a police car ${BUSTED.BOXED + 1} pixels off, ${i} frames`);
-    assert.equal(w.player.on, 0, 'still in the car');
-    assert.equal(w.boxed, 0, 'not boxed in');
-    // Nearer, then reversing away before the two seconds are up.
-    Object.assign(cop, { x: (200 + 16) << 8 });
-    await vice.write(Q['traffic.pl'], [216 & 255]);
-    for (let i = 1; i <= BUSTED.AFTER - 20; i++) await pass(vice, Q, w, 0, `boxed in, ${i} frames`);
-    assert.equal(w.boxed, BUSTED.AFTER - 20);
-    let i = 0;
-    while (w.boxed && i < 60) await pass(vice, Q, w, JOY.DOWN, `reversing away, ${++i} frames`);
-    assert.equal(w.boxed, 0, 'free again');
-    for (let k = 1; k <= 40; k++) await pass(vice, Q, w, 0, `rolling on, ${k} frames`);
-    assert.equal(w.player.on, 0, 'not busted');
-  }));
+// ---------- going down: the banner, the pause and jail ----------
+// Whatever put the player down, what follows is the same, so these two play it for the tests of busted (above) and
+// of wasted (below).
 
-
-// ---------- going down: the banner and the pause ----------
 /**
- * Just gone down (busted or wasted): the banner (its title's sprites, BUSTED light blue in four, FLATLINED red in six,
- * and the reason across the screen shown), then the pause, everything still, to the pass it ends in.
+ * Just gone down (busted or wasted): the banner (its title's sprites, BUSTED light blue in four, FLATLINED red in
+ * six, and the reason across the screen shown), then the pause, everything still, to the pass it ends in.
  */
 async function bannerAndPause(vice, w, title, reason) {
   const [n] = await vice.read(Q['police.banner_n'], 1), [colour] = await vice.read(Q['police.banner_colour'], 1);
@@ -281,6 +329,7 @@ async function bannerAndPause(vice, w, title, reason) {
   }
   assert.equal(i, BUSTED.DOWN, '3.2 seconds');
 }
+
 /**
  * Just gone to jail (busted, or wasted short of the bill, with less than the fine): no title, the band's four
  * lines, the pause, and then still, till fire: a new game, with full health, no money, no weapons and no heat,
@@ -335,6 +384,10 @@ async function jailTillFire(vice, w, L = Q) {
 }
 
 // ---------- officers on foot ----------
+// Out of a slow police car near the player comes an officer, who walks up to them and arrests them: at the window of
+// a slow car, or on foot when they reach them. The car stays behind, empty, with its lights on. (A police car's
+// switch for its lights and siren is police.lit_on. Lit, its light bar, a frame of its own, is shown over the car.)
+
 const officers = (w) => w.people.people.filter((p) => p.on && p.officer);
 
 /** A police car standing `gap` pixels east of the player (in their car, or on foot), with heat 1. */
@@ -348,6 +401,8 @@ async function copNear(vice, w, gap, { onFoot = false, L = Q } = {}) {
   await putHeat(vice, L, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
   return cop;
 }
+
+/** Run `body` on the quiet build, freshly started, with its models. */
 const quietRun = (body) =>
   withProgram(quiet.prg, async (vice) => {
     await vice.runTo(Q.ready);
@@ -539,7 +594,10 @@ test('knocking an officer down is 14 heat, killing one 28; one who is down arres
     assert.ok(w.heat.level >= 1);
   }));
 
-// ---------- officer down ----------
+// ---------- calls on the radio ----------
+// An officer killed, if another sees it, and an officer on foot near the player: both call the patrol cars in. The
+// cars they send are heard from further off than others.
+
 /**
  * On foot, a knife in hand, heat 1, a police officer just ahead, and `put` (others about), then the stab that
  * kills them: what officer down did (police.officer_down) is held to the model (play.mjs) frame by frame.
@@ -556,12 +614,16 @@ async function stabOfficer(vice, w, put) {
   assert.deepEqual([o.down, o.ko], [P.DOWN_TIME - 1, 0], 'killed');
   return others;
 }
+
+/** A police car on patrol in place `i`, `x` pixels along the street, standing, facing west. */
 const putPatrol = async (vice, w, i, x, fields = {}) => {
   const c = await putTrafficCar(vice, Q, w, i, { x, y: 24, dir: 2, cruise: 0, col: WHITE, ...fields });
   c.patrol = 1;
   await vice.write(Q['police.patrol'] + i, [1]);
   return c;
 };
+
+/** Whether the panel, a few frames on, has the radio's OFFICER DOWN. */
 const radio = async (vice, w) => {
   for (let k = 1; k <= 5; k++) await pass(vice, Q, w, 0, `the message, ${k} frames`);
   return (await readPanel(vice)).some((r) => r.startsWith('RADIO: OFFICER DOWN.'));
@@ -603,7 +665,6 @@ test('an officer killed with nobody to see it is only the 28 heat: an officer wh
     assert.ok(!(await radio(vice, w)), 'no radio');
   }));
 
-// ---------- backup ----------
 test('an officer on foot near the player radios for backup: two patrol cars chase, the radio says so, and nobody calls again for 15 seconds', () =>
   quietRun(async (vice, w) => {
     await putOnFoot(vice, Q, w, 200, 24, 0);
@@ -628,7 +689,6 @@ test('an officer on foot near the player radios for backup: two patrol cars chas
     assert.deepEqual([last.cop, last.patrol], [1, 0], 'then the officer calls the last one');
   }));
 
-// ---------- heard coming ----------
 test('a patrol car a radio call sends is switched on as it is sent, and heard from twice as far: the siren once it is within 300 pixels, and the border black', () =>
   quietRun(async (vice, w) => {
     const [sent, seer] = await stabOfficer(vice, w, async () => [
@@ -695,6 +755,9 @@ test('a police car is no longer answering a call once its siren goes off, or onc
   }));
 
 // ---------- a stolen police car ----------
+// Taking one from its officer is a crime, and the police know the car when they see it. At its wheel, Space is the
+// player's own switch for its lights and siren.
+
 /** On foot in the street, a police car coming west at them: it stops for them, and they walk up and get in. */
 async function carjackCop(vice, w) {
   await putOnFoot(vice, Q, w, 200, 24, 0);
@@ -749,8 +812,9 @@ test('with heat 2 already, a police car taken from its officer adds the 16 and n
     assert.deepEqual([w.heat.level, w.heat.points], [2, 2 * 46], '16 more');
   }));
 
-// ---------- the player's own switch ----------
+// Its switch, and what the panel says of it (the first 40 characters, a row).
 const SIREN_ON = 'SIREN ON. TRAFFIC LAWS ARE NOW MORE OF A SUGGESTION.'.slice(0, 40), SIREN_OFF = 'SIREN OFF. BACK TO BEING A REGULAR CRIMINAL.'.slice(0, 40);
+
 /** Space pressed once (down a frame, then let go), then `frames` more frames: the siren's tones those frames. */
 async function space(vice, w, what, frames = 5) {
   await pass(vice, Q, w, JOY.SPACE, `${what}: Space down`);
@@ -761,6 +825,8 @@ async function space(vice, w, what, frames = 5) {
   }
   return tones;
 }
+
+/** Whether a row of the panel starts with `line`. */
 const says = async (vice, line) => (await readPanel(vice)).some((r) => r.startsWith(line));
 
 test('at the wheel of a police car, Space is its switch, at any heat: with no heat it alone sounds the siren, and the panel says on and off', () =>
@@ -829,6 +895,9 @@ test('left on with heat, the player\'s switch stays on in the car: the siren wai
   }));
 
 // ---------- hurt, and wasted ----------
+// A car going fast hurts the player on foot. With no health left they wake up at the hospital, which bills $500; the
+// police take the weapons only if they are about. With less than the bill it goes as a bust.
+
 /** On foot in the street, a traffic car put right on them going flat out (cruise 255): it hits them next frame. */
 async function carOnThem(vice, w, i = 0) {
   const c = await putTrafficCar(vice, Q, w, i, { x: w.player.px - 4, y: 24, dir: 0, cruise: 255, col: 5 });
@@ -929,31 +998,35 @@ test('wasted with the police about: the police take the weapons, and go', () =>
 
 // The fine by the heat at the arrest (mselin/gta-c64#144); with less than it, jail (mselin/Sleazeburg64#194).
 for (const [heat, left] of [[0, 495 - 100], [2, 495 - 250]]) {
-test(`wasted with less than the bill at heat ${heat}, it goes as a bust: the weapons taken, $${left} left, at the police station`, () =>
-  quietRun(async (vice, w) => {
-    await putOnFoot(vice, Q, w, 200, 24, 0);
-    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
-    await putHeat(vice, Q, w.heat, { level: heat, points: H.LEVELS[heat], cool: 60000 });
-    w.hp = 10;
-    await vice.write(Q['status.hp'], [10]);
-    w.money = 495;
-    await vice.write(Q['status.money'], bcd(495));
-    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
-    await vice.write(Q['status.knife'], [1]);
-    Object.assign(w.pickups, { ammo: 7, knife: 1 });
-    await carOnThem(vice, w);
-    await pass(vice, Q, w, 0, 'wasted');
-    await bannerAndPause(vice, w, 'FLATLINED', 'A PEDESTRIAN. IN THIS ECONOMY?');
-    assert.deepEqual([w.player.x >> 8, w.player.y >> 8], BUSTED.STATION, 'at the police station');
-    assert.equal(await hp(vice), 100, 'healed');
-    assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), left, `the fine at heat ${heat}`);
-    assert.equal((await vice.read(Q['status.ammo'], 1))[0], 0, 'the ammo taken, with no police about');
-    assert.equal((await vice.read(Q['status.knife'], 1))[0], 0, 'and the knife');
-    for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `at the station, ${i} frames`);
-    await assertPicture(vice, Q, w, 'at the police station');
-    assert.ok((await readPanel(vice)).includes('BUSTED. YOUR WEAPONS ARE NOW EVIDENCE'), 'the forfeiture line');
-  }));
+  test(`wasted with less than the bill at heat ${heat}, it goes as a bust: the weapons taken, $${left} left, at the police station`, () =>
+    quietRun(async (vice, w) => {
+      await putOnFoot(vice, Q, w, 200, 24, 0);
+      for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
+      await putHeat(vice, Q, w.heat, { level: heat, points: H.LEVELS[heat], cool: 60000 });
+      w.hp = 10;
+      await vice.write(Q['status.hp'], [10]);
+      w.money = 495;
+      await vice.write(Q['status.money'], bcd(495));
+      await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
+      await vice.write(Q['status.knife'], [1]);
+      Object.assign(w.pickups, { ammo: 7, knife: 1 });
+      await carOnThem(vice, w);
+      await pass(vice, Q, w, 0, 'wasted');
+      await bannerAndPause(vice, w, 'FLATLINED', 'A PEDESTRIAN. IN THIS ECONOMY?');
+      assert.deepEqual([w.player.x >> 8, w.player.y >> 8], BUSTED.STATION, 'at the police station');
+      assert.equal(await hp(vice), 100, 'healed');
+      assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), left, `the fine at heat ${heat}`);
+      assert.equal((await vice.read(Q['status.ammo'], 1))[0], 0, 'the ammo taken, with no police about');
+      assert.equal((await vice.read(Q['status.knife'], 1))[0], 0, 'and the knife');
+      for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `at the station, ${i} frames`);
+      await assertPicture(vice, Q, w, 'at the police station');
+      assert.ok((await readPanel(vice)).includes('BUSTED. YOUR WEAPONS ARE NOW EVIDENCE'), 'the forfeiture line');
+    }));
 }
+
+// ---------- jail, and a new game ----------
+// Going down with less than the fine is the end of the game: jail, and fire for a new one, which starts as every game
+// does, on foot outside St. Invoice hospital.
 
 test('wasted with less than the bill at heat 5 and less than its $1000 fine: jail, and fire for a new game', () =>
   quietRun(async (vice, w) => {
@@ -973,19 +1046,19 @@ test('wasted with less than the bill at heat 5 and less than its $1000 fine: jai
   }));
 
 for (const [money, jail] of [[99, true], [100, false]]) {
-test(`busted at heat 1 with $${money}: ${jail ? 'less than the $100 fine, jail, and fire for a new game' : 'exactly the fine, paid, and on'}`, () =>
-  quietRun(async (vice, w) => {
-    await copNear(vice, w, 30, { onFoot: true });
-    w.money = money;
-    await vice.write(Q['status.money'], bcd(money));
-    let i = 0;
-    while (w.heat.level && i < 400) await pass(vice, Q, w, 0, `the officer comes, ${++i} frames`);
-    assert.equal(w.heat.level, 0, `busted (${i} frames)`);
-    if (jail) return jailTillFire(vice, w);
-    await bannerAndPause(vice, w, 'BUSTED', 'YOU HAVE THE RIGHT TO REMAIN BROKE');
-    assert.deepEqual([w.player.x >> 8, w.player.y >> 8], BUSTED.STATION, 'at the police station');
-    assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 0, 'the $100 paid');
-  }));
+  test(`busted at heat 1 with $${money}: ${jail ? 'less than the $100 fine, jail, and fire for a new game' : 'exactly the fine, paid, and on'}`, () =>
+    quietRun(async (vice, w) => {
+      await copNear(vice, w, 30, { onFoot: true });
+      w.money = money;
+      await vice.write(Q['status.money'], bcd(money));
+      let i = 0;
+      while (w.heat.level && i < 400) await pass(vice, Q, w, 0, `the officer comes, ${++i} frames`);
+      assert.equal(w.heat.level, 0, `busted (${i} frames)`);
+      if (jail) return jailTillFire(vice, w);
+      await bannerAndPause(vice, w, 'BUSTED', 'YOU HAVE THE RIGHT TO REMAIN BROKE');
+      assert.deepEqual([w.player.x >> 8, w.player.y >> 8], BUSTED.STATION, 'at the police station');
+      assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 0, 'the $100 paid');
+    }));
 }
 
 // Big Honk in the new game (mselin/Sleazeburg64#225): the other jail tests' build leaves him out.
@@ -1040,6 +1113,7 @@ test('built as shipped, the first game starts as a new game does: on foot outsid
   }));
 
 // ---------- officers shoot ----------
+
 /** On foot in the street, heat `level`, an officer 60 pixels east, coming; the player walking west, away. */
 async function officerAfter(vice, w, level) {
   await putOnFoot(vice, Q, w, 200, 24, 4);
@@ -1095,6 +1169,8 @@ test('shot dead by an officer, the player is wasted and the police keep the weap
   }));
 
 // ---------- patrol cars ----------
+// With no heat the police are about all the same, driving as traffic does, until they have a reason to chase.
+
 test('with no heat, one new car in eight or so is a police car on patrol: white, driving as traffic does', () =>
   run(async (vice, w) => {
     let patrols = 0, cars = 0;
@@ -1155,6 +1231,8 @@ test('with no heat, a patrol car sees a stolen police car: heat 2, and they say 
   }));
 
 // ---------- the police and the pavement ----------
+// Driving on it is a crime only where the police see it.
+
 const PAVE_LINES = ['OFFICER: THAT IS A SIDEWALK, NOT A SHORTCUT.', 'POLICE: SIDEWALKS ARE FOR PEDESTRIANS AND PARKING TICKETS.',
   'THE COPS SAW THAT. THE PAVEMENT IS NOT A LANE.', 'DRIVING ON THE SIDEWALK. IN FRONT OF THE POLICE. BOLD.'].map((l) => l.slice(0, 40));
 
@@ -1172,6 +1250,7 @@ async function onThePavement(vice, w, { patrol, level }) {
   }
   if (level) await putHeat(vice, Q, w.heat, { level, points: 2 * 8, cool: 60000 });
 }
+/** Up held till the heat's points are no longer `before`: how many frames it took. */
 async function drive(vice, w, before) {
   let i = 0;
   while (w.heat.points === before && i < 60) await pass(vice, Q, w, JOY.UP, `driving down the pavement, ${++i} frames`);
@@ -1204,6 +1283,7 @@ test('with heat, a chasing police car sees it too; standing still on the pavemen
   }));
 
 // ---------- the paint shop ----------
+
 test('the paint shop: with heat, $200 for no heat and a new colour, at most every 4 seconds; with less, nothing', () =>
   quietRun(async (vice, w) => {
     const [x, y] = PAINT.AT;
@@ -1230,12 +1310,17 @@ test('the paint shop: with heat, $200 for no heat and a new colour, at most ever
     await assertPicture(vice, Q, w, 'in a new colour');
   }));
 
-// The police helicopter (src/heli.asm, heli-model.mjs, held to the program in pass()).
+// ---------- the helicopter ----------
+// At heat 5 the police helicopter comes from out of sight and stays over the player, its searchlight on them; below
+// it, it leaves (src/heli.asm; heli-model.mjs, held to the program in pass()).
+
 const HELI_SAYS = 'HELICOPTER OVERHEAD. SMILE'; // (a long line: it scrolls)
 const s16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
 
-/** On foot in the street at the top of the city, heat 5 that will not cool in the test: until it is over them.
- * Gives the count of late frames once they are there (the frame after putting them redraws the window). */
+/**
+ * On foot in the street at the top of the city, heat 5 that will not cool in the test: until it is over them.
+ * Gives the count of late frames once they are there (the frame after putting them redraws the window).
+ */
 async function overhead(vice, w) {
   await putOnFoot(vice, Q, w, 200, 24, 0);
   for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);

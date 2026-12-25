@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the gun (src/gun.asm): with ammo, fire on foot shoots; the bullets fly, kill, stop on walls
-// and cars; the heat, the ammo and the panel; and fists again once it runs out. The real program in VICE, with
-// the models (people-model.mjs's bullets among them) held to it frame by frame.
+// End-to-end tests of the gun (src/gun.asm).
+//
+// With ammo, fire on foot shoots: the bullets fly, kill, stop on walls and cars; the heat, the ammo and the panel
+// follow; and it is fists again once it runs out. The real program runs in VICE, with the models (people-model.mjs's
+// bullets among them) held to it frame by frame. Punches and the knife are people.test.mjs's.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
@@ -19,19 +22,24 @@ const run = (body) =>
     await pass(vice, L, w, 0, 'first');
     await body(vice, w);
   });
+
 async function hold(vice, w, bits, frames, what) {
   for (let i = 1; i <= frames; i++) await pass(vice, L, w, bits, `${what}, frame ${i}`);
 }
+
 const bcd = (n) => ((n / 10) << 4) | n % 10;
 /** `n` rounds, in the program and the model. */
 async function ammo(vice, w, n) {
   await vice.write(L['status.ammo'], [bcd(n)]);
   w.pickups.ammo = n;
 }
+
+/** The heat's points (the program keeps halves). */
 async function heat(vice) {
   const [lo, hi] = await vice.read(L['status.points'], 2);
   return (lo | (hi << 8)) / 2;
 }
+
 /** The player on the pavement down the west side of the first block, facing north, with `n` rounds. */
 async function armed(vice, w, n) {
   await putOnFoot(vice, L, w, 40, 150, 6);

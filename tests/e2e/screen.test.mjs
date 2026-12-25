@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the screen copy made ahead (video.ahead in src/video.asm): when the window is about to
-// cross into the next character, the frame before copies what it has time for onto the screen not shown, and
-// the pass that crosses does only the rest. The picture must be just as it would be with the whole copy.
+// End-to-end tests of the screen copy made ahead (video.ahead in src/video.asm).
+//
+// When the window is about to cross into the next character, the frame before copies what it has time for onto the
+// screen not shown, and the pass that crosses does only the rest. The picture must be just as it would be with the
+// whole copy: when the copy was made ahead (the first test), and when what is there must not be used (the second).
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';

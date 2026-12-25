@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the title page (src/title-page.asm, TITLE=1, as the game is shipped): the sunset picture,
-// pixel by pixel as tools/picture.mjs makes it, PRESS FIRE ... blinking under it, and fire starting the game.
+// End-to-end tests of the title page (src/title-page.asm, TITLE=1, as the game is shipped).
+//
+// It shows the sunset picture, pixel by pixel as tools/picture.mjs makes it, with PRESS FIRE ... blinking under it,
+// and fire starts the game. Its tune is player.test.mjs's; Sleazeburg128's title page is c128.test.mjs's.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -33,6 +36,7 @@ async function wrong(vice, lit) {
   }
   return out.length ? [`${out.length} pixels wrong`, ...out.slice(0, 5)] : [];
 }
+
 /**
  * Run on `n` lines of the title page (each_frame is passed once a line), then on to the top border: there the
  * picture VICE holds is all of the frame before, never part of two (the text blinks at line 251, after the

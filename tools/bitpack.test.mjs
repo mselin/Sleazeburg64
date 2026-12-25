@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// Tests of tools/bitpack.mjs: that what it packs unpacks to the same bytes, that the stream is the one its opening
+// describes, worked out bit by bit here, and that it is worth having beside tools/pack.mjs. The 6502's unpacker is
+// held to it in tests/e2e/c128.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bitpack, bitunpack } from './bitpack.mjs';

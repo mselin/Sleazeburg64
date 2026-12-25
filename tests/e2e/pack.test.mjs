@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the packed program file (tools/pack.mjs, unpack in src/main.asm): start unpacks what
-// waits after the tiles exactly as the build that was packed has it, before anything else runs.
+// End-to-end tests of the packed program file (tools/pack.mjs, unpack in src/main.asm).
+//
+// The program file carries the map and the code that is copied up packed. start unpacks them, from what waits after
+// the tiles, exactly as the build that was packed has them, before anything else runs. That the packed game then
+// plays is what the other tests show, as they build it packed too (game.mjs).
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assemble, withProgram } from './game.mjs';

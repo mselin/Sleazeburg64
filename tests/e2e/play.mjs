@@ -1,10 +1,26 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// For the tests of the whole game: the models of everything that moves, stepped together as the program's main
-// loop does, and what the tests need to read the same things from the program and to put things where they
-// want them.
+// The whole game in models: everything that moves, stepped together as the program's main loop does, and held to the
+// program after every pass. The tests of the game are played with this.
+//
+// World is the game. Its models each have a file of their own, and World gives them to each other and steps them in
+// the program's order (World.step, a pass of the main loop). What it adds itself is what is about several of them at
+// once, which is the police of src/police.asm: who comes after the player and what they do, being hurt, and what
+// becomes of the player who is busted or wasted. The police's cars as cars are in traffic-model.mjs.
+//
+// A test starts the program and a World alike, puts things where it wants them in both (putCar, putOnFoot,
+// putTrafficCar), and then calls pass() for each pass, which runs both with the same joystick and compares all there
+// is; and assertPicture() where the picture matters. To read the file, start at World.step and World.pass:
+//
+//   The police's numbers
+//   World                    a pass, the police, hurt, down, and what is seen
+//   Holding the program to it   pass, assertPicture
+//   Reading the program      what pass compares
+//   Putting things somewhere
 import assert from 'node:assert/strict';
 import { Car, direction16 } from './car-model.mjs';
-import { ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assets, camera, pictureMismatches, planned } from './game.mjs';
+import {
+  ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assets, camera, pictureMismatches, planned,
+} from './game.mjs';
 import { HAZARD, Traffic, TrafficCar, hazardBitmap, plan } from './traffic-model.mjs';
 import { Honk, readHonk } from './honk-model.mjs';
 import { F, Player, readPlayer } from './foot-model.mjs';
@@ -15,111 +31,73 @@ import { H, Heat, readHeat } from './heat-model.mjs';
 import { Heli, readHeli } from './heli-model.mjs';
 import { Assist, assistState, readAssist } from './assist-model.mjs';
 import { Cams, readCams } from './cams-model.mjs';
-import { JOY } from './vice.mjs';
+import { JOY, inARow } from './vice.mjs';
 
-const START = [9 * 16, 8 * 16]; // the window's top left corner at start; the car is in its middle
+// ---------- the police's numbers ----------
+// Distances are in pixels either way, the player's car's speeds in 1/256 pixel a frame, on either axis, and times in
+// frames.
+
+/**
+ * Busted (police.boxed_in, police.busted): slower than SLOW, a police car within BOXED, for AFTER frames. Then DOWN
+ * frames with everything still (wasted too), the FINE, by the heat at the arrest, and the police STATION's door.
+ */
+export const BUSTED = {
+  FINE: [100, 100, 250, 500, 750, 1000], STATION: [(6 * 12 + 7) * 16, (2 * 12 + 2) * 16 + 8],
+  SLOW: 61, BOXED: 24, AFTER: 100, DOWN: 160,
+};
+/**
+ * Hurt, and wasted (police.hits, police.wasted): a car faster than FAST with its body so near (LONG along it, SHORT
+ * across) hurts, once in WAIT frames. Wasted, it is to the HOSPITAL's door.
+ */
+export const HURT = {
+  FAST: 115, LONG: 12, SHORT: 7, WAIT: 20, HOSPITAL: [(1 * 12 + 7) * 16, (1 * 12 + 2) * 16 + 8],
+};
 /** Ramming (police.shove): from this heat; how far in front it charges, and knocks; to the side; the knock. */
 export const RAM = { HEAT: 3, AHEAD: 36, REACH: 18, SIDE: 9, KNOCK: 176 };
-/** Busted (police.boxed_in, police.busted): slower than SLOW, a police car within BOXED, for AFTER frames. */
-export const BUSTED = { DOWN: 160, SLOW: 61, BOXED: 24, AFTER: 100, FINE: [100, 100, 250, 500, 750, 1000], STATION: [(6 * 12 + 7) * 16, (2 * 12 + 2) * 16 + 8] };
-/** The siren's sound (police.wailing): a wail every WAIL frames, two notes of NOTE frames; `tone` 1 low, 2 high. */
-const SIREN = { WAIL: 35, NOTE: 17 };
-/** The paint shop (police.paint_look): where, how near, frames between. */
-export const PAINT = { AT: [(1 * 12 + 7) * 16, (6 * 12 + 2) * 16 + 8], NEAR: 16, AGAIN: 200 };
-const TRAFFIC_COLOURS = [4, 5, 8, 10, 13, 14, 3, 7]; // (traffic.colours)
 /** The police and the pavement (police.pave_look): a tile's kind, the speed (1/256 pixel a frame), frames between. */
 const PAVE = { KIND: 4, FAST: 77, AGAIN: 150 };
-/** Hurt, and wasted (police.hits, police.wasted). */
-export const HURT = { FAST: 115, LONG: 12, SHORT: 7, WAIT: 20, HOSPITAL: [(1 * 12 + 7) * 16, (1 * 12 + 2) * 16 + 8] };
-// A game's start at the hospital (police.fresh_city; with WAKE, the first game's too: main.asm): the window's top
-// left corner at start; and the car parked beside it, 40 pixels east (WAKE_CAR_X), facing east, light blue.
+/** The paint shop (police.paint_look): where, how near, frames between. */
+export const PAINT = { AT: [(1 * 12 + 7) * 16, (6 * 12 + 2) * 16 + 8], NEAR: 16, AGAIN: 200 };
+/** The siren's sound (police.wailing): a wail every WAIL frames, two notes of NOTE frames; `tone` 1 low, 2 high. */
+const SIREN = { WAIL: 35, NOTE: 17 };
+const TRAFFIC_COLOURS = [4, 5, 8, 10, 13, 14, 3, 7]; // (traffic.colours)
+
+const START = [9 * 16, 8 * 16]; // the window's top left corner at start; the car is in its middle
+/**
+ * Officers on foot (police.get_out, police.on_foot). One gets out of a police car within NEAR of the player, slower
+ * than CAR_STILL (in the traffic's units), the player slower than STILL, BESIDE its middle; at most MOST officers
+ * when nobody's place is free. They notice the player within NOTICE, arrest them on foot within ARREST, and in a car
+ * slower than WINDOW_SLOW within WINDOW, for WINDOW_AFTER frames on end.
+ *
+ * Shooting (police.may_shoot, shoot_io, cop_bullet): from SHOOT_HEAT, within SHOOT_RANGE; AIM_MIN is the least time
+ * between two shots, and SHOT_HURT what one takes of the player's health. Radioing for backup (police.backup) sends
+ * BACKUP_CARS, once in RADIO_WAIT frames with heat.
+ */
+export const OFFICERS = {
+  NEAR: 36, CAR_STILL: 77, STILL: 154, MOST: 4, BESIDE: 12,
+  NOTICE: 120, ARREST: 7, WINDOW: 13, WINDOW_SLOW: 113, WINDOW_AFTER: 35,
+  SHOOT_HEAT: 3, SHOOT_RANGE: 95, AIM_MIN: 55, SHOT_HURT: 11, BACKUP_CARS: 2, RADIO_WAIT: 750,
+};
+/**
+ * A game's start at the hospital (police.fresh_city; with WAKE, the first game's too: main.asm): the window's top
+ * left corner at start; and the car parked beside it, 40 pixels east (WAKE_CAR_X), facing east, light blue.
+ */
 export const WAKE = [HURT.HOSPITAL[0] - CENTRE_X, HURT.HOSPITAL[1] - CENTRE_Y];
 export const WAKE_CAR = { at: [HURT.HOSPITAL[0] + 40, HURT.HOSPITAL[1]], colour: 14 };
-/** Officers on foot (police.get_out, police.on_foot). */
-export const OFFICERS = {
-  NEAR: 36, CAR_STILL: 77, STILL: 154, MOST: 4, BESIDE: 12, NOTICE: 120, ARREST: 7, WINDOW: 13, WINDOW_SLOW: 113, WINDOW_AFTER: 35,
-  SHOOT_HEAT: 3, SHOOT_RANGE: 95, AIM_MIN: 55, SHOT_HURT: 11, // (police.may_shoot, shoot_io, cop_bullet)
-  BACKUP_CARS: 2, RADIO_WAIT: 750, // (police.backup)
-};
-const TRAFFIC_FIELDS = ['dir', 'sp', 'cruise', 'face', 'col', 'turn', 'held', 'ghost', 'blocked', 'entered', 'wreck', 'sink'];
 
-/** Read the program's traffic: every car, and the counters and random seed that decide what comes next. */
-export async function readTraffic(vice, L, n) {
-  const n1 = n + 1;
-  const get = (name, length) => vice.read(L[`traffic.${name}`], length);
-  const [on, pf, pl, ph] = await Promise.all([get('on', n), get('pf', 2 * n1), get('pl', 2 * n1), get('ph', 2 * n1)]);
-  const fields = {};
-  for (const f of [...TRAFFIC_FIELDS, 'tal', 'tah']) fields[f] = await get(f, n);
-  const cars = [];
-  for (let i = 0; i < n; i++) {
-    if (!on[i]) {
-      cars.push({ on: 0 });
-      continue;
-    }
-    const car = { on: 1, x: (ph[i] << 16) | (pl[i] << 8) | pf[i], y: (ph[n1 + i] << 16) | (pl[n1 + i] << 8) | pf[n1 + i] };
-    for (const f of TRAFFIC_FIELDS) car[f] = fields[f][i];
-    car.ta = car.turn === 0xff ? null : fields.tal[i] | (fields.tah[i] << 8);
-    cars.push(car);
-  }
-  const seed = await get('seed', 2);
-  const [tick, rot, wait, turns, mine] = await Promise.all([get('tick', 1), get('rot', 1), get('spawn_wait', 1), get('turns', 1), get('mine', 1)]);
-  const cop = await vice.read(L['police.cop'], n), [chaseWait] = await vice.read(L['police.chase_wait'], 1), [around] = await vice.read(L['police.around'], 1);
-  const [wail] = await vice.read(L['police.wail'], 1), [tone] = await vice.read(L['police.tone'], 1), [stolen] = await vice.read(L['police.stolen'], 1);
-  const patrol = await vice.read(L['police.patrol'], n), [patrolNear] = await vice.read(L['police.patrol_near'], 1);
-  const [mineOn] = await vice.read(L['police.mine_on'], 1);
-  cars.forEach((c, i) => c.on && Object.assign(c, { cop: cop[i], patrol: patrol[i] }));
-  return { cars, seed: [seed[0], seed[1]], tick: tick[0], turns: turns[0], rot: rot[0], spawnWait: wait[0], mine: mine[0], chaseWait, around, wail, tone, stolen, patrolNear, mineOn };
-}
-
-/** The same, from the model. */
-export function modelTraffic(t) {
-  const cars = t.cars.map((c) => {
-    if (!c.on) return { on: 0 };
-    const car = { on: 1, x: c.x, y: c.y };
-    for (const f of TRAFFIC_FIELDS) car[f] = c[f];
-    car.ta = c.turn === 0xff ? null : c.ta;
-    car.cop = c.cop;
-    car.patrol = c.patrol;
-    return car;
-  });
-  return { cars, seed: [t.rnd.lo, t.rnd.hi], tick: t.tick, turns: t.turns, rot: t.rot, spawnWait: t.spawnWait, mine: t.mine, chaseWait: t.chaseWait, around: t.around, wail: t.wail, tone: t.tone, stolen: t.stolen, patrolNear: t.patrolNear, mineOn: t.mineOn };
-}
-
-const signed = (lo, hi) => ((hi << 8) | lo) << 16 >> 16;
-/**
- * police.respond: police car `c`, with an officer at the wheel, sent by a radio call (backup, officer down). One on
- * patrol answers it: its lights and siren on at once, marked as answering (lit bit 7: heard from twice as far,
- * Traffic.litSwitch). Then, like one chasing already, it chases (police.join_io).
- */
-const respond = (c) => Object.assign(c, { lit: c.patrol ? 0x81 : c.lit, cop: 1, patrol: 0, cruise: 255 });
-/**
- * The player's car in the program: where it is, how it moves, the way it faces, its colour, its spin, and
- * whether it owes the last frame's steering and tyres (car.owed).
- */
-async function readCar(vice, L) {
-  if (L['car.colour'] - L['car.pos_x'] !== 13) throw new Error('readCar expects pos, vel, angle, inside and colour in a row');
-  if (L['car.spin_way'] - L['car.spin'] !== 1) throw new Error('readCar expects spin and spin_way in a row');
-  const b = await vice.read(L['car.pos_x'], 14), spin = await vice.read(L['car.spin'], 2);
-  return {
-    x: b[0] | (b[1] << 8) | (b[2] << 16), y: b[3] | (b[4] << 8) | (b[5] << 16),
-    vx: signed(b[6], b[7]), vy: signed(b[8], b[9]), angle: b[10] | (b[11] << 8), colour: b[13],
-    wet: (await vice.read(L['water.wet'], 1))[0],
-    spin: spin[0], spinWay: spin[1] & 0x80, // (only its top bit is the way)
-    owed: (await vice.read(L['car.owed'], 1))[0],
-  };
-}
-const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, colour: c.colour, wet: c.wet, spin: c.spin, spinWay: c.spinWay, owed: c.owed });
+// ---------- the game ----------
 
 /**
  * The models of everything that moves, starting as the program does. `honk` false leaves Big Honk out (a
  * build with HONK=0); `traffic` are the traffic model's options; nobody walks by in a build with SPAWN=0;
- * `pickups` false leaves the pickups out (a build with ITEMS=0). `assist`, the labels of the whole of
- * Sleazeburg128 (src/c128.asm), is for a game on modern: its driver assistance (assist-model.mjs) too, and its
- * GAGGLE cameras. `cams` { F, modern } is for the cameras of a game of Sleazeburg128 without the driver
- * assistance's model (cams-model.mjs): they draw on the city, so the picture is Sleazeburg128's.
+ * `pickups` false leaves the pickups out (a build with ITEMS=0). `wake`: built with WAKE (as shipped), the game
+ * starts at the hospital (wake).
+ *
+ * `assist`, the labels of the whole of Sleazeburg128 (src/c128.asm), is for a game on modern: its driver assistance
+ * (assist-model.mjs) too, and its GAGGLE cameras. `cams` { F, modern } is for the cameras of a game of Sleazeburg128
+ * without the driver assistance's model (cams-model.mjs): they draw on the city, so the picture is Sleazeburg128's.
  */
 export class World {
-  /** `wake`: built with WAKE (as shipped), the game starts at the hospital (wake). */
   constructor({ honk = true, traffic = {}, pickups = true, assist = null, cams = null, wake = false } = {}) {
     const start = wake ? WAKE : START; // (main.asm's START_CX, START_CY, less the centre)
     this.people = new People({ arrive: traffic.spawn !== false });
@@ -130,53 +108,54 @@ export class World {
     if (assist) Object.assign((this.assist = new Assist()), { F: assist }); // (after each pass: bank 1's)
     const c128 = cams ?? (assist ? { F: assist, modern: true } : null);
     if (c128) this.cams = new Cams(c128);
-    this.traffic.people = this.people; // (which traffic stops for)
     this.honk = honk ? new Honk() : null;
     this.pickups = pickups ? new Pickups(this.cam) : null;
-    if (this.pickups) {
-      this.people.onKill = (p) => (p.rider ? this.pickups.rider() : this.pickups.drop(p.px, p.py)); // (a rider: nothing, maybe one for a kill job)
-      this.people.odds = () => this.pickups.job.odds; // (people.odds, which jobs.asm writes)
-    }
-    this.people.items = this.pickups; // (the ammo, for the gun)
-    this.people.playerAt = () => this.at; // (officers' bullets hit the player)
-    this.people.onShot = () => this.harm(OFFICERS.SHOT_HURT, true);
-    this.people.onOfficerDown = (p) => this.officerDown(p);
-    // Heat, which the crimes in the models add to (heat-model.mjs).
-    this.heat = this.people.heat = this.player.heat = this.traffic.heat = new Heat();
-    if (this.pickups) Object.assign(this.pickups, { heat: this.heat, traffic: this.traffic, player: this.player }), (this.player.jobs = this.pickups); // (the limo job's)
-    if (this.cams) Object.assign(this.cams, { traffic: this.traffic }), (this.heat.cams = this.cams); // (boost)
-    this.heli = new Heli(); // (the helicopter: heli.asm)
-    this.list = [];
+    this.heli = new Heli();
+    this.introduce();
+    this.list = []; // what the multiplexer is given to show
     this.zeroHazard = 0; // (Sleazeburg128: sprite 0 shows the player's car's hazard lights, which list the car)
-    this.boxed = 0; // frames boxed in by the police
-    this.window = 0; // frames with an officer at the window
     this.hp = 100; // (status.hp: only hits and wasted change it here)
-    this.aim = [0, 0, 0, 0]; // (police.aim: an officer's frames before they can shoot again)
+    this.money = 0; // (only for what the police take: the tests that use it put it in)
+    // The counts to an arrest: frames boxed in by the police, and frames with an officer at the window.
+    this.boxed = 0;
+    this.window = 0;
+    // The waits: an officer's frames before they can shoot again (police.aim), and the frames before a car hurts
+    // again, before the next crime on a pavement (police.pave_wait), before the paint shop looks again
+    // (police.paint_wait), and with heat before an officer may radio for backup again (police.backup_wait).
+    this.aim = [0, 0, 0, 0];
     this.hitWait = 0;
-    this.paveWait = 0; // (police.pave_wait)
-    this.paintWait = 0; // (police.paint_wait)
-    this.backupWait = 0; // (police.backup_wait: frames with heat before an officer may radio for backup again)
-    this.paused = 0; // (police.paused: frames of the pause, busted or wasted)
+    this.paveWait = 0;
+    this.paintWait = 0;
+    this.backupWait = 0;
+    // Down: the frames left of the pause (police.paused), and busted, wasted or in jail.
+    this.paused = 0;
     this.downKind = null;
-    this.money = 0; // (only for busted's fine: the tests that use it put it in)
     if (wake) this.wake(true); // (main.asm's inits, at the end: police.fresh_city)
   }
-  /**
-   * police.officer_down: police officer `p` killed (after its 28 heat). Seen by an officer on foot who is not down
-   * within OFFICERS.NOTICE (FOOT_NOTICE) of them either way, or by a police car with an officer at the wheel (on,
-   * cop or patrol, not a wreck, not going down) within NOTICE: the heat up to at least 3, and every such car chases,
-   * one on patrol answering the call (respond).
-   */
-  officerDown(p) {
-    const near = (d, lim) => ((d + lim) & 0xffff) <= 2 * lim;
-    const unit = (c) => c.on && !c.wreck && !c.sink && (c.cop || c.patrol);
-    const seen = this.people.people.some((o) => o.on && o.officer && !o.down && near(o.px - p.px, OFFICERS.NOTICE) && near(o.py - p.py, OFFICERS.NOTICE))
-      || this.traffic.cars.some((c) => unit(c) && near(c.px - p.px, 150) && near(c.py - p.py, 150));
-    if (!seen) return;
-    if (this.heat.level < 3) this.heat.add(H.LEVELS[3] - this.heat.points, true);
-    for (const c of this.traffic.cars) if (unit(c)) respond(c);
-    this.cams?.said(); // (MSG_DOWN)
+  /** Who needs whom: what each model calls on in the others. */
+  introduce() {
+    const { people, player, traffic, pickups, cams } = this;
+    traffic.people = people; // (which traffic stops for)
+    this.heat = people.heat = player.heat = traffic.heat = new Heat(); // (which the crimes in the models add to)
+    if (pickups) {
+      // (Killed, a rider drops nothing, but may be one for a kill job. people.odds: jobs.asm writes it.)
+      people.onKill = (p) => (p.rider ? pickups.rider() : pickups.drop(p.px, p.py));
+      people.odds = () => pickups.job.odds;
+      Object.assign(pickups, { heat: this.heat, traffic, player });
+      player.jobs = pickups; // (the limo job's)
+    }
+    people.items = pickups; // (the ammo, for the gun)
+    people.playerAt = () => this.at; // (officers' bullets hit the player)
+    people.onShot = () => this.harm(OFFICERS.SHOT_HURT, true);
+    people.onOfficerDown = (p) => this.officerDown(p);
+    if (cams) {
+      cams.traffic = traffic; // (boost hurries the police)
+      this.heat.cams = cams;
+    }
   }
+
+  // ---------- a pass of the main loop ----------
+
   /**
    * One pass of the main loop with the joystick held as given; on Sleazeburg128, `late` the frames shown again
    * while it ran (frame.missed), whose bottom interrupts play the sounds (assist-model.mjs) and draw the cameras,
@@ -204,48 +183,76 @@ export class World {
     }
     cams?.frame(this);
   }
+  /**
+   * The pass itself, in the order of the program's main loop: the player and what they drive, the window after them,
+   * the traffic, the police, the water, Big Honk, the panel's counts, the passers-by and the pickups; and last what
+   * they all list for the multiplexer. Two kinds of frame have less time, and most of the models skip something in
+   * them: a `busy` one, which works out colour memory, after one that moved the screen a character.
+   */
   pass(bits) {
-    if (this.paused && --this.paused) return; // (busted or wasted: the pause, everything still)
-    if (this.downKind === 'jail' && !(bits & JOY.FIRE)) return void (this.paused = 1); // (in jail: till fire)
-    if (this.downKind && !this.paused) {
-      this.back();
-      this.downKind = null;
-    }
+    if (this.isDown(bits)) return;
     const cell = [...this.cam.cell]; // the character the window is in before it moves
+    const moves = () => ((this.cam.x >> 3) ^ cell[0]) & 31 || ((this.cam.y >> 3) ^ cell[1]) & 31; // (screen_moves)
     const busy = this.cam.busy; // this pass works out colour memory if the last one swapped the screens
-    this.people.knife = this.pickups?.knife ?? 0;
-    this.player.step(bits, this.traffic, busy, this.people);
+    const { player, traffic, people, pickups } = this;
+    people.knife = pickups?.knife ?? 0;
+    player.step(bits, traffic, busy, people);
     this.playerAt = this.at; // (player_at: foot.update's last)
-    if (this.player.on) this.hits();
-    this.cam.follow(this.player.px, this.player.py);
-    this.traffic.step(this.player.px, this.player.py, this.cam, busy);
-    const crosses = ((this.cam.x >> 3) ^ cell[0]) & 31 || ((this.cam.y >> 3) ^ cell[1]) & 31; // (screen_moves)
-    this.drift = busy ? 0 : crosses ? 16 : 8; // (heli.drift: none in a colour memory frame, twice before one)
-    this.policeWatch(!crosses && !busy, bits & JOY.SPACE, busy);
+    if (player.on) this.hits();
+    this.cam.follow(player.px, player.py);
+    traffic.step(player.px, player.py, this.cam, busy);
+    this.drift = busy ? 0 : moves() ? 16 : 8; // (heli.drift: none in a colour memory frame, twice before one)
+    this.policeWatch(!moves() && !busy, bits & JOY.SPACE, busy);
     waterStep(this, cell);
-    if (this.honk) this.honk.step(this.car, this.traffic, this.cam, cell);
-    this.heat.tick(this.traffic.around); // (status.update)
-    this.pickups?.tick(); // (jobs.tick)
-    const moves = ((this.cam.x >> 3) ^ cell[0]) & 31 || ((this.cam.y >> 3) ^ cell[1]) & 31;
-    this.people.step(!moves && !busy, [this.player.px, this.player.py], this.cam, this.traffic, this.player.on ? null : this.car, moves && !busy);
-    this.people.shoot(this.traffic);
+    if (this.honk) this.honk.step(this.car, traffic, this.cam, cell);
+    this.heat.tick(traffic.around); // (status.update)
+    pickups?.tick(); // (jobs.tick)
+    const quiet = !moves() && !busy;
+    people.step(quiet, this.at, this.cam, traffic, player.on ? null : this.car, moves() && !busy);
+    people.shoot(traffic);
     const level = this.heat.level;
     // (Shot dead, the window has jumped since: pickups.update looks at it afresh.)
-    const movesNow = ((this.cam.x >> 3) ^ cell[0]) & 31 || ((this.cam.y >> 3) ^ cell[1]) & 31;
-    this.pickups?.step(this.cam, !movesNow && !busy, [this.player.px, this.player.py], this.player.on);
-    if (this.player.on) this.player.draw(this.traffic.tick, !moves && !busy);
-    else this.player.drawn = null;
-    this.people.tick(this.cam, this.car, this.traffic);
-    // On Sleazeburg128, an alarmed car's hazard lights, lit as bank 1 left them after the last pass (HAZARD_LIT): on
-    // the player's car, it is listed and sprite 0 shows the lights (radio.show); on another, they are listed
-    // after it (radio.shade).
-    const hazard = this.assist?.sound.frameLit ?? 0;
-    this.zeroHazard = hazard && this.traffic.alarmCar === this.traffic.n ? 1 : 0;
-    const mine = this.zeroHazard ? [{ ...this.zero(), pointer: CAR_SPRITE + direction16(this.car.angle) }] : [];
-    this.list = [...(this.heli.shown ?? []), ...mine, ...this.traffic.show(this.cam, hazard), ...(this.honk ? this.honk.show(this.cam) : []), ...this.people.show(this.cam),
-      ...(this.pickups ? this.pickups.show(this.cam, [this.player.px, this.player.py], busy) : []), ...this.people.shown(this.cam)].slice(0, 16); // the multiplexer lists sixteen
+    pickups?.step(this.cam, !moves() && !busy, this.at, player.on);
+    if (player.on) player.draw(traffic.tick, quiet);
+    else player.drawn = null;
+    people.tick(this.cam, this.car, traffic);
+    this.listAll(busy);
     if (level && !this.heat.level) this.quiet(); // (a donut: police.quiet)
   }
+  /**
+   * What the multiplexer lists, the first sixteen: the helicopter, the traffic, Big Honk, the passers-by, the
+   * pickups, which this has the player pick up, and the bullets.
+   *
+   * On Sleazeburg128, an alarmed car's hazard lights, lit as bank 1 left them after the last pass (HAZARD_LIT): on
+   * the player's car, it is listed and sprite 0 shows the lights (radio.show); on another, they are listed
+   * after it (radio.shade).
+   */
+  listAll(busy) {
+    const { cam, traffic, people } = this;
+    const hazard = this.assist?.sound.frameLit ?? 0;
+    this.zeroHazard = hazard && traffic.alarmCar === traffic.n ? 1 : 0;
+    const mine = { pointer: CAR_SPRITE + direction16(this.car.angle) };
+    this.list = [
+      ...(this.heli.shown ?? []),
+      ...(this.zeroHazard ? [{ ...this.zero(), ...mine }] : []),
+      ...traffic.show(cam, hazard),
+      ...(this.honk?.show(cam) ?? []),
+      ...people.show(cam),
+      ...(this.pickups?.show(cam, this.at, busy) ?? []),
+      ...people.shown(cam),
+    ].slice(0, 16);
+  }
+  /** Where the program has the player: their middle, in the car or on foot. */
+  get at() {
+    return [this.player.px, this.player.py];
+  }
+  /** C clear in the program: |d| (16 bits) no more than `lim`. */
+  static near(d, lim) {
+    return ((d + lim) & 0xffff) <= 2 * lim;
+  }
+
+  // ---------- the police, once a pass ----------
+
   /**
    * police.watch, after the traffic has moved: with heat, an officer gets out of each police car that may; the
    * wait for the next police car and whether one is near; the officers on foot; and boxed in. In a frame that
@@ -255,39 +262,13 @@ export class World {
   policeWatch(spare, space, busy = false) {
     const t = this.traffic;
     this.heli.shown = null; // (listed here, before the rest: the multiplexer's list starts afresh each frame)
-    if (!this.heat.level) {
-      t.watch();
-      // (But for a patrol car that sees a stolen police car, or driving on the pavement: car.ground is the last
-      // the car was on.)
-      if (t.stolen || this.car.ground === PAVE.KIND) {
-        t.patrols();
-        this.cruiser();
-        this.paveLook();
-      }
-      if (t.stolen) { // (police.own_alone: the player's switch alone sounds the siren with no heat)
-        t.ownSwitch(space);
-        if (t.mineOn) this.wailing();
-        else this.quiet();
-      }
-      this.heli.hook(this); // (police.hook)
-      return;
-    }
+    if (!this.heat.level) return this.noHeat(space);
     if (this.backupWait) this.backupWait--; // (police.backup_tick, first in lit_switch)
     if (!busy) t.litSwitch(space); // (each police car's switch for its lights and siren, the player's own too)
     else if (t.stolen) t.ownSwitch(space); // (the player's own alone, litNear as it was)
     t.makeLit(spare); // (the lights: a frame with the light bar made if there is time)
-    if (busy) {
-      if (t.chaseWait) t.chaseWait--; // (and `around` and patrolNear as they were)
-    } else {
-      t.patrols();
-      for (let k = t.n - 1; k >= 0; k--) {
-        const c = t.cars[k];
-        if (!c.on || !c.cop || c.wreck) continue;
-        this.getOut(c);
-        if (!c.wreck) this.shove(c);
-      }
-      t.watch();
-    }
+    if (!busy) this.policeCars();
+    else if (t.chaseWait) t.chaseWait--; // (and `around` and patrolNear as they were)
     if (!this.onFoot() && this.heat.level) { // (unless busted)
       this.boxedIn();
       this.cruiser();
@@ -295,7 +276,6 @@ export class World {
       this.paintLook();
       this.heli.update(this); // (police.paint_heli)
     }
-    // The siren's sound (police.wailing): the low note, the high, a frame of nothing; with the siren off, quiet.
     // It wails for the police around, or a car with its switch on near (with none around, the counts to an
     // arrest start again: police.hush).
     if (this.heat.level && (t.around || t.litNear)) {
@@ -303,7 +283,39 @@ export class World {
       this.wailing();
     } else this.quiet();
   }
-  /** police.wailing: the siren's next frame. */
+  /**
+   * With no heat the police have only two things to see to: a patrol car that sees a stolen police car, or the player
+   * driving on the pavement (car.ground is the last the car was on). In a stolen one, the player's switch alone
+   * sounds the siren (police.own_alone).
+   */
+  noHeat(space) {
+    const t = this.traffic;
+    t.watch();
+    if (t.stolen || this.car.ground === PAVE.KIND) {
+      t.patrols();
+      this.cruiser();
+      this.paveLook();
+    }
+    if (t.stolen) {
+      t.ownSwitch(space);
+      if (t.mineOn) this.wailing();
+      else this.quiet();
+    }
+    this.heli.hook(this); // (police.hook)
+  }
+  /** With heat, the police's cars: patrol cars join, an officer gets out, or the car rams the player's. */
+  policeCars() {
+    const t = this.traffic;
+    t.patrols();
+    for (let k = t.n - 1; k >= 0; k--) {
+      const c = t.cars[k];
+      if (!c.on || !c.cop || c.wreck) continue;
+      this.getOut(c);
+      if (!c.wreck) this.shove(c);
+    }
+    t.watch();
+  }
+  /** police.wailing: the siren's next frame: the low note, the high, a frame of nothing. */
   wailing() {
     const t = this.traffic;
     t.wail = (t.wail + 1) % SIREN.WAIL;
@@ -313,6 +325,143 @@ export class World {
   quiet() {
     this.traffic.wail = this.traffic.tone = 0;
     this.boxed = this.window = 0;
+  }
+  /**
+   * police.shove, ramming (the design's "Ramming, from heat 3"): from RAM.HEAT, with the player at the wheel, a
+   * chasing police car c with their car up to RAM.AHEAD pixels in front and at most RAM.SIDE to its side charges
+   * (blocked cleared, after traffic.look); within RAM.REACH it stops dead and knocks their car RAM.KNOCK faster
+   * its way (going back, -RAM.KNOCK - 1).
+   */
+  shove(c) {
+    if (c.patrol || this.heat.level < RAM.HEAT || this.onFoot()) return;
+    const { car } = this, p = this.traffic.player, s16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
+    const dx = s16(p.px - c.px), dy = s16(p.py - c.py), back = c.dir & 2 ? 0xff : 0;
+    const along = c.dir & 1 ? dy : dx, across = c.dir & 1 ? dx : dy;
+    if (Math.abs(across) > RAM.SIDE || Math.abs(along) > RAM.AHEAD) return;
+    const f = (along & 255) ^ back;
+    if (f & 0x80) return;
+    c.blocked = 0;
+    if (f >= RAM.REACH) return;
+    c.d = c.sp * 2; // (traffic.dlo, how far it goes a frame, stays until its next new_speed: brakes-model.mjs)
+    c.sp = 0;
+    const v = c.dir & 1 ? 'vy' : 'vx';
+    car[v] = s16(car[v] + (back ? -RAM.KNOCK - 1 : RAM.KNOCK));
+  }
+
+  // ---------- officers on foot ----------
+
+  /**
+   * police.get_out: police car `c` slow, and near the player, also slow: an officer gets out beside it, on whichever
+   * side is no wall, in a passer-by's place. The car is left empty.
+   */
+  getOut(c) {
+    const { car, player, people } = this, O = OFFICERS, near = World.near;
+    if (c.sp >= O.CAR_STILL) return;
+    if (!player.on && !(Math.abs(car.vx) < O.STILL && Math.abs(car.vy) < O.STILL)) return;
+    const [x, y] = this.at;
+    if (!near(c.px - x, O.NEAR) || !near(c.py - y, O.NEAR)) return;
+    const i = this.officerPlace();
+    if (i < 0) return;
+    const at = [c.px, c.py], a = c.dir & 1 ? 0 : 1; // across its way
+    at[a] = (at[a] + O.BESIDE) & 0xffff;
+    if (People.kind(...at) === WALL) {
+      at[a] = (at[a] - 2 * O.BESIDE) & 0xffff;
+      if (People.kind(...at) === WALL) return;
+    }
+    Object.assign(people.setUp(i, ...at), { col: P.OFFICER, spd: P.COP_PACE, officer: 1 });
+    this.aim[i] = 0; // (ready to shoot)
+    Object.assign(c, { wreck: 2, sp: 0, cruise: 0 }); // (empty: its lights stay as they are)
+  }
+  /** A passer-by's place for an officer, or -1: a free one, else, with too few officers, someone's out of sight. */
+  officerPlace() {
+    const all = this.people.people, { x, y } = this.cam;
+    const free = all.findLastIndex((p) => !p.on);
+    if (free >= 0) return free;
+    if (all.filter((p) => p.officer).length >= OFFICERS.MOST) return -1;
+    const seen = (p) => inSight((p.px - x) & 0xffff, false) && inSight((p.py - y) & 0xffff, true);
+    return all.findLastIndex((p) => !p.officer && !p.down && !seen(p));
+  }
+  /** police.on_foot: the officers on foot who are not down: near, and arresting. True if the player is busted. */
+  onFoot() {
+    const { car, player } = this, O = OFFICERS, near = World.near, [x, y] = this.at;
+    const slow = !player.on && Math.abs(car.vx) < O.WINDOW_SLOW && Math.abs(car.vy) < O.WINDOW_SLOW;
+    let windowed = false;
+    for (let k = this.people.people.length - 1; k >= 0; k--) {
+      const p = this.people.people[k], by = (lim) => near(p.px - x, lim) && near(p.py - y, lim);
+      if (!p.on || !p.officer || p.down) continue;
+      if (this.aim[k]) this.aim[k]--;
+      if (!by(O.NOTICE)) continue;
+      this.traffic.around = 1;
+      this.backup();
+      if (this.heat.level >= O.SHOOT_HEAT && !this.aim[k] && by(O.SHOOT_RANGE)) this.shootAt(k);
+      if (player.on) {
+        if (by(O.ARREST)) return this.busted(), true;
+      } else if (slow && by(O.WINDOW)) windowed = true;
+    }
+    if (!windowed) this.window = 0;
+    else if (++this.window >= O.WINDOW_AFTER) return this.busted(), true;
+    return false;
+  }
+  /**
+   * police.shoot_io: officer `k` shoots, unless in the water: a bullet of theirs (own) from their middle, the one
+   * of eight ways nearest the player's, at the gun's speed; the next shot in AIM_MIN to AIM_MIN + 31 frames. With
+   * all the gun's bullets flying, nothing.
+   */
+  shootAt(k) {
+    const p = this.people.people[k], ppl = this.people;
+    if (People.kind(p.px, p.py) === 3) return; // (water)
+    const i = ppl.bullets.map((b) => b.ticks).lastIndexOf(0);
+    if (i < 0) return;
+    const [x, y] = this.at, dx = ((x - p.px) << 16) >> 16, dy = ((y - p.py) << 16) >> 16;
+    const ax = Math.abs(dx) & 0xff, ay = Math.abs(dy) & 0xff;
+    let way;
+    if (2 * ay < 256 && 2 * ay < ax) way = dx < 0 ? 4 : 0;
+    else if (2 * ax < 256 && 2 * ax < ay) way = dy < 0 ? 6 : 2;
+    else way = (dx < 0 ? 3 : 1) ^ (dy < 0 ? 6 : 0);
+    const [vx, vy] = G.VELOCITY[way];
+    ppl.bullets[i] = { ticks: G.LIFE, x: (p.px << 8) | 0x80, y: (p.py << 8) | 0x80, vx, vy, own: 1 };
+    this.aim[k] = OFFICERS.AIM_MIN + (ppl.rnd() & 31);
+  }
+  /**
+   * police.backup: an officer on foot near the player, with heat, radios for backup, unless one did in the last
+   * RADIO_WAIT frames with heat: BACKUP_CARS police cars with an officer at the wheel that are on patrol (not
+   * chasing yet) join the chase, the later in the tables first, and the radio says so. With none, nobody calls.
+   */
+  backup() {
+    if (this.backupWait) return;
+    const sent = this.traffic.cars.filter((c) => isManned(c) && c.patrol).slice(-OFFICERS.BACKUP_CARS);
+    if (!sent.length) return;
+    sent.forEach(respond);
+    this.backupWait = OFFICERS.RADIO_WAIT;
+    this.cams?.said(); // (MSG_BACKUP)
+  }
+  /**
+   * police.officer_down: police officer `p` killed (after its 28 heat). Seen by an officer on foot who is not down
+   * within OFFICERS.NOTICE (FOOT_NOTICE) of them either way, or by a police car with an officer at the wheel (on,
+   * cop or patrol, not a wreck, not going down) within NOTICE: the heat up to at least 3, and every such car chases,
+   * one on patrol answering the call (respond).
+   */
+  officerDown(p) {
+    const by = (o, lim) => World.near(o.px - p.px, lim) && World.near(o.py - p.py, lim);
+    const seen = this.people.people.some((o) => o.on && o.officer && !o.down && by(o, OFFICERS.NOTICE))
+      || this.traffic.cars.some((c) => isManned(c) && by(c, 150));
+    if (!seen) return;
+    if (this.heat.level < 3) this.heat.add(H.LEVELS[3] - this.heat.points, true);
+    this.traffic.cars.filter(isManned).forEach(respond);
+    this.cams?.said(); // (MSG_DOWN)
+  }
+
+  // ---------- what the police see, and the paint shop ----------
+
+  /**
+   * police.cruiser: a stolen police car, the police around or a patrol car near, heat below 2: level 2's start;
+   * but not in the pass that goes down (paused: busted or wasted, the car still theirs), whose heat stays gone.
+   */
+  cruiser() {
+    const t = this.traffic;
+    if (this.paused || !t.stolen || !(t.around || t.patrolNear) || this.heat.level >= 2) return;
+    this.heat.add(H.LEVELS[2] - this.heat.points, true);
+    this.cams?.said(); // (MSG_CRUISER)
   }
   /**
    * police.pave_look: driving faster than PAVE.FAST either way on a pavement or plaza, the police around or a
@@ -353,130 +502,24 @@ export class World {
     if (TRAFFIC_COLOURS[i] === this.car.colour) i = (i + 1) & 7;
     this.car.colour = TRAFFIC_COLOURS[i];
   }
-  /**
-   * police.cruiser: a stolen police car, the police around or a patrol car near, heat below 2: level 2's start;
-   * but not in the pass that goes down (paused: busted or wasted, the car still theirs), whose heat stays gone.
-   */
-  cruiser() {
-    const t = this.traffic;
-    if (this.paused || !t.stolen || !(t.around || t.patrolNear) || this.heat.level >= 2) return;
-    this.heat.add(H.LEVELS[2] - this.heat.points, true);
-    this.cams?.said(); // (MSG_CRUISER)
-  }
-  /** C clear in the program: |d| (16 bits) no more than `lim`. */
-  static near(d, lim) {
-    return ((d + lim) & 0xffff) <= 2 * lim;
-  }
-  /** Where the program has the player: their middle, in the car or on foot. */
-  get at() {
-    return [this.player.px, this.player.py];
-  }
-  /** police.get_out: police car `c` slow, and near the player, also slow: an officer gets out beside it. */
-  /**
-   * police.shove, ramming (the design's "Ramming, from heat 3"): from RAM.HEAT, with the player at the wheel, a
-   * chasing police car c with their car up to RAM.AHEAD pixels in front and at most RAM.SIDE to its side charges
-   * (blocked cleared, after traffic.look); within RAM.REACH it stops dead and knocks their car RAM.KNOCK faster
-   * its way (going back, -RAM.KNOCK - 1).
-   */
-  shove(c) {
-    if (c.patrol || this.heat.level < RAM.HEAT || this.onFoot()) return;
-    const { car } = this, p = this.traffic.player, s16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
-    const dx = s16(p.px - c.px), dy = s16(p.py - c.py), back = c.dir & 2 ? 0xff : 0;
-    const along = c.dir & 1 ? dy : dx, across = c.dir & 1 ? dx : dy;
-    if (Math.abs(across) > RAM.SIDE || Math.abs(along) > RAM.AHEAD) return;
-    const f = (along & 255) ^ back;
-    if (f & 0x80) return;
-    c.blocked = 0;
-    if (f >= RAM.REACH) return;
-    c.d = c.sp * 2; // (traffic.dlo, how far it goes a frame, stays until its next new_speed: brakes-model.mjs)
-    c.sp = 0;
-    const v = c.dir & 1 ? 'vy' : 'vx';
-    car[v] = s16(car[v] + (back ? -RAM.KNOCK - 1 : RAM.KNOCK));
-  }
 
-  getOut(c) {
-    const { car, player, people } = this, O = OFFICERS, near = World.near;
-    if (c.sp >= O.CAR_STILL) return;
-    if (!player.on && !(Math.abs(car.vx) < O.STILL && Math.abs(car.vy) < O.STILL)) return;
-    const [x, y] = this.at;
-    if (!near(c.px - x, O.NEAR) || !near(c.py - y, O.NEAR)) return;
-    const all = people.people;
-    let i = -1;
-    for (let k = all.length - 1; k >= 0 && i < 0; k--) if (!all[k].on) i = k;
-    if (i < 0) {
-      if (all.filter((p) => p.officer).length >= O.MOST) return;
-      for (let k = all.length - 1; k >= 0 && i < 0; k--) {
-        const p = all[k];
-        if (!p.officer && !p.down && !(inSight((p.px - this.cam.x) & 0xffff, false) && inSight((p.py - this.cam.y) & 0xffff, true))) i = k;
-      }
-      if (i < 0) return;
-    }
-    const at = [c.px, c.py], a = c.dir & 1 ? 0 : 1; // across its way
-    at[a] = (at[a] + O.BESIDE) & 0xffff;
-    if (People.kind(...at) === WALL) {
-      at[a] = (at[a] - 2 * O.BESIDE) & 0xffff;
-      if (People.kind(...at) === WALL) return;
-    }
-    Object.assign(people.setUp(i, ...at), { col: P.OFFICER, spd: P.COP_PACE, officer: 1 });
-    this.aim[i] = 0; // (ready to shoot)
-    Object.assign(c, { wreck: 2, sp: 0, cruise: 0 }); // (empty: its lights stay as they are)
-  }
-  /** police.on_foot: the officers on foot who are not down: near, and arresting. True if the player is busted. */
-  onFoot() {
-    const { car, player } = this, O = OFFICERS, near = World.near, [x, y] = this.at;
-    const slow = !player.on && Math.abs(car.vx) < O.WINDOW_SLOW && Math.abs(car.vy) < O.WINDOW_SLOW;
-    let windowed = false;
-    for (let k = this.people.people.length - 1; k >= 0; k--) {
-      const p = this.people.people[k], by = (lim) => near(p.px - x, lim) && near(p.py - y, lim);
-      if (!p.on || !p.officer || p.down) continue;
-      if (this.aim[k]) this.aim[k]--;
-      if (!by(O.NOTICE)) continue;
-      this.traffic.around = 1;
-      this.backup();
-      if (this.heat.level >= O.SHOOT_HEAT && !this.aim[k] && by(O.SHOOT_RANGE)) this.shootAt(k);
-      if (player.on) {
-        if (by(O.ARREST)) return this.busted(), true;
-      } else if (slow && by(O.WINDOW)) windowed = true;
-    }
-    if (!windowed) this.window = 0;
-    else if (++this.window >= O.WINDOW_AFTER) return this.busted(), true;
-    return false;
-  }
+  // ---------- hurt, and arrested ----------
+
   /**
-   * police.backup: an officer on foot near the player, with heat, radios for backup, unless one did in the last
-   * RADIO_WAIT frames with heat: BACKUP_CARS police cars with an officer at the wheel that are on patrol (not
-   * chasing yet) join the chase, the later in the tables first, and the radio says so. With none, nobody calls.
+   * police.hits, on foot after the rest of foot.update: a car going faster than HURT.FAST with its body near the
+   * player's middle (HURT.LONG along the axis it faces nearer, HURT.SHORT across) hurts them, its speed / 8 - its
+   * speed / 64, unless one has in the last HURT.WAIT frames; at no health left, wasted.
    */
-  backup() {
-    if (this.backupWait) return;
-    const t = this.traffic, unit = (c) => c.on && !c.wreck && !c.sink && (c.cop || c.patrol);
-    let left = OFFICERS.BACKUP_CARS;
-    for (let k = t.n - 1; k >= 0 && left; k--) {
+  hits() {
+    if (this.hitWait) return void this.hitWait--;
+    const near = World.near, [x, y] = this.at, t = this.traffic;
+    for (let k = t.n - 1; k >= 0; k--) {
       const c = t.cars[k];
-      if (unit(c) && c.patrol) respond(c), left--;
+      const ns = ((c.face + 2) & 4) !== 0, rx = ns ? HURT.SHORT : HURT.LONG, ry = ns ? HURT.LONG : HURT.SHORT;
+      if (!c.on || c.sp <= HURT.FAST || !near(c.px - x, rx) || !near(c.py - y, ry)) continue;
+      this.hitWait = HURT.WAIT;
+      return this.harm((c.sp >> 3) - (c.sp >> 6));
     }
-    if (left < OFFICERS.BACKUP_CARS) this.backupWait = OFFICERS.RADIO_WAIT;
-    if (left < OFFICERS.BACKUP_CARS) this.cams?.said(); // (MSG_BACKUP)
-  }
-  /**
-   * police.shoot_io: officer `k` shoots, unless in the water: a bullet of theirs (own) from their middle, the one
-   * of eight ways nearest the player's, at the gun's speed; the next shot in AIM_MIN to AIM_MIN + 31 frames. With
-   * all the gun's bullets flying, nothing.
-   */
-  shootAt(k) {
-    const p = this.people.people[k], ppl = this.people;
-    if (People.kind(p.px, p.py) === 3) return; // (water)
-    const i = ppl.bullets.map((b) => b.ticks).lastIndexOf(0);
-    if (i < 0) return;
-    const [x, y] = this.at, dx = ((x - p.px) << 16) >> 16, dy = ((y - p.py) << 16) >> 16;
-    const ax = Math.abs(dx) & 0xff, ay = Math.abs(dy) & 0xff;
-    let way;
-    if (2 * ay < 256 && 2 * ay < ax) way = dx < 0 ? 4 : 0;
-    else if (2 * ax < 256 && 2 * ax < ay) way = dy < 0 ? 6 : 2;
-    else way = (dx < 0 ? 3 : 1) ^ (dy < 0 ? 6 : 0);
-    const [vx, vy] = G.VELOCITY[way];
-    ppl.bullets[i] = { ticks: G.LIFE, x: (p.px << 8) | 0x80, y: (p.py << 8) | 0x80, vx, vy, own: 1 };
-    this.aim[k] = OFFICERS.AIM_MIN + (ppl.rnd() & 31);
   }
   /** police.harm: `n` health less; at none left, wasted (`shot`: by an officer). */
   harm(n, shot = false) {
@@ -493,13 +536,23 @@ export class World {
     this.boxed = boxed ? this.boxed + 1 : 0;
     if (this.boxed >= AFTER) this.busted();
   }
-  /**
-   * police.busted: the police cars go, and the heat, the ammo, the knife and the fine (by the heat); the car stays
-   * where it is, as when the player gets out; and the player is on foot at the police station, the window there,
-   * the program drawing the screen afresh.
-   */
+
+  // ---------- down: busted, wasted or in jail ----------
+  // Both go the same way: goDown takes what is taken, everything stands still for a while under a banner (isDown),
+  // and back puts the player on foot somewhere. Busted, that is the police station, less the fine; wasted, the
+  // hospital, less its bill, or with too little for it, as busted. With less than the fine it is jail: the game is
+  // over, and fire starts a new one.
+
+  /** police.busted: the weapons taken, and the fine, by the heat. */
   busted() {
     this.goDown('busted', true);
+  }
+  /**
+   * police.wasted: the police take the weapons if they are about (as of the last frame's police.watch), or `shot` the
+   * player, or if there is not enough for the hospital's bill of $500 (police.cant_pay: then the fine, too).
+   */
+  wasted(shot = false) {
+    this.goDown('wasted', !!(this.money < 500 || this.traffic.around || this.traffic.patrolNear || shot));
   }
   /**
    * police.go_down and down_io: busted, or wasted; the weapons taken if `seized`; the police and the heat gone; no
@@ -517,6 +570,25 @@ export class World {
     this.quiet();
     Object.assign(this, { downKind: kind, paused: BUSTED.DOWN });
   }
+  /** police.calm: busted or wasted, the police go, and the heat, and the count to being boxed in. */
+  calm() {
+    this.boxed = 0;
+    for (const c of this.traffic.cars) if (c.on && c.cop) Object.assign(c, { on: 0, cop: 0 });
+    for (const p of this.people.people) if (p.officer) p.on = 0; // the officers on foot go too
+    Object.assign(this.heat, { level: 0, points: 0 });
+    this.heli.gone();
+  }
+  /** Whether this pass is one of the pause: in jail it lasts till fire. In the pass it ends in, back() first. */
+  isDown(bits) {
+    if (this.paused && --this.paused) return true;
+    if (this.downKind === 'jail' && !(bits & JOY.FIRE)) {
+      this.paused = 1;
+      return true;
+    }
+    if (this.downKind) this.back();
+    this.downKind = null;
+    return false;
+  }
   /**
    * police.back_io, at the start of the pass the pause ends in (before foot.update): busted, out of the car
    * where it is, at the police station; wasted, full health and the hospital's bill, at the hospital, or with
@@ -525,12 +597,38 @@ export class World {
    */
   back() {
     const { traffic, player, car } = this;
-    if (this.downKind === 'jail' || (this.downKind === 'wasted' && this.money < 500)) this.hp = 100; // (a new game; the hospital hands them to the police)
+    // (a new game; the hospital hands them to the police)
+    if (this.downKind === 'jail' || (this.downKind === 'wasted' && this.money < 500)) this.hp = 100;
     else if (this.downKind === 'wasted') return this.billed();
     if (!player.on) player.out(traffic, Player.place(traffic), [car.px, car.py], 0);
     this.putAt(BUSTED.STATION, true);
     if (this.downKind === 'jail') this.freshCity();
   }
+  /** police.back_io, wasted with the bill paid: full health, $500 less, at the hospital. */
+  billed() {
+    this.hp = 100;
+    this.money -= 500;
+    this.putAt(HURT.HOSPITAL, true);
+  }
+  /**
+   * police.put_at: the player on foot at pixel (x, y), the window there, the program drawing the screen afresh. It
+   * draws at the end of this pass, and the next goes on colour memory. Put there early in a pass (`early`: from
+   * back, or at start), the window then follows them as ever, from the character it was in: as putWindow has it.
+   */
+  putAt([x, y], early = false) {
+    Object.assign(this.player, { x: x << 8, y: y << 8 });
+    this.cams?.said(); // (MSG_BUSTED, or what wasted says)
+    const { cell, busy } = this.cam;
+    this.cam = new Camera(x - CENTRE_X, y - CENTRE_Y);
+    // The program draws the new screen at the end of this pass, and the next goes on colour memory. Put there
+    // early in a pass (wasted, from foot.update), the window then follows them as ever, from the character it
+    // was in: as putWindow has it.
+    if (early) Object.assign(this.cam, { cell, busy });
+    else this.cam.busy = true;
+  }
+
+  // ---------- a new game ----------
+
   /**
    * police.jail_io, after busted: the new game's city as at the start: no traffic and no one about (they come as
    * ever), nothing dropped, and the pickups placed again in init's order (pickups.place_all), from where the
@@ -572,56 +670,9 @@ export class World {
     player.out(traffic, Player.place(traffic), [car.px, car.py], 0);
     this.putAt(HURT.HOSPITAL, early);
   }
-  /** police.back_io, wasted with the bill paid: full health, $500 less, at the hospital. */
-  billed() {
-    this.hp = 100;
-    this.money -= 500;
-    this.putAt(HURT.HOSPITAL, true);
-  }
-  /** police.calm: busted or wasted, the police go, and the heat, and the count to being boxed in. */
-  calm() {
-    this.boxed = 0;
-    for (const c of this.traffic.cars) if (c.on && c.cop) Object.assign(c, { on: 0, cop: 0 });
-    for (const p of this.people.people) if (p.officer) p.on = 0; // the officers on foot go too
-    Object.assign(this.heat, { level: 0, points: 0 });
-    this.heli.gone();
-  }
-  /** police.put_at: the player on foot at pixel (x, y), the window there, the program drawing the screen afresh. */
-  putAt([x, y], early = false) {
-    Object.assign(this.player, { x: x << 8, y: y << 8 });
-    this.cams?.said(); // (MSG_BUSTED, or what wasted says)
-    const { cell, busy } = this.cam;
-    this.cam = new Camera(x - CENTRE_X, y - CENTRE_Y);
-    // The program draws the new screen at the end of this pass, and the next goes on colour memory. Put there
-    // early in a pass (wasted, from foot.update), the window then follows them as ever, from the character it
-    // was in: as putWindow has it.
-    if (early) Object.assign(this.cam, { cell, busy });
-    else this.cam.busy = true;
-  }
-  /**
-   * police.hits, on foot after the rest of foot.update: a car going faster than HURT.FAST with its body near the
-   * player's middle (HURT.LONG along the axis it faces nearer, HURT.SHORT across) hurts them, its speed / 8 - its
-   * speed / 64, unless one has in the last HURT.WAIT frames; at no health left, wasted.
-   */
-  hits() {
-    if (this.hitWait) return void this.hitWait--;
-    const near = World.near, [x, y] = this.at, t = this.traffic;
-    for (let k = t.n - 1; k >= 0; k--) {
-      const c = t.cars[k];
-      const ns = ((c.face + 2) & 4) !== 0, rx = ns ? HURT.SHORT : HURT.LONG, ry = ns ? HURT.LONG : HURT.SHORT;
-      if (!c.on || c.sp <= HURT.FAST || !near(c.px - x, rx) || !near(c.py - y, ry)) continue;
-      this.hitWait = HURT.WAIT;
-      return this.harm((c.sp >> 3) - (c.sp >> 6));
-    }
-  }
-  /**
-   * police.wasted: the police take the weapons if they are about (as of the last frame's police.watch); the
-   * police and the heat go; full health; the hospital bills $500, at the hospital; no siren. With less than the
-   * bill it goes as busted (police.cant_pay): the weapons taken, the fine by the heat, at the police station.
-   */
-  wasted(shot = false) {
-    this.goDown('wasted', !!(this.money < 500 || this.traffic.around || this.traffic.patrolNear || shot));
-  }
+
+  // ---------- what is seen ----------
+
   /**
    * Every sprite that should be on screen, the one in front first: sprite 0, then sprites 1-7 as shared out. The
    * hazard lights show the frame bank 1 has drawn last.
@@ -636,10 +687,23 @@ export class World {
   zero() {
     const { car, cam, player } = this;
     return player.on
-      ? { x: player.px - cam.x + 31 - 12, y: player.py - cam.y + 55 - 10 - 1, colour: F.COLOUR & 15, multicolour: true, bitmap: player.drawn }
-      : { x: car.px - cam.x + 31 - 12, y: car.py - cam.y + 55 - 10 - 1, colour: car.colour, bitmap: assets.car.subarray(direction16(car.angle) * 64, direction16(car.angle) * 64 + 63) };
+      ? { x: player.px - cam.x + 31 - 12, y: player.py - cam.y + 55 - 10 - 1, colour: F.COLOUR & 15,
+        multicolour: true, bitmap: player.drawn }
+      : { x: car.px - cam.x + 31 - 12, y: car.py - cam.y + 55 - 10 - 1, colour: car.colour,
+        bitmap: assets.car.subarray(direction16(car.angle) * 64, direction16(car.angle) * 64 + 63) };
   }
 }
+
+/** A police car with an officer at the wheel. */
+const isManned = (c) => c.on && !c.wreck && !c.sink && (c.cop || c.patrol);
+/**
+ * police.respond: police car `c`, with an officer at the wheel, sent by a radio call (backup, officer down). One on
+ * patrol answers it: its lights and siren on at once, marked as answering (lit bit 7: heard from twice as far,
+ * Traffic.litSwitch). Then, like one chasing already, it chases (police.join_io).
+ */
+const respond = (c) => Object.assign(c, { lit: c.patrol ? 0x81 : c.lit, cop: 1, patrol: 0, cruise: 255 });
+
+// ---------- holding the program to it ----------
 
 /**
  * A pass in the models and in the program, and check they agree about everything. (On Sleazeburg128, the models'
@@ -662,26 +726,14 @@ export async function pass(vice, L, w, bits, what) {
   if (w.pickups) assert.deepEqual(await readPickups(vice, L), w.pickups.state, `the pickups ${what}`);
   assert.deepEqual(await readHeat(vice, L), w.heat.state, `the heat ${what}`);
   assert.deepEqual(await readLit(vice, L, w.traffic), litState(w.traffic), `the police cars' lights ${what}`);
-  if (L['heli.d'] !== undefined) assert.deepEqual(await readHeli(vice, L, w.heli), w.heli.state, `the helicopter ${what}`);
+  if (L['heli.d'] !== undefined) assert.deepEqual(await readHeli(vice, L, w.heli), w.heli.state,
+    `the helicopter ${what}`);
   if (w.assist) {
     const want = assistState(w);
-    assert.deepEqual(await readAssist(vice, L, w.assist.F, w.traffic.n, !!want.voice), want, `the driver assistance ${what}`);
+    assert.deepEqual(await readAssist(vice, L, w.assist.F, w.traffic.n, !!want.voice), want,
+      `the driver assistance ${what}`);
   }
   if (w.cams) assert.deepEqual(await readCams(vice, L, w.cams.F), w.cams.state, `the cameras ${what}`);
-}
-
-/**
- * The lights' state (police.lit_dir, and lit_want to lit_blink, and whether traffic.show calls lit_shade), as the model keeps it,
- * and each car's switch (police.lit_on; for the places with a car in them).
- */
-const litState = (t) => {
-  const l = t.lit;
-  return { dir: l.dir.map((d) => d & 255), want: l.want & 255, used: l.used, blink: l.blink, hooked: l.hooked, on: t.cars.map((c) => (c.on ? c.lit : 0)) };
-};
-async function readLit(vice, L, t) {
-  const d = await vice.read(L['police.lit_dir'], 3), b = await vice.read(L['police.lit_want'], 3), at = await vice.read(L['traffic.shade_at'] + 1, 2);
-  const on = await vice.read(L['police.lit_on'], t.n);
-  return { dir: [...d], want: b[0], used: b[1], blink: b[2], hooked: at.readUInt16LE(0) === L['police.lit_shade'], on: t.cars.map((c, i) => (c.on ? on[i] : 0)) };
 }
 
 /**
@@ -699,7 +751,8 @@ export async function assertPicture(vice, L, w, what, next = 0) {
   let or = null;
   if (arrow) {
     const now = await vice.read(L.ARROW_FRAME, 63);
-    if (!now.equals(Buffer.from(arrow.bitmap.subarray(0, 63)))) or = sprites.map((s) => (s === arrow ? { ...s, bitmap: now } : s));
+    if (!now.equals(Buffer.from(arrow.bitmap.subarray(0, 63)))) or = sprites.map((s) => (s === arrow
+      ? { ...s, bitmap: now } : s));
   }
   const bad = await pictureMismatches(vice, w.cam.x, w.cam.y, sprites, w.cams?.city(), or);
   assert.deepEqual(bad, [], `the picture ${what}`);
@@ -707,6 +760,100 @@ export async function assertPicture(vice, L, w, what, next = 0) {
 
 /** How many frames have been late so far. */
 export const missed = async (vice, L) => (await vice.read(L['frame.missed'], 2)).readUInt16LE(0);
+
+// ---------- reading the program ----------
+// Each as the program has it, and as the models have it, in the same shape.
+
+const TRAFFIC_FIELDS = ['dir', 'sp', 'cruise', 'face', 'col', 'turn', 'held', 'ghost', 'blocked', 'entered', 'wreck',
+  'sink'];
+/** Read the program's traffic: every car, and the counters and random seed that decide what comes next. */
+export async function readTraffic(vice, L, n) {
+  const n1 = n + 1;
+  const get = (name, length) => vice.read(L[`traffic.${name}`], length);
+  const [on, pf, pl, ph] = await Promise.all([get('on', n), get('pf', 2 * n1), get('pl', 2 * n1), get('ph', 2 * n1)]);
+  const fields = {};
+  for (const f of [...TRAFFIC_FIELDS, 'tal', 'tah']) fields[f] = await get(f, n);
+  const cars = [];
+  for (let i = 0; i < n; i++) {
+    if (!on[i]) {
+      cars.push({ on: 0 });
+      continue;
+    }
+    const car = { on: 1, x: (ph[i] << 16) | (pl[i] << 8) | pf[i],
+      y: (ph[n1 + i] << 16) | (pl[n1 + i] << 8) | pf[n1 + i] };
+    for (const f of TRAFFIC_FIELDS) car[f] = fields[f][i];
+    car.ta = car.turn === 0xff ? null : fields.tal[i] | (fields.tah[i] << 8);
+    cars.push(car);
+  }
+  const seed = await get('seed', 2);
+  const [tick, rot, wait, turns, mine] = await Promise.all([get('tick', 1), get('rot', 1), get('spawn_wait', 1),
+    get('turns', 1), get('mine', 1)]);
+  const cop = await vice.read(L['police.cop'], n), [chaseWait] = await vice.read(L['police.chase_wait'], 1),
+    [around] = await vice.read(L['police.around'], 1);
+  const [wail] = await vice.read(L['police.wail'], 1), [tone] = await vice.read(L['police.tone'], 1),
+    [stolen] = await vice.read(L['police.stolen'], 1);
+  const patrol = await vice.read(L['police.patrol'], n), [patrolNear] = await vice.read(L['police.patrol_near'], 1);
+  const [mineOn] = await vice.read(L['police.mine_on'], 1);
+  cars.forEach((c, i) => c.on && Object.assign(c, { cop: cop[i], patrol: patrol[i] }));
+  return { cars, seed: [seed[0], seed[1]], tick: tick[0], turns: turns[0], rot: rot[0], spawnWait: wait[0],
+    mine: mine[0], chaseWait, around, wail, tone, stolen, patrolNear, mineOn };
+}
+
+/** The same, from the model. */
+export function modelTraffic(t) {
+  const cars = t.cars.map((c) => {
+    if (!c.on) return { on: 0 };
+    const car = { on: 1, x: c.x, y: c.y };
+    for (const f of TRAFFIC_FIELDS) car[f] = c[f];
+    car.ta = c.turn === 0xff ? null : c.ta;
+    car.cop = c.cop;
+    car.patrol = c.patrol;
+    return car;
+  });
+  return { cars, seed: [t.rnd.lo, t.rnd.hi], tick: t.tick, turns: t.turns, rot: t.rot, spawnWait: t.spawnWait,
+    mine: t.mine, chaseWait: t.chaseWait, around: t.around, wail: t.wail, tone: t.tone, stolen: t.stolen,
+      patrolNear: t.patrolNear, mineOn: t.mineOn };
+}
+
+const signed = (lo, hi) => ((hi << 8) | lo) << 16 >> 16;
+/**
+ * The player's car in the program: where it is, how it moves, the way it faces, its colour, its spin, and
+ * whether it owes the last frame's steering and tyres (car.owed).
+ */
+async function readCar(vice, L) {
+  inARow(L, 'car.pos_x', 'car.colour', 13, 'readCar expects pos, vel, angle, inside and colour');
+  inARow(L, 'car.spin', 'car.spin_way', 1, 'readCar expects spin and spin_way');
+  const b = await vice.read(L['car.pos_x'], 14), spin = await vice.read(L['car.spin'], 2);
+  return {
+    x: b[0] | (b[1] << 8) | (b[2] << 16), y: b[3] | (b[4] << 8) | (b[5] << 16),
+    vx: signed(b[6], b[7]), vy: signed(b[8], b[9]), angle: b[10] | (b[11] << 8), colour: b[13],
+    wet: (await vice.read(L['water.wet'], 1))[0],
+    spin: spin[0], spinWay: spin[1] & 0x80, // (only its top bit is the way)
+    owed: (await vice.read(L['car.owed'], 1))[0],
+  };
+}
+const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, colour: c.colour, wet: c.wet,
+  spin: c.spin, spinWay: c.spinWay, owed: c.owed });
+
+/**
+ * The lights' state (police.lit_dir, and lit_want to lit_blink, and whether traffic.show calls lit_shade), as the
+ * model keeps it, and each car's switch (police.lit_on; for the places with a car in them).
+ */
+const litState = (t) => {
+  const l = t.lit;
+  return { dir: l.dir.map((d) => d & 255), want: l.want & 255, used: l.used, blink: l.blink, hooked: l.hooked,
+    on: t.cars.map((c) => (c.on ? c.lit : 0)) };
+};
+async function readLit(vice, L, t) {
+  const d = await vice.read(L['police.lit_dir'], 3), b = await vice.read(L['police.lit_want'], 3),
+    at = await vice.read(L['traffic.shade_at'] + 1, 2);
+  const on = await vice.read(L['police.lit_on'], t.n);
+  return { dir: [...d], want: b[0], used: b[1], blink: b[2], hooked: at.readUInt16LE(0) === L['police.lit_shade'],
+    on: t.cars.map((c, i) => (c.on ? on[i] : 0)) };
+}
+
+// ---------- putting things somewhere ----------
+// In the program and in the model alike.
 
 /** Put the window where it would settle for a player at pixel (x, y), in the program and the model. */
 async function putWindow(vice, L, w, x, y) {
@@ -740,15 +887,18 @@ export async function putOnFoot(vice, L, w, x, y, face = 0) {
  * pixels, driving at its cruising speed, with the rest as new. `wreck: 1` and cruise 0 make it a car with no
  * driver, as the player leaves one (and a police car that shows no lights; `wreck: 2`, one its officer got out of).
  */
-export async function putTrafficCar(vice, L, w, i, { x, y, dir, cruise, col = 5, face = dir * 4, wreck = 0, sink = 0 }) {
+export async function putTrafficCar(vice, L, w, i, { x, y, dir, cruise, col = 5, face = dir * 4, wreck = 0,
+  sink = 0 }) {
   const n1 = w.traffic.n + 1;
   const car = new TrafficCar({ x: x << 8, y: y << 8, dir, sp: cruise, cruise, face, col, wreck, sink });
   w.traffic.cars[i] = car;
   const write = (name, at, bytes) => vice.write(L[`traffic.${name}`] + at, bytes);
   await write('on', i, [1]);
-  for (const [name, at, value] of [['pf', i, 0], ['pf', n1 + i, 0], ['pl', i, x & 255], ['ph', i, x >> 8], ['pl', n1 + i, y & 255], ['ph', n1 + i, y >> 8]])
+  for (const [name, at, value] of [['pf', i, 0], ['pf', n1 + i, 0], ['pl', i, x & 255], ['ph', i, x >> 8],
+    ['pl', n1 + i, y & 255], ['ph', n1 + i, y >> 8]])
     await write(name, at, [value]);
-  for (const [name, value] of Object.entries({ dir, sp: cruise, cruise, face, col, turn: 0xff, held: 0, ghost: 0, blocked: 0, entered: 0, wreck, sink }))
+  for (const [name, value] of Object.entries({ dir, sp: cruise, cruise, face, col, turn: 0xff, held: 0, ghost: 0,
+    blocked: 0, entered: 0, wreck, sink }))
     await write(name, i, [value]);
   await write('dlo', i, [(cruise * 2) & 255]);
   await write('dhi', i, [(cruise * 2) >> 8]);

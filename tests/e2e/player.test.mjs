@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the music player (src/player.asm) against its model (tools/tune.mjs's Player): a program
-// that plays the title page's tune with the SID's registers in RAM, so that what it writes can be read back,
-// and keeps, frame by frame, those registers and the player's variables. Every frame of the tune, through to
-// its start again and once round its loop, must be the model's.
+// End-to-end tests of the music player (src/player.asm) against its model (tools/tune.mjs's Player).
+//
+// The program here is not the game but one made for the test. It plays the title page's tune with the SID's
+// registers in RAM, so that what the player writes can be read back, and keeps, frame by frame, those registers and
+// the player's variables. Every frame of the tune, through to its start again and once round its loop, must be the
+// model's. The car radio's player is another: radio.test.mjs.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,6 +13,8 @@ import { join } from 'node:path';
 import { ROOT } from './vice.mjs';
 import { OUT, assemble, withProgram } from './game.mjs';
 import { Player, VOICES, compile, parseTune } from '../../tools/tune.mjs';
+
+// ---------- the program that plays it ----------
 
 const BATCH = 128; // frames the program keeps before the test reads them
 const BUFFER = 0x4000;
@@ -67,10 +72,13 @@ music           .block
                 .include "song-sunset.inc"
                 .bend
 `);
+
 const program = assemble('player/plays', { source: SOURCE });
 const L = program.labels;
 const VARS = L['music.vars'], SNAP = 25 + L['music.vars_end'] - VARS;
 const compiled = compile(parseTune(readFileSync(join(ROOT, 'music/sunset.txt'), 'utf8')));
+
+// ---------- the program and the model, compared ----------
 
 /** The model's state, as the program keeps it, but for the player's scratch bytes. */
 function modelState(p) {
@@ -80,6 +88,7 @@ function modelState(p) {
   state.pw = p.pw.slice();
   return state;
 }
+
 /** The program's, from a frame it kept. */
 function kept(bytes) {
   const at = (name, n = 1) => [...bytes.subarray(25 + L[`music.${name}`] - VARS, 25 + L[`music.${name}`] - VARS + n)];

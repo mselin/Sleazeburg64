@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the jobs (src/jobs.asm), so far the deliveries, SKATE OR DIE and EXECUTIVE TRANSPORT: the real program in VICE, held frame by
-// frame to the model (pickups-model.mjs, whose slots after the pickups are the J's and the X), with what the
-// panel's second row says, what the message says, and the money.
+// End-to-end tests of the jobs (src/jobs.asm): the deliveries, SKATE OR DIE and EXECUTIVE TRANSPORT.
+//
+// The real program runs in VICE, held frame by frame to the model (pickups-model.mjs, whose slots after the pickups
+// are the J's and the X), with what the panel's second row says, what the message says, and the money.
+//
+// The deliveries come first, with what every job has: a J starts it, the panel's second row counts it down, it is
+// paid or botched, and the J's come back. SKATE OR DIE has no X but skaters to
+// kill, and EXECUTIVE TRANSPORT a limo to steal first.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
@@ -10,6 +16,8 @@ import { World, assertPicture, pass, putCar, putOnFoot } from './play.mjs';
 import { K } from './pickups-model.mjs';
 import { P, putPerson } from './people-model.mjs';
 import { putHeat } from './heat-model.mjs';
+
+// ---------- the set-up ----------
 
 const game = assemble('jobs', { defs: { SPAWN: 0, HONK: 0 } });
 const L = game.labels;
@@ -26,9 +34,12 @@ const run = (body) =>
     }
     await body(vice, w);
   });
+
 async function hold(vice, w, bits, frames, what) {
   for (let i = 1; i <= frames; i++) await pass(vice, L, w, bits, `${what}, frame ${i}`);
 }
+
+// The money, the panel's second row, and the whole of the message, which the panel may be scrolling.
 const bcd = (b) => (b >> 4) * 10 + (b & 15);
 const money = async (vice) => {
   const m = await vice.read(L['status.money'], 3);
@@ -36,7 +47,10 @@ const money = async (vice) => {
 };
 const row2 = async (vice) => (await readPanel(vice))[1];
 const message = async (vice) => screenText(await vice.read(L.msg_buf, 64));
+
+/** The middle of slot i's tile, in pixels. */
 const middle = (i, w) => [w.pickups.items[i].col * 16 + 8, w.pickups.items[i].row * 16 + 8];
+
 /** The player put on foot on slot i's marker, until the model has it reached (a few frames). */
 async function reach(vice, w, i, what) {
   const kind = w.pickups.items[i].kind, [x, y] = middle(i, w);
@@ -44,13 +58,17 @@ async function reach(vice, w, i, what) {
   for (let n = 1; n <= 6 && w.pickups.items[i].kind === kind; n++) await pass(vice, L, w, 0, `${what}, ${n} frames`);
   assert.notEqual(w.pickups.items[i].kind, kind, `${what}: reached`);
 }
+
 /** Start the job at the first J (whichever job is next). */
 const startJob = (vice, w, what = 'at a J') => reach(vice, w, K.J_FIRST, what);
+
 /** Job n next, in the program and the model. */
 async function putNext(vice, w, n) {
   await vice.write(K.JOB_VARS + 64, [n]);
   w.pickups.job.next = n;
 }
+
+// ---------- deliveries ----------
 
 test('at the start: five J\'s where the browser game has them, no X, the panel says there is no job, the arrow points to the nearest J', () =>
   run(async (vice, w) => {
@@ -159,6 +177,8 @@ test('with heat, at the wheel, the arrow points to the paint shop as ever, with 
     assert.ok(a && a.sign && a.colour === K.CYAN, 'to the shop');
   }));
 
+// ---------- SKATE OR DIE ----------
+
 test('SKATE OR DIE: no X and no arrow, half the passers-by who come are skaters, each skater the player kills counts on row 2, and the third pays $2000', () =>
   run(async (vice, w) => {
     await putNext(vice, w, 1);
@@ -203,12 +223,15 @@ test('SKATE OR DIE: no X and no arrow, half the passers-by who come are skaters,
     assert.equal(await row2(vice), 'NO JOB. FOLLOW THE ARROW TO A "J".');
   }));
 
+// ---------- EXECUTIVE TRANSPORT ----------
+
 /** EXECUTIVE TRANSPORT started at the first J: the limo, where it is in the traffic's tables. */
 async function startLimo(vice, w) {
   await putNext(vice, w, 2);
   await startJob(vice, w);
   return w.pickups.job.limo;
 }
+
 /** Into car `slot`: on foot beside it, then fire with the stick centred. */
 async function getIn(vice, w, slot) {
   const c = w.traffic.cars[slot];

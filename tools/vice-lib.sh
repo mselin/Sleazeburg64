@@ -1,6 +1,10 @@
 # shellcheck shell=bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Shared by the emulator tests: running a program in VICE without a display. Source this, do not run it.
+# Shared by the emulator tests written in shell (tools/emulator-test.sh, tools/music-test.sh): running a program in
+# VICE without a display. Source this from the repository's root, do not run it.
+#
+# Sourcing it fetches and checks the ROMs, and gives KERNAL, BASIC and CHARGEN, their files, and vice_shot, which
+# runs a program and saves its screen.
 #
 # VICE packages do not include the Commodore ROMs, which are copyrighted. The tests fetch them at test time
 # into .cache/ (which git ignores) from the VICE project's own repository (github.com/VICE-Team/svn-mirror),

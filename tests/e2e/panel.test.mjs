@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the status panel (src/status.asm): what each row says and in what colours, how long a
-// message stays and how a long one scrolls, the bars, and what changing the money, heat, health and ammo
-// shows; with the rest of the game held to the models frame by frame (play.mjs) and no frame late.
+// End-to-end tests of the status panel (src/status.asm), the three rows under the city.
+//
+// What each row says and in what colours, how long a message stays and how a long one scrolls, the bars, and what
+// changing the money, heat, health and ammo shows. The rest of the game is held to the models frame by frame
+// (play.mjs), and no frame may be late: drawing the panel has to fit in with everything else, which the last test
+// tries flat out in traffic. The second row with a job on it is jobs.test.mjs's.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
@@ -9,20 +13,26 @@ import { COLOUR_RAM, PANEL_SCREEN, ROWS, assemble, readPanel, withProgram } from
 import { World, assertPicture, missed, pass, putCar } from './play.mjs';
 import { putHeat } from './heat-model.mjs';
 
+// ---------- the set-up ----------
 // No traffic of its own and no Big Honk, except where a test says.
 const game = assemble('panel', { defs: { SPAWN: 0, HONK: 0 } });
 const L = game.labels;
 const full = assemble('panel-full');
+
 const WHITE = 1, RED = 2, CYAN = 3, GREEN = 5, YELLOW = 7, LIGHT_RED = 10, DARK_GREY = 11, GREY = 12;
 const LIGHT_GREEN = 13, LIGHT_BLUE = 14, LIGHT_GREY = 15;
 const BAR = 255, BAR_PART = (n) => 247 + n; // a whole character of bar, and one with its left n columns
+
+// What the rows say.
 const MESSAGE = {
   CAR: 'FIRE: HANDBRAKE. STANDING STILL: GET OUT',
   FOOT: 'STAND BY A CAR AND PRESS FIRE TO GET IN',
   SUNK: 'THE CAR IS GONE. SWIM FOR IT. THE WARRANTY DOES NOT COVER THIS.',
 };
+
 /** How many passes a message is up: 50 frames a second, at least 4 seconds or 0.14 s a character + 1.5. */
 const frames = (text) => Math.max(200, text.length * 7 + 75);
+
 const NO_JOB = 'NO JOB. FOLLOW THE ARROW TO A "J".';
 const RADIO = 'RADIO SID FM: NEON MILE';
 const fund = (money) => `ELECTION FUND: $${money} / $25000`;
@@ -52,6 +62,8 @@ async function set(vice, w, values, what) {
   await vice.write(L['status.changed'], [1]);
   await pass(vice, L, w, 0, what);
 }
+
+// ---------- the rows and their messages ----------
 
 test('at the start: no money, no heat, full health, the car, no ammo yet (fists); no job; and what fire does', () =>
   run(async (vice, w) => {

@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the car: the real program in VICE, driven through the joystick port, held frame by
-// frame to the model in car-model.mjs, and its picture compared pixel by pixel, sprite included.
+// End-to-end tests of the player's car (src/car.asm).
+//
+// The real program runs in VICE, driven through the joystick port, held frame by frame to the model in car-model.mjs
+// (its position, speed, angle and the steering it owes), and its picture is compared pixel by pixel, sprite included.
+//
+// First the tables the car is worked out with, and where it starts; then driving, with walls, the edge of the city
+// and top speed; and last the design's rules for its handling. Traffic is not here: traffic.test.mjs has it, and
+// Big Honk, the car with them included. Nor is the canal: water.test.mjs.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
@@ -13,8 +20,8 @@ import {
   pictureMismatches, screenMismatches, withProgram,
 } from './game.mjs';
 
-// No traffic, no Big Honk and no pickups: these tests are about the car (traffic.test.mjs has the traffic and him, the car
-// with them included).
+// ---------- the set-up ----------
+// No traffic, no Big Honk and no pickups: these tests are about the car.
 const game = assemble('car', { defs: { SPAWN: 0, HONK: 0, ITEMS: 0 } });
 const L = game.labels;
 const START = [9 * 16, 8 * 16]; // the window's top left corner; the car is in its middle
@@ -26,6 +33,7 @@ const run = (body) =>
     return body(vice);
   });
 
+/** The car, as the program has it and as the model does. */
 const signed = (lo, hi) => ((hi << 8) | lo) << 16 >> 16;
 async function readCar(vice) {
   const b = await vice.read(L['car.pos_x'], 12);
@@ -99,6 +107,8 @@ async function putCar(vice, m, x, y, angle = 0) {
   m.cam.busy = !!(await busy());
 }
 
+// ---------- its tables, and where it starts ----------
+
 test('the sine table, the car\'s axis, the steering limit and the multiplication tables are the ones the model uses', () =>
   run(async (vice) => {
     // The program keeps the low bytes of the first half turn (0-128); car.sine makes the rest, negative, from
@@ -127,6 +137,8 @@ test('the car starts in the middle of the window, standing still and facing east
     await vice.runTo(L.ready);
     await assertPicture(vice, m, 'at the start');
   }));
+
+// ---------- driving ----------
 
 for (const [name, script] of [
   ['accelerating east, coasting and braking to a stop', [[JOY.UP, 70], [0, 30], [JOY.DOWN, 40]]],
@@ -239,7 +251,8 @@ test('at the south edge of the city the window stops following, the car stops 11
     assert.equal(m.car.x >> 8, MAP_PIXELS - 11, 'and of the east edge');
   }));
 
-// ---------- the handling's newer rules (the design's "Handling") ----------
+// ---------- the rules of its handling ----------
+// The design's "Handling": what the tyres hold, settling onto a street's line, and grass.
 
 test('flat out, steering is held to what the tyres hold: a wider line; the handbrake lets the back go', () =>
   run(async (vice) => {

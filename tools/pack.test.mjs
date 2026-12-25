@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// Tests of tools/pack.mjs: that what it packs unpacks to the same bytes, and that the stream is the one its opening
+// describes, byte for byte. The 6502's unpacker is held to the same in tests/e2e/pack.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pack, unpack } from './pack.mjs';
