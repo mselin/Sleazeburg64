@@ -550,7 +550,7 @@ out_here        lda #0
                 sta traffic.on,x
                 sta traffic.wreck,x
                 sta on
-                stx traffic.mine
+                jsr jobs.left           ; (traffic.mine X; and the limo: jobs.asm)
                 jsr police.left_car     ; (a police car: empty, and its switch)
 ; The panel's message says what fire does now, or that the car is gone; and it shows the car's bar or not.
 hint            ldx #status.MSG_CAR
@@ -657,7 +657,8 @@ beyond_x
 ; Car X of the traffic's tables becomes the player's: heat 4, if it is taken from its driver (one driving: a car
 ; left standing has none), and 16 for a police car's, with the heat up to 2 if it was below; a police car,
 ; driven, is a stolen one (police.cruiser, police.take_cop).
-take_io         lda traffic.cruise,x
+take_io         jsr jobs.taking         ; (the limo: jobs.asm)
+                lda traffic.cruise,x
                 beq taken
                 txa
                 pha
@@ -729,10 +730,11 @@ taken           txa
                 sta traffic.mine
 +
 .if C128 != 0
-                jmp radio.got           ; (hint, and the car's driver assistance: dial.asm)
+                jsr radio.got           ; (hint, and the car's driver assistance: dial.asm)
 .else
-                jmp hint
+                jsr hint
 .endif
+                jmp jobs.said_got       ; (and NICE LIMO, if it is the limo: jobs.asm)
                 .send
                 .section tile_room4     ; (where there is room: main.asm)
 ; out_here: car X left standing. A = 0 after.

@@ -322,9 +322,12 @@ up_next         inx
 .endif
                 rts
 
-; Car X goes if it is more than FAR_X or FAR_Y from the player, unless it is the car the player left last.
+; Car X goes if it is more than FAR_X or FAR_Y from the player, unless it is the car the player left last or the
+; job's limo.
 ; Keeps X. On each axis, the difference + FAR as 16 bits, its low byte in Y, then compared with 2 * FAR + 1.
 far_away        cpx mine
+                beq kept
+                cpx jobs.limo           ; (and the job's limo: jobs.asm)
                 beq kept
                 sec
                 lda pl,x
@@ -889,33 +892,7 @@ off_screen      ldy #SLOTS              ; and no car near: on each axis the diff
                 rts                     ; too near
 near_next       dey
                 bpl -
-                ldx slot                ; a new car
-                lda #1
-                sta on,x
-                lda sdir
-                sta dir,x
-                asl
-                asl
-                sta face,x
-                lda #$ff
-                sta turn,x
-                lda #0
-                sta held,x
-                sta ghost,x
-                sta blocked,x
-                sta wreck,x
-                sta pf,x
-                sta pf + N1,x
-                sta sink,x
-                sta entered,x
-                lda nx
-                sta pl,x
-                lda nx + 1
-                sta ph,x
-                lda ny
-                sta pl + N1,x
-                lda ny + 1
-                sta ph + N1,x
+                jsr place_new           ; a new car
                 lda r1
                 lsr
                 lsr
@@ -942,6 +919,36 @@ near_next       dey
                 sta spawn_wait
                 rts
 .endif
+; A new car in place slot, at nx, ny, going sdir (try_spawn; and the job's limo, jobs.limo_put), but for its
+; colour and speed. X = slot after.
+place_new       ldx slot
+                lda #1
+                sta on,x
+                lda sdir
+                sta dir,x
+                asl
+                asl
+                sta face,x
+                lda #$ff
+                sta turn,x
+                lda #0
+                sta held,x
+                sta ghost,x
+                sta blocked,x
+                sta wreck,x
+                sta pf,x
+                sta pf + N1,x
+                sta sink,x
+                sta entered,x
+                lda nx
+                sta pl,x
+                lda nx + 1
+                sta ph,x
+                lda ny
+                sta pl + N1,x
+                lda ny + 1
+                sta ph + N1,x
+                rts
 
 ; ---------- the player's car running into traffic ----------
 ;

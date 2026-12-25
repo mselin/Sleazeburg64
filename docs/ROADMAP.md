@@ -468,7 +468,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     job (the same one after a failure). With no job the arrow points to the nearest J, white; with one, to the X,
     flashing white and yellow; with heat, at the wheel, to the paint shop as before, cyan with its S. The two
     jobs so far: PIZZA? SURE. (1:10, $1500) and CONSULTING FEE (1:00, $2500).
-    Where the C64 differs: only the two deliveries, taking turns, so a lap is once round the two; the X's
+    Where the C64 differs: the jobs take turns (the four so far, below), so a lap is once round them; the X's
     distance is big + small / 2 in tiles (41 to 81, within about 6 %), and it is never put in sight of the paint
     shop, as the P, J and X share one sprite frame whose letter is written in when another is wanted; city hall
     if no tile is found in 255 tries; the markers are at a tile's middle (a J 8 pixels east of the browser's);
@@ -485,6 +485,20 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     Where the C64 differs: the count is on the panel's row 2, after the title (`SKATE OR DIE   0/3`, then 1/3
     and 2/3), not in yellow above where each fell; a rider killed with no rider job running shows nothing (the
     browser game's `+$0 (PUBLIC SERVICE)` is still to come).
+  - **EXECUTIVE TRANSPORT, the limo** (#9, `src/jobs.asm`): the design's job 3, the first steal job, after SKATE
+    OR DIE, so the order is PIZZA? SURE., SKATE OR DIE, EXECUTIVE TRANSPORT, CONSULTING FEE, and a lap is once
+    round the four. 2:40, $4000 ($2000 more each lap); its words "BORROW THE MAYOR'S LIMO. BRING IT TO THE CHOP
+    SHOP." When it starts, the limo is parked facing east on a pavement or plaza tile 500 to 1100 pixels away,
+    with no driver; the traffic never clears it away, and on Sleazeburg128 it never has the cursed driver
+    assistance. A ! flashes over it and the arrow points to it. Getting in is a crime of 10 and says "NICE LIMO.
+    NOW THE CHOP SHOP, BEFORE HE NOTICES."; the X then marks the chop shop (1264, 1192). Reaching it at the wheel
+    of the limo, the player steps out beside it, the limo is gone, and the job is done; on foot, or in another
+    car, the X is nothing. Getting out on the way does not fail the job: the limo stays where it was left. Sunk
+    in the water, it is JOB BOTCHED, "THE LIMO IS NOW A SUBMARINE."
+    Where the C64 differs: the limo is a car like any other, white, as the C64 has one picture for every car;
+    its ! is a marker a tile north of it, flashing yellow and black; the X is reached within 11 pixels, as any
+    marker, not 18; and with no car damage yet it cannot blow up, so THE LIMO IS NOW ABSTRACT ART is still to
+    come.
 - Pickups, money, getting arrested, the hospital. Pickups include the knife (a **K**, also dropped now and then
   by someone the player kills), and ammo stops at 99 so the panel always shows two digits.
   - **Pickups on the C64** (started, `src/pickups.asm`): twelve at once rather than the design's 34, the

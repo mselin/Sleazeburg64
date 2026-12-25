@@ -715,8 +715,11 @@ MSG_JOB_1       = 25                    ; ... the second's ...
 MSG_DONE        = 26                    ; ... one done (its pay written in: jobs.DONE_AT) ...
 MSG_BOTCHED     = 27                    ; ... and one out of time
 MSG_JOB_2       = 28                    ; SKATE OR DIE's words ...
-MSG_JOB_3       = 29                    ; ... and on Sleazeburg128's modern, SCOOTER SEASON's (title-page.asm)
-MESSAGES        = ("fire: handbrake. standing still: get out", "stand by a car and press fire to get in", "the car is gone. swim for it. the warranty does not cover this.", "a stern letter is being drafted", "police dispatched. eventually.", "shoot first, paperwork never", "overtime has been approved", "the homeowners association has been notified", 'busted. your weapons are now evidence', "the cops know that cruiser. they do not know you.", "st. invoice hospital: ambulance ride (out of network)", "ambulance ride billed. the police kept your weapons", "officer: that is a sidewalk, not a shortcut.", "police: sidewalks are for pedestrians and parking tickets.", "the cops saw that. the pavement is not a lane.", "driving on the sidewalk. in front of the police. bold.", "paint & pray: new colour, same sins. -$200", "paint & pray: no cash, no absolution.", "radio: officer down. all units, all of them.", "siren on. traffic laws are now more of a suggestion.", "siren off. back to being a regular criminal.", "radio: foot pursuit. requesting backup.", "police helicopter overhead. smile, you are on the evening news.", "you wake up outside st. invoice hospital", 'deliver the "pizza". do not open the "pizza".', "bring the envelope to the drop. no, the other envelope.", "job done. +$0000 (undeclared)", "job botched. time is money and you have neither.", "flatten 3 skater dudes. the pavement thanks you.") .. (C128 != 0 ? ("flatten 3 e-scooter bros. the pavement thanks you.",) : ())
+MSG_JOB_4       = 29                    ; EXECUTIVE TRANSPORT's words ...
+MSG_LIMO        = 30                    ; ... the limo got into ...
+MSG_SUBMARINE   = 31                    ; ... and sunk
+MSG_JOB_3       = 32                    ; on Sleazeburg128's modern, SCOOTER SEASON's words (title-page.asm)
+MESSAGES        = ("fire: handbrake. standing still: get out", "stand by a car and press fire to get in", "the car is gone. swim for it. the warranty does not cover this.", "a stern letter is being drafted", "police dispatched. eventually.", "shoot first, paperwork never", "overtime has been approved", "the homeowners association has been notified", 'busted. your weapons are now evidence', "the cops know that cruiser. they do not know you.", "st. invoice hospital: ambulance ride (out of network)", "ambulance ride billed. the police kept your weapons", "officer: that is a sidewalk, not a shortcut.", "police: sidewalks are for pedestrians and parking tickets.", "the cops saw that. the pavement is not a lane.", "driving on the sidewalk. in front of the police. bold.", "paint & pray: new colour, same sins. -$200", "paint & pray: no cash, no absolution.", "radio: officer down. all units, all of them.", "siren on. traffic laws are now more of a suggestion.", "siren off. back to being a regular criminal.", "radio: foot pursuit. requesting backup.", "police helicopter overhead. smile, you are on the evening news.", "you wake up outside st. invoice hospital", 'deliver the "pizza". do not open the "pizza".', "bring the envelope to the drop. no, the other envelope.", "job done. +$0000 (undeclared)", "job botched. time is money and you have neither.", "flatten 3 skater dudes. the pavement thanks you.", "borrow the mayor's limo. bring it to the chop shop.", "nice limo. now the chop shop, before he notices.", "job botched. the limo is now a submarine.") .. (C128 != 0 ? ("flatten 3 e-scooter bros. the pavement thanks you.",) : ())
                 .send                   ; (the messages: in the room the tables by tile leave, main.asm)
 ; Each message packed six bits a character (its screen code, 0-63), four in three bytes (said unpacks them).
 pk6             .function m, i
@@ -766,12 +769,17 @@ m24             #packed MESSAGES[24]
 m25             #packed MESSAGES[25]
 m26             #packed MESSAGES[26]
 m27             #packed MESSAGES[27]
-.if C128 != 0
 m29             #packed MESSAGES[29]
+.if C128 != 0
+m32             #packed MESSAGES[32]
 .endif
                 .send
+                .section say_more       ; (more of the jobs', where there is room: waiting.asm)
+m30             #packed MESSAGES[30]
+m31             #packed MESSAGES[31]
+                .send
                 .section status
-MSG_AT          = (m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28) .. (C128 != 0 ? (m29,) : ()) .. (police.reasons,)
+MSG_AT          = (m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31) .. (C128 != 0 ? (m32,) : ()) .. (police.reasons,)
 MSG_LINES       = len(MESSAGES)         ; (and after the messages: the banner's lines, which police.make_banner
                                         ; unpacks with aim and unpack, a line at a time)
 msg_lo          .byte <MSG_AT

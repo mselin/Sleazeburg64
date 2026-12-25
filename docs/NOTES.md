@@ -293,9 +293,9 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     low_code 62, io_code 16, the texts 24, MORE_CODE 113, io_more 62, extra_late 103, HIGH_CODE 65, TOP 1 after
     `car_extra` and 141 in `top_low` below the MMU (`top_gap` to `$ff00`), what waits 352. What a later change
     has to know:
-    - The title page's code waits in whole pages under the loader (`TITLE_HOME = $be00 - TITLE_PAGES * 256`:
-      5 pages on the C64, 7 on Sleazeburg128), no longer from the end of what is unpacked, which moved it down a
-      page when the program shrank while the packed title's end hardly moved. `tools/build-game.sh` compares the
+    - The title page's code waits right under the loader (`TITLE_HOME = $be00 - TITLE_ROOM`, its size rounded
+      up: since the limo job, by the byte, not in whole pages), no longer from the end of what is unpacked, which
+      moved it down a page when the program shrank while the packed title's end hardly moved. `tools/build-game.sh` compares the
       two passes' labels by value, as 64tass writes the number in decimal and the address in hex.
     - The messages' times are worked out in `said` (7 × length + 76 frames; a `.cerror` holds every message to
       `frames_of` and to 18-63 characters). `status.aim` and `status.unpack` are `said`'s unpacker, also used
@@ -340,6 +340,28 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     (`io_code`: only `pickups.take_io` calls it), so that the packed file shrank; `m28` is with the texts. Room
     left (C64): low_code 18, io_code 3, io_more 74, the texts 19, MORE_CODE 31, extra_late 43, TOP 73; on
     Sleazeburg128 low_code 0, io_code 8, the texts 17, TOP 1, and the packed area 8 bytes under `TITLE_HOME`.
+  - EXECUTIVE TRANSPORT (22 December 2026, #9), after the second size pass. A steal job is one whose `j_steal`
+    is 1; `pick` takes its distances from `j_near` and `j_far` (written into its own `cmp #` operands), and
+    `placed` then parks the limo (`limo_put`, `park_it`) and puts its ! (kind 7, `KIND_LIMO`, the marker's
+    fourth glyph) a tile north of it, in the X's slot. The limo's setup shares `traffic.place_new` with
+    `try_spawn` (moved out of `.if SPAWN`, so test builds with no traffic have it too); `foot.park` zeroes its
+    speed. Its variables are the pickups' sprite frames' 64th bytes (`PICKUP_FRAMES + k * 64 + 63`): `limo`
+    (its place, or $ff), `steal`, `in_limo`, `end_as` and `got`. `traffic.far_away` keeps `jobs.limo` as it
+    keeps `mine`. The hooks: `foot.take_io` calls `jobs.taking` first (the crime with `status.heat_a`, as I/O is
+    out there; the X moved to the chop shop) and `jobs.said_got` after the hint, so NICE LIMO is said over it;
+    `foot.out_here` calls `jobs.left`, which keeps the limo and, if it flooded (`foot.sinking`), ends the job.
+    The X reached at the wheel and the limo sunk both end the job in the next `tick` (`soon`, `end_as`), not in
+    the pickups' or water's code: `chop` calls `foot.leave`, which must run with the I/O area in, and
+    `pickups.take_io` runs with it out. `chop` reaches `done` through a gate of its own (`paid`): `done` pays
+    with `pickups.pay`, which is under the I/O area. Where it went: `taking` and `pick`'s additions in
+    `top_low`, `limo_put` and `apart`'s old room in `HIGH_CODE` (`apart` moved to `extra_late`: the autopilot
+    build has no room for it in `low_code`), `park_it` and
+    `paid` in `extra_late`, `chop` in `MORE_CODE`, `left` in `low_more`, `said_got` in `io_late`; `m29` in
+    `io_more`, `m30` and `m31` with `say_more`. Room left (C64): low_code 14 (4 in the autopilot build), io_code 10, the texts
+    10, MORE_CODE 7, io_more 61, extra_late 16, HIGH_CODE 6, TOP 11, low_more 0, what waits 203; on Sleazeburg128
+    low_code 13, io_code 15, the texts 8, MORE_CODE 7, io_more 23, extra_late 17, HIGH_CODE 5, TOP 1 (+8 below
+    the MMU), low_more 0, the packed area 73 under `TITLE_HOME`, what waits 177. The next jobs need another size
+    pass, or Sleazeburg128's texts in bank 1.
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area
     through a gate (`status.heat_io`, in `io_late`; code already under the I/O area calls `status.heat_a`
