@@ -287,24 +287,27 @@ function patternBytes(tune, name) {
   if (!pattern) throw new Error(`no pattern ${name}`);
   const bytes = [], instruments = [...tune.instruments.keys()];
   let steps = null, instrument = null;
-  for (const e of events(pattern)) {
-    if (e.note !== REST && e.steps > 64) throw new Error(`pattern ${name}: a note longer than 64 steps`);
-    for (let left = e.steps; left > 0; left -= steps) { // (a longer rest is several)
-      const now = Math.min(left, 64);
-      if (now !== steps) bytes.push(0x80 | (now - 1));
-      steps = now;
-      if (e.note !== REST && e.instrument !== instrument) {
-        instrument = e.instrument;
-        const k = instruments.indexOf(instrument);
-        if (k < 0) throw new Error(`pattern ${name}: no instrument ${instrument}`);
-        bytes.push(0xc0 | k);
-      }
-      bytes.push(e.note);
+  for (const e of events(pattern).flatMap(inLengths)) {
+    if (e.steps > 64) throw new Error(`pattern ${name}: a note longer than 64 steps`);
+    if (e.steps !== steps) bytes.push(0x80 | (e.steps - 1));
+    steps = e.steps;
+    if (e.note !== REST && e.instrument !== instrument) {
+      instrument = e.instrument;
+      const k = instruments.indexOf(instrument);
+      if (k < 0) throw new Error(`pattern ${name}: no instrument ${instrument}`);
+      bytes.push(0xc0 | k);
     }
+    bytes.push(e.note);
   }
   bytes.push(0xff);
   if (bytes.length > 256) throw new Error(`pattern ${name} is longer than 256 bytes`);
   return bytes;
+}
+
+/** An event as the player's bytes can say it: 64 steps at most, so a longer rest is several. */
+function inLengths(e) {
+  if (e.note !== REST || e.steps <= 64) return [e];
+  return [{ ...e, steps: 64 }, ...inLengths({ ...e, steps: e.steps - 64 })];
 }
 
 /** Adds a voice's list to the orders: its patterns, by their place in `used`, and each change of transposition. */
