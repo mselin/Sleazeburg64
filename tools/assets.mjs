@@ -309,6 +309,7 @@ function hiresFrame(k, on) {
     }
   return bytes;
 }
+const sixteenWays = (drawn) => Array.from({ length: 16 }, (_, k) => drawn(k));
 const setPixel = (bytes, i, j) => (bytes[j * 3 + (i >> 3)] |= 0x80 >> (i & 7));
 
 /**
@@ -330,7 +331,7 @@ function carAt(u, v) {
   const windscreen = u >= 2 && u <= 4.5, rearWindow = u >= -cu && u <= -cu + 1.5;
   return !((windscreen || rearWindow) && av <= cv + 0.5);
 }
-const carFrames = () => Array.from({ length: 16 }, (_, k) => hiresFrame(k, carAt));
+const carFrames = () => sixteenWays((k) => hiresFrame(k, carAt));
 
 // ---------- a lit police car's light bar ----------
 // The design's light bar across the roof, turning with the car (specs/design.md there, "Lights and siren"): a
@@ -377,11 +378,12 @@ function lightBar() {
 const HAZARD = { along: CAR.length / 2 - 2, across: CAR.width / 2 - 2 };
 
 function hazardFrames() {
-  const frames = Array.from({ length: 16 }, (_, k) => hazardFrame(k));
-  for (let k = 0; k < 8; k++)
-    if (!sameBytes(frames[k], frames[k + 8]))
+  const frames = sixteenWays(hazardFrame), kept = frames.slice(0, 8);
+  kept.forEach((frame, k) => {
+    if (!sameBytes(frame, frames[k + 8]))
       throw new Error(`the hazard lights in direction ${k} are not the same turned round`);
-  return frames.slice(0, 8);
+  });
+  return kept;
 }
 
 function hazardFrame(k) {
@@ -666,15 +668,12 @@ const riderFrames = (at, down) =>
  * the shoulders along the board and narrower than it, the arms out towards its ends, the face to the right.
  */
 function skaterAt(x, y) {
-  const { disc } = shapesAt(x, y);
+  const along = Math.abs(x), { disc } = shapesAt(along, y); // (both ends are alike)
   let c = 0;
-  // The board: along x, its ends rounded.
-  if ((Math.abs(x) <= 6.5 && Math.abs(y) <= 3.6) || disc(-6.5, 0, 3.6) || disc(6.5, 0, 3.6)) c = 1;
-  if (Math.abs(x) <= 4.6 && Math.abs(y) <= 2.2) c = 2; // the shoulders, along it
-  for (const side of [-1, 1]) {
-    if (Math.abs(y) <= 1 && side * x >= 4.6 && side * x <= 7) c = 2; // the arms, out towards its ends
-    if (disc(side * 8, 0, 1.6)) c = 3; // the hands
-  }
+  if ((along <= 6.5 && Math.abs(y) <= 3.6) || disc(6.5, 0, 3.6)) c = 1; // the board, its ends rounded
+  if (along <= 4.6 && Math.abs(y) <= 2.2) c = 2; // the shoulders, along it
+  if (along >= 4.6 && along <= 7 && Math.abs(y) <= 1) c = 2; // the arms, out towards its ends
+  if (disc(8, 0, 1.6)) c = 3; // the hands
   if (disc(0, 0, 2.4)) c = y > 0.8 ? 3 : 1; // the head: hair, the face to the right
   return c;
 }
@@ -723,9 +722,10 @@ const markerPixels = () =>
 
 function square(glyph, { edge, ink, inside }) {
   return picture((m, j) => {
-    const left = m - 3, up = j - 4, inFrom = Math.min(left, 5 - left, up, 11 - up); // how far in from its nearest side
-    if (inFrom < 0) return 0;
-    if (inFrom === 0) return edge;
+    const left = m - 3, up = j - 4;
+    const depth = Math.min(left, 5 - left, up, 11 - up); // how far in from its nearest side
+    if (depth < 0) return 0;
+    if (depth === 0) return edge;
     return glyph[up - 2]?.[left - 1] === '#' ? ink : inside;
   });
 }
@@ -751,7 +751,7 @@ const ARROW = ['...#...', '...##..', '######.', '#######', '######.', '...##..',
  * so).
  */
 function arrowBytes() {
-  const ways = Array.from({ length: 16 }, (_, k) => arrowRows(k));
+  const ways = sixteenWays(arrowRows);
   for (let k = 9; k < 16; k++)
     if (!sameBytes(ways[k], ways[16 - k].toReversed()))
       throw new Error(`arrow way ${k} is not way ${16 - k} upside down`);
