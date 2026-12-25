@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// A model of the water (src/water.asm): how wet the player's car is, and its flooding, worked out again here so
-// the tests can hold the program to it frame by frame. The car's wading is in car-model.mjs (WADE), and a
-// flooded car's sinking in traffic-model.mjs (SINK). The rules are the program's: see the comments there.
+// The water: how wet the player's car is, and when it floods. This is the model of src/water.asm, worked out again
+// here so that the tests can hold the program to it frame by frame.
+//
+// A car can wade. It is looked at in three points, its middle and 6 pixels ahead and behind, and each of them that
+// is in the water makes it slower. With all three in, it floods: the player is out of it and swimming, and the car
+// goes down where it is. How much slower it wades is in car-model.mjs (WADE), and how a flooded car sinks in
+// traffic-model.mjs (SINK), as it is one of the traffic's cars from then on.
 import { AXIS, direction16 } from './car-model.mjs';
 import { kindAt } from './foot-model.mjs';
 
 const WATER = 3; // a tile's kind
 
-/** Thirds of the car in the water: its middle and the points 6 pixels ahead of and behind it. */
-function wetness(car) {
-  const [ox, oy] = AXIS[direction16(car.angle)];
-  let n = 0;
-  for (const t of [0, 1, -1]) if (kindAt(car.px + t * ox, car.py + t * oy) === WATER) n++;
-  return n;
-}
-
 /**
- * water.update, after the traffic has moved: on foot there is no car; in a frame that moves the screen nothing
- * is looked at; otherwise the car's wetness, and if it is wholly in the water it floods. `cell` is the
- * character the window was in before it moved.
+ * water.update, once a pass, after the traffic has moved. On foot there is no car to look at. In a frame that moves
+ * the screen a character it is not looked at either, and stays as wet as it was; `cell` is the character the window
+ * was in before it moved. A car floods only if the traffic's tables have a place for it.
  */
 export function waterStep(world, cell) {
   const { player, car, traffic, cam } = world;
@@ -36,4 +32,12 @@ export function waterStep(world, cell) {
   player.swim = 1;
   car.wet = 0;
   player.out(traffic, slot, [car.px, car.py], 1);
+}
+
+/** Thirds of the car in the water: its middle and the points 6 pixels ahead of and behind it. */
+function wetness(car) {
+  const [ox, oy] = AXIS[direction16(car.angle)];
+  let n = 0;
+  for (const t of [0, 1, -1]) if (kindAt(car.px + t * ox, car.py + t * oy) === WATER) n++;
+  return n;
 }
