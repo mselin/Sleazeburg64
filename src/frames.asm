@@ -1,28 +1,29 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; The player on foot's sprite frames.
+; The player on foot's pictures: the sprite frames, most of them made as they are needed.
 ;
 ; tools/assets.mjs draws 50 frames: eight directions in five walking poses, two swimming, and eight punching.
 ; Turning a figure over gives another of them, so the program file holds only sixteen (player_data, at
-; PLAYER_FRAMES, where the video chip sees them), and the rest are made from them when they are needed: each is
-; one of the sixteen as it is, or flipped left to right, or top to bottom (within lines 0-19: line 20 is empty),
-; or both. player_made has, for each frame, the frame it is made from * 4, + 1 if flipped left to right, + 2 if
-; top to bottom.
+; PLAYER_FRAMES, where the video chip sees them), 1K for what would be 3200 bytes, and the rest are made from them
+; when they are needed. Each is one of the sixteen as it is, or flipped left to right, or top to bottom (within
+; lines 0-19: line 20 is empty), or both. player_made has, for each frame, the frame it is made from * 4, + 1 if
+; flipped left to right, + 2 if top to bottom.
 ;
-; A frame that is one of the sixteen as it is is shown from where it is. One that is flipped is made into one
-; of two buffers (PLAYER_BUFFERS), the one the sprite was not last shown from, so the picture being shown is
-; never written over; and a frame made already is shown again from its buffer. Making one takes about 30
-; raster lines, so it is done only in a frame with time to spare (as pickups.update is): in another, the
-; picture stays as it was for a frame longer.
+; foot.show asks point for a frame, and gets the sprite pointer to show; so start at point, and then make. One of
+; the sixteen as it is is shown from where it is. One that is flipped is made into one of two buffers
+; (PLAYER_BUFFERS), the one the sprite was not last shown from, so the picture being shown is never written over; and
+; a frame made already is shown again from its buffer. Making one takes about 30 raster lines, so it is done only in
+; a frame with time to spare (as pickups.update is): in another, the picture stays as it was for a frame longer.
 ;
-; It all lives here, from PLAYER_FRAMES up: the sixteen frames, then the order to read a frame's bytes in for
-; each way of flipping it, and the code; the table of byte pairs turned round is at PAIRS_BACK (main.asm). What is left, up to the screens,
-; is for code that runs from low down (the section low_more).
+; It all lives here, from PLAYER_FRAMES up: the sixteen frames, then the order to read a frame's bytes in for each
+; way of flipping it, and the code. So the data comes first. The table of byte pairs turned round is at PAIRS_BACK
+; (main.asm). What is left, up to the screens, is for code that runs from low down (the section low_more).
 
 PLAYER_FRAME_COUNT = 50
 PLAYER_PUNCH    = 42                    ; the frames punching, by direction (after walking and swimming)
 BUFFER_SPRITE   = PLAYER_BUFFERS / 64
 
 frames          .block
+; ---------- what they are made from ----------
 ; The sixteen frames the program file holds.
 player_data     .binary "player.bin"
                 .cerror size(player_data) != 16 * 64, "sixteen frames"
@@ -38,24 +39,13 @@ order
                 .cerror (order & 255) + 3 * 63 > 256, "the reading orders cross a page"
 order_lo        .byte <order, <(order + 63), <(order + 126)
 
-
+; ---------- what is remembered ----------
                 .section bss
 held            .byte ?, ?              ; the frame each buffer holds ($ff: none yet)
 shown           .byte ?                 ; the buffer the sprite was last shown from: 0 or 1
                 .send
 
-; Nothing made yet.
-                .section tile_room1     ; (run once, at start, from where the panel's message goes: main.asm)
-                .section once_msg
-init            lda #$ff
-                sta held
-                sta held + 1
-                lda #0
-                sta shown
-                rts
-                .send
-                .send
-
+; ---------- a frame to show ----------
 ; In: A = a frame, 0-49. Out: A = the sprite pointer to show it from. Uses X and Y.
 point           tax
                 lda player_made,x
@@ -101,7 +91,9 @@ late            lda frame.next_sp       ; else what was shown stays a frame long
                 adc #PLAYER_SPRITE
 +               rts
 
-; Make frame X in buffer Y. Uses A, X and Y.
+; ---------- making one ----------
+; Make frame X, a flipped one, in buffer Y. Uses A, X and Y. It writes the addresses into its loop (get, from, to),
+; which runs 63 times.
 make            lda player_made,x
                 pha
                 and #3                  ; how it is flipped: 1-3
@@ -145,4 +137,18 @@ buffer_lo       .byte <PLAYER_BUFFERS, <(PLAYER_BUFFERS + 64)
 
 ; How each frame is made from the sixteen.
 player_made     .binary "player-made.bin"
+
+; ---------- at start ----------
+; Nothing made yet.
+                .section tile_room1     ; (run once, at start, from where the panel's message goes: main.asm)
+                .section once_msg
+init            lda #$ff
+                sta held
+                sta held + 1
+                lda #0
+                sta shown
+                rts
+                .send
+                .send
+
                 .bend
