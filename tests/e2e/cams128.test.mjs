@@ -9,7 +9,8 @@
 // are the pavement, no camera sees, and the city looks as the C64's.
 //
 // The real program runs in x128, the models held to it frame by frame (cams-model.mjs, and on modern the driver
-// assistance's: assist-model.mjs). Nearly every test plays at one camera, SEER, at the crossing of the first avenue and street.
+// assistance's: assist-model.mjs). Nearly every test plays at one camera, SEER, at the crossing
+// of the first avenue and street.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
