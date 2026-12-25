@@ -58,6 +58,11 @@ export const RAM = { HEAT: 3, AHEAD: 36, REACH: 18, SIDE: 9, KNOCK: 176 };
 const PAVE = { KIND: 4, FAST: 77, AGAIN: 150 };
 /** The paint shop (police.paint_look): where, how near, frames between. */
 export const PAINT = { AT: [(1 * 12 + 7) * 16, (6 * 12 + 2) * 16 + 8], NEAR: 16, AGAIN: 200 };
+/** The siren's sound (police.wailing): a wail every WAIL frames, two notes of NOTE frames; `tone` 1 low, 2 high. */
+const SIREN = { WAIL: 35, NOTE: 17 };
+const TRAFFIC_COLOURS = [4, 5, 8, 10, 13, 14, 3, 7]; // (traffic.colours)
+
+const START = [9 * 16, 8 * 16]; // the window's top left corner at start; the car is in its middle
 /**
  * Officers on foot (police.get_out, police.on_foot). One gets out of a police car within NEAR of the player, slower
  * than CAR_STILL (in the traffic's units), the player slower than STILL, BESIDE its middle; at most MOST officers
@@ -71,12 +76,8 @@ export const PAINT = { AT: [(1 * 12 + 7) * 16, (6 * 12 + 2) * 16 + 8], NEAR: 16,
 export const OFFICERS = {
   NEAR: 36, CAR_STILL: 77, STILL: 154, MOST: 4, BESIDE: 12,
   NOTICE: 120, ARREST: 7, WINDOW: 13, WINDOW_SLOW: 113, WINDOW_AFTER: 35,
-  SHOOT_HEAT: 3, SHOOT_RANGE: 95, AIM_MIN: 55, SHOT_HURT: 11, BACKUP_CARS: 2, RADIO_WAIT: 750 };
-/** The siren's sound (police.wailing): a wail every WAIL frames, two notes of NOTE frames; `tone` 1 low, 2 high. */
-const SIREN = { WAIL: 35, NOTE: 17 };
-const TRAFFIC_COLOURS = [4, 5, 8, 10, 13, 14, 3, 7]; // (traffic.colours)
-
-const START = [9 * 16, 8 * 16]; // the window's top left corner at start; the car is in its middle
+  SHOOT_HEAT: 3, SHOOT_RANGE: 95, AIM_MIN: 55, SHOT_HURT: 11, BACKUP_CARS: 2, RADIO_WAIT: 750,
+};
 /**
  * A game's start at the hospital (police.fresh_city; with WAKE, the first game's too: main.asm): the window's top
  * left corner at start; and the car parked beside it, 40 pixels east (WAKE_CAR_X), facing east, light blue.

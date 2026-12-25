@@ -30,7 +30,8 @@ import { SIN, axisOf, box, hits } from './car-model.mjs';
 export const B = {
   AHEAD: 154, BACK: 52, GOING: 3, STEP: 8, STILL: 90, SEEN_FRAMES: 50, REACH_BACK: 20,
   FROM_AHEAD: 3200, FROM_BACK: 2560, ACROSS: 0x880, BEHIND: 2944,
-  SHORT: 768, LEAST: 64, SLOW: 26, HARD_AHEAD: 60, HARD_BACK: 27, MSG_BRAKE: 4, MSG_LIFT: 5 };
+  SHORT: 768, LEAST: 64, SLOW: 26, HARD_AHEAD: 60, HARD_BACK: 27, MSG_BRAKE: 4, MSG_LIFT: 5,
+};
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;

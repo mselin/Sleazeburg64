@@ -33,8 +33,7 @@ import { MAP_PIXELS, MAP_SIZE, assets } from './game.mjs';
 export const C = {
   ACCEL: 18, BRAKE: 40, REVERSE: 11, HANDBRAKE: 22, COAST: 5, TOP: 1024, TOP_BACK: 410, BRAKING: 26,
   GRIP: 50, GRIP_BRAKING: 30, GRIP_HAND: 14, TURN_SPEED: 280,
-  SETTLE_NEAR: 0x800, SETTLE_SLOW: 58, SETTLE_LEAST: 17, SETTLE_MOST: 104, EDGE: 8, FAR: 11, WALL: 1, GRASS: 2,
-};
+  SETTLE_NEAR: 0x800, SETTLE_SLOW: 58, SETTLE_LEAST: 17, SETTLE_MOST: 104, EDGE: 8, FAR: 11, WALL: 1, GRASS: 2 };
 /** In the water, by thirds of the car in it (water.asm): acceleration, top speed, and top speed backwards. */
 export const WADE = { ACCEL: [18, 14, 11, 7], TOP: [1024, 785, 546, 307] };
 WADE.BACK = WADE.TOP.map((t) => Math.floor((t * 2) / 5));
