@@ -1,0 +1,18 @@
+{
+  "entry": [
+    "tests/e2e/*.test.mjs",
+    "tools/*.test.mjs",
+    "tools/sound-check.mjs"
+  ],
+  "duplication": {
+    "enabled": false
+  },
+  "health": {
+    "maxCyclomatic": 20,
+    "maxCognitive": 15,
+    "maxCrap": 100000
+  },
+  "rules": {
+    "unused-class-member": "off"
+  }
+}
