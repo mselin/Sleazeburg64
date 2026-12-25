@@ -159,9 +159,10 @@ export const JOY = {
 };
 
 // Binary monitor commands and replies, from the VICE manual ("Binary monitor").
-const CMD = { MEM_GET: 0x01, MEM_SET: 0x02, CHECKPOINT_SET: 0x12, CHECKPOINT_DELETE: 0x13, REGISTERS_GET: 0x31, REGISTERS_SET: 0x32,
+const CMD = { MEM_GET: 0x01, MEM_SET: 0x02, CHECKPOINT_SET: 0x12, CHECKPOINT_DELETE: 0x13, REGISTERS_GET: 0x31,
   BANKS_AVAILABLE: 0x82, REGISTERS_AVAILABLE: 0x83, DISPLAY_GET: 0x84, JOYPORT_SET: 0xa2,
   EXIT: 0xaa, QUIT: 0xbb, AUTOSTART: 0xdd };
+CMD.REGISTERS_SET = 0x32; // (setRegister)
 const REPLY = { CHECKPOINT: 0x11, REGISTERS: 0x31, STOPPED: 0x62, RESUMED: 0x63 };
 const EVENT = 0xffffffff; // the request id of what VICE says unasked, as that it has stopped
 

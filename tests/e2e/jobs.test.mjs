@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
 import { ARROW_SPRITE, SIGN_SPRITE, assemble, readPanel, screenText, withProgram } from './game.mjs';
-import { World, assertPicture, pass, putCar, putOnFoot } from './play.mjs';
+import { World, assertPicture, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { K } from './pickups-model.mjs';
 import { P, putPerson } from './people-model.mjs';
 import { putHeat } from './heat-model.mjs';
@@ -315,4 +315,30 @@ test('EXECUTIVE TRANSPORT: the limo driven into the canal botches the job, and i
     for (let j = 0; j < 5; j++) assert.equal(w.pickups.items[K.J_FIRST + j].kind, K.KIND_J, `J ${j} back`);
     assert.equal(w.pickups.job.next, 2, 'the same job next');
     await hold(vice, w, 0, 2, 'botched');
+  }));
+
+// The clock counts in decimal once a second, with the interrupts on, and the 6510 leaves that on for them.
+test('an interrupt in the middle of a sum in decimal still counts in binary: every sprite is shown, in the same frame', () =>
+  run(async (vice, w) => {
+    await putOnFoot(vice, L, w, 200, 24, 0);
+    // More than seven beside the player, so that the multiplexer's interrupt has some to show.
+    for (let i = 0; i < 4; i++) await putPerson(vice, L, w.people, i, { x: 150 + 30 * i, y: 8, way: 1, spd: 0, col: 3, wait: 255 });
+    for (let i = 0; i < 4; i++) await putTrafficCar(vice, L, w, i, { x: 90 + 60 * i, y: 72 + 8 * i, dir: 0, cruise: 0, wreck: 1 });
+    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `all there, ${i} frames`);
+    await vice.runTo(L['sprites.mux']);
+    const DECIMAL = 8, LINE = 0xa8; // line $a8 + 2 in decimal is $10
+    const [at] = await vice.read(L['sprites.at']);
+    // Three of the list's, all free by the time it looks: they are to be shown at once, one after the other.
+    await vice.write(L['sprites.b_free'] + at, [LINE, LINE + 1, LINE + 1]);
+    await vice.write(L['sprites.b_hw'] + at, [1, 2, 3]);
+    await vice.write(L['sprites.cur_end'], [at + 3]);
+    await vice.setRegister('FL', (await vice.registers()).FL | DECIMAL);
+    await vice.runTo(L['sprites.return']);
+    const [lo, hi] = await vice.read(0xfffe, 2);
+    assert.equal(lo | (hi << 8), L['frame.split'], 'all shown: the split is next');
+    // And the bottom interrupt, with the sums of the next frame's sprites in it.
+    await vice.runTo(L['frame.bottom']);
+    await vice.setRegister('FL', (await vice.registers()).FL | DECIMAL);
+    await vice.runTo(L['sprites.show_frame']);
+    assert.equal((await vice.registers()).FL & DECIMAL, 0, 'the bottom interrupt counts in binary');
   }));

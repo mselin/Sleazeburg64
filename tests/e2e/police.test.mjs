@@ -642,22 +642,18 @@ test('officer down, seen by an officer on foot: the heat up to 3, every police c
     assert.ok(await radio(vice, w), 'the radio');
   }));
 
-test('officer down, seen by a police car within 150 pixels: the same', () =>
-  quietRun(async (vice, w) => {
-    const [near] = await stabOfficer(vice, w, async () => [await putPatrol(vice, w, 0, 350)]); // 140 from them
-    assert.deepEqual([w.heat.level, w.heat.points], [3, 2 * 60], 'heat 3');
-    assert.deepEqual([near.cop, near.patrol, near.cruise], [1, 0, 255], 'it chases');
-    assert.ok(await radio(vice, w), 'the radio');
-  }));
-
-test('officer down with heat 3 already, seen by a police car: the 28 and no more, and it chases', () =>
-  quietRun(async (vice, w) => {
-    const heat = { level: 3, points: 2 * 60 };
-    const [near] = await stabOfficer(vice, w, async () => [await putPatrol(vice, w, 0, 350)], heat);
-    assert.deepEqual([w.heat.level, w.heat.points], [3, 2 * 60 + 2 * 28], 'the 28');
-    assert.deepEqual([near.cop, near.patrol, near.cruise], [1, 0, 255], 'it chases');
-    assert.ok(await radio(vice, w), 'the radio');
-  }));
+for (const { name, before, after } of [
+  { name: 'the same', after: 2 * 60 },
+  { name: 'with heat 3 already, the 28 and no more', before: { level: 3, points: 2 * 60 }, after: 2 * (60 + 28) },
+]) {
+  test(`officer down, seen by a police car within 150 pixels: ${name}`, () =>
+    quietRun(async (vice, w) => {
+      const [near] = await stabOfficer(vice, w, async () => [await putPatrol(vice, w, 0, 350)], before); // 140 from them
+      assert.deepEqual([w.heat.level, w.heat.points], [3, after], 'heat 3');
+      assert.deepEqual([near.cop, near.patrol, near.cruise], [1, 0, 255], 'it chases');
+      assert.ok(await radio(vice, w), 'the radio');
+    }));
+}
 
 test('an officer killed with nobody to see it is only the 28 heat: an officer who is down sees nothing, a car too far', () =>
   quietRun(async (vice, w) => {

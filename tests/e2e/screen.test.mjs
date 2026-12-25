@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the screen: the copy made ahead (video.ahead in src/video.asm), and the interrupts in the middle
-// of a sum in decimal (src/irq.asm, src/sprites.asm).
+// End-to-end tests of the screen copy made ahead (video.ahead in src/video.asm).
 //
 // When the window is about to cross into the next character, the frame before copies what it has time for onto the
 // screen not shown, and the pass that crosses does only the rest. The picture must be just as it would be with the
 // whole copy: when the copy was made ahead (the first test), and when what is there must not be used (the second).
-//
-// The interrupts come at any time, so also while the main loop counts money or time in decimal, and the 6510 leaves
-// that on for them. The last test has every interrupt of a frame come so.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
 import { assemble, withProgram } from './game.mjs';
-import { World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
-import { putPerson } from './people-model.mjs';
+import { World, assertPicture, missed, pass, putCar } from './play.mjs';
 
 // No traffic and no Big Honk: nothing but the car and the window.
 const game = assemble('screen', { defs: { SPAWN: 0, HONK: 0 } });
@@ -73,32 +68,4 @@ test('whatever is on the screen not shown, and whatever copy is said to be begun
       }
     }
     assert.equal(crossings, 3);
-  }));
-
-test('an interrupt in the middle of a sum in decimal still counts in binary: every sprite is shown, in the same frame', () =>
-  withProgram(game.prg, async (vice) => {
-    await vice.runTo(L.ready);
-    const w = new World({ honk: false, traffic: { spawn: false } });
-    await pass(vice, L, w, 0, 'first');
-    await putOnFoot(vice, L, w, 200, 24, 0);
-    // More than seven beside the player, so that the multiplexer's interrupt has some to show.
-    for (let i = 0; i < 4; i++) await putPerson(vice, L, w.people, i, { x: 150 + 30 * i, y: 8, way: 1, spd: 0, col: 3, wait: 255 });
-    for (let i = 0; i < 4; i++) await putTrafficCar(vice, L, w, i, { x: 90 + 60 * i, y: 72 + 8 * i, dir: 0, cruise: 0, wreck: 1 });
-    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `all there, ${i} frames`);
-    await vice.runTo(L['sprites.mux']);
-    const DECIMAL = 8, LINE = 0xa8; // line $a8 + 2 in decimal is $10
-    const [at] = await vice.read(L['sprites.at']);
-    // Three of the list's, all free by the time it looks: they are to be shown at once, one after the other.
-    await vice.write(L['sprites.b_free'] + at, [LINE, LINE + 1, LINE + 1]);
-    await vice.write(L['sprites.b_hw'] + at, [1, 2, 3]);
-    await vice.write(L['sprites.cur_end'], [at + 3]);
-    await vice.setRegister('FL', (await vice.registers()).FL | DECIMAL);
-    await vice.runTo(L['sprites.return']);
-    const [lo, hi] = await vice.read(0xfffe, 2);
-    assert.equal(lo | (hi << 8), L['frame.split'], 'all shown: the split is next');
-    // And the bottom interrupt, with the sums of the next frame's sprites in it.
-    await vice.runTo(L['frame.bottom']);
-    await vice.setRegister('FL', (await vice.registers()).FL | DECIMAL);
-    await vice.runTo(L['sprites.show_frame']);
-    assert.equal((await vice.registers()).FL & DECIMAL, 0, 'the bottom interrupt counts in binary');
   }));
