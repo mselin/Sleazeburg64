@@ -1,49 +1,47 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; Passers-by: a few people walking the pavements, the plazas and the grass, by the browser game's design
-; (specs/design.md there, "People on foot", and js/peds.js).
+; (specs/design.md there, "People on foot", and js/peds.js). They walk about, cross a road now and then, step round
+; cars, and are run over, pushed aside, punched and stabbed by the player; some run from it. One in seven or so is a
+; rider, a skater, and a police officer on foot is one of them too.
 ;
-; Who. Up to CROWD at once (main.asm; -D CROWD=0 leaves them out), each a multicolour sprite shared through the multiplexer like the traffic: the
-; player's figure in four directions and five walking poses (tools/assets.mjs), in a shirt of one of the
-; design's eight colours, which is the sprite's own; hair, feet and outline black and hands and face yellow,
-; the colours all multicolour sprites share. No white outline, which is the player's alone.
+; The idea is that they are all the same thing: a person is a column of the tables at the end, CROWD of them, and
+; what differs is a few bytes: their colour and speed, whether they lie (down), run (flee) or are an officer
+; (officer). A person asks one question of the city, what kind of ground is some pixels ahead (ahead), and what they
+; do next follows from the answer.
 ;
-; Where they come from. In a frame with time to spare, every ARRIVE_GAP frames, a free place looks at a point
-; at random within 256 pixels of the player each way and out of sight; on a pavement or a plaza, someone
-; starts walking there, in the middle of its tile. Someone further than 384 pixels from the player on either
-; axis goes. (The browser game keeps 24 within 400 pixels; four is what the frame time allows here.)
+; To read it, start at update, called once a frame, and walk, a person's turn. show, called later in the frame,
+; puts them on the screen, and sees there whether the player's car has run into them. The parts come in this order:
 ;
-; Walking. At 15 to 21 pixels a second (77 to 108 in 1/256 pixel a frame), one of four ways. Every so often,
-; and whenever what is REACH pixels ahead is not a pavement, a plaza or grass (or a road, for someone ready to
-; cross one), they pick a way again. Each time, they are ready to cross a road if they are on one, or else one
-; time in ten, as the browser game's jaywalkers. Then: the four
-; in turn from a random one, the way back usually last, the first that leads somewhere they like; if none
-; does, any way that is not into a wall. They step forward only if what is TREAD pixels ahead is not a wall.
-; The walk goes through the poses 2, 3, 4, 3, 2, 1, 0, 1, a pose every 1.6 pixels walked (the design's 0.15
-; steps a pixel, four poses a step). Traffic stops for someone in its lane up to 26 pixels ahead and 9 to the
-; side (traffic.look, the design's distances), as it does for a car.
+;   Once a frame          init, update
+;   Someone new           arrive, set_up
+;   A person's turn       walk, steps
+;   A car in the way      held_up, car_in_way
+;   Walking               far_off, stride, pick, likes, ahead
+;   On the screen         show
+;   The player's car      car_under, push_io (pushed aside), struck (run over), and the sums they share
+;   Punched and stabbed   punch, scare_all, crime
+;   Running               flee_way; and chase_way, a police officer after the player
+;   What is remembered
 ;
-; Run over. The player's car, going at least 30 pixels a second on either axis, runs someone over when their
-; shoulders (2.5 pixels) touch its body, its length and width turned the way its picture points (struck: the
-; design's whole body, mselin/gta-c64#110). It is looked at in every frame (show), so a fast car never crosses
-; someone unseen. They lie flat for 4 seconds in the
-; design's picture of someone knocked down, then are gone (the browser game leaves a stain, which the city's
-; characters cannot show here). Nothing else follows yet: no heat, no pickup. Traffic does not run anyone over:
-; people keep off the roads. Slower, but moving at least 1 pixel a second, the car pushes aside someone it
-; covers (push_io): out to the side they were nearer, else the other, else they are knocked down.
+; Memory decided some of it: the code is in several .sections, each where there was room. car_under and push_io run
+; under the I/O area, through their own gate (car_io), so nothing they call may touch a chip.
 ;
 ; Time. They move, and new ones appear, only in a frame that neither moves the screen nor works out colour
 ; memory, which have no time to spare; in those they stand still for a frame. And only half of them walk in
 ; such a frame, by turns, two frames' worth at once: a step with the look ahead and the test for a car in the
-; way costs about 25 raster lines. Listing them for the multiplexer
-; (about 300 cycles a frame for someone in sight) happens every frame, as it must.
+; way costs about 25 raster lines. Listing them for the multiplexer (about 300 cycles a frame for someone in
+; sight) happens every frame, as it must.
 ;
-; Police officers on foot (police.get_out puts them here): light blue, at COP_PACE. With heat they walk at the
-; player (chase_way: flee_way turned round), and with none as anyone else. While there is heat nobody new
-; arrives: the places are kept for the police. Knocking one down is 14 heat, killing one 28 (crime).
+; Where the C64 differs from the browser game:
+;   - four at once (CROWD in main.asm; -D CROWD=0 leaves them out), where it keeps 24 within 400 pixels: four is
+;     what the frame time allows here;
+;   - someone run over leaves no stain, which the city's characters cannot show.
 ;
-; This code runs from EXTRA_CODE (main.asm), with its tables. Its random numbers are its own.
+; Traffic runs nobody over: it stops for someone in its lane up to 26 pixels ahead and 9 to the side (traffic.look,
+; the design's distances), as it does for a car.
 ;
-; tests/e2e/people-model.mjs does the same in JavaScript, and the tests hold the two to each other exactly.
+; Its random numbers are its own. tests/e2e/people-model.mjs does the same in JavaScript, and the tests hold the two
+; to each other exactly.
 
 PEOPLE_SPRITE   = PEOPLE_FRAMES / 64    ; frames way * 5 + pose (tools/assets.mjs)
 PAVEMENT        = 4                     ; a tile's kind (tools/assets.mjs): pavements and plazas
@@ -72,8 +70,8 @@ RIDER_COL       = $ff                   ; the riders' colour, SKATER or SCOOTER:
                 .cerror RIDER_COL < heli_zp_end, "the riders' colour is in the helicopter's or arrow's zero page"
                 .cerror TITLE == 0, "Sleazeburg128's riders' colour is set by the title page (title-page.asm)"
 .endif
-TREAD            = 4                     ; and to take a step
-ARRIVE_GAP       = 16                    ; frames with time to spare between looking for a place for someone
+TREAD           = 4                     ; and to take a step
+ARRIVE_GAP      = 16                    ; frames with time to spare between looking for a place for someone
 FAR             = $180                  ; 384: further than this from the player, they go
 BACK_ODDS       = 205                   ; the way back is left for last when a random byte is below this: 0.8
 JAY_ODDS        = 26                    ; ready to cross a road when a random byte is below this: 0.1
@@ -92,6 +90,8 @@ CAR_SQUARE      = 10                    ; the player's car, which turns any way:
 ROADWAY         = 0                     ; a tile's kind: a road or a car park (tools/assets.mjs)
 COP_PACE        = 241                   ; a police officer's: 47 pixels a second
 
+; ---------- once a frame ----------
+; Nobody about, at start.
                 .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
 init            lda #0
                 ldx #CROWD - 1
@@ -168,351 +168,12 @@ quiet
                 bpl -
                 rts
 
-; Person X: gone if far off; else pick a way if it is time or what is ahead is not to their liking, a step
-; if they can, and on through the walk.
-walk            lda down,x              ; lying: no more walking
-                bne idle
-                jsr far_off
-                bcs gone
-                lda officer,x           ; a police officer, with heat: at the player (chase_way)
-                beq +
-                lda status.heat
-                beq +
-                jmp chase_way
-+               lda flee,x              ; running: away from the player (flee_way)
-                beq +
-                jmp flee_way
-+               dec wait,x
-                beq +
-                lda way,x
-                ldy #REACH
-                jsr ahead
-                jsr likes
-                bcc ++
-+               jsr pick
-step_on
-+               ldx who
-                lda way,x
-                ldy #TREAD
-                jsr ahead
-                cmp #WALL
-                beq phase
-                jsr car_in_way          ; a car's body there (not one they are under already)?
-                bcs held_up
-                ldx who                 ; no: on, and no longer held up
-                lda #0
-                sta stuck,x
-                sta stall,x
-                sta aside,x
-                jsr steps
-phase           ldx who                 ; phase += spd * 5/8, a pose every 1.6 pixels, for each of the two frames
-                lda spd,x
-                lsr
-                lsr
-                sta try                 ; (spare: spd / 4)
-                lsr
-                clc
-                adc try                 ; spd * 3/8
-                eor #$ff                ; spd - that
-                sec
-                adc spd,x
-                sta try
-                ldy #2
-                lda flee,x              ; (running: twice that)
-                beq +
-                ldy #4
-+
--               clc
-                lda try
-                adc phl,x
-                sta phl,x
-                bcc +
-                inc phh,x
-+               dey
-                bne -
-                rts
-
-; Two frames' steps for person who the way X has, and whether that leaves them on a road.
-steps           jsr stride              ; (which keeps X)
-                jsr stride
-                lda flee,x              ; running: as far again
-                beq +
-                jsr stride
-                jsr stride
-+               jsr ground
-                ldx who
-                cmp #ROADWAY + 1        ; (C clear: on a road)
-                lda #0
-                rol
-                eor #1
-                sta road,x
-                rts
-                .cerror ROADWAY != 0, "steps and pick expect a road to be kind 0"
-
-; A car in the way: they stand HALT frames, then step to the side away from its middle, so round its nearer
-; end, until their way is clear; with no way round, or after TURN_AFTER frames, they turn another way.
-held_up         ldx who
-                lda stuck,x
-                bne +
-                lda #TURN_AFTER         ; just come up to it
-                sta stuck,x
-                lda #HALT
-                sta stall,x
-+               dec stuck,x
-                beq give_up
-                lda stall,x
-                beq +
-                dec stall,x             ; standing
-                rts
-+               lda aside,x              ; which way round: decided once
-                bne go_round
-                lda way,x
-                and #1
-                bne +
-                sec                     ; going across: down if they are no higher than its middle, else up
-                lda yl,x
-                sbc by
-                lda yh,x
-                sbc by + 1
-                lda #1 + 1
-                bne ++                  ; (always)
-+               sec                     ; going up or down: right if they are no further left, else left
-                lda xl,x
-                sbc bx
-                lda xh,x
-                sbc bx + 1
-                lda #0 + 1
-+               bcs side_set
-                adc #2                  ; (C clear) the other way: up, or left
-side_set        sta aside,x
-go_round        sec
-                sbc #1
-                ldy #TREAD
-                jsr ahead
-                cmp #WALL
-                beq give_up             ; no way round
-                jsr car_in_way
-                bcs give_up
-                ldx who                 ; a step that way
-                lda way,x
-                pha
-                lda aside,x
-                sec
-                sbc #1
-                sta way,x
-                jsr steps               ; (which leaves X = who)
-                pla
-                sta way,x
-                jmp phase
-give_up         jmp pick                ; (which starts them afresh)
-
-; C set if person X is further than FAR from the player on either axis.
-far_off         sec
-                lda xl,x
-                sbc player_at
-                tay
-                lda xh,x
-                sbc player_at + 1
-                jsr too_far
-                bcs +
-                sec
-                lda yl,x
-                sbc player_at + 2
-                tay
-                lda yh,x
-                sbc player_at + 3
-                jmp too_far
-+               rts
-; C set if the difference A (high), Y (low) is FAR or more either way.
-too_far         bpl +
-                eor #$ff                ; -d - 1, near enough
-                pha
-                tya
-                eor #$ff
-                tay
-                pla
-+               cmp #>FAR
-                bcc +                   ; under $100 (C clear)
-                bne +                   ; (C set)
-                cpy #<FAR               ; C set if $1xx >= $180
-+               rts
-
-; Step person X spd/256 of a pixel the way they go.
-stride          lda way,x
-                cmp #2
-                bcs back
-                and #1
-                bne south
-                clc                     ; east
-                lda xf,x
-                adc spd,x
-                sta xf,x
-                bcc +
-                inc xl,x
-                bne +
-                inc xh,x
-+               rts
-south           clc
-                lda yf,x
-                adc spd,x
-                sta yf,x
-                bcc +
-                inc yl,x
-                bne +
-                inc yh,x
-+               rts
-back            and #1
-                bne north
-                sec                     ; west
-                lda xf,x
-                sbc spd,x
-                sta xf,x
-                bcs ++
-                lda xl,x
-                bne +
-                dec xh,x
-+               dec xl,x
-+               rts
-north           sec
-                lda yf,x
-                sbc spd,x
-                sta yf,x
-                bcs ++
-                lda yl,x
-                bne +
-                dec yh,x
-+               dec yl,x
-+               rts
-
-; Pick a way for person who, and how long until they pick again.
-pick            jsr ground              ; ready to cross a road: on one already, or one time in ten
-                cmp #ROADWAY + 1        ; (C clear: on a road)
-                bcc +
-                jsr rnd
-                cmp #JAY_ODDS
-+               lda #0                  ; (C clear: ready)
-                rol
-                eor #1
-                ldx who
-                sta jay,x
-                jsr rnd                 ; the four ways in turn from a random one ...
-                sta try
-                lda #4
-                sta tries
--               lda try
-                and #3
-                sta try
-                ldx who
-                eor #2                  ; ... the way back, mostly, left for last
-                cmp way,x
-                bne +
-                jsr rnd
-                cmp #BACK_ODDS
-                bcc next
-+               lda try
-                ldy #REACH
-                jsr ahead
-                jsr likes
-                bcc chosen
-next            inc try
-                dec tries
-                bne -
-                lda #4                  ; none they like: the first that is not into a wall
-                sta tries
--               lda try
-                and #3
-                sta try
-                ldy #REACH
-                jsr ahead
-                cmp #WALL
-                bne chosen
-                inc try
-                dec tries
-                bne -
-                beq +                   ; walled in: as they were
-chosen          ldx who
-                lda try
-                sta way,x
-+               jsr rnd
-                lsr                     ; 16-127 of their turns, every other frame: 0.6 to 5.1 seconds
-                ora #16
-                ldx who
-                sta wait,x
-; Person X not held up by a car. A = 0 after (set_up too).
-unstick         lda #0
-                sta stuck,x
-                sta stall,x
-                sta aside,x
-                rts
-
-; C clear if person who likes ground of kind A: a pavement, a plaza or grass, or a road when ready to cross one.
-likes           cmp #PAVEMENT
-                beq +
-                cmp #GRASS
-                beq +
-                cmp #ROADWAY
-                bne no_liking
-                ldx who
-                lda jay,x
-                bne +
-no_liking       sec
-                rts
-+               clc
-                rts
-
-; A = the kind of ground where person who is (ahead, 0 pixels).
-ground          lda #0
-                tay
-; A = the kind of ground Y pixels ahead of person who the way A, or WALL off the city; nx, ny the point.
-ahead           sty first               ; (spare: the distance)
-                tay
-                ldx who
-                lda xl,x
-                sta nx
-                lda xh,x
-                sta nx + 1
-                lda yl,x
-                sta ny
-                lda yh,x
-                sta ny + 1
-                ldx axis_of,y
-                cpy #2
-                bcs minus
-                clc
-                lda nx,x
-                adc first
-                sta nx,x
-                bcc kind
-                inc nx + 1,x
-                bcs kind                ; (always)
-minus           sec
-                lda nx,x
-                sbc first
-                sta nx,x
-                bcs kind
-                dec nx + 1,x
-; A = the kind of ground at nx, ny, or WALL off the city.
-kind            lda nx
-                cmp #<MAP_PIXELS
-                lda nx + 1
-                sbc #>MAP_PIXELS
-                bcs off_city
-                lda ny
-                cmp #<MAP_PIXELS
-                lda ny + 1
-                sbc #>MAP_PIXELS
-                bcs off_city
-                jmp car.kind_at         ; (nx, ny are its px, py)
-off_city        lda #WALL
-                rts
-axis_of         .byte 0, 2, 0, 2        ; nx or ny, by way
-                .cerror ny - nx != 2, "ahead expects ny two bytes after nx"
-nx              = car.px                ; ahead: the point looked at, where car.kind_at looks (in zero page)
-ny              = car.py
-
+; ---------- someone new ----------
+; In a frame with time to spare, every ARRIVE_GAP frames, a free place looks at a point at random within 256
+; pixels of the player each way. If that is out of sight and on a pavement or a plaza, someone starts walking there,
+; in the middle of its tile. While there is heat nobody new arrives: the places are kept for the police.
                 .section people_high    ; (where there is room: waiting.asm)
-; Someone new in a free place, if the point picked at random is out of sight and on a pavement or a plaza.
-arrive           lda status.heat         ; (with heat, nobody new: the places are kept for the police)
+arrive          lda status.heat
                 bne none
                 ldx #CROWD - 1
 -               lda on,x
@@ -641,13 +302,513 @@ rider_spd       .byte SKATE_SPEED       ; the riders' speed (SCOOT_SPEED on mode
 .endif
                 .send
 
+; ---------- a person's turn ----------
+; Person X: gone if far off; else pick a way if it is time or what is ahead is not to their liking, a step
+; if they can, and on through the walk. They step forward only if what is TREAD pixels ahead is not a wall. Running,
+; or an officer with heat on, the way is picked by flee_way or chase_way, which come back in at step_on.
+;
+; They walk at 15 to 21 pixels a second (77 to 108 in 1/256 pixel a frame). The walk goes through the poses 2, 3, 4,
+; 3, 2, 1, 0, 1, a pose every 1.6 pixels walked (the design's 0.15 steps a pixel, four poses a step).
+walk            lda down,x              ; lying: no more walking
+                bne idle
+                jsr far_off
+                bcs gone
+                lda officer,x           ; a police officer, with heat: at the player (chase_way)
+                beq +
+                lda status.heat
+                beq +
+                jmp chase_way
++               lda flee,x              ; running: away from the player (flee_way)
+                beq +
+                jmp flee_way
++               dec wait,x
+                beq +
+                lda way,x
+                ldy #REACH
+                jsr ahead
+                jsr likes
+                bcc ++
++               jsr pick
+step_on
++               ldx who
+                lda way,x
+                ldy #TREAD
+                jsr ahead
+                cmp #WALL
+                beq phase
+                jsr car_in_way          ; a car's body there (not one they are under already)?
+                bcs held_up
+                ldx who                 ; no: on, and no longer held up
+                lda #0
+                sta stuck,x
+                sta stall,x
+                sta aside,x
+                jsr steps
+phase           ldx who                 ; phase += spd * 5/8, a pose every 1.6 pixels, for each of the two frames
+                lda spd,x
+                lsr
+                lsr
+                sta try                 ; (spare: spd / 4)
+                lsr
+                clc
+                adc try                 ; spd * 3/8
+                eor #$ff                ; spd - that
+                sec
+                adc spd,x
+                sta try
+                ldy #2
+                lda flee,x              ; (running: twice that)
+                beq +
+                ldy #4
++
+-               clc
+                lda try
+                adc phl,x
+                sta phl,x
+                bcc +
+                inc phh,x
++               dey
+                bne -
+                rts
+
+; Two frames' steps for person who the way X has, and whether that leaves them on a road.
+steps           jsr stride              ; (which keeps X)
+                jsr stride
+                lda flee,x              ; running: as far again
+                beq +
+                jsr stride
+                jsr stride
++               jsr ground
+                ldx who
+                cmp #ROADWAY + 1        ; (C clear: on a road)
+                lda #0
+                rol
+                eor #1
+                sta road,x
+                rts
+                .cerror ROADWAY != 0, "steps and pick expect a road to be kind 0"
+
+; ---------- a car in the way ----------
+; They stand HALT frames, then step to the side away from its middle, so round its nearer end, until their way is
+; clear; with no way round, or after TURN_AFTER frames, they turn another way.
+held_up         ldx who
+                lda stuck,x
+                bne +
+                lda #TURN_AFTER         ; just come up to it
+                sta stuck,x
+                lda #HALT
+                sta stall,x
++               dec stuck,x
+                beq give_up
+                lda stall,x
+                beq +
+                dec stall,x             ; standing
+                rts
++               lda aside,x             ; which way round: decided once
+                bne go_round
+                lda way,x
+                and #1
+                bne +
+                sec                     ; going across: down if they are no higher than its middle, else up
+                lda yl,x
+                sbc by
+                lda yh,x
+                sbc by + 1
+                lda #1 + 1
+                bne ++                  ; (always)
++               sec                     ; going up or down: right if they are no further left, else left
+                lda xl,x
+                sbc bx
+                lda xh,x
+                sbc bx + 1
+                lda #0 + 1
++               bcs side_set
+                adc #2                  ; (C clear) the other way: up, or left
+side_set        sta aside,x
+go_round        sec
+                sbc #1
+                ldy #TREAD
+                jsr ahead
+                cmp #WALL
+                beq give_up             ; no way round
+                jsr car_in_way
+                bcs give_up
+                ldx who                 ; a step that way
+                lda way,x
+                pha
+                lda aside,x
+                sec
+                sbc #1
+                sta way,x
+                jsr steps               ; (which leaves X = who)
+                pla
+                sta way,x
+                jmp phase
+give_up         jmp pick                ; (which starts them afresh)
+
+                .section people_high    ; (where there is room: waiting.asm)
+; C set if the difference A (high), Y (low) is more than CAR_LONG either way.
+far_car         sta body_x              ; (spare)
+                tya
+                clc
+                adc #CAR_LONG
+                tay
+                lda body_x
+                adc #0
+                bne +
+                cpy #2 * CAR_LONG + 1
+                rts
++               sec
+                rts
+; The point nx, ny to qx, qy (car_in_way, and back after each car).
+q_is_n
+                lda nx
+                sta qx
+                lda nx + 1
+                sta qx + 1
+                lda ny
+                sta qy
+                lda ny + 1
+                sta qy + 1
+                rts
+; C set if a car's body takes in the point nx, ny (as ahead leaves it), unless person who is under that car
+; already (then they can walk out); bx, by its middle. A car that flooded is out of the way.
+car_in_way      jsr q_is_n
+                ldx #SLOTS - 1
+next_car        stx car_no
+                lda traffic.on,x
+                beq no_car
+                lda traffic.sink,x
+                bne no_car
+                sec                     ; (most are far: more than CAR_LONG away either way, which is quick
+                lda qx                  ; to see)
+                sbc traffic.pl,x
+                tay
+                lda qx + 1
+                sbc traffic.ph,x
+                jsr far_car
+                bcs no_car
+                sec
+                lda qy
+                sbc traffic.pl + N1,x
+                tay
+                lda qy + 1
+                sbc traffic.ph + N1,x
+                jsr far_car
+                bcs no_car
+                lda traffic.pl,x
+                sta bx
+                lda traffic.ph,x
+                sta bx + 1
+                lda traffic.pl + N1,x
+                sta by
+                lda traffic.ph + N1,x
+                sta by + 1
+                ldy #CAR_SHORT          ; its body along its way
+                lda traffic.dir,x
+                lsr
+                lda #CAR_LONG
+                bcc +
+                lda #CAR_SHORT
+                ldy #CAR_LONG
++               jsr in_body
+                bcc in_way
+no_car          ldx car_no
+                dex
+                bpl next_car
+                lda foot.on             ; and the player's car, while they drive it
+                bne clear_way
+                lda car.pos_x + 1
+                sta bx
+                lda car.pos_x + 2
+                sta bx + 1
+                lda car.pos_y + 1
+                sta by
+                lda car.pos_y + 2
+                sta by + 1
+                lda #CAR_SQUARE
+                tay
+                jsr in_body
+                bcs clear_way
+                jsr under
+                bcs blocked_way
+clear_way       clc
+                rts
+in_way          jsr under               ; under this one: it is not in the way
+                bcc no_car
+blocked_way     rts                     ; (C set)
+                .send
+                .section people_more    ; (and here: waiting.asm)
+; C set if person who is not within the same body as the point was (limits in body_x, body_y).
+under           ldx who
+                lda xl,x
+                sta qx
+                lda xh,x
+                sta qx + 1
+                lda yl,x
+                sta qy
+                lda yh,x
+                sta qy + 1
+                lda body_x              ; (body_y as it is)
+                jsr in_lim
+                php                     ; and the point back, for the next car
+                jsr q_is_n
+                plp
+                rts
+; C clear if qx, qy is within A across and Y down of bx, by.
+in_body         sta body_x
+                sty body_y
+in_lim          sta lim
+                sec
+                lda qx
+                sbc bx
+                sta d
+                lda qx + 1
+                sbc bx + 1
+                jsr within
+                bcs +
+                lda body_y
+                sta lim
+                sec
+                lda qy
+                sbc by
+                sta d
+                lda qy + 1
+                sbc by + 1
+                jmp within
++               rts
+qx              .word 0
+qy              .word 0
+bx              .word 0
+by              .word 0
+body_x          .byte 0
+body_y          .byte 0
+car_no          .byte 0
+                .send
+
+; ---------- walking ----------
+; C set if person X is further than FAR from the player on either axis.
+far_off         sec
+                lda xl,x
+                sbc player_at
+                tay
+                lda xh,x
+                sbc player_at + 1
+                jsr too_far
+                bcs +
+                sec
+                lda yl,x
+                sbc player_at + 2
+                tay
+                lda yh,x
+                sbc player_at + 3
+                jmp too_far
++               rts
+; C set if the difference A (high), Y (low) is FAR or more either way.
+too_far         bpl +
+                eor #$ff                ; -d - 1, near enough
+                pha
+                tya
+                eor #$ff
+                tay
+                pla
++               cmp #>FAR
+                bcc +                   ; under $100 (C clear)
+                bne +                   ; (C set)
+                cpy #<FAR               ; C set if $1xx >= $180
++               rts
+
+; Step person X spd/256 of a pixel the way they go.
+stride          lda way,x
+                cmp #2
+                bcs back
+                and #1
+                bne south
+                clc                     ; east
+                lda xf,x
+                adc spd,x
+                sta xf,x
+                bcc +
+                inc xl,x
+                bne +
+                inc xh,x
++               rts
+south           clc
+                lda yf,x
+                adc spd,x
+                sta yf,x
+                bcc +
+                inc yl,x
+                bne +
+                inc yh,x
++               rts
+back            and #1
+                bne north
+                sec                     ; west
+                lda xf,x
+                sbc spd,x
+                sta xf,x
+                bcs ++
+                lda xl,x
+                bne +
+                dec xh,x
++               dec xl,x
++               rts
+north           sec
+                lda yf,x
+                sbc spd,x
+                sta yf,x
+                bcs ++
+                lda yl,x
+                bne +
+                dec yh,x
++               dec yl,x
++               rts
+
+; Pick a way for person who, and how long until they pick again: every so often, and whenever what is REACH pixels
+; ahead is not a pavement, a plaza or grass (or a road, for someone ready to cross one). Each time, they are ready to
+; cross a road if they are on one, or else one time in ten, as the browser game's jaywalkers. Then the four ways are
+; tried in turn from a random one, the way back usually last, for the first that leads somewhere they like; if none
+; does, any way that is not into a wall.
+pick            jsr ground              ; ready to cross a road: on one already, or one time in ten
+                cmp #ROADWAY + 1        ; (C clear: on a road)
+                bcc +
+                jsr rnd
+                cmp #JAY_ODDS
++               lda #0                  ; (C clear: ready)
+                rol
+                eor #1
+                ldx who
+                sta jay,x
+                jsr rnd                 ; the four ways in turn from a random one ...
+                sta try
+                lda #4
+                sta tries
+-               lda try
+                and #3
+                sta try
+                ldx who
+                eor #2                  ; ... the way back, mostly, left for last
+                cmp way,x
+                bne +
+                jsr rnd
+                cmp #BACK_ODDS
+                bcc next
++               lda try
+                ldy #REACH
+                jsr ahead
+                jsr likes
+                bcc chosen
+next            inc try
+                dec tries
+                bne -
+                lda #4                  ; none they like: the first that is not into a wall
+                sta tries
+-               lda try
+                and #3
+                sta try
+                ldy #REACH
+                jsr ahead
+                cmp #WALL
+                bne chosen
+                inc try
+                dec tries
+                bne -
+                beq +                   ; walled in: as they were
+chosen          ldx who
+                lda try
+                sta way,x
++               jsr rnd
+                lsr                     ; 16-127 of their turns, every other frame: 0.6 to 5.1 seconds
+                ora #16
+                ldx who
+                sta wait,x
+; Person X not held up by a car. A = 0 after (set_up too).
+unstick         lda #0
+                sta stuck,x
+                sta stall,x
+                sta aside,x
+                rts
+
+; C clear if person who likes ground of kind A: a pavement, a plaza or grass, or a road when ready to cross one.
+likes           cmp #PAVEMENT
+                beq +
+                cmp #GRASS
+                beq +
+                cmp #ROADWAY
+                bne no_liking
+                ldx who
+                lda jay,x
+                bne +
+no_liking       sec
+                rts
++               clc
+                rts
+
+; A = the kind of ground where person who is (ahead, 0 pixels).
+ground          lda #0
+                tay
+; A = the kind of ground Y pixels ahead of person who the way A, or WALL off the city; nx, ny the point.
+ahead           sty first               ; (spare: the distance)
+                tay
+                ldx who
+                lda xl,x
+                sta nx
+                lda xh,x
+                sta nx + 1
+                lda yl,x
+                sta ny
+                lda yh,x
+                sta ny + 1
+                ldx axis_of,y
+                cpy #2
+                bcs minus
+                clc
+                lda nx,x
+                adc first
+                sta nx,x
+                bcc kind
+                inc nx + 1,x
+                bcs kind                ; (always)
+minus           sec
+                lda nx,x
+                sbc first
+                sta nx,x
+                bcs kind
+                dec nx + 1,x
+; A = the kind of ground at nx, ny, or WALL off the city.
+kind            lda nx
+                cmp #<MAP_PIXELS
+                lda nx + 1
+                sbc #>MAP_PIXELS
+                bcs off_city
+                lda ny
+                cmp #<MAP_PIXELS
+                lda ny + 1
+                sbc #>MAP_PIXELS
+                bcs off_city
+                jmp car.kind_at         ; (nx, ny are its px, py)
+off_city        lda #WALL
+                rts
+axis_of         .byte 0, 2, 0, 2        ; nx or ny, by way
+                .cerror ny - nx != 2, "ahead expects ny two bytes after nx"
+nx              = car.px                ; ahead: the point looked at, where car.kind_at looks (in zero page)
+ny              = car.py
+
+; ---------- on the screen ----------
+; Each is a multicolour sprite shared through the multiplexer like the traffic: the player's figure in four
+; directions and five walking poses (tools/assets.mjs), in a shirt of one of the design's eight colours, which is the
+; sprite's own; hair, feet and outline black and hands and face yellow, the colours all multicolour sprites share.
+; No white outline, which is the player's alone. Someone lying is one picture, whichever way they went.
+;
 ; List everyone in sight for the multiplexer, after traffic.show (which leaves the window's corner, moved by
-; where a sprite can start, in traffic.cx and cy) and Big Honk, as he is listed.
+; where a sprite can start, in traffic.cx and cy) and Big Honk, as he is listed. Whether the player's car has run
+; into someone is looked at here too, as this is done in every frame: so a fast car never crosses someone unseen.
 show            lda punch_left          ; (the time until the player can punch again)
                 beq +
                 dec punch_left
 +               clc                     ; the player's car: going fast enough to run someone over, or slow
-                jsr car_io              ; enough to push them aside (hunting)
+                jsr car_io              ; enough to push them aside (car_under)
                 ldx #CROWD - 1
 each            lda on,x
                 bne +
@@ -763,7 +924,15 @@ hidden          dex
 +               rts
 cycle           .byte 2, 3, 4, 3, 2, 1, 0, 1
 
-; The gate to hunting and push_io, under the I/O area (C clear: hunting).
+; ---------- the player's car ----------
+; Going at least 30 pixels a second on either axis, it runs someone over when their shoulders (2.5 pixels) touch
+; its body, its length and width turned the way its picture points (struck: the design's whole body,
+; mselin/gta-c64#110). They lie flat for 4 seconds in the design's picture of someone knocked down, then are gone.
+; Slower, but moving at least 1 pixel a second, it pushes aside someone it covers (push_io): out to the side they
+; were nearer, else the other, else they are knocked down.
+;
+; The gate to car_under and push_io, under the I/O area (C clear: car_under; set: push_io, person X, and the carry
+; comes back set).
 car_io          #io_gate_fast car_under ; (every frame: the fast gate)
 
 ; The way the car's picture points, 0-15 (as car.show has it), worked out once a frame, the first time it is
@@ -1078,147 +1247,8 @@ within          sta d + 1
 far_from        sec
                 rts
 
-                .section people_high    ; (where there is room: waiting.asm)
-; C set if the difference A (high), Y (low) is more than CAR_LONG either way.
-far_car         sta body_x              ; (spare)
-                tya
-                clc
-                adc #CAR_LONG
-                tay
-                lda body_x
-                adc #0
-                bne +
-                cpy #2 * CAR_LONG + 1
-                rts
-+               sec
-                rts
-; The point nx, ny to qx, qy (car_in_way, and back after each car).
-q_is_n
-                lda nx
-                sta qx
-                lda nx + 1
-                sta qx + 1
-                lda ny
-                sta qy
-                lda ny + 1
-                sta qy + 1
-                rts
-; C set if a car's body takes in the point nx, ny (as ahead leaves it), unless person who is under that car
-; already (then they can walk out); bx, by its middle. A car that flooded is out of the way.
-car_in_way      jsr q_is_n
-                ldx #SLOTS - 1
-next_car        stx car_no
-                lda traffic.on,x
-                beq no_car
-                lda traffic.sink,x
-                bne no_car
-                sec                     ; (most are far: more than CAR_LONG away either way, which is quick
-                lda qx                  ; to see)
-                sbc traffic.pl,x
-                tay
-                lda qx + 1
-                sbc traffic.ph,x
-                jsr far_car
-                bcs no_car
-                sec
-                lda qy
-                sbc traffic.pl + N1,x
-                tay
-                lda qy + 1
-                sbc traffic.ph + N1,x
-                jsr far_car
-                bcs no_car
-                lda traffic.pl,x
-                sta bx
-                lda traffic.ph,x
-                sta bx + 1
-                lda traffic.pl + N1,x
-                sta by
-                lda traffic.ph + N1,x
-                sta by + 1
-                ldy #CAR_SHORT          ; its body along its way
-                lda traffic.dir,x
-                lsr
-                lda #CAR_LONG
-                bcc +
-                lda #CAR_SHORT
-                ldy #CAR_LONG
-+               jsr in_body
-                bcc in_way
-no_car          ldx car_no
-                dex
-                bpl next_car
-                lda foot.on             ; and the player's car, while they drive it
-                bne clear_way
-                lda car.pos_x + 1
-                sta bx
-                lda car.pos_x + 2
-                sta bx + 1
-                lda car.pos_y + 1
-                sta by
-                lda car.pos_y + 2
-                sta by + 1
-                lda #CAR_SQUARE
-                tay
-                jsr in_body
-                bcs clear_way
-                jsr under
-                bcs blocked_way
-clear_way       clc
-                rts
-in_way          jsr under               ; under this one: it is not in the way
-                bcc no_car
-blocked_way     rts                     ; (C set)
-                .send
-                .section people_more    ; (and here: waiting.asm)
-; C set if person who is not within the same body as the point was (limits in body_x, body_y).
-under           ldx who
-                lda xl,x
-                sta qx
-                lda xh,x
-                sta qx + 1
-                lda yl,x
-                sta qy
-                lda yh,x
-                sta qy + 1
-                lda body_x              ; (body_y as it is)
-                jsr in_lim
-                php                     ; and the point back, for the next car
-                jsr q_is_n
-                plp
-                rts
-; C clear if qx, qy is within A across and Y down of bx, by.
-in_body         sta body_x
-                sty body_y
-in_lim          sta lim
-                sec
-                lda qx
-                sbc bx
-                sta d
-                lda qx + 1
-                sbc bx + 1
-                jsr within
-                bcs +
-                lda body_y
-                sta lim
-                sec
-                lda qy
-                sbc by
-                sta d
-                lda qy + 1
-                sbc by + 1
-                jmp within
-+               rts
-qx              .word 0
-qy              .word 0
-bx              .word 0
-by              .word 0
-body_x          .byte 0
-body_y          .byte 0
-car_no          .byte 0
-                .send
-
                 .section people_high
+; ---------- punched and stabbed ----------
 ; Fire on foot with no ammo (foot.update): a punch, or with a knife a stab, unless the last was under PUNCH_WAIT
 ; frames ago (STAB_WAIT with the knife). A punch knocks down the first passer-by within PUNCH_LIM of the point
 ; PUNCH_REACH ahead of the player: they lie DOWN_TIME frames, then get up and run (got_up). A stab, at the point
@@ -1372,6 +1402,10 @@ got_up          lda ko,x
                 clc
                 rts
 
+; ---------- running from the player, and at them ----------
+; A police officer on foot (police.get_out puts them here) is light blue and goes at COP_PACE. With heat they walk at
+; the player, which is running away turned round (chase_way, and turned), and with none as anyone else.
+;
 ; A turn of running (person who, flee set): away from the player, along the axis they are further from them on
 ; (the other if that way is a wall), ready to cross roads, and without stopping before a car.
 chase_way       lda #0                  ; an officer: the same, towards the player, at their own pace
@@ -1460,16 +1494,17 @@ f_y             .byte 0                 ; ... down
 turned          .byte 0                 ; 0 running from the player, 2 going at them
                 .send
 
-; Its variables, here with the code (the panel screen's room for them is full with sixteen cars).
-on              .fill CROWD, 0            ; 1 for someone walking, or lying
+; ---------- what is remembered ----------
+; Here with the code (the panel screen's room for variables is full with sixteen cars).
+on              .fill CROWD, 0          ; 1 for someone walking, or lying
 down            .fill CROWD, 0          ; frames left lying, once run over; 0 walking
-xf              .fill CROWD, 0            ; x: fraction, pixel low and high
+xf              .fill CROWD, 0          ; x: fraction, pixel low and high
 xl              .fill CROWD, 0
 xh              .fill CROWD, 0
-yf              .fill CROWD, 0            ; y the same
+yf              .fill CROWD, 0          ; y the same
 yl              .fill CROWD, 0
 yh              .fill CROWD, 0
-way             .fill CROWD, 0            ; 0 east, 1 south, 2 west, 3 north
+way             .fill CROWD, 0          ; 0 east, 1 south, 2 west, 3 north
 stuck           .fill CROWD, 0          ; a car in the way: frames left before they turn another way, or 0
 stall           .fill CROWD, 0          ; frames left standing before they step round it
 aside           .fill CROWD, 0          ; the way they step round it, + 1, or 0
@@ -1478,13 +1513,13 @@ road            .fill CROWD, 0          ; 1: on a road, as of their last step
 half            .byte 0                 ; which half of them walks this frame: those with this as bit 0
 by_turns        .byte 0                 ; who is looked at next, far off or not, in a frame that moves the screen
 crossing        .byte 0                 ; how many are on a road (update)
-spd             .fill CROWD, 0            ; 1/256 pixel a frame
-col             .fill CROWD, 0            ; shirt
-wait            .fill CROWD, 0            ; frames until they pick a way again
-phl             .fill CROWD, 0            ; how far through the walk: 1/256 pose
+spd             .fill CROWD, 0          ; 1/256 pixel a frame
+col             .fill CROWD, 0          ; shirt
+wait            .fill CROWD, 0          ; frames until they pick a way again
+phl             .fill CROWD, 0          ; how far through the walk: 1/256 pose
 phh             .fill CROWD, 0
 seed            .byte 0
-chasing            .byte 0                 ; show: 1 if the player's car can run someone over
+chasing         .byte 0                 ; show: 1 if the player's car can run someone over
 cx              .word 0                 ; punch: the point
 cy              .word 0
 car_way         = foot.k                ; ... and the way its picture points (points: foot.way16)
@@ -1496,7 +1531,7 @@ pa              .byte 0                 ; term
 pb              .byte 0
 lim             .word 0                 ; beside
 d               .word 0
-lull             .byte 0                 ; frames with time to spare until the next look for a place
+lull            .byte 0                 ; frames with time to spare until the next look for a place
 who             .byte 0                 ; the one being moved
 try             .byte 0                 ; pick
 tries           .byte 0
