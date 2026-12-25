@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of modern's riders in Sleazeburg128 (src/people.asm, src/title-page.asm): set to modern on the
-// title page, as a player sets it, the riders are scooter riders in light green at the scooter's speed, on the
-// deck the way they go, lying beside it when knocked down and dropping nothing, and someone in the skaters' colour
-// is a passer-by. Classic's skaters are riders.test.mjs's, in the C64 build; c128.test.mjs drives on classic. The
-// real program in x128, the models held to it frame by frame (people-model.mjs, setRiders).
+// End-to-end tests of modern's riders in Sleazeburg128 (src/people.asm, src/title-page.asm).
+//
+// Set to modern on the title page, as a player sets it, the riders are scooter riders in light green at the
+// scooter's speed, on the deck the way they go, lying beside it when knocked down and dropping nothing, and someone
+// in the skaters' colour is a passer-by. The real program runs in x128, the models held to it frame by frame
+// (people-model.mjs, setRiders).
+//
+// Classic's skaters are riders.test.mjs's, in the C64 build; c128.test.mjs drives on classic.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -23,6 +27,7 @@ const L = game.labels;
 const file = assemble('riders128/sleazeburg128', {
   source: 'src/c128.asm', include: ['build/e2e/riders128'], defs: { GAME_FILE: '"game.prg"', GAME_LABELS: '"game.labels.txt"' },
 });
+
 const CIA1_PORT_B = 0xdc01, CIA1_DDR_B = 0xdc03, D_ROW = 0x04; // D: the keyboard's column 2 (port A), row 2 (port B)
 const RIDER_COL = 0xff; // people.RIDER_COL: the riders' colour, zero page (a constant: not in the labels)
 
@@ -46,9 +51,12 @@ const run = (body) =>
     await pass(vice, L, w, 0, 'first');
     await body(vice, w);
   }, { machine: 'c128' });
+
 async function hold(vice, w, bits, frames, what) {
   for (let i = 1; i <= frames; i++) await pass(vice, L, w, bits, `${what}, frame ${i}`);
 }
+
+/** A scooter rider at their speed in place `i`, or as `fields` say. */
 const rider = (vice, w, i, fields) => putPerson(vice, L, w.people, i, { col: P.SCOOTER, spd: P.SCOOT_SPEED, ...fields });
 
 test('modern: a scooter rider goes at their speed, on the deck the way they go, and the picture is right', () =>

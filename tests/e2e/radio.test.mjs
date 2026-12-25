@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the car radio (src/radio.asm) against its model (tools/radio.mjs's Radio): a program that
-// plays the car radio's tune with the SID's registers in RAM, so that what it writes can be read back, and with
-// what the radio reads of the game (the raster, the player on foot, the siren, the helicopter, Big Honk) in RAM
-// too, set frame by frame from a list the test writes. It keeps, frame by frame, those registers and the radio's
-// variables, and how many cycles it took (CIA 1's timer, with the screen off). Every frame, through the tune
-// twice, on foot, near the bottom interrupt and with the game's sounds on its voices, must be the model's; and no
-// frame through the whole tune may take more than tools/radio.mjs's MOST, which its SKIP is worked out from.
+// End-to-end tests of the car radio (src/radio.asm) against its model (tools/radio.mjs's Radio), by itself. In the
+// game it is radio-game.test.mjs's, and Sleazeburg128's radio radio128.test.mjs's.
+//
+// The program here is one made for the test. It plays the car radio's tune with the SID's registers in RAM, so that
+// what it writes can be read back, and with what the radio reads of the game (the raster, the player on foot, the
+// siren, the helicopter, Big Honk) in RAM too, set frame by frame from a list the test writes. It keeps, frame by
+// frame, those registers and the radio's variables, and how many cycles it took (CIA 1's timer, with the screen off).
+//
+// Every frame, through the tune twice, on foot, near the bottom interrupt and with the game's sounds on its voices,
+// must be the model's; and no frame through the whole tune may take more than tools/radio.mjs's MOST, which its SKIP
+// is worked out from.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -14,6 +19,8 @@ import { ROOT } from './vice.mjs';
 import { OUT, assemble, withProgram } from './game.mjs';
 import { BOTTOM, MOST, RESTORE, Radio, SKIP, VAR_LIST, compileRadio } from '../../tools/radio.mjs';
 import { parseTune } from '../../tools/tune.mjs';
+
+// ---------- the program that plays it ----------
 
 const BATCH = 128; // frames the program keeps before the test reads them
 const BUFFER = 0x6000;
@@ -156,6 +163,7 @@ LIGHT_BLUE      = 14
                 .dsection radio_data
                 .include "radio.asm"
 `);
+
 const program = assemble('radio/plays', { source: SOURCE });
 const L = program.labels;
 const NAMES = VAR_LIST.map(([name]) => name).filter((name) => name !== 'shift'); // (shift is scratch)
@@ -163,12 +171,15 @@ const SNAP = 25 + VAR_LIST.reduce((n, [, size]) => n + size, 0) + 2; // (and the
 const compiled = compileRadio(parseTune(readFileSync(join(ROOT, 'music/neon-mile.txt'), 'utf8')));
 const ROUND = compiled.steps.after * compiled.speed;
 
+// ---------- the program and the model, compared ----------
+
 /** The model's state, as the program keeps it, but for the player's scratch byte. */
 function modelState(r) {
   const state = { sid: r.sid.slice() };
   for (const name of NAMES) state[name] = [r[name]].flat();
   return state;
 }
+
 /** The program's, from a frame it kept. */
 function kept(bytes) {
   const state = { sid: [...bytes.subarray(0, 25)] };

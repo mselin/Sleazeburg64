@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // End-to-end tests of the car radio (src/radio.asm) in the game: the real program in VICE, frame by frame, as
-// play.mjs's World holds the rest of it. Each frame the radio's variables must be its model's (tools/radio.mjs's
-// Radio), told what the radio heard of the game (the player on foot, the siren, the helicopter), played or
-// held; and the SID's registers (which VICE's monitor reads back as written) what the radio means for each voice
-// that no sound of the game's has, the volume 15. In a car it plays on all three voices; on foot it lets them go
-// and the tune holds; back in a car it goes on. While the siren wails, voice 1 is the siren's, and the radio has
-// it back once the siren stops. (radio.test.mjs holds it to the model with the helicopter and Big Honk too.)
-// Flat out with the police after the player, it plays from below the city's picture as near the bottom interrupt
-// as a frame of it has room for, and is back in the main loop before that interrupt; nearer, it holds.
+// play.mjs's World holds the rest of it.
+//
+// In a car the radio plays on all three voices; on foot it lets them go and the tune holds; back in a car it goes on.
+// While the siren wails, voice 1 is the siren's, and the radio has it back once the siren stops. (radio.test.mjs
+// holds it to the model with the helicopter and Big Honk too.)
+//
+// Each frame the radio's variables must be its model's (tools/radio.mjs's Radio), told what the radio heard of the
+// game (the player on foot, the siren, the helicopter), played or held; and the SID's registers (which VICE's
+// monitor reads back as written) what the radio means for each voice that no sound of the game's has, the volume 15.
+//
+// The last test is of time. Flat out with the police after the player, the radio plays from below the city's picture
+// as near the bottom interrupt as a frame of it has room for, and is back in the main loop before that interrupt;
+// nearer, it holds.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -20,6 +26,8 @@ import { H, putHeat } from './heat-model.mjs';
 import { BOTTOM, PW, Radio, SKIP, VAR_LIST, VARS, compileRadio } from '../../tools/radio.mjs';
 import { parseTune } from '../../tools/tune.mjs';
 
+// ---------- the set-up ----------
+
 const game = assemble('radio-game', { defs: { HONK: 0, SPAWN: 0 } });
 const G = game.labels;
 const compiled = compileRadio(parseTune(readFileSync(join(ROOT, 'music/neon-mile.txt'), 'utf8')));
@@ -27,6 +35,8 @@ const WHITE = 1;
 const BLACK_LINE = 216; // (the first line below the city's picture: src/irq.asm)
 const SID = 0xd400;
 const NAMES = VAR_LIST.map(([name]) => name).filter((name) => name !== 'shift'); // (shift is scratch)
+
+// ---------- a frame of the game and the radio ----------
 
 /** The radio's variables in the program, as `vars` gives the model's. */
 async function program(vice) {
@@ -80,6 +90,8 @@ async function inOrOut(vice, w, r, on, what) {
   while (w.player.on !== on && i < 60) await frame(vice, w, r, i++ & 1 ? JOY.FIRE : 0, `${what}, ${i} frames`);
   assert.equal(w.player.on, on, what);
 }
+
+// ---------- the tests ----------
 
 const run = (body) =>
   withProgram(game.prg, async (vice) => {
@@ -179,9 +191,9 @@ test('in the game flat out at heat 5, the radio plays from below the city\'s pic
         if (at >= BLACK_LINE) below++;
       }
     }
-    // (How many frames end in those few lines depends on how long the game's frames take: the size pass, which
-    // made these a little quicker, left 6 of the 300 where there had been 14, and the jobs 4. Each such frame is
-    // checked above; this only makes sure there are some.)
+    // (How many frames end in those few lines depends on how long the game's frames take, and a small change in that
+    // moves it: 14 of the 300 have been counted, 6 after a pass for size that made them a little quicker, and 4
+    // with the jobs. Each such frame is checked above; this only makes sure there are some.)
     assert.ok(below >= 3, `played from below the city's picture in ${below} frames`);
     assert.ok(held >= 50, `held in ${held} frames`);
   }));
