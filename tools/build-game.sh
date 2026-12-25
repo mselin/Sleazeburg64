@@ -18,10 +18,4 @@ node tools/pack.mjs "$base-unpacked.prg" "$base-unpacked-labels.txt" "$base-pack
 64tass -I "$(dirname "$out")" "${flags[@]}" "$@" -D PACKED=1 -D "PACK_FILE=\"$(basename "$base")-packed.bin\"" \
   --labels "$labels" -o "$out" src/main.asm
 # Both builds must put everything in the same place, or what was packed would not fit the program around it.
-# (64tass writes an address in hex and a number in decimal: the values are compared.)
-same() { grep -v -E '^(packed_|PACK|file_end)' "$1" | awk -F'\t*= *' '{ v = $2; if (v ~ /^\$/) v = strtonum("0x" substr(v, 2)); print $1, v }' | sort; }
-if ! diff -q <(same "$base-unpacked-labels.txt") <(same "$labels") >/dev/null; then
-  echo "build-game: the packed build puts things in other places than the build that was packed" >&2
-  diff <(same "$base-unpacked-labels.txt") <(same "$labels") | head >&2
-  exit 1
-fi
+node tools/same-places.mjs "$base-unpacked-labels.txt" "$labels"

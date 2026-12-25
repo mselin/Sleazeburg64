@@ -344,7 +344,7 @@ export function tuneLength(c) {
 }
 
 /** What the panel's row 3 says while a tune plays (src/bank1.asm's dial.row, which src/dial.asm's idle asks for). */
-export const panelText = (station, tune) => `RADIO ${station.name}: ${tune.c.credit.title.toUpperCase()}`;
+const panelText = (station, tune) => `RADIO ${station.name}: ${tune.c.credit.title.toUpperCase()}`;
 
 // The text as the screen shows it: the font's characters where the C64's screen codes have them.
 const screenCode = (ch) => (ch >= 'A' && ch <= 'Z' ? ch.charCodeAt(0) - 64 : ch.charCodeAt(0));
