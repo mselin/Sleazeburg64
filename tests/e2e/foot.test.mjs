@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the player on foot and of getting in and out of cars: the real program in VICE, held
-// frame by frame to the models (play.mjs steps them all together), and its picture compared pixel by pixel.
+// End-to-end tests of the player on foot (src/foot.asm) and of getting in and out of cars.
+//
+// The real program in VICE is held frame by frame to the models (play.mjs steps them all together; the player on
+// foot is foot-model.mjs's), and its picture is compared pixel by pixel. The program can make a frame of the player
+// only in a pass with time to spare, so what is shown of them is held to the model too, byte by byte.
+//
+// The tests go from the frames the player is drawn with, through getting out and in, walking, and the walls, edges
+// and water that change it, to other cars: taking them, getting out in awkward places, leaving cars behind and
+// standing in their way. The last one plays it all together, in a long session of the whole game.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
@@ -9,11 +17,14 @@ import { World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } 
 import { F, blocked, kindAt } from './foot-model.mjs';
 import { T } from './traffic-model.mjs';
 
+// ---------- the set-up ----------
 // No traffic of its own and no Big Honk: the tests put cars where they want them.
 const game = assemble('foot', { defs: { SPAWN: 0, HONK: 0 } });
 const L = game.labels;
 const WATER = 3; // a tile's kind
 const HINT_CAR = 'FIRE: HANDBRAKE. STANDING STILL: GET OUT', HINT_FOOT = 'STAND BY A CAR AND PRESS FIRE TO GET IN';
+
+/** The row of the panel that says what fire would do. */
 const hint = async (vice) => (await readPanel(vice))[2];
 
 /** Run `body` on a freshly started game with its models, having checked the first pass. */
@@ -54,6 +65,8 @@ async function shownBitmap(vice, labels = L) {
   return [...(await vice.read(sp * 64, 63))];
 }
 
+// ---------- the frames they are drawn with ----------
+
 test('the sixteen frames the program file holds, and every other of the 50 made from them when shown, as tools/assets.mjs draws them', () =>
   run(async (vice, w) => {
     const stored = await vice.read(PLAYER_FRAMES, 16 * 64);
@@ -86,6 +99,10 @@ test('the sixteen frames the program file holds, and every other of the 50 made 
     assert.equal(seen.size, 40, 'all 40 walking');
     assert.equal(await missed(vice, L) - before, 0, 'no frame was late');
   }));
+
+// ---------- getting out and back in ----------
+// Fire with the stick centred, by a car or in a slow one. The same button with a direction is the handbrake, and is
+// still down when a press has done its work: a press has to count once, and as one thing.
 
 test('fire with the stick centred gets out of a slow car and back in; held from the start, held on, or with a direction, it does not', () =>
   run(async (vice, w) => {
@@ -144,6 +161,16 @@ test('a car going faster than 0.9 pixels a frame cannot be left: fire is only th
     assert.equal(left.px, w.car.px, 'the car stopped where the player left it');
   }));
 
+test('with every place in the traffic\'s tables taken, which play never does, the player stays in the car', () =>
+  run(async (vice, w) => {
+    for (let i = 0; i < w.traffic.n; i++) await putTrafficCar(vice, L, w, i, { x: 200 + 30 * i, y: 300, dir: 0, cruise: 0, wreck: 1 });
+    await press(vice, w, 'fire');
+    assert.equal(w.traffic.cars.every((c) => c.on), true, 'all seven places taken');
+    assert.equal(w.player.on, 0);
+  }));
+
+// ---------- walking ----------
+
 test('walking eight ways: the model\'s pace frame by frame, every pose of the walk, and every picture right', () =>
   run(async (vice, w) => {
     await press(vice, w, 'getting out');
@@ -179,6 +206,8 @@ test('opposite directions together are no direction, and three are the odd one o
     await hold(vice, w, JOY.UP | JOY.LEFT | JOY.RIGHT, 5, 'up, left and right');
     assert.deepEqual(at(), [start[0], start[1] - 5 * F.WALK], 'north');
   }));
+
+// ---------- walls, the edges and the water ----------
 
 test('walls stop the player one axis at a time: they slide along a building, and cannot walk into it', () =>
   run(async (vice, w) => {
@@ -253,6 +282,9 @@ test('in the water the player swims: slower, and drawn as a swimmer, in two pict
     assert.equal(await late(), 0, 'no frame was late');
   }));
 
+// ---------- taking a car ----------
+// Any car within reach can be taken, not only the player's own.
+
 test('getting into a passing car: only within reach, and then it is the player\'s as it was: place, facing, speed and colour', () =>
   run(async (vice, w) => {
     await press(vice, w, 'getting out');
@@ -300,6 +332,9 @@ test('of two cars within reach the nearer is taken', () =>
     assert.equal(w.car.angle, 0x8000, 'facing west as it did');
     await assertPicture(vice, L, w, 'in the cyan car');
   }));
+
+// ---------- awkward places ----------
+// Getting out needs somewhere to stand, and the tests can put a car, or the player, where driving and walking cannot.
 
 test('getting out by a wall: to the left when the right is blocked, behind or in front when both are, and not at all with nowhere to stand', () =>
   run(async (vice, w) => {
@@ -357,13 +392,8 @@ test('someone inside a wall may always walk, so that they can leave it', () =>
     assert.ok(w.player.py >= y - 1, 'and not back in');
   }));
 
-test('with every place in the traffic\'s tables taken, which play never does, the player stays in the car', () =>
-  run(async (vice, w) => {
-    for (let i = 0; i < w.traffic.n; i++) await putTrafficCar(vice, L, w, i, { x: 200 + 30 * i, y: 300, dir: 0, cruise: 0, wreck: 1 });
-    await press(vice, w, 'fire');
-    assert.equal(w.traffic.cars.every((c) => c.on), true, 'all seven places taken');
-    assert.equal(w.player.on, 0);
-  }));
+// ---------- cars left behind, and cars that come ----------
+// The car the player leaves goes into the traffic's tables, where a place is kept for it.
 
 test('the car left last stays however far the player goes; one left before it goes when it is far away', () =>
   run(async (vice, w) => {
@@ -413,8 +443,8 @@ test('traffic stops for the player standing in its lane, waits, then gives up wa
     assert.ok(c.px >= w.player.px + 30, 'and then drove on');
   }));
 
-// ---------- everything at once ----------
-// The whole game as built: traffic that comes and goes, and Big Honk.
+// ---------- fire at a bad time ----------
+
 test('fire pressed in a frame that works out colour memory counts in the next: out a frame later, held or pressed again (#205)', () =>
   run(async (vice, w) => {
     const before = await missed(vice, L);
@@ -440,6 +470,9 @@ test('fire pressed in a frame that works out colour memory counts in the next: o
     }
     assert.equal(await missed(vice, L) - before, 0, 'no frame was late');
   }));
+
+// ---------- everything at once ----------
+// The whole game as built: traffic that comes and goes, and Big Honk.
 
 const whole = assemble('foot-whole');
 const W = whole.labels;
