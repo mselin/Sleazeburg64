@@ -384,8 +384,8 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     as `say_more`, which is now full, and `status.most_of` is negative for one shorter than the row: nothing to
     scroll); `m6` stays in `io_more` and the rest of those there moved to `io_text`; the title's tables
     (`police.title_lo` to `title_colour`) are in the last 10 bytes of the font's spare room (`heli_font`);
-    `status.goal_text` is in `radio_data`; BUSTED is the jail's first line (police.asm's `BAND_LINES`); and `IO_LATE` went down 3
-    bytes, as the boot image's copy of `io_late` and the texts must end by `heli.ROWS_B`. The band's lines are one
+    `status.goal_text` is in `radio_data`; BUSTED is the jail's first line (police.asm's `BAND_LINES`); and
+    `IO_LATE` went down 3 bytes, as the boot image's copy of `io_late` and the texts must end by `heli.ROWS_B`. The band's lines are one
     table (`police.line`: each line's place, its last character with bit 7 set, bit 6 too on the last line). The
     end of the pause was `police.come_back`, in two pieces; since #228 `back_io` puts `ready` back itself and
     downed's `back` gates to it. Left: the packed copy a few bytes (28370 unpacked, of 28416), the texts 3,
