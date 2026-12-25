@@ -3,7 +3,9 @@
 // Whether a recording from the emulator has sound in it, for tools/music-test.sh: a tune that was never started
 // records as well as one that plays.
 //
-// Usage: tools/sound-check.mjs <recording.wav>. Fails if it is silent.
+//   tools/sound-check.mjs <recording.wav>
+//
+// says how long the sound is and how loud, and fails if it is silent. Whether it sounds right takes ears.
 import { readFileSync } from 'node:fs';
 
 const file = process.argv[2];
@@ -15,7 +17,7 @@ for (let i = at; i + 1 < wav.length; i += 2) {
   low = Math.min(low, v);
   high = Math.max(high, v);
 }
-if (!(high - low > 1000)) {
+if (!(high - low > 1000)) { // (a program with no tune records as a flat line)
   console.error(`${file} is silent`);
   process.exit(1);
 }

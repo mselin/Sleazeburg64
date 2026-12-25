@@ -4,7 +4,9 @@
 // twice, once as it runs and once carrying part of that packed, and what was packed only fits the program
 // around it if nothing moved in between.
 //
-// Usage: tools/same-places.mjs <labels.txt> <labels.txt>, two files of 64tass labels. Names what moved, and
+//   tools/same-places.mjs <labels.txt> <labels.txt>
+//
+// takes the two builds' files of 64tass labels, the unpacked one's first. It names what moved, the first ten, and
 // fails if anything did.
 import { fileURLToPath } from 'node:url';
 import { readLabelFile } from './pack.mjs';

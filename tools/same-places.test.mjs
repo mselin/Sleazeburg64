@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// Tests of tools/same-places.mjs, which must notice anything that moved between two builds, and must not take two
+// files it could not read for two builds alike.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { moved } from './same-places.mjs';
