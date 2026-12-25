@@ -1,13 +1,19 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; Sleazeburg128's emergency braking on modern (the design's "Cursed driver assistance"), in RAM bank 1
-; (src/bank1.asm includes it, after src/assist.asm, whose frame calls frame here). The game's half is
-; src/dial.asm's engine, which brakes the car as hard as this says (way_on, brake) and holds the gas after it
-; (latch); the bytes the two share are in the common RAM that both banks see (src/c128.asm), as is all of the
-; game this reads. tests/e2e/brakes-model.mjs is the model of this that the tests hold it to.
+; Sleazeburg128's emergency braking on modern (the design's "Cursed driver assistance"). A car that has it brakes by
+; itself for what is in its way, and stops 3 pixels short of it. After that the gas does nothing until it is let go of
+; and pressed again. What stands still, a wall too, it sees only one time in three.
 ;
-; Once a pass of the main loop, in a car that has it (bit 6 of its driver assistance, src/assist.asm's roll)
-; going forward faster than 30 pixels a second (154/256 a frame) or backwards faster than 10 (52), it looks
-; the way the car goes, from where car.update left it, for the nearest of:
+; This is the half that looks and decides, in RAM bank 1 (src/bank1.asm includes it). The game's half is
+; src/dial.asm's engine, which brakes the car as hard as this says (way_on, brake) and holds the gas after it (latch).
+; The bytes the two share are in the common RAM that both banks see (src/c128.asm), as is all of the game this reads.
+;
+; There are two entry points. init is run once, at the start (src/c128.asm's mover), and makes the tables. frame is
+; called once a pass of the main loop by src/assist.asm's frame, and is where to start reading.
+;
+; ---------- what it does ----------
+; In a car that has it (bit 6 of its driver assistance, src/assist.asm's roll), going forward faster than 30 pixels a
+; second (154/256 a frame) or backwards faster than 10 (52), it looks the way the car goes, from where car.update left
+; it, for the nearest of:
 ;
 ; - people (walking, or lying) in its lane: ahead of the car, less than its reach (below) past its bumper and
 ;   less than 8.5 pixels to the side of its middle; the distance is how far ahead less 11.5 pixels;
@@ -17,27 +23,59 @@
 ; - a car: one of the bumper's three points (its middle and its corners) in a traffic car's box, one more than
 ;   half its length and width each way; not one that has flooded.
 ;
-; It tries the car 2 pixels on, then every 8 up to its reach and 2, and from the first try that hits finds the
-; spot to the pixel, halving the step 3 times. Its reach ahead is as far as the car would take to stop braking
-; one and a half times as hard as it can, with time to react and a gap, at least twice its length (40 pixels)
-; and at most 76 (reach_tab); behind it, its length (20). A person or a car that is moving it always sees; one
-; standing still (or a wall) one time in three (rnd < STILL), the same way until it has seen nothing for a
-; second. When it sees it, it brakes (says so: src/assist.asm's MSG_BRAKE) just as hard as it must to stop 3
-; pixels short, looking again each pass for how far that is now, or if nothing is there any more, how far it was
-; less what it has gone since; at 2/256 a frame it has stopped, and then the gas that way does nothing until it
-; is let go of and pressed again (src/dial.asm's latched; held on, it says so: MSG_LIFT).
+; Its reach ahead is as far as the car would take to stop braking one and a half times as hard as it can, with time to
+; react and a gap, at least twice its length (40 pixels) and at most 76 (reach_tab); behind it, its length (20).
 ;
-; The browser game's js/adas.js, made to fit a C64: whole pixels, people as points, the traffic cars' boxes
+; A person or a car that is moving it always sees. One standing still, or a wall, it sees one time in three (rnd <
+; STILL), and it stays with that answer until it has seen nothing for a second. When it sees it, it brakes and says so
+; (src/assist.asm's MSG_BRAKE), just as hard as it must to stop 3 pixels short. Each pass it looks again for how far
+; that is, or if nothing is there any more, takes how far it was less what the car has gone since. At less than 3/256
+; a frame it has stopped, and then the gas that way does nothing until it is let go of and pressed again
+; (src/dial.asm's latched; held on, it says so: MSG_LIFT).
+;
+; ---------- how it finds the time ----------
+; It runs in the bottom interrupt at 2 MHz, after the car radio and before the main loop's next pass, so the time it
+; takes is the main loop's. If a look runs on past raster line GUARD_LINE it gives up for this pass, as if nothing
+; were there, and counts that (aborts). Nearly everything that looks roundabout here is there so that no look has to:
+;
+; - What depends only on the direction is in tables, made at the start for all 256 of them (d_cols).
+; - The wall test is one bit of a bitmap here in bank 1 (cells, made at the start from the map), a bit for each 8
+;   pixels square where the box's corner can be.
+; - It tries the car 2 pixels on, then every 8 up to its reach and 2. From the first try that hits it finds the spot
+;   to the pixel, halving the step 3 times.
+; - People, and cars, that cannot be in the way are thrown out by a few compares before any sums (r_tab, prune_by),
+;   and the bumper's points are only tried against cars where one can be hit (s_first, s_last).
+; - Products come from quarter squares: a b = q(a + b) - q(a - b), where q(n) = n * n / 4 (g_mul, h_mul, mul8).
+; - The tests on the way are written out in the loops, in more than one copy, not called.
+;
+; It is the browser game's js/adas.js, made to fit a C64: whole pixels, people as points, the traffic cars' boxes
 ; along the streets, the car's look by the way its sprite points (car.angle + 1) as car.update worked it out,
-; and walls by the one point that leads (the design's "a few steps of the wall test").
+; and walls by the one point that leads (the design's "a few steps of the wall test"). tests/e2e/brakes-model.mjs is
+; the model of this that the tests hold it to, and the shortest way to see what is worked out here: it does the same
+; whole-number sums without most of the tables.
 ;
-; It runs in the bottom interrupt at 2 MHz, after the car radio and before the main loop's next pass: its
-; time is the main loop's. The box test is a bit of a bitmap here in bank 1 (cells, made at the start from the
-; map: init), one for each 8 pixels square where the box's corner can be; a car near costs the bumper's points
-; against its box. If a look runs on past GUARD_LINE it gives up for this pass, as if nothing were there (and
-; counts it: aborts).
+; ---------- how it is written ----------
+; Memory decided the order, as all of bank 1 is one piece of code, so init comes before frame: pass it by at first.
+;
+;   Numbers              what it shares with the game, and what it goes by
+;   At the start         init: the quarter squares, the cells, the shifts, the directions
+;   Once a pass          frame: what it does about what it sees
+;   The look             look: people, then walls and cars, tried along the way; then the spot, to the pixel
+;   The look's macros    what the look above has in more than one place
+;   The look's tests     walled, verify, hit, cars_q, between, box, guard: and two of init's, offsets and step_of
+;   Arithmetic           the products, and brake_for: how hard
+;   Data, variables      and the tables past the end of the code
+;
+; The words used all through it: distances are in 1/256 pixel unless it says pixels. k is a direction, 256 to a round
+; (dk the look's). f is the way it looks: 256 cos k across and 256 sin k down, so f is one pixel on, and x and y are
+; the bytes 0 and 1 of f_lo, f_hi and the like. sd is how many pixels on a try is. ox, oy is how far the car has then
+; moved, from the pixel it is on, and lx, ly the top left corner of the box round the point that leads, before it
+; moves. maj is the axis, 0 x or 1 y, that f goes most along.
 
 brakes          .block
+
+; ---------- the numbers ----------
+; What it shares with the game, and what it reads of it.
 WAY_ON          = game.BRAKES_WAY_ON
 BRAKE           = game.BRAKES_BRAKE
 LATCH           = game.BRAKES_LATCH
@@ -57,7 +95,7 @@ T_DIR           = game.BRAKES_T_DIR
 T_DLO           = game.BRAKES_T_DLO
 T_DHI           = game.BRAKES_T_DHI
 T_SINK          = game.BRAKES_T_SINK
-N1              = game.N1        
+N1              = game.N1               ; from a place's x to its y in T_PL, T_PH
 P_ON            = game.BRAKES_P_ON      ; people's
 P_DOWN          = game.BRAKES_P_DOWN
 P_XL            = game.BRAKES_P_XL
@@ -76,6 +114,7 @@ CELL_PAGES      = (CELLS_ACROSS + 7) / 8 ; ... and pages of them, 8 across a byt
 LOW             = $2000                 ; bank 1's own RAM, from the common 8K to its code (src/c128.asm's BANK1_AT):
                                         ; out of reach while alarm.asm and cams.asm have RCR_16K, which never read it
 
+; What it goes by.
 AHEAD           = 154                   ; it looks ahead going forward at this or faster (30 pixels a second) ...
 BACK            = 52                    ; ... and behind going backwards at this (10)
 GOING           = 3                     ; it brakes until the car goes slower than this
@@ -92,10 +131,12 @@ LEAST           = 64                    ; ... or this, nearer than that
 SLOW            = 26                    ; at less than this a frame it lets the car roll out
 HARD_AHEAD      = 60                    ; how hard at most: 1.5 times the car's brakes (car.asm BRAKE) ...
 HARD_BACK       = 27                    ; ... and its acceleration, braking backwards (ACCEL)
-GUARD_LINE      = 296                   ; the raster line a look gives up at
+GUARD_LINE      = 296                   ; the raster line a look gives up at. The main loop's budget: don't raise it
+                                        ; to fit more in (docs/NOTES.md, "2 MHz in the border")
 MSG_BRAKE       = assist.MSG_BRAKE
 MSG_LIFT        = assist.MSG_LIFT
 
+; Everything of the game's that is used here is in the common RAM.
 COMMON_BYTES    = (WAY_ON, BRAKE, LATCH, RELEASED, TELL, SPEED_LO, LOOK_DIR, POS_X, POS_X + 2, POS_Y, POS_Y + 2)
 COMMON_CAR      = (SINE, AXIS_X, AXIS_X + 15, AXIS_Y, AXIS_Y + 15)
 COMMON_TRAFFIC  = (T_ON, T_ON + N1 - 1, T_PL, T_PL + 2 * N1 - 1, T_PH, T_PH + 2 * N1 - 1, T_DIR, T_DIR + SLOTS - 1)
@@ -107,11 +148,15 @@ COMMON          = COMMON_BYTES .. COMMON_CAR .. COMMON_TRAFFIC .. COMMON_MOVES .
                 .cerror !assist.common(where), format("emergency braking uses $%04x, outside the common RAM", where)
                 .next
 
-; The directions' tables (init): for each k, the bytes the look takes from d_cols, a page each, by k. The look
-; copies its own (DIR_LOOK of them: f); those for the cars (STEP f and the bumper's points) it reads where they
-; are, by dk: COL_STEP's 4 columns (step_x, step_y), COL_OFF's 12 (offx_lo, offx_hi, offy_lo,
-; offy_hi, 3 each), COL_PRUNE's 4 (maj, m_eor, mn_mag, mn_sig: the car scan's, prune_by), the bisect's COL_HV4
-; and COL_HV2 (4 f and 2 f: x low, x high, y low, y high) and COL_QW (cars_q's w).
+; The directions' tables. init works out DIR_VARS for each k, and keeps each of these bytes in a page of its own in
+; d_cols, by k. The look copies only the first DIR_LOOK of them (f). The rest it reads where they are, by dk:
+;
+;   COL_STEP    4 columns: STEP f, a try on (step_x, step_y)
+;   COL_OFF     12: the bumper's points (offx_lo, offx_hi, offy_lo, offy_hi, 3 each)
+;   COL_PRUNE   4: the car scan's (maj, m_eor, mn_mag, mn_sig: prune_by)
+;   COL_HV4     4: 4 f, for the bisect (x low, x high, y low, y high) ...
+;   COL_HV2     4: ... and 2 f
+;   COL_QW      1: how far the bumper's side points are from its middle one along maj (cars_q's w)
 DIR_LOOK        = 4
 DIR_VARS        = (f_lo, f_lo + 1, f_hi, f_hi + 1) .. (step_x, step_x + 1, step_y, step_y + 1) .. (offx_lo + range(12)) .. (maj, m_eor, mn_mag, mn_sig) .. (hv4_lo, hv4_hi, hv4_lo + 1, hv4_hi + 1, hv2_lo, hv2_hi, hv2_lo + 1, hv2_hi + 1, qw)
 COL_STEP        = d_cols + 256 * DIR_LOOK
@@ -124,25 +169,12 @@ COL_QW          = COL_HV2 + 256 * 4
                 .cerror DIR_VARS[DIR_LOOK + 20] != hv4_lo || DIR_VARS[DIR_LOOK + 24] != hv2_lo || DIR_VARS[DIR_LOOK + 28] != qw || len(DIR_VARS) != DIR_LOOK + 29, "d_cols' columns are not COL_HV4's, COL_HV2's, COL_QW's"
                 .cerror offy_hi + 2 != offx_lo + 11, "the bumper's points are not 12 bytes on end"
 
-clamp           .function v, lo, hi
-                .endf v < lo ? lo : (v > hi ? hi : v)
-reach_of        .function v             ; (tests/e2e/brakes-model.mjs reachOf)
-                .endf clamp(v * v / 30720 + 3 * v / 256 + 4, 40, 76)
-sine_of         .function n             ; car.sine's (src/car.asm sin_lo)
-                .endf int(round(256 * sin(n * pi / 128)))
-MIN_F2          := 2 * 65536            ; the least |f|^2 (fx^2 + fy^2) over the directions
-                .for k := 0, k < 256, k += 1
-F2              := sine_of(k) ** 2 + sine_of((k + 64) % 256) ** 2
-MIN_F2          := F2 < MIN_F2 ? F2 : MIN_F2
-                .next
-r_by            .function l             ; how far each way a person can be in the way with lim l: at most 89 (the
-                .endf clamp(int(sqrt(((l - 1) ** 2 + (ACROSS - 1) ** 2) / MIN_F2)), 0, 89) ; model's), and r^2 MIN_F2
-r_short         .function l             ; ... at most (l - 1)^2 + (ACROSS - 1)^2: else r_tab's error
-                .endf r_by(l) < 89 && (r_by(l) + 1) ** 2 * MIN_F2 <= (l - 1) ** 2 + (ACROSS - 1) ** 2
-
-; Once, at the start, in RAM bank 1 (src/c128.asm's mover, with the game in place): the quarter squares,
-; q(n) = n * n / 4, rounded down, for n from 0 to 511 (mul8) and again from -383 to 383 (qs: g_mul and h_mul);
-; the cells; the shifts; and the directions' tables.
+; ---------- at the start: the tables ----------
+; Once, in RAM bank 1 (src/c128.asm's mover, with the game in place, as this reads its car.sine and axes). The tables
+; are not in the program file: they go in bank 1's RAM past the end of the code (d_cols on), and below it (LOW).
+;
+; First the quarter squares, q(n) = n * n / 4, rounded down: for n from 0 to 511 (q_lo, q_hi, for mul8 and for
+; src/alarm.asm's add_q), and again from -383 to 383 (qs, for g_mul and h_mul).
 init            lda #0                  ; q(n) = q(n - 1) + n / 2 ...
                 sta q_lo
                 sta q_hi
@@ -191,11 +223,14 @@ init            lda #0                  ; q(n) = q(n - 1) + n / 2 ...
                 inx
                 bpl -
 
-; The cells: bit Qx & 7 of byte Qy of page Qx / 8 set if the box with its top left corner in cell Qx, Qy (8
+; Then the cells: bit Qx & 7 of byte Qy of page Qx / 8 set if the box with its top left corner in cell Qx, Qy (8
 ; pixels square: the point less 4 each way, by 8) touches a wall or the city's edge. Its 9 pixels across touch
 ; tiles Qx / 2 and (Qx + 1) / 2, and down, rows Qy / 2 and (Qy + 1) / 2 (car.box's, from the tiles' walls,
 ; wall_bits, unpacked first from walls_rle). A page at a time: its 8 cells across touch 5 tiles, 4 page to
 ; 4 page + 4.
+;
+; After them, for the time: where a cell across is in them (qx_page, qx_bit), and a byte shifted by 3 and by 5
+; (shr3, shr5, shl3, shl5).
 unpack          jsr rle_get
                 cmp #RLE_ESC
                 bne rle_lit
@@ -320,7 +355,7 @@ cell_odd        sta cells,x
                 inx
                 bne -
 
-; The directions, by k: the way the car looks (LOOK_DIR), turned round (+ 128) going backwards, as car.sine's
+; Last the directions, by k: the way the car looks (LOOK_DIR), turned round (+ 128) going backwards, as car.sine's
 ; sin(k + 128) is -sin(k) and its axis -the axis (the model's back f, back a: tests/e2e/brakes-model.mjs). For
 ; each, what the look wants of it: f, |f| and its sign (fmag, fbig, fsig), the bumper's points (offsets), STEP f
 ; (step_of), the car scan's (maj, m_eor, mn_mag, mn_sig) and the axis to the point that leads.
@@ -428,6 +463,12 @@ dir_each        stx dk
                 jmp set_q
 
 ; ---------- once a pass ----------
+; It is in one of two states. Not braking (WAY_ON 0), it looks if the car goes fast enough, and starts to brake when
+; it sees something (detect, saw). Braking (WAY_ON 1 forward, $ff backwards), it works out how hard again each pass,
+; until the car has stopped; then it holds the gas that way (stop_it) and goes on as not braking.
+;
+; What it leaves for src/dial.asm's engine is WAY_ON, BRAKE (how hard) and LATCH. TELL is the engine's: the gas is
+; held on after it stopped, so say to let go of it, once.
 frame           lda FOOT
                 beq +
                 lda #0                  ; on foot: none of it, and afresh in the next car
@@ -520,14 +561,14 @@ look_ahead      lda #1
                 jsr look
                 lda found
                 bne saw
-nothing         lda forget              ; forgotten after a second of nothing
+nothing         lda forget              ; what it saw is forgotten after a second of nothing
                 beq +
                 dec forget
                 bne done
 +               lda #0
                 sta seen
                 rts
-saw             lda what                ; whether it sees it, once for each thing it comes up to
+saw             lda what                ; whether it sees it: decided once for each thing it comes up to
                 cmp seen
                 beq ++
                 sta seen
@@ -555,7 +596,7 @@ saw             lda what                ; whether it sees it, once for each thin
                 sta assist.msg
                 jmp brake_it
 
-; v = the speed the way it goes: u, or -u for way negative.
+; v = the speed the way it looks: u, or -u for way negative.
 set_v           lda ulo
                 ldx uhi
                 bit way
@@ -573,9 +614,31 @@ set_v           lda ulo
                 stx vhi
                 rts
 
+; ---------- how far it looks ----------
+; For the tables by speed at the end (reach_tab, r_tab): the reach in pixels at speed v, and r, how far from the car,
+; each way, a person can be who is in the way with lim l. As along^2 + aside^2 is (dx^2 + dy^2) |f|^2, a person
+; further off than r is past one of the two limits, whatever the direction. r_short is true if r_by gives an r that is
+; too small.
+clamp           .function v, lo, hi
+                .endf v < lo ? lo : (v > hi ? hi : v)
+reach_of        .function v             ; (tests/e2e/brakes-model.mjs reachOf)
+                .endf clamp(v * v / 30720 + 3 * v / 256 + 4, 40, 76)
+sine_of         .function n             ; car.sine's (src/car.asm sin_lo)
+                .endf int(round(256 * sin(n * pi / 128)))
+MIN_F2          := 2 * 65536            ; the least |f|^2 (fx^2 + fy^2) over the directions
+                .for k := 0, k < 256, k += 1
+F2              := sine_of(k) ** 2 + sine_of((k + 64) % 256) ** 2
+MIN_F2          := F2 < MIN_F2 ? F2 : MIN_F2
+                .next
+r_by            .function l             ; how far each way a person can be in the way with lim l: at most 89 (the
+                .endf clamp(int(sqrt(((l - 1) ** 2 + (ACROSS - 1) ** 2) / MIN_F2)), 0, 89) ; model's), and r^2 MIN_F2
+r_short         .function l             ; ... at most (l - 1)^2 + (ACROSS - 1)^2: else r_tab's error
+                .endf r_by(l) < 89 && (r_by(l) + 1) ** 2 * MIN_F2 <= (l - 1) ** 2 + (ACROSS - 1) ** 2
+
 ; ---------- the look ----------
-; found 1 if something is in the way, how far (dist, 1/256 pixel), what (people 1-4, cars $10 + their place,
-; a wall $ff) and whether it moves.
+; What is nearest in the way the car goes (way, vlo, vhi)? It gives found, 1 if there is something, how far it is
+; (dist, 1/256 pixel), what (people 1-4, cars $10 + their place, a wall $ff) and moving, 1 if it moves. Whoever runs
+; out of time in here, however deep, goes to abort, which comes back from this with found 0.
 look            tsx                     ; (for abort)
                 stx look_sp
                 lda way                 ; k: the way it looks, turned round going backwards; f from it (init)
@@ -633,8 +696,10 @@ reach_behind    lda #REACH_BACK         ; ... and behind, its length
 looked          lda #0
                 sta found
 
-; People in its lane, the nearest. Only one within r of the car each way can be (r_by: further, along^2 +
-; aside^2, which is (dx^2 + dy^2) |f|^2, is too much for both), and r is at most the model's 89.
+; ---------- the look: people ----------
+; The nearest of the people in its lane. Only one within r of the car each way can be in it (r_by), and r is at most
+; the model's 89; that throws out most of them before any products. For the rest, along is how far ahead they are and
+; aside how far to the side: their place from the car turned by f. Of two as near, the first from the end counts.
                 ldx #CROWD - 1
 person          lda P_ON,x              ; (X the person's place, in idx once it is near)
                 beq far_p
@@ -694,21 +759,21 @@ far_p           dex
                 lda phi
                 adc along + 1
                 sta along + 1
-                bpl stay3
+                bpl not_behind
                 jmp next_person         ; ahead ...
-stay3
+not_behind
                 bne +
                 lda along
-                bne stay4
+                bne in_front
                 jmp next_person
-stay4
+in_front
 +               lda along               ; ... and within reach of the bumper
                 cmp lim
                 lda along + 1
                 sbc lim + 1
-                bcc stay5
+                bcc in_reach
                 jmp next_person
-stay5
+in_reach
                 ldy dy                  ; across = dy fx - dx fy
                 jsr g_mul
                 sta aside + 1
@@ -775,8 +840,12 @@ next_person     ldx idx
                 bmi walls_at
                 jmp person
 
-; Walls: the box round the point that leads, its corner lx, ly (the car's pixel, the axis and less 4); unless
-; the car is in a wall already, which it looks at only once a box hits one (verify).
+; ---------- the look: ready for walls ----------
+; The corner of the box round the point that leads, lx, ly: the car's pixel, the axis and less 4. Whether the car is
+; in a wall already, in which case walls do not count, it looks at only once a box hits one (verify).
+;
+; And lim1, where the tries end: no further than its reach, nor than where nothing could be nearer than the person
+; found.
 walls_at        ldx dk
                 ldy #0
                 lda d_axm,x
@@ -816,66 +885,14 @@ walls_at        ldx dk
                 sta lim1
 +
 
-; Cars that might be in the way: not flooded, and within lim1 + 22 pixels each way (no nearer than 110, the
-; model's: a point is at most lim1 - 1 + 12 from the car, and a box is at most 11 from its middle); their
-; boxes, from the car, offset by 128 (so that unsigned compares do), of those the bumper can reach before lim1
-; (prune_by), and s_first, s_last: no car is hit before the one or from the other. Along the way f goes most
-; (maj, |f| 181/256 or more), a point is at most 12 pixels on from sd |f| / 256 (the fraction, and the bumper's
-; 10 ahead and 5 aside), so it is at a car's near side, less 13, no sooner than sd = that, and past its far side,
-; and 13, by sd = that 256/181, under 1.5 times it. Across, the points are within 13 of where (lim1 - 1) f takes
-; the car, or of the car (and the 1 to round down): sw_lo to sw_hi.
-prune_by        .macro                  ; \1, \2 the car's middle and half its box along maj, \3, \4 across
-                lda \3                  ; across: where no point can be?
-                clc
-                adc \4
-                eor #$80
-                cmp sw_lo
-                bcc _off
-                lda \3
-                sec
-                sbc \4
-                eor #$80
-                cmp sw_hi
-                beq +
-                bcs _off
-+               lda \1                  ; along, the way f goes (c_a: the middle, that way)
-                eor m_eor
-                sec
-                sbc m_eor
-                sta c_a
-                sec                     ; s_lo: its near side less 14, or 0; none to try from lim1: off
-                sbc \2
-                bmi _zero
-                sec
-                sbc #14
-                bcs +
-_zero           lda #0
-+               cmp lim1
-                bcs _off
-                sta c_near
-                lda c_a                 ; its far side and 14: none past 0 (past 135, wrapped)
-                clc
-                adc \2
-                clc
-                adc #14
-                beq _off
-                cmp #136
-                bcs _off
-                sta c_tt                ; s_hi: 1.5 times it, rounded up
-                adc #1                  ; (C clear)
-                lsr a
-                clc
-                adc c_tt
-                cmp s_last
-                bcc +
-                sta s_last
-+               lda c_near
-                cmp s_first
-                bcs +
-                sta s_first
-+               jmp keep
-_off            jmp to_next
-                .endm
+; ---------- the look: ready for cars ----------
+; The cars that might be in the way: not flooded, and within lim1 + 22 pixels each way (no nearer than 110, the
+; model's: a point is at most lim1 - 1 + 12 from the car, and a box is at most 11 from its middle), and of those the
+; ones the bumper can reach before lim1 (prune_by, below).
+;
+; It keeps ncand of them: their boxes from the car (cxl, cxh, cyl, cyh), offset by 128 so that unsigned compares do,
+; and which they are (cid) and whether they move (cmov). And over all of them: s_first and s_last, as no car is hit by
+; a try before the one or from the other on, and qlo and qhi, the boxes along maj taken together.
                 ldx dk                  ; maj, m_eor ...
                 lda COL_PRUNE,x
                 sta maj
@@ -934,7 +951,7 @@ _off            jmp to_next
 to_next         inx
                 cpx #SLOTS
                 bne each_car
-                jmp stay8
+                jmp tries
 each_car        lda T_ON,x              ; (X the car's place, in idx_car once it is kept)
                 beq to_next
                 lda T_SINK,x
@@ -1032,65 +1049,21 @@ car_moving      sta cmov,y
 next_car        ldx idx_car
                 inx
                 cpx #SLOTS
-                beq stay8
+                beq tries
                 jmp each_car
-stay8
+tries
 
-; The tries: 2 pixels on, then every STEP, as far as its reach and 2, or till nothing could be nearer than
-; what it has found. A try's wall test is box's, from the corner of the box round the point that leads in 1/256
-; pixel over 8, wcx, wcy (wc): a try on, STEP f, moves them by f exactly, and their high bytes are the cell.
-; Cars only from s_first to s_last (prune_by), the bumper's points from ox, oy: those tries have both (try_b),
-; the others walls only (try_a). Whether the car is in a wall already, it looks at once a box hits one (walled).
-; wc, ox_from and lo_from shift by the tables (shr3 ...).
-wc              .macro                  ; \3 (wcx, wcy) = (\2 256 + \1) / 8, \1 ox or oy, \2 lx or ly: its high byte is
-                ldy #0                  ; box's Qx (Qy), and only its sum's bits 0-10 are in it (as the truth stays
-                lda \1 + 1              ; within -3000 and 53000: lx within -5 and 1564, ox within 83 pixels, off the
-                bpl +                   ; city either way it is CELLS_ACROSS or more)
-                dey
-+               clc
-                adc \2
-                tax
-                tya
-                adc \2 + 1
-                and #7
-                tay
-                lda shr3,x
-                ora times32,y
-                sta \3 + 1
-                lda shl5,x
-                ldx \1
-                ora shr3,x
-                sta \3
-                .endm
-ox_from         .macro                  ; \4 (ox, oy) at sd = \1 (wcx, wcy) 8 - \3 (lx, ly) 256, and the low 3 bits
-                ldx \1                  ; (\2: 0 x, 1 y)
-                lda shl3,x
-                ora low3 + \2
-                sta \4
-                lda shr5,x
-                ldx \1 + 1
-                ora shl3,x
-                sec
-                sbc \3
-                sta \4 + 1
-                .endm
-lo_from         .macro                  ; \4 (lo_x, lo_y) = ox, oy STEP back from sd: (\1 - f) 8 - \3 256, and the
-                sec                     ; low 3 bits
-                lda \1
-                sbc f_lo + \2
-                tax
-                lda \1 + 1
-                sbc f_hi + \2
-                tay
-                lda shl3,x
-                ora low3 + \2
-                sta \4
-                lda shr5,x
-                ora shl3,y
-                sec
-                sbc \3
-                sta \4 + 1
-                .endm
+; ---------- the look: the tries ----------
+; The car moved 2 pixels on, then every STEP, as far as its reach and 2, or till nothing could be nearer than what it
+; has found (lim1).
+;
+; Most tries have only walls to look for (try_a, in phase_a). They are the ones before s_first and from s_last on, and
+; they need no more than the cell the corner of the box is in: it is kept as wcx, wcy, in 1/256 pixel over 8, so that
+; a try on, STEP f, moves it by f exactly, and its high bytes are the cell. The tries between (try_b, in phase_b) look
+; for cars too, with the bumper's points from ox, oy. In a wall already, it goes over the walls-only tries without
+; looking. The first try that hits goes to hit_at from try_a, or to hit_b from try_b.
+;
+; The time is looked at once a try: guard's test, written out for the usual case, a line past 255.
                 ldy maj                 ; cars_q's way: by maj, and one car or more
                 lda ncand
                 cmp #2
@@ -1322,9 +1295,15 @@ b_cars          jsr cars_q
                 adc f_hi + 1
                 sta wcy + 1
                 jmp try_b
-hit_b           lda #1                  ; something at sd (from try_b, with ox, oy) ...
+
+; ---------- the look: the spot, to the pixel ----------
+; Something is hit at sd and was not at the try before, so where it is first hit is between the two. The bisect halves
+; that: probes 4, 2 and 1 pixel on from lo_s, the furthest place taken to be free (hi_s is the nearest known not to
+; be, and what_hi, mov_hi say what is there). A probe is the whole test (hit), but for walls that cannot be there
+; (between).
+hit_b           lda #1                  ; from try_b, with ox, oy at sd ...
                 bne +
-hit_at          lda #0                  ; ... (from try_a): where, to the pixel, between the last try and this
+hit_at          lda #0                  ; ... or from try_a, without
 +               sta at_b
                 lda walls
                 sta pwalls
@@ -1374,9 +1353,159 @@ hit_at          lda #0                  ; ... (from try_a): where, to the pixel,
                 lda walls
                 beq lo_set
                 jsr between             ; ... so walls in the probes only if a cell between is one
+lo_set          #probe_by 4, COL_HV4, COL_HV4 + 256, COL_HV4 + 512, COL_HV4 + 768
+probe2          #probe_by 2, COL_HV2, COL_HV2 + 256, COL_HV2 + 512, COL_HV2 + 768
+probe1          #probe_by 1, d_cols, d_cols + 512, d_cols + 256, d_cols + 768
+bisected        lda found               ; nearer than the nearest person in its lane?
+                beq +
+                lda lo_s
+                cmp dist + 1
+                bcc +
+                bne look_end
+                lda dist
+                beq look_end
++               lda #1
+                sta found
+                lda #0
+                sta dist
+                lda lo_s
+                sta dist + 1
+                lda what_hi
+                sta what
+                lda mov_hi
+                sta moving
+look_end        rts
+abort           ldx look_sp             ; out of time: nothing, this pass (from look's level, whatever called this)
+                txs
+                lda #0
+                sta found
+                inc aborts
+                bne look_end
+                dec aborts
+                bne look_end
+
+; ---------- the look's macros ----------
+; Pieces of the look above, written out there wherever they are used, for the time.
+
+; Can the bumper reach a car before lim1? If not, on to the next (to_next); if so, s_first and s_last take it in, and
+; on to keep. \1, \2 are the car's middle and half its box along maj, \3, \4 across it.
+;
+; Along maj f goes 181/256 of a pixel a pixel or more, and a point is at most 12 pixels on from sd |f| / 256 (the
+; fraction, and the bumper's 10 ahead and 5 aside). So it is at a car's near side, less 13, no sooner than sd = that,
+; and past its far side, and 13, by sd = that 256/181, under 1.5 times it. Across, the points are within 13 of where
+; (lim1 - 1) f takes the car, or of the car (and the 1 to round down): sw_lo to sw_hi.
+prune_by        .macro
+                lda \3                  ; across: where no point can be?
+                clc
+                adc \4
+                eor #$80
+                cmp sw_lo
+                bcc _off
+                lda \3
+                sec
+                sbc \4
+                eor #$80
+                cmp sw_hi
+                beq +
+                bcs _off
++               lda \1                  ; along, the way f goes (c_a: the middle, that way)
+                eor m_eor
+                sec
+                sbc m_eor
+                sta c_a
+                sec                     ; s_lo: its near side less 14, or 0; none to try from lim1: off
+                sbc \2
+                bmi _zero
+                sec
+                sbc #14
+                bcs +
+_zero           lda #0
++               cmp lim1
+                bcs _off
+                sta c_near
+                lda c_a                 ; its far side and 14: none past 0 (past 135, wrapped)
+                clc
+                adc \2
+                clc
+                adc #14
+                beq _off
+                cmp #136
+                bcs _off
+                sta c_tt                ; s_hi: 1.5 times it, rounded up
+                adc #1                  ; (C clear)
+                lsr a
+                clc
+                adc c_tt
+                cmp s_last
+                bcc +
+                sta s_last
++               lda c_near
+                cmp s_first
+                bcs +
+                sta s_first
++               jmp keep
+_off            jmp to_next
+                .endm
+
+; The corner of the box round the point that leads, and the car's way on, in each other's terms. wcx, wcy is that
+; corner in 1/256 pixel over 8, so its high byte is the cell; ox, oy is what the bumper's points go from. The two hold
+; the same, but for the low 3 bits, which a try leaves as they are (STEP f is 8 f): they are in low3. The shifts are
+; by tables (shr3 ...).
+wc              .macro                  ; \3 (wcx, wcy) = (\2 256 + \1) / 8, \1 ox or oy, \2 lx or ly: its high byte
+                ldy #0                  ; is box's Qx (Qy), and only its sum's bits 0-10 are in it (as the truth
+                lda \1 + 1              ; stays within -3000 and 53000: lx within -5 and 1564, ox within 83 pixels, off the
+                bpl +                   ; city either way it is CELLS_ACROSS or more)
+                dey
++               clc
+                adc \2
+                tax
+                tya
+                adc \2 + 1
+                and #7
+                tay
+                lda shr3,x
+                ora times32,y
+                sta \3 + 1
+                lda shl5,x
+                ldx \1
+                ora shr3,x
+                sta \3
+                .endm
+ox_from         .macro                  ; \4 (ox, oy) at sd = \1 (wcx, wcy) 8 - \3 (lx, ly) 256, and the low 3 bits
+                ldx \1                  ; (\2: 0 x, 1 y)
+                lda shl3,x
+                ora low3 + \2
+                sta \4
+                lda shr5,x
+                ldx \1 + 1
+                ora shl3,x
+                sec
+                sbc \3
+                sta \4 + 1
+                .endm
+lo_from         .macro                  ; \4 (lo_x, lo_y) = ox, oy STEP back from sd: (\1 - f) 8 - \3 256, and the
+                sec                     ; low 3 bits
+                lda \1
+                sbc f_lo + \2
+                tax
+                lda \1 + 1
+                sbc f_hi + \2
+                tay
+                lda shl3,x
+                ora low3 + \2
+                sta \4
+                lda shr5,x
+                ora shl3,y
+                sec
+                sbc \3
+                sta \4 + 1
+                .endm
+
                 .cerror STEP != 8, "the bisect's probes are 4, 2 and 1 pixel on: COL_HV4's, COL_HV2's and f's"
-probe_by        .macro                  ; the probe \1 pixels on from lo_s, if that is short of hi_s: \1 f is columns
-                lda lo_s                ; \2-\5 by dk (x low, x high, y low, y high)
+; Of the bisect: the probe \1 pixels on from lo_s, if that is short of hi_s. One that hits becomes the nearer end, one
+; that does not the further. \1 f is columns \2 to \5 by dk (x low, x high, y low, y high).
+probe_by        .macro
+                lda lo_s
                 clc
                 adc #\1
                 cmp hi_s
@@ -1429,37 +1558,8 @@ _miss           lda m                   ; not there: the further end
   .endif
 _done
                 .endm
-lo_set          #probe_by 4, COL_HV4, COL_HV4 + 256, COL_HV4 + 512, COL_HV4 + 768
-probe2          #probe_by 2, COL_HV2, COL_HV2 + 256, COL_HV2 + 512, COL_HV2 + 768
-probe1          #probe_by 1, d_cols, d_cols + 512, d_cols + 256, d_cols + 768
-bisected        lda found               ; nearer than the nearest person in its lane?
-                beq +
-                lda lo_s
-                cmp dist + 1
-                bcc +
-                bne look_end
-                lda dist
-                beq look_end
-+               lda #1
-                sta found
-                lda #0
-                sta dist
-                lda lo_s
-                sta dist + 1
-                lda what_hi
-                sta what
-                lda mov_hi
-                sta moving
-look_end        rts
-abort           ldx look_sp             ; out of time: nothing, this pass (from look's level, whatever called this)
-                txs
-                lda #0
-                sta found
-                inc aborts
-                bne look_end
-                dec aborts
-                bne look_end
 
+; ---------- init's: the bumper's points, and a try on ----------
 ; The bumper's points from the car, offx, offy: 10 f, and 5 f across to each side (t 0: 10 fx + 5 fy, 10 fy - 5 fx;
 ; t 2: 10 fx - 5 fy, 10 fy + 5 fx).
 offsets         ldx #1                  ; a5 = 5 f, a10 = 10 f
@@ -1545,8 +1645,9 @@ step_of         lda f_lo
                 sta step_y + 1
                 rts
 
-; A box round the point that leads hit a wall: C set and hit_what, hit_mov a wall's, unless the car is in a wall
-; already (verify, the first time), and then C clear and no walls from here on.
+; ---------- the look's tests: is the car in a wall already? ----------
+; A box round the point that leads hit a wall. Does it count? C set if so, and hit_what, hit_mov a wall's;
+; unless the car is in a wall already (verify, the first time), and then C clear and no walls from here on.
 walled          lda wv
                 bne +
                 jsr verify
@@ -1631,9 +1732,10 @@ in_wall         lda #0
                 clc
                 rts
 
-; C set if the car at ox, oy from its pixel, m on, hits something (hit_what, hit_mov): a probe's. Walls if
-; pwalls: the box round the point that leads, its corner lx, ly from the car's pixel (box's test, by the
-; tables); cars if m is from s_first to s_last.
+; ---------- the look's tests: a probe ----------
+; C set if the car at ox, oy from its pixel, m on, hits something (hit_what, hit_mov). Walls if pwalls: the box round
+; the point that leads, its corner lx, ly from the car's pixel (box's test, by the tables); cars if m is from s_first
+; to s_last.
 hit             lda pwalls
                 beq h_cars
                 ldy #0                  ; Qx: none if bx is negative or past 2047, or past the last cell
@@ -1689,9 +1791,15 @@ h_cars          lda ncand
                 bcc cars_q              ; (cars_q's test holds for a probe's ox, oy as for a try's)
 h_none          clc
                 rts
-; A car: the bumper's points t 0-2 (ox, oy and COL_OFF's by dk) in turn, each against the cars' boxes in order
-; (cars_n), or the one car's (cars_1); across f's major axis first (maj's other), where a miss most often is: the
-; test at cars_q has already found the middle point within the boxes along maj.
+
+; ---------- the look's tests: cars ----------
+; Does one of the bumper's points hit a car? A try's or a probe's: from ox, oy, C set if so (hit_what, hit_mov), and X
+; dk if not. The entry is cars_q, further down. It looks along maj first, for all the cars at once, and then goes on
+; to a version of the test written for the case, one of four: by maj, and for one car or for more.
+;
+; The macros of the test first: the points t 0-2 (ox, oy and COL_OFF's by dk) in turn, each against the cars' boxes in
+; order (cars_n), or the one car's (cars_1); across f's major axis first (maj's other), where a miss most often is:
+; the test at cars_q has already found the middle point within the boxes along maj.
 cars_n          .macro                  ; \1 first (ox or oy), \2 its COL_OFF column, \3 \4 its box; \5-\8 the other's
                 .for t := 0, t < 3, t += 1
                 .block
@@ -1762,10 +1870,10 @@ _next
                 clc                     ; (X: dk, for try_b)
                 rts
                 .endm
-; A try's or a probe's: none, and not a point tried, if the middle point is further along maj from all their
+
+; And the test before it: none, and not a point tried, if the middle point is further along maj from all their
 ; boxes than the other two can be (qlo, qhi: the boxes along maj together, w wider each way: floor((a + d) / 256)
 ; is within ceil(|d| / 256) of floor(a / 256), and the points along maj are 5 f across from the middle one).
-; cars_q goes to one of four, by maj and one car or more (stay8 sets its address: q_at_lo, q_at_hi).
 q_x             .macro                  ; (maj x)
                 ldx dk
                 clc
@@ -1798,7 +1906,7 @@ q_y             .macro                  ; (maj y)
                 rts
 +
                 .endm
-cars_q          jmp q_xn                ; (stay8's)
+cars_q          jmp q_xn                ; (the address of one of the four: tries sets it, from q_at_lo, q_at_hi)
 q_xn            #q_x
                 #cars_n oy, 6, cyl, cyh, ox, 0, cxl, cxh
 q_x1            #q_x
@@ -1816,6 +1924,7 @@ car_in          lda cid,y
                 sec
                 rts
 
+; ---------- the look's tests: walls ----------
 ; pwalls 0 if the box at lo_s and at sd (tried: no wall) is in no wall's cell on the way between: there, it is
 ; in a cell from lo_s's to sd's each way (it moves 8 pixels at most, so by 1 cell at most), so if neither of
 ; the two cells off that corner is a wall's, none is.
@@ -1886,7 +1995,8 @@ cell_bit        and #0
 off_box         sec
                 rts
 
-; C set past GUARD_LINE (or on into the next frame).
+; ---------- the look's tests: the time ----------
+; C set past GUARD_LINE (or on into the next frame): give up.
 guard           lda $d011
                 bpl +
                 lda $d012               ; lines 256 on
@@ -1900,7 +2010,7 @@ guard           lda $d011
 +               clc
                 rts
 
-; ---------- arithmetic ----------
+; ---------- the arithmetic ----------
 ; fmag, fbig, fsig X (0 x, 1 y) from car.sine's A (low), Y (high): |f| (fbig 1 for 256) and its sign ($80 if
 ; negative).
 set_f           cpy #0
@@ -2017,6 +2127,7 @@ mul8            lda m1
                 sta phi
                 rts
 
+; ---------- how hard ----------
 ; A = how hard to brake (the speed less this a frame), going v the way it looks, left (1/256 pixel) to stop:
 ; v * v / 2 (left - SHORT) (at least LEAST), less the drag the car has anyway (car.drag's v / 128), from 1 to
 ; HARD_AHEAD (or HARD_BACK backwards); 0 below SLOW, to roll out.
@@ -2152,7 +2263,7 @@ sub_t           sec
                 sta n0
 +               rts
 
-; ---------- data ----------
+; ---------- the tables by speed, and small ones ----------
 reach_tab                               ; by the speed's 32nds of a pixel a frame, the top of each
                 .for i := 0, i < 64, i += 1
                 .byte reach_of(i * 32 + 31)
@@ -2173,6 +2284,8 @@ spread                                  ; touches tile j, cell 2 j + 1 tiles j a
                 .for w := 0, w < 32, w += 1
                 .byte spread_of(w)
                 .next
+
+; ---------- the walls of the city ----------
 ; The tiles' walls: bit j of byte k * 98 + r set for the tile in row r, column 8 k + j, if it is a wall (car.asm's
 ; tile_kind, WALL, from the map and tiles the game is built from: main.asm's CITY_MAP_FILE and CITY_TILES_FILE,
 ; Sleazeburg128's) or off the map.
@@ -2186,8 +2299,9 @@ bit_at          .function tr, tc, j     ; bit j, for the tile in row tr, column 
                 .endf wall(tr, tc + j) ? 1 << j : 0
 four            .function tr, tc        ; four tiles' bits, from column tc
                 .endf bit_at(tr, tc, 0) | bit_at(tr, tc, 1) | bit_at(tr, tc, 2) | bit_at(tr, tc, 3)
-; They are run-length packed here (init unpacks them to wall_bits): a run of 3 to 255 of a byte, or the byte
-; RLE_ESC itself, as RLE_ESC, its length, the byte; other bytes as they are; RLE_ESC, 0 at the end.
+; They are run-length packed here, to save room in the program file, as only init needs their 1274 bytes (it unpacks
+; them to wall_bits, past the end of the code): a run of 3 to 255 of a byte, or the byte RLE_ESC itself, as RLE_ESC, its
+; length, the byte; other bytes as they are; RLE_ESC, 0 at the end.
 RLE_ESC         = $ff
 WALL_LIST       := []
                 .for k := 0, k < 13, k += 1
@@ -2214,7 +2328,8 @@ rle_i           += rle_n
                 .byte RLE_ESC, 0
                 .cerror 4 * (CELL_PAGES - 1) + 4 >= 13 * 8, "the tiles' walls are too narrow for the cells"
 
-; ---------- variables ----------
+; ---------- the variables ----------
+; The tests read the 18 bytes from way to reach as one block (tests/e2e/assist-model.mjs readAssist).
 way             .byte 0                 ; 1 looking ahead, $ff behind
 ulo             .byte 0                 ; u: the forward speed
 uhi             .byte 0
@@ -2341,6 +2456,7 @@ r0              .byte 0
 r1              .byte 0
 qt              .byte 0
 
+; ---------- the tables init makes ----------
                 .virtual LOW            ; the quarter squares (init), in bank 1's own RAM below its code (LOW's)
 q_lo            .fill 512
 q_hi            .fill 512
