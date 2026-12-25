@@ -384,7 +384,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     as `say_more`, which is now full, and `status.most_of` is negative for one shorter than the row: nothing to
     scroll); `m6` stays in `io_more` and the rest of those there moved to `io_text`; the title's tables
     (`police.title_lo` to `title_colour`) are in the last 10 bytes of the font's spare room (`heli_font`);
-    `status.goal_text` is in `radio_data`; BUSTED is the jail's first line (`police.r2`); and `IO_LATE` went down 3
+    `status.goal_text` is in `radio_data`; BUSTED is the jail's first line (police.asm's `BAND_LINES`); and `IO_LATE` went down 3
     bytes, as the boot image's copy of `io_late` and the texts must end by `heli.ROWS_B`. The band's lines are one
     table (`police.line`: each line's place, its last character with bit 7 set, bit 6 too on the last line). The
     end of the pause was `police.come_back`, in two pieces; since #228 `back_io` puts `ready` back itself and
@@ -435,7 +435,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     written once a lit car's frame is made at `COP_FRAME_0`: `foot.init`; `.section once_basic`). Checks stop
     each from running past its end. The arrow's frame cannot hold code: `arrow_copy` writes only 22 of its bytes
     and relies on the rest being 0. Officer down itself is in `EXTRA_CODE` (`police.officer_down`, `off_x`,
-    `off_y`), `HIGH_CODE` (`at_wheel`, `all_units`) and the main code (`unit`); its message `m18` is in `TOP`
+    `off_y`), `HIGH_CODE` (its call to the cars, `respond`) and the main code (`unit`); its message `m18` is in `TOP`
     (`car_extra`). Left after it, measured: `EXTRA_CODE` 11 bytes, `TOP` 2, `HIGH_CODE` 1, the main code below
     `$2000` 21 (5 in the autopilot build), `low_more` 21, `io_late` 35; the once places: `COP_FRAMES` 8,
     `msg_buf` 8, the BASIC page 8.
@@ -762,8 +762,8 @@ Done in its first form on 1 December 2026, in VICE's x128 only.
   copy of the player per tune, as the player addresses its tables absolutely. The player is `src/radio-player.asm`,
   shared with the C64's `src/radio.asm`: `BANK1` picks the C128's flags and `rts`.
   - At start, `c128.asm`'s `take` copies bank 1's part with `to_bank1`, a loop in common RAM at `$0300`: it
-    reads in preset B, all RAM (so it reads under `$d000`), and writes in preset C, bank 1. It points bank
-    1's `$fffa`-`$ffff` at an `rti`.
+    reads in preset B, all RAM (so it reads under `$d000`), and writes in preset C, bank 1. The vectors at
+    `$fffa`-`$ffff` are bank 0's there too, in the common RAM.
   - The file carries bank 1's part packed, in a stream of its own with counts and flags in bits
     (`tools/bitpack.mjs`, about a quarter smaller than `tools/pack.mjs`'s byte tokens on it): `to_bank1`
     copies it to the top of bank 1 under I/O and its `bank1_unpack` unpacks it to `BANK1_AT`.

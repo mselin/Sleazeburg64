@@ -39,12 +39,12 @@ STASH           = PIC_SCREEN + $800     ; whose bitmaps are here, 320 bytes each
                                         ; credit (tools/picture.mjs, STASH128: after colour memory)
 LINE_TIME       = 20                    ; blinks the line shows (10 seconds, as the browser's text page) ...
 CREDIT_TIME     = 16                    ; ... and the credit (8, as its picture)
-CIA1_PORT_B     = $dc01                 ; the keyboard's rows, in
+CIA1_PORT_B     = $dc01                 ; the keyboard's columns, in
 CIA1_DDRA       = $dc02
 CIA1_DDRB       = $dc03
-VIC_KEYS        = $d02f                 ; the C128's extra keyboard columns, out: none
-D_COLUMN        = %11111011             ; D: the keyboard's column with it, on port A ...
-D_ROW           = %00000100             ; ... and its row, on port B
+VIC_KEYS        = $d02f                 ; the C128's extra keyboard rows, out: none
+D_ROW           = %11111011             ; D: the keyboard's row with it, on port A ...
+D_COLUMN        = %00000100             ; ... and its column, on port B
 .endif
 
 ; ---------- the picture ----------
@@ -86,7 +86,7 @@ show            lda #<packed_title
                 sta VIC_CTRL1
                 jsr music.init
 .if C128 != 0
-                lda #$ff                ; the keyboard: port A out (its columns), port B in (its rows), and
+                lda #$ff                ; the keyboard: port A out (its rows), port B in (its columns), and
                 sta CIA1_DDRA           ; none of the C128's extra columns
                 sta VIC_KEYS
                 lda #0
@@ -136,17 +136,17 @@ each_frame      lda VIC_RASTER
 .endif
 +
 .if C128 != 0
-                lda #D_COLUMN           ; D, once a press
+                lda #D_ROW              ; D, once a press
                 sta CIA1_PORT_A
 read_keys       lda CIA1_PORT_B
-got_keys        and #D_ROW              ; (0: held)
+got_keys        and #D_COLUMN           ; (0: held)
                 cmp d_was
                 beq +
                 sta d_was
                 cmp #0
                 bne +
                 jsr turn
-+               lda #$ff                ; the keyboard's columns off again, for the joystick
++               lda #$ff                ; the keyboard's rows off again, for the joystick
                 sta CIA1_PORT_A
 .endif
                 lda CIA1_PORT_A         ; fire: the bit low

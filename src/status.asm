@@ -477,7 +477,7 @@ heat_a
 ; and calls the next police car at once (mselin/gta-c64's js/cams.js reported, and what bank 1 makes of it:
 ; src/cams.asm). Bank 1 writes CAM_SEES, the camera that sees the player ($ff none, and always on classic), each
 ; fresh frame; boost leaves the camera in CAM_SAW for it, which flashes and says so. Not for a top-up to a level
-; (police.asm's add_flat sets cam_flat), and police.asm's jack128 asks for at least cam_least, boosted or not.
+; (police.asm's add_flat sets cam_flat), and police.asm's jack_heat asks for at least cam_least, boosted or not.
                 .section radio_code     ; (where there is room: main.asm; bank 1 reads CAM_SEES and CAM_SAW here,
 boost           lsr cam_flat            ; with $0000-$3fff common for a moment)
                 bcs ++

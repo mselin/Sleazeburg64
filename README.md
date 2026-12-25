@@ -142,7 +142,7 @@ game started directly, and that both tunes produce sound. It cannot judge how th
 | `src/foot.asm` | The player on foot: walking, swimming, and getting in and out of cars. |
 | `src/water.asm` | Water: what it does to the player's car, flooding, and a flooded car sinking. |
 | `src/frames.asm` | The player on foot's sprite frames: the sixteen in the program file, and the rest made from them as they are shown. |
-| `src/waiting.asm` | What waits after the tiles, packed: the map, the code copied up at start, the player's frames. |
+| `src/waiting.asm` | What waits after the tiles, packed: the map, the code copied up at start, the passers-by's and the helicopter's frames. |
 | `src/digits.asm` | Tables for the city viewer's readout. |
 | `src/irq.asm` | The raster interrupts: the split under the city, and putting each frame in place. |
 | `src/video.asm` | Drawing and scrolling the city: the two screens and colour memory. |

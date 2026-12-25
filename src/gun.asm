@@ -101,7 +101,7 @@ scare           lda #0                  ; anyone within SCARE_SHOT of the player
                 .send
 
                 .section io_code        ; (where there is room, also under the I/O area: main.asm)
-; Bullet X's speed, the way Y of the eight (fire, and police.aim_io).
+; Bullet X's speed, the way Y of the eight (fire, and police.shoot_io).
 set_v           lda vx_lo,y
                 sta vxl,x
                 lda vx_hi,y

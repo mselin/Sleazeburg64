@@ -135,7 +135,7 @@ PAIRS_BACK      = $0200                 ; a table of bytes with their four pixel
 PLAYER_BUFFERS  = $2540                 ; the player on foot's flipped frames, made when needed: two (frames.asm)
 BULLET_FRAME    = PLAYER_BUFFERS + 2 * 64 ; a bullet's sprite (gun.asm), made at start after the passers-by's
                                         ; frames are copied up (the page they come in reaches it)
-PLAYER_FRAMES   = $2600                 ; the twelve the others are made from, in the program file, then the code
+PLAYER_FRAMES   = $2600                 ; the sixteen the others are made from, in the program file, then the code
                                         ; that makes them, and more code, up to the screens
 
 ; ---------- zero page ----------
@@ -941,7 +941,7 @@ io_end
 IO_PAGES        = (io_end - IO_CODE + 255) / 256
                 .cerror * > PLAYER_FRAMES, "the code under the I/O area, waiting, runs into the player's frames"
 
-; The player's twelve frames, and the code that makes the rest, then more code: up to the screens.
+; The player's sixteen frames, and the code that makes the rest, then more code: up to the screens.
                 * = PLAYER_FRAMES
                 .include "frames.asm"
                 .dsection low_more
