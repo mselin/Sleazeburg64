@@ -1,11 +1,39 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; What waits after the tiles in the program file (main.asm): the city map, then the code start copies up and
-; the code it runs once, which video.init later writes the colour routines over. Included once, either as it is
-; or, in a packed build, only for where everything will be.
+; What waits after the tiles in the program file: the city map, which stays where it is, and in the game the code and
+; pictures that belong somewhere the file cannot reach.
+;
+; The file is loaded from $0801 up in one piece, but the game runs from all over the 64K: above the colour routines,
+; under the KERNAL and the I/O area, in the stack page, in the parts of the screens that are never shown. So each such
+; part is assembled for where it runs (.logical) and lies here where it waits, and start (main.asm: boot, raised)
+; copies it to its place before video.init writes the colour routines over all of this. Each part ends in checks that
+; it fits both places.
+;
+; main.asm includes this once, either as it is or, in a packed build, only for where everything will be: there the
+; file carries it packed, and start unpacks it to here first.
+;
+; What to know before moving a part. The modules are included from here, or put pieces in a .section that is laid
+; down here, so this file decides the order of that code in memory. And the parts wait in an order that goes with the
+; order start copies them in (raised): a part that waits on past HIGH_CODE, or whose last page is copied over the
+; start of another, has to be copied before what goes there. Those parts say so.
+;
+; In the order they wait:
+;
+;   the map, and in a music build the tune
+;   high_image     HIGH_CODE, above the colour routines: Big Honk, the player on foot, pieces of others
+;   more_image     MORE_CODE, after the screen copies: the water, pieces of others
+;   top_image      TOP_CODE, the top of memory: the traffic, pieces of others
+;   extra_image    EXTRA_CODE, under the KERNAL: video, the status panel, the passers-by
+;   people_image   the passers-by's frames, then pairs_image, the table of turned bytes
+;   panel_image    a page in the panel's screen, then stack_image and gap_image, two smaller places
+;   once_sq_image  what start runs once
+;   more_io_image  under the I/O area, then late_image, the end of EXTRA_CODE's
+;   heli_frames    the helicopter's frames, then rows_image, code for screen A's hidden rows
 
+; ---------- the map ----------
 city_map        .binary CITY_MAP_FILE           ; one tile number per tile, row by row
 map_end
 .if MUSIC != 0
+; ---------- a music build: the tune ----------
 ; The tune waits here and is copied to the address it was written for when the program starts. Padded with
 ; zeroes to a whole page, because the copy works in pages.
 tune_data       .binary "tune-ingame.bin"
@@ -13,9 +41,10 @@ tune_data       .binary "tune-ingame.bin"
                 .cerror * > ingame_load, "the program has run into where the tune plays from"
 .endif
 .if VIEWER == 0
-; Code that runs from higher up, where there is room: above the colour routines (HIGH_CODE) and at the top of
-; memory (TOP_CODE). It waits here, and start copies it up before the colour routines are written over this.
-; Lower down, the video chip needs what room there is for sprites: it sees only the first 16K.
+; ---------- the code that runs from higher up ----------
+; Above the colour routines (HIGH_CODE), after the screen copies (MORE_CODE), at the top of memory (TOP_CODE) and
+; under the KERNAL (EXTRA_CODE). Lower down, the video chip needs what room there is for sprites: it sees only the
+; first 16K.
 high_image
                 .logical HIGH_CODE
 .if HONK != 0
@@ -64,6 +93,7 @@ extra_image
                 .dsection police_extra
 extra_end
                 .endlogical
+; ---------- the passers-by's frames, and the turned bytes ----------
 people_image    .binary "people.bin"    ; the passers-by's frames, copied to PEOPLE_FRAMES at start
 pairs_image                             ; bytes with their four pixel pairs turned round, copied to PAIRS_BACK
 .for i = 0, i < 256, i += 1             ; at start (frames.pairs_back)
@@ -71,6 +101,7 @@ pairs_image                             ; bytes with their four pixel pairs turn
 .next
                 .cerror PEOPLE_FRAMES + size(people_image) > PLAYER_BUFFERS, "the passers-by's frames reach the player's"
                 .cerror PEOPLE_FRAMES + (size(people_image) + 255) / 256 * 256 > PLAYER_FRAMES, "copying them up reaches the player's"
+; ---------- the small places for code ----------
 ; Code for the panel's screen (PANEL_CODE): in its rows 0-20, never shown, after the variables. A page, copied
 ; down at start before video.init clears the rest of that screen.
 panel_image
@@ -84,7 +115,7 @@ panel_end
 ; Two more places for code, each copied there at start, as the panel's is (main.asm, lay_down), by the byte:
 ; - the stack page but its top STACK_KEPT bytes (the stack goes 16 deep at most, measured 27 November 2026);
 ; - from the end of the map to the first colour routine (once what waits from there has been copied up).
-; (Where the BASIC line was, up to the car's frames, is a lit police car's frame since 28 November 2026.)
+; Where the BASIC line was, up to the car's frames, is not a third: a lit police car's frame is made there.
 STACK_KEPT      = 64
 stack_image
                 .logical $0100
@@ -99,17 +130,20 @@ gap_end
                 .endlogical
                 .cerror gap_end > video.COLOUR_11, "the code after the map runs into the first colour routine"
                 .cerror stack_image < video.COLOUR_11, "what is copied after the map would be written over"
+; How many pages start copies of each, and that each fits where it goes.
 HIGH_PAGES      = (high_end - HIGH_CODE + 255) / 256
 MORE_PAGES      = (more_end - MORE_CODE + 255) / 256
 TOP_PAGES       = C128 != 0 ? (MMU_CR - TOP_CODE) / 256 : (top_end - TOP_CODE + 255) / 256
 EXTRA_PAGES     = (extra_end - EXTRA_CODE + 255) / 256
                 .cerror HIGH_CODE < video.COLOUR_END, "HIGH_CODE is in a colour routine"
-                .cerror high_end > SQUARES_START, format("%d over: ", high_end - SQUARES_START) .. "the code at HIGH_CODE runs into the table"   ; (the rest of its last
-                                        ; page is copied over them too, before car.init makes them)
+                .cerror high_end > SQUARES_START, format("%d over: ", high_end - SQUARES_START) .. "the code at HIGH_CODE runs into the table"
+                                        ; (the rest of its last page is copied over the multiplications' table's
+                                        ; place too, before car.init makes the table)
                 .cerror top_end > $fffa, "the code at TOP_CODE runs into the interrupt vectors"
                 .cerror MORE_CODE < video.COPIES + 9 * video.COPY_SIZE, "MORE_CODE is in the screen copies"
                 .cerror more_end > $d000, "the code at MORE_CODE runs into the I/O area"
                 .cerror EXTRA_CODE + EXTRA_PAGES * 256 > TOP_CODE, "the code at EXTRA_CODE runs into TOP_CODE"
+; ---------- what start runs once ----------
 ; What start runs once, from where the multiplications' table goes, which car.init makes last of all (video.init
 ; and the routines only it calls, and the other inits but those in the once places of main.asm).
 once_sq_image
@@ -120,10 +154,11 @@ once_sq_end
 ONCE_SQ_PAGES   = (once_sq_end - SQUARES_START + 255) / 256
                 .cerror once_sq_end > SQUARES_HI + 512, "what start runs once runs past the multiplications' table"
                 .cerror SQUARES_START + ONCE_SQ_PAGES * 256 > MORE_CODE, "copying up what start runs once reaches MORE_CODE"
-wait_end                                ; (room.py: what waits after the map ends here, up to HIGH_CODE)
+wait_end                                ; (up to HIGH_CODE: the room left, which docs/NOTES.md counts from here)
                 .cerror * > HIGH_CODE, format("%d over: ", * - HIGH_CODE) .. "what waits after the map reaches where it is copied to"
+; ---------- what must be copied up first ----------
 ; The rest of the code under the I/O area waits last, as it may run on past HIGH_CODE: start copies it up first.
-more_io_image                           ; (the rest of the code under the I/O area: IO_MORE, main.asm)
+more_io_image
                 .logical IO_MORE
                 .dsection io_more
 more_io_end
@@ -141,9 +176,11 @@ late_end
 LATE_PAGES      = (late_end - extra_end + 255) / 256
                 .cerror late_end > TOP_CODE, format("%d over: ", late_end - TOP_CODE) .. "the end of the code at EXTRA_CODE runs into TOP_CODE"
                 .cerror extra_end + LATE_PAGES * 256 > COPY_END, "copying it up reaches the interrupt vectors"
+; ---------- the helicopter's frames, and some of its code ----------
 ; The helicopter's frames (heli.asm), copied down at start in two pages: the first four to $0300 (pointers 12-15),
 ; and from the second on to $0700, so that the fifth lands at $07c0 (pointer 31: the panel's screen's row 24,
 ; never shown, and its sprite pointers, which nothing reads). The panel's page and video.init write over the rest.
+; tests/e2e/heli-model.mjs reads the five from this file, by the label and the bits.
 heli_frames
 ; rotor +
                 .byte %00000000, %00000000, %00000000

@@ -1,13 +1,15 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; The loader, first on the disk (build/sleazeburg64.d64, `make disk`): the sunset picture saying LOADING while
-; it loads the game, the next file on the disk, then starts it, and the game shows the same picture to say
-; PRESS FIRE (title-page.asm).
+; The loader, a program of its own, first on the disk (build/sleazeburg64.d64, `make disk`): it shows the sunset
+; picture saying LOADING while it loads the game, the next file on the disk, and then starts the game, which shows
+; the same picture to say PRESS FIRE (title-page.asm). LOAD"*",8,1 and RUN start it.
 ;
-; LOAD"*",8,1 and RUN start this. It moves its own code up to $be00, where neither the game's file nor the
-; picture reaches (it runs there with the BASIC ROM switched out, the KERNAL in), unpacks the picture (tools/picture.mjs) to the video chip's last bank, $c000 and $e000, as the title page
-; does, shows it, and asks the KERNAL to load the game from the same drive, as LOAD would. The game's file
-; ends well below $c000, so the picture stays on the screen all the while, and the game's title page then
-; unpacks the same picture over it, with its own words.
+; It works because the three things in memory are kept apart. The game's file loads from $0801 and ends below $be00.
+; The loader's code moves itself up there, to HOME, and runs with the BASIC ROM switched out and the KERNAL in. The
+; picture (tools/picture.mjs) is unpacked above it, to the video chip's last bank, $c000 and $e000, as the title
+; page does. So the picture stays on the screen while the KERNAL loads the game, from the same drive and as LOAD
+; would, and the game's title page then unpacks the same picture over it, with its own words.
+;
+; It goes from start (the move) to show (unpack the picture, and show it), loading (the game) and loaded.
 ;
 ; If the game cannot be loaded (no such file, a drive error), the border goes red and it stops there.
 
@@ -40,8 +42,9 @@ ref             = $22                   ; (BASIC's, which is not used again)
                 .null $9e, format("%d", start)
 +               .word 0
 
+; ---------- its code up to HOME ----------
 start           sei
-                ldx #0                  ; its code up to HOME
+                ldx #0
 -               lda home_image,x
                 sta HOME,x
                 lda home_image + $100,x
@@ -53,9 +56,12 @@ start           sei
                 sta CPU_PORT
                 jmp show
 
+; What moves: assembled for HOME, and carried here.
 home_image
                 .logical HOME
-show            lda #<packed_picture    ; the picture, unpacked to $c000-$ff3f
+; ---------- the picture ----------
+; Unpacked to $c000-$ff3f, by the same code as the game's own unpack (main.asm), which is not in memory yet.
+show            lda #<packed_picture
                 sta src
                 lda #>packed_picture
                 sta src + 1
@@ -125,7 +131,11 @@ unpacked        lda #$36                ; the KERNAL back, for its LOAD (BASIC s
                 lda #$3b                ; a bitmap, shown
                 sta VIC_CTRL1
                 cli                     ; (the KERNAL's interrupt: its screen at $0400 is not the one shown)
-loading         lda #size(name)         ; the game, from the drive this came from, to where its file says
+
+; ---------- the game ----------
+; Loaded by its name, from the drive this came from, to where its file says ($0801, over what is left of this
+; program there).
+loading         lda #size(name)
                 ldx #<name
                 ldy #>name
                 jsr SETNAM
@@ -145,6 +155,7 @@ failed          lda #RED
                 sta VIC_BORDER
 -               jmp -
 
+; Unpacking's two ends: A = the next byte of the packed picture, and A to the next byte of the unpacked. Y is 0.
 get             lda (src),y
                 inc src
                 bne +

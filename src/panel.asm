@@ -1,11 +1,17 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; The three-row status panel under the city. It has a screen of its own, PANEL_SCREEN, of which only rows
-; 21-23 are shown: the raster split switches to it for the panel, gives it a black background and
-; two-colour characters, and the bottom interrupt switches back to the city's.
+; The city viewer's panel (VIEWER=1): three rows of text under the city, with a readout of where the view is, for
+; the scrolling tests. The game's panel is status.asm.
+;
+; init writes the text, once, after video.init. update, once a frame, shows the tile and the crossing the view is
+; at. music.asm, in a build with a tune, takes the last row for its credits.
+;
+; The panel has a screen of its own, PANEL_SCREEN, of which only rows 21-23 are shown: the raster split switches to
+; it for the panel, gives it a black background and two-colour characters, and the bottom interrupt switches back
+; to the city's (irq.asm).
 
 panel           .block
 
-ROW             = ROWS            ; the first of its rows
+ROW             = ROWS                  ; the first of its rows
 LINE1           = ROW * 40
 LINE2           = LINE1 + 40
 LINE3           = LINE2 + 40
@@ -26,6 +32,7 @@ text3           .text "fire: handbrake. standing still: get out"
 .endif
                 .enc "none"
 
+; ---------- the text ----------
 init            ldx #39
 -               lda text1,x
                 sta PANEL_SCREEN + LINE1,x
@@ -43,10 +50,11 @@ init            ldx #39
                 bpl -
                 rts
 
+; ---------- the readout ----------
 ; Show where the view is: the tile in its top left corner, and the crossing nearest its middle, numbered as
-; the game's clues number them (avenues from the west, streets from the north, starting at 1). Written only
-; when it has changed. Worked out from the window's corner in characters, and with tables (digits.asm): this
-; runs every frame, before colour memory is worked out.
+; the game's clues number them (avenues from the west, streets from the north, starting at 1). This runs every
+; frame, before colour memory is worked out, so it is kept short: it works from the window's corner in characters
+; (cell), with tables (digits.asm), and writes only when something has changed.
 update          lda cell                ; a tile is two characters
                 lsr
                 sta now
@@ -91,7 +99,7 @@ changed         ldx #3
 now             .byte 0, 0, 0, 0        ; tile across and down, and the tiles the crossings are worked out from
 shown           .byte $ff, $ff, $ff, $ff ; what the panel shows: nothing yet
 
-; Print tile X as two digits at TILE_AT + Y.
+; Print tile X's number as two digits at TILE_AT + Y. X and Y kept.
 two_digits      lda tens_ones,x
                 lsr
                 lsr

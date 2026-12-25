@@ -1,33 +1,45 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; Sleazeburg128's sounds on modern, in RAM bank 1 (src/bank1.asm includes it): the car alarm anti-theft sets off
-; (the design's "Car alarms"), lane assist's chime and emergency braking's beeps. They have the SID's voice 3,
-; which is the radio's else: while `busy`, the radio (src/radio-player.asm's voice3) holds its note there. Big
-; Honk's honk comes first (the flags' HONK): the sounds write nothing then, their time running on. A chime or
-; the beeps come before the alarm, which counts on, silent, underneath. tests/e2e/assist-model.mjs (Sound) is the
-; model of this that the tests hold it to.
+; Sleazeburg128's sounds on modern, in RAM bank 1 (src/bank1.asm includes it), and the hazard lights that go with one
+; of them:
 ;
-; cue runs in assist.frame (src/assist.asm), after a pass of the main loop on modern, before it says what it has
-; to: what it is to say starts a sound (anti-theft's stop the alarm, lane assist the chime, braking the beeps);
-; and for the alarm, how near the player is to its car, and, 7 seconds into it, its word in the status line.
-; frame runs every frame on modern, at the end of tunes.entry: it plays them. hazard runs after it, every frame:
-; the alarmed car's hazard lights, lit on the alarm's high notes.
+;   the car alarm      which anti-theft sets off as it stops a car (the design's "Car alarms")
+;   a chime            as lane assist takes the wheel
+;   three beeps        as emergency braking brakes
+;   a camera's beep    a GAGGLE camera's own alarm (src/cams.asm)
 ;
-; The alarm: 20 seconds (1000 frames) of two notes in turn, 1250 Hz then 850 Hz, a pulse wave, every 0.25
-; seconds (12 frames, then 13); each a hard restart of two frames, its gate on for one, then its release. As loud
-; as the player is near its car: the player in it, or not more than 20 pixels from it, an attack rate of 4, and
-; slower the further, by the steps of 20 pixels the browser game's 1 - d / 300 goes down by, to none at 285
-; pixels (the browser game's 0.95 * 300): there the radio has voice 3 for the note. The car is alarm_car
-; (src/dial.asm: the player's, or the slot it was left in, which got and park keep); the alarm ends when that
-; slot's car is gone, flooded or another, and with it alarm_car. 350 frames in, if the player is nearer than 300
-; pixels to it, the status line has a word on it: a stolen police car's, or one of six at random.
+; They all want the SID's voice 3, which is the radio's else. While `busy` is set, the radio (src/radio-player.asm's
+; voice3) holds its note there. Who has the voice, from the first to the last: Big Honk's honk (the flags' HONK), then
+; a chime or the beeps, then a camera's beep, then the car alarm. Who has to wait is not stopped: its time runs on in
+; silence, and it is heard again when the voice is free, the alarm from its next note.
 ;
-; warble is a GAGGLE camera's alarm (src/cams.asm calls it, after frame, on its beats): a beep of 1700 Hz or
-; 1300 Hz, a pulse wave, as loud as loudness says for the player's distance from the camera. It is a step script
-; like the chime's, in RAM after the beeps', its pitch and envelope written in before it starts: a hard restart
-; of two frames, the gate on for one, then four of its release. It does not cut a chime or the beeps short, but
-; a new chime or beeps cuts it; the car alarm counts on under it, silent, as under them.
+; The work is split by when it can be done. What happens in the game can only be seen after a pass of the main loop,
+; but a sound must be written every frame, also when a pass is late. So there are three entry points, and a fourth for
+; the cameras, and they are also the parts, in this order:
+;
+;   cue        once a pass, from assist.frame (src/assist.asm) before it says what it has to: what it is about to say
+;              starts a sound, and for the alarm, how near the player is to the car
+;   warble     a camera's beep, when src/cams.asm calls it
+;   frame      every frame, at the end of tunes.entry: plays them, a step at a time
+;   hazard     every frame after that: the alarmed car's hazard lights
+;
+; Then come the bytes and the tables. tests/e2e/assist-model.mjs (Sound) is the model of this that the tests hold it
+; to.
+;
+; The alarm sounds for 20 seconds (1000 frames): two notes in turn, 1250 Hz then 850 Hz, a pulse wave, every 0.25
+; seconds (12 frames, then 13). It is as loud as the player is near its car. The SID has one volume for all three
+; voices, so a note is made softer by a slower attack: its gate is on for a single frame, and a slower attack gets
+; less far in it. With the player in the car, or nearer than 100 pixels to it, the attack rate is 4. Further off it
+; gets slower, looked at in steps of 20 pixels (RATE_BY), as the browser game's 1 - d / 300 goes down, to none at 285
+; pixels (the browser game's 0.95 * 300): from there on the radio has the voice.
+;
+; The car is alarm_car, in src/dial.asm: the player's, or the traffic's slot it was left in (got and park there keep
+; it right). The alarm ends when that slot's car is gone, flooded or another one, and alarm_car with it. After 7
+; seconds (350 frames), if the player is nearer than 300 pixels to it, the status line has a word on it: a stolen
+; police car's, or else one of six at random.
 
 sounds          .block
+
+; ---------- what it reads, and its numbers ----------
 SID             = $d400
 ALARM_CAR       = game.ALARM_CAR        ; $ff none, SLOTS the player's car, else the slot of the car left
 CAR_COP         = game.ALARM_COP        ; 1: the player's car is a police car
@@ -46,10 +58,13 @@ FRAMES          = 1000                  ; the alarm's length (20 seconds) ...
 SAYS_AT         = FRAMES - 350          ; ... and the frames left when it has its word (7 seconds in)
 HEARD           = 20306                 ; heard nearer than this, in quarter squares (285 pixels) ...
 SAY_NEAR        = 22500                 ; ... and its word said nearer than this (300)
-RELEASE         = 6                     ; the alarm's slowest release rate (204 ms)
+RELEASE         = 6                     ; a note's release is no quicker than this rate (204 ms)
 MSG_ALARM       = assist.MSG_ALARM      ; its words: the first of six ...
 MSG_COP         = assist.MSG_COP        ; ... the last a stolen police car's
-LIMITS          := ()                   ; the steps of 20 pixels (100 j^2 in quarter squares), then hearing
+
+; Distances are compared as squares, so that no root is needed, and as quarters of them, as those come from braking's
+; table of quarter squares (add_q). A step of 20 pixels, j of them, is 100 j^2.
+LIMITS          := ()                   ; the steps, then hearing
                 .for j := 1, j <= 14, j += 1
 LIMITS          := LIMITS .. (100 * j * j,)
                 .next
@@ -59,6 +74,7 @@ RATE_BY         = (4, 4, 4, 4, 4, 5, 5, 5, 6, 7, 8, 8, 9, 9, 10, 0) ; the attack
 CHANCES         = (43, 86, 128, 171, 214) ; one of six: rnd below the first, ... at or past the last
 pitch           .function hz            ; the SID's frequency register for hz, on a PAL machine
                 .endf int(round(hz * 16777216.0 / 985248)) ; (a float: 64tass divides integers as integers)
+
 ANGLE           = game.ALARM_ANGLE      ; the player's car's direction (car.angle's high byte) ...
 T_FACE          = game.ALARM_T_FACE     ; ... and the way each traffic car faces, 0-15
 HAZARD_FRAME    = game.HAZARD_FRAME     ; the lights' sprite frame, in bank 0 under bank 1's RAM here ...
@@ -70,7 +86,13 @@ COMMON_ALARM    = (ALARM_CAR, CAR_COP, PLAYER_AT, PLAYER_AT + 3, ANGLE, T_FACE, 
                 .cerror !assist.common(where), format("the sounds use $%04x, outside the common RAM", where)
                 .next
 
-; What assist says this pass, before it says it (assist.msg), and for the alarm, how near it is.
+; ---------- once a pass: what starts ----------
+; Starts what assist.msg, about to be said, calls for: the alarm for anti-theft's stop, the chime for lane assist, the
+; beeps for braking. A chime or beeps start over what was playing of either, or of a camera's beep.
+;
+; Then, for an alarm that is on: whether its car is still there (else it ends), its next note's attack rate by the
+; distance (rate), and its word for the status line when that is due. The word waits until assist has nothing else to
+; say, and is dropped if the player is too far away by then (near).
 cue             ldx assist.msg
                 cpx #assist.MSG_THEFT
                 bne lane
@@ -180,8 +202,8 @@ saying          lda due                 ; 7 seconds in: its word, when assist ha
                 sta assist.msg
 said            rts
 
-; The attack rate for sum (a quarter of the distance squared): by how many of the steps of 20 pixels it is past,
-; 0 out of hearing.
+; The attack rate in A for sum (a quarter of the distance squared): by how many of the steps of 20 pixels it is past,
+; 0 out of hearing. The cameras' beeps use it too (src/cams.asm).
 loudness        ldx #0
 -               lda sum
                 cmp lim_lo,x
@@ -194,8 +216,13 @@ loudness        ldx #0
 +               lda rates,x
                 rts
 
-; A GAGGLE camera's beep (src/cams.asm): A the attack rate (loudness's, not 0), X 1 high, 0 low. Not over a
-; chime or the beeps; from the next frame on.
+; ---------- a camera's beep ----------
+; Starts a GAGGLE camera's beep of 1700 or 1300 Hz, a pulse wave, from the next frame on, as src/cams.asm calls this
+; after frame. A is the attack rate (loudness's for the player's distance from the camera, not 0), and X is 1 for the
+; high one, 0 for the low.
+;
+; It is a script like the chime's (scripts), but one whose pitch and envelope are written in here before it starts. It
+; does not cut a chime or the beeps short: then this does nothing.
 warble          ldy cue_at
                 beq +
                 cpy #WARBLE_AT
@@ -229,8 +256,10 @@ warble          ldy cue_at
                 sta cue_left
 warbled         rts
 
-; A quarter of the square of the difference A (high byte), dlo (low byte), rounded down, added to sum. C set if
-; 512 or more, or the sum past 65535.
+; ---------- distances ----------
+; Adds to sum a quarter of the square of a difference, rounded down: A its high byte, dlo its low byte, signed. C set
+; if the difference is 512 or more, or the sum goes past 65535: far, either way. The squares are braking's q_lo and
+; q_hi (src/brakes.asm's init). The cameras measure with it too.
 add_q           ora #0
                 bpl +
                 eor #$ff                ; |d|
@@ -263,7 +292,13 @@ add_q           ora #0
                 sta sum + 1
 added           rts
 
-; A frame of the sounds.
+; ---------- every frame: the voice ----------
+; Plays one frame of whatever there is, on modern. First the script that is on (cue_at): its next step is written to
+; the SID when the last one's frames are out. Then the alarm, which counts on whether it is heard or not.
+;
+; Each note of the alarm is a hard restart of two frames (gate off, envelope 0), then its gate on for one frame, then
+; its release: beat, the frame of the note, is 0, 2 and 3 there. A note that could not start, or lost the voice, is
+; not picked up in its middle: owned is 1 only while the alarm has had the voice since the note's start.
 frame           lda RIDERS              ; on modern (the title page's)
                 cmp #MODERN
                 beq +
@@ -378,11 +413,15 @@ beaten          lda note_rate           ; heard: the radio does without the voic
                 sta due
 +               rts
 
-; The hazard lights (the browser game's "Car alarms": yellow at the car's four corners on the alarm's high
-; notes), every frame after frame. Lit: on modern, the alarm sounding, its note the high one; HAZARD_LIT says so
-; to src/dial.asm's shade and show, which list them over the car the next pass, with HAZARD_FRAME drawn for the
-; way that car faces (faces: tools/assets.mjs's eight, the same turned round). Both are in bank 0's RAM below
-; $4000, which RCR_16K brings in for a moment; this code and faces are above it, in bank 1's as ever.
+; ---------- every frame: the hazard lights ----------
+; The hazard lights of the car whose alarm sounds, yellow at its four corners (the browser game's "Car alarms"). They
+; are lit on the alarm's high notes, also where the alarm is too far off to hear.
+;
+; This only draws them and says when: HAZARD_LIT tells src/dial.asm's shade and show, which list them over the car in
+; the next pass, and HAZARD_FRAME is their picture, drawn for the way that car faces (faces: tools/assets.mjs's eight;
+; the other eight ways are the same turned round). Both are in bank 0's RAM below $4000. RCR_16K brings that in for a
+; moment, in place of the bottom and the top 16K of bank 1's own, so this code and faces must be from $4000 to $bfff.
+; It is done only when something changes (drawn, lit).
 hazard          ldy #0                  ; Y: 1 lit
                 lda RIDERS
                 cmp #MODERN
@@ -441,7 +480,7 @@ in_bank1        = (hazard, lit_y + 4, draw, draw + 2)
                 .next
                 .cerror HAZARD_FRAME + 64 > $4000 || HAZARD_FRAME < $2000, "the hazard lights' frame is not where RCR_16K brings it"
 
-; Step Y of the scripts on voice 3: its pitch, envelope, then its control register.
+; Writes step Y of the scripts to voice 3: the pitch and the envelope, then the control register, with its gate.
 put             lda scripts + 1,y
                 sta SID + 14
                 lda scripts + 2,y
@@ -454,6 +493,9 @@ put             lda scripts + 1,y
                 sta SID + 18
                 rts
 
+; ---------- the bytes ----------
+; The tests read those from left to held as one block, then scripts, and drawn with lit
+; (tests/e2e/assist-model.mjs readAssist).
 left            .word 0                 ; the alarm's frames to go, 0 none
 beat            .byte 0                 ; the frame of its note
 hi              .byte 0                 ; 1: the note is the high one
@@ -473,8 +515,11 @@ dlo             .byte 0
 drawn           .byte $ff               ; the way HAZARD_FRAME is drawn for, $ff none yet
 lit             .byte $ff               ; and HAZARD_LIT as written ($ff: not yet, so that the first writes it)
 
-; The sounds' steps on voice 3: frames, then the frequency (low, high), attack and decay, sustain and release,
-; and the control register. Gate off with AD and SR 0 for two frames first: a hard restart.
+; ---------- the tables ----------
+; The scripts: what voice 3 gets for each sound, a step after another, up to one of 0 frames. A step is the frames it
+; lasts, then the frequency (low, high), attack and decay, sustain and release, and the control register. Each sound
+; starts with two frames of gate off and an envelope of 0: a hard restart. The alarm's note has only one step here,
+; the one it is at, as frame writes it.
 STEP_LEN        = 6
 stage           .function n, hz, ad, sr, ctrl
                 .endf (n, <pitch(hz), >pitch(hz), ad, sr, ctrl)

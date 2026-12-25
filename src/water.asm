@@ -1,12 +1,16 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; Water: what the canal and the fountains do to the player's car, and what becomes of a car that floods.
+; Water: what the canal and the fountains do to the player's car, and what becomes of a car that floods. By the
+; browser game's rules (specs/design.md there, "Water"), in what a frame here has time for.
 ;
-; The browser game's rules (specs/design.md there, "Water"), in what a frame here has time for.
+; The idea is one number, wet: how many thirds of the car are in the water. update works it out once a frame, and
+; everything else goes by it. So there are three ways in: update, from the main loop; drag, grip and the tables from
+; accel on, which the car's handling asks (car.engine, car.grip_of); and shade, for the colour of a car in the
+; traffic. The player swimming is foot.asm's. The file goes in that order.
 ;
 ; How wet. Three points along the car, its middle and 6 pixels ahead of and behind it (the points car.hits
-; looks at), are each over water or not: wet is 0 to 3, thirds of the car. It is looked at after the window has
-; moved, and not in a frame that moves the screen a character, which has no time to spare (as for Big Honk):
-; the frame after one of those never moves it, so what the handling uses is at most two frames old. On foot
+; looks at), are each over water or not: wet is 0 to 3. It is looked at after the
+; window has moved, and not in a frame that moves the screen a character, which has no time to spare (as for Big
+; Honk): the frame after one of those never moves it, so what the handling uses is at most two frames old. On foot
 ; there is no car, and wet is 0.
 ;
 ; Wading. With wet thirds of the car in the water (the design's w = wet / 3):
@@ -36,6 +40,7 @@ SINK_DONE       = 200
 
 water           .block
 
+; ---------- what is remembered ----------
                 .section bss
 wet             .byte ?                 ; thirds of the player's car in the water, 0-3
 dir             .byte ?                 ; update: the car's sprite direction
@@ -43,7 +48,8 @@ sixth           .byte ?                 ; grip
 drop            .word ?                 ; drag
                 .send
 
-; After the window has moved (and the traffic): how wet the player's car is, and whether it floods.
+; ---------- how wet ----------
+; Once a frame, after the window has moved (and the traffic): how wet the player's car is, and whether it floods.
 update          lda foot.on
                 beq +
                 lda #0                  ; on foot: no car
@@ -87,8 +93,10 @@ dry             rts
                 lda wet
                 cmp #3
                 bne dry
-; Wholly in the water: the car floods. The player is out at its middle, and it goes into the traffic's tables
-; where it is.
+
+; ---------- flooding ----------
+; Wholly in the water (update runs on into this): the car floods. The player is out at its middle, and it goes into
+; the traffic's tables where it is.
 flood           ldx #SLOTS - 1          ; a place for it (there always is one while the player is in a car)
 -               lda traffic.on,x
                 beq +
@@ -103,7 +111,8 @@ flood           ldx #SLOTS - 1          ; a place for it (there always is one wh
                 sta foot.sinking
                 lda #0
                 sta wet
-; The player out at the car's middle, its car left there (police.step_out too): foot.slot, k and sinking set.
+; The player out at the car's middle, and the car left there (foot.out_here). In: foot.slot, the car's place in the
+; traffic's tables; foot.k, the way its picture points; foot.sinking. The police use it too (police.step_out).
 at_car          ldy #1
 -               lda car.pos_x + 1,y
                 sta foot.tx,y
@@ -113,6 +122,7 @@ at_car          ldy #1
                 bpl -
                 jmp foot.out_here
 
+; ---------- its points ----------
 ; wet + 1 if the point car.px, car.py is over water.
 point           jsr car.kind_at
                 cmp #WATER_KIND
@@ -126,7 +136,7 @@ nudge_back      asl
                 eor #$ff
                 clc
                 adc #1
-; car.px (X = 0) or car.py (X = 2) += A, a signed byte.
+; car.px (X = 0) or car.py (X = 2) += A, a signed byte. Getting out of the car uses it too (foot.leave).
 nudge           ldy #0
                 cmp #0
                 bpl +
@@ -139,7 +149,9 @@ nudge           ldy #0
                 sta car.px + 1,x
                 rts
 
-; Wading: in car.engine, the acceleration and the top speeds; then the drag and the grip.
+; ---------- wading ----------
+; By wet, for car.engine: the acceleration, and the top speeds forwards and backwards. Then the drag, which it calls,
+; and the grip, which car.grip_of ends in.
 accel           .byte 18, 14, 11, 7
 TOPS            = [1024, 785, 546, 307]
 top_lo          .byte <TOPS
@@ -190,6 +202,7 @@ grip            ldy wet
                 sta car.held_grip
 +               rts
 
+; ---------- sinking ----------
 ; The colour of traffic car X: its own, or how far down it is if it flooded.
 shade           lda traffic.sink,x
                 beq own

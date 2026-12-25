@@ -1,11 +1,12 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; The sprite multiplexer: more things on screen than the video chip has sprites.
 ;
-; Sprite 0 is the player's car, placed as before by car.show. Sprites 1-7 are shared by everything else.
-; Each pass of the main loop lists what the next frame shows (add), and plan sorts the list from the top of
-; the screen down and hands out sprites 7-1 in turn. The bottom interrupt puts the first seven in place for
-; the frame; each one after that takes the sprite of the one seven before it, which has been drawn by then,
-; and a raster interrupt rewrites that sprite's registers between the two.
+; Sprite 0 is the player, in the car or on foot, and is not handed out here: foot.show (radio.show on Sleazeburg128)
+; places it and irq.asm puts it on screen. Sprites 1-7 are shared by everything else. Each pass of the main loop lists
+; what the next frame shows (add, called by each module's show), and plan, once all is listed, sorts the list from the
+; top of the screen down and hands out sprites 7-1 in turn. The bottom interrupt puts the first seven in place for the
+; frame (show_frame); each one after that takes the sprite of the one seven before it, which has been drawn by then,
+; and a raster interrupt (mux) rewrites that sprite's registers between the two.
 ;
 ; What fits. A sprite whose y register holds y is drawn on lines y+1 to y+21, so its hardware sprite is free
 ; again from line y+FREE. The interrupt that reuses it can be held up by a bad line and by the other
@@ -19,6 +20,9 @@
 ;
 ; The plan is made for the next frame while the interrupts work through the one shown, so there are two
 ; buffers, and the bottom interrupt swaps them when it puts a new frame in place.
+;
+; The parts are in that order: the list (add), the plan (plan, wrap), the frame shown (show_frame, put), the
+; multiplexer's interrupt (mux), and init. A model of it that the tests hold it to is in tests/e2e/traffic-model.mjs.
 
 MAX_SPRITES     = 16                    ; things that can be listed in a frame
 FREE            = 22                    ; lines from a sprite's y to when its hardware sprite is free again
@@ -36,6 +40,7 @@ IRQ_LINE        = VIC_RASTER
 
 sprites         .block
 
+; ---------- the list, the plans and where each stands ----------
                 .section zp
 n               .byte ?                 ; things listed for the next frame
 nxt             .byte ?                 ; the buffer the main loop fills: 0 or MAX_SPRITES
@@ -72,20 +77,10 @@ b_hi            .fill 2 * MAX_SPRITES   ; ... its bit in SPRITE_X_HIGH if x is 2
 b_free          .fill 2 * MAX_SPRITES   ; ... and for a reuse, the line its hardware sprite is free from
                 .send
 
-                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
-init            lda #0
-                sta n
-                sta nxt
-                sta next_end
-                sta cur
-                sta cur_end
-                lda #$f8
-                sta ptrs
-                rts
-                .send
-
+; ---------- the main loop: the list ----------
 ; Add a thing to the next frame's list: sx, sy, sp and sc as its sprite registers would be, but with bit 7 of
 ; sc set for a multicolour sprite. One too many is not listed.
+; Keeps those four (heli.asm lists its next from them) and Y; uses A and X.
 add             ldx n
                 cpx #MAX_SPRITES
                 bcs +
@@ -102,9 +97,14 @@ add             ldx n
                 inc n
 +               rts
 
-; Sort the list by y and fill the buffer nxt with the plan for the next frame. Empties the list.
-plan            lda #0                  ; sorted by y, by insertion, keeping the order listed among equals: those
-                sta order               ; not reached yet are still in that order, so thing X is the next
+; ---------- the main loop: the plan ----------
+; Sort the list by y and fill the buffer nxt with the plan for the next frame. Empties the list. Once a pass, after
+; everything is listed and before the frame is published.
+;
+; The sort is by insertion, on indexes into the list (order), and keeps the order listed among things level with each
+; other. Those not reached yet are still in that order, so thing X is always the next.
+plan            lda #0
+                sta order
                 ldx #1
 sort_next       cpx n
                 bcs sorted
@@ -131,6 +131,7 @@ shift           sta key                 ; else those below it move up into the g
                 tax
                 inx
                 bne sort_next
+; Then the entries, from the top of the screen down: seven with a sprite each, then reuses, or left out.
 sorted          lda #0
                 sta o
                 sta w
@@ -190,6 +191,7 @@ done            stx next_end
                 sta n
                 rts
 
+; ---------- the plan: one sprite over another ----------
 ; plan: the entry before this one has sprite 1 and this one sprite 7, so this one is behind it. A thing listed
 ; to be over the one listed just before it, at the same place (its colour's bit 6 set: the video chip does not
 ; read it), swaps with it: the one before shows this one's frame and colour, and this one shows that one.
@@ -206,9 +208,10 @@ seven           lda #7
                 jmp fill
                 .send
 
+; ---------- the bottom interrupt: a frame starts ----------
 ; Bottom interrupt, once it has put the next frame in place: show the sprites of the plan that frame came
-; with, and set the next interrupt: a reuse, or the split. In: whether a new frame came, in commit's place
-; (the caller has cleared it): carry set if it did.
+; with, and set the next interrupt: a reuse, or the split. In: carry set if a new frame came (irq.asm's bottom
+; has it from commit, which it has cleared). With no new frame, the plan shown is the same as last time.
 show_frame      bcc +                   ; a new frame: its plan is shown, and the next plan goes in the other
                 lda next_end            ; buffer, empty until one is made
                 sta cur_end
@@ -269,7 +272,7 @@ mux_next        stx at
                 sta IRQ_HI
                 rts
 
-; Put entry X of the plan shown into its hardware sprite.
+; Put entry X of the plan shown into its hardware sprite. X kept. Whether it is multicolour is the caller's to set.
 put             ldy b_hw,x
                 lda b_c,x
                 sta SPRITE_COLOUR,y
@@ -288,7 +291,8 @@ put             ldy b_hw,x
                 sta SPRITE_Y,y
                 rts
 
-; The multiplexer's interrupt: reuse sprites for the entries from at on, as long as each one's sprite is
+; ---------- the multiplexer's interrupt: sprites used again ----------
+; Reuse sprites for the entries from at on, as long as each one's sprite is
 ; free by the next line; then set the interrupt for the next one, or the split's.
 mux             pha
                 txa
@@ -336,8 +340,23 @@ return          lda #1
                 pla
                 rti
 
+; ---------- the tables, by hardware sprite ----------
 bit_set         .byte 1, 2, 4, 8, 16, 32, 64, 128
 used            .byte 0, $80, $c0, $e0, $f0, $f8, $fc ; sprites 7 down to 8 - n on (plan counts down), and $fe: ...
 bit_clear       .byte $fe, $fd, $fb, $f7, $ef, $df, $bf, $7f ; (... the first of these)
+
+; ---------- at the start ----------
+; Nothing listed and nothing shown. (Only the low byte of ptrs: show_frame sets the high one every frame.)
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
+init            lda #0
+                sta n
+                sta nxt
+                sta next_end
+                sta cur
+                sta cur_end
+                lda #$f8
+                sta ptrs
+                rts
+                .send
 
                 .bend

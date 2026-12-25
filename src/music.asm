@@ -1,16 +1,20 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; Music test builds only (MUSIC=1): a tune that plays in the city viewer, and its credits in the panel. (The
-; game has no room for one: its code runs from $e000, where the tune plays from.)
-; The tune is played by the bottom raster interrupt, once a frame, whatever the main loop is doing.
+; Music test builds only (MUSIC=1): a tune that plays in the city viewer, and its credits in the panel. The game
+; cannot have one: its code runs from $e000, where the tune plays from.
+;
+; copy, once at the start, moves the tune from where it waits in the program file to the address it was written
+; for. init starts it. play, once a frame, is called by the bottom raster interrupt (irq.asm), so the tune keeps
+; its time whatever the main loop is doing.
 ;
 ; The tune is someone else's work, is not in this repository and is not covered by this program's licence.
-; Its title, author and copyright come from the tune file itself and are always shown: see music/README.md.
+; Its title, author and copyright come from the tune file itself (tools/sid.mjs makes tune-ingame.inc of it) and are
+; always shown: see music/README.md.
 
 tune            .block
 
-PAGES           = (ingame_size + 255) / 256     ; whole pages of tune, as it waits in the program
+PAGES           = (ingame_size + 255) / 256     ; whole pages of tune, as it waits in the program (waiting.asm);
                                                 ; then one more, cleared: tunes read a little past their end
-CREDIT_FRAMES   = 200           ; how long each line stays in the bottom row of the panel: four seconds
+CREDIT_FRAMES   = 200                   ; how long each line stays in the bottom row of the panel: four seconds
 
                 .cerror ingame_load + (PAGES + 1) * 256 > $fffa, "the tune would be copied over the interrupt vectors"
 
@@ -21,7 +25,9 @@ credit_wait     .byte ?
 credit_line     .byte ?
                 .send
 
-; Copy the tune to where it plays from.
+; ---------- the start ----------
+; Copy the tune to where it plays from. It waits where video.init writes a colour routine, so this comes first
+; (main.asm's boot).
 copy            lda #<tune_data
                 sta from
                 lda #>tune_data
@@ -58,8 +64,9 @@ init            ldx #$18                ; a quiet SID to start from
                 sta credit_line
                 jmp show_credit
 
-; Once a frame, from the bottom interrupt: play the tune, and change the line in the bottom row of the panel
-; when its time is up.
+; ---------- a frame ----------
+; Play the tune, and change the line in the bottom row of the panel when its time is up. The credits take turns
+; with the panel's own last line.
 play            jsr ingame_play
 .if AUTOPILOT != 0
                 rts                     ; the emulator test compares screenshots, so the panel keeps still

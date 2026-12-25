@@ -250,7 +250,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     the browser game's `edgeArrow`: a cyan arrow at the edge of the view, one of 16 ways (11.25 and 33.75
     degrees, from 64 × the smaller distance over the bigger), 400 pixels that way kept 10 pixels inside the
     view (16 at the bottom, so it ends above the black band: #172), and an S on black 12 pixels back towards the player, kept 1 pixel inside. Worked out once a round
-    (every 6 frames) from tables, with no square roots; the way's 11 × 11 picture is copied into the arrow's
+    (every 9 frames) from tables, with no square roots; the way's 11 × 11 picture is copied into the arrow's
     frame only when it changes; nothing is added to a frame with no heat.
   - **Hurt, and wasted** (done, the first part: cars). On foot, a car going faster than 45 pixels a second with
     its body near the player (12 pixels along it, 7 across, from its middle) hurts them, by its speed × 0.28 (the design's),
@@ -708,7 +708,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   the wait counts down only in frames with heat (`police.backup_tick`, from `lit_switch`), the call needing heat
   anyway. The flooding half has nothing to do here: only the player's car floods (below).
 - **Backup is heard coming** (#178, the browser game's mselin/gta-c64#140 and mselin/gta-c64#141). A car a radio
-  call sends (`police.respond`, from `backup` and from officer down's `all_units`), one on patrol and not yet
+  call sends (`police.respond`, from `backup` and from `officer_down`), one on patrol and not yet
   chasing, has its switch on at once and marked as answering the call: `police.lit_on` is $81, bit 7 the mark.
   `lit_switch` hears a marked car from twice `NOTICE` (`hear`: the difference halved before `within`), so its
   siren sounds from 300 pixels; only the police within `NOTICE` flash the border, as before. Switching on keeps
@@ -722,7 +722,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   frame, the design's 40 a second) or faster is 9 heat for a police car with an officer in it, 2 for a car with a
   driver, 0.5 for one with none (`traffic.hit`, `who`, `rammed`). Where the C64 differs: the speed is the
   player's own on the axis of the hit, not the closing speed, traffic here never driving into the player; and
-  police cars do not ram yet, so the design's exception for one that rammed the player does not come up.
+  the design's exception for a police car that rammed the player came with the police's ramming (#149, above).
 - **A shot that hits a police car is 5 heat** (#145, the design's crime table): any car in `police.cop`, empty or
   a wreck too, as the browser game has it; any other car 1 (`gun.car_hit`).
 - **Patrol cars are 7 % of traffic** (#147, the design's

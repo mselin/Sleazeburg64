@@ -1,38 +1,47 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; Sleazeburg128's driver assistance on modern (the design's "Cursed driver assistance"), in RAM bank 1
-; (src/bank1.asm includes it): anti-theft, which stops a car for good 10 to 25 seconds after the player takes
-; it, lane assist, which now and then takes the wheel, and emergency braking (src/brakes.asm). The game's half
-; is in src/dial.asm, with the bytes the two share, in the common RAM that both banks see (src/c128.asm).
+; Sleazeburg128's driver assistance on modern (the design's "Cursed driver assistance"). There are three kinds, and
+; a car can have more than one:
+;
+;   anti-theft          stops a car for good 10 to 25 seconds after the player takes it
+;   lane assist         now and then takes the wheel
+;   emergency braking   brakes for what is in the way (src/brakes.asm, which has a file of its own)
+;
+; It runs in RAM bank 1 (src/bank1.asm includes it), and this is only half of it. This half decides: which cars
+; have what, when it acts, and what the panel says. The game's half, in src/dial.asm, does what is decided to the
+; car: engine stops it, drive turns the stick. The two meet in a few bytes in the common RAM that both banks see
+; (src/c128.asm). The most important is a byte for each car (AT, and CAR for the player's own):
+;
+;   0           none of it
+;   $7e, $7f    a new car, to be rolled here ($7f a police car): src/dial.asm's fit marks it
+;   else        bits 0-5 anti-theft: 0 none, 1 stopped for good, or the steps of 32 frames until it is;
+;               bit 6 emergency braking, bit 7 lane assist
+;
+; frame is where to start reading. tunes.entry calls it every frame, in the bottom interrupt at 2 MHz, after the
+; radio has played; it does its work once for each pass of the main loop, and only on modern. What it calls comes
+; in this order below, but for what is in other files:
+;
+;   A new game            afresh (tunes.entry calls it, before frame)
+;   New cars              roll
+;   The player's car      count (anti-theft and lane assist), steer (the hands on the wheel)
+;   What the panel says   say, which every other file in bank 1 uses too, by leaving a number in msg
+;   Random bytes          rnd, for all of bank 1
+;   The bytes, and the texts
+;
 ; tests/e2e/assist-model.mjs is the model of this that the tests hold it to.
-;
-; frame runs once a frame, at the end of tunes.entry, in the bottom interrupt at 2 MHz: after a pass of the
-; main loop (frame.fresh), and only on modern. It
-;
-; - rolls each new car's (src/dial.asm's fit marks it $7e, or $7f for a police car): every police car has
-;   anti-theft, and one car in five else, 17 to 39 steps of 32 frames; lane assist one car in five that is not
-;   a police car (bit 7); emergency braking one in four that is not (bit 6). The new car comes in
-;   traffic.update and no one can take it before the next pass;
-; - looks ahead of the player's car for emergency braking (src/brakes.asm), and has the GAGGLE cameras look for
-;   the player (src/cams.asm);
-; - counts the player's car down while they drive it, in the steps of the tick car.update had (traffic.update
-;   counts it on after), and says so when it stops it (src/dial.asm's engine stops it from then on);
-; - for lane assist, driven forward at 256 or more (car.fwd, through dial.asm's fast), every 16 to 47 steps of
-;   16 frames takes the wheel for 40 frames, one way and every 8 frames two in three the other, with the stick's
-;   LEFT and RIGHT (src/dial.asm's drive), and says so; on foot it lets go and starts afresh in the next car;
-; - says what it has to in the panel's row 3 as status.say would, but at once: the text in the row itself, for
-;   as long as say keeps one (status.asm's frames_of), in white from the next frame with the time.
 
 assist          .block
-HOLD            = game.ASSIST_HOLD
+
+; ---------- what it shares with the game ----------
+HOLD            = game.ASSIST_HOLD      ; lane assist's hands on the wheel, for src/dial.asm's drive (steer)
 FLIP            = game.ASSIST_FLIP
-FAST            = game.ASSIST_FAST
-AT              = game.ASSIST_AT
-CAR             = game.ASSIST_CAR
+FAST            = game.ASSIST_FAST      ; car.fwd's high byte, or $80: car.update has not run since count
+AT              = game.ASSIST_AT        ; each traffic car's byte (above) ...
+CAR             = game.ASSIST_CAR       ; ... and the player's car's, just after the last of them
 SLOTS           = game.ASSIST_SLOTS
 TICK            = game.ASSIST_TICK
-FOOT            = game.ASSIST_FOOT
+FOOT            = game.ASSIST_FOOT      ; not 0: the player is on foot
 FRESH           = game.ASSIST_FRESH
-RIDERS          = game.ASSIST_RIDERS
+RIDERS          = game.ASSIST_RIDERS    ; the difficulty, as the riders' colour: MODERN, or classic's
 MODERN          = game.ASSIST_MODERN
 STOPPED         = 1                     ; anti-theft's last step
 SWERVING        = 40                    ; the frames lane assist holds the wheel
@@ -46,6 +55,9 @@ MSG_COP         = 11                    ; ... the last a stolen police car's
 MSG_CAM         = 12                    ; a GAGGLE camera's report (src/cams.asm): six, ...
 MSG_TAMPER      = 18                    ; ... its alarm on being tampered with: three, ...
 MSG_DOWN        = 21                    ; ... and as it goes dark: four
+
+; Bank 1 reads and writes the game's bytes where they are, so every one of them must be in the common RAM. The
+; other files of bank 1 check theirs with this too.
 common          .function loc           ; in the 8K at the bottom or the top that both banks see (src/c128.asm)
                 .endf loc < $2000 || loc >= $e000
 SHARED          = (HOLD, FLIP, FAST, AT, CAR, TICK, FOOT, FRESH, RIDERS, game.STATUS_TEXT, game.STATUS_TEXT + 1)
@@ -56,6 +68,9 @@ PANEL_ROW       = (game.STATUS_ROW3, game.STATUS_ROW3 + 39)
                 .cerror !common(where), format("the driver assistance uses $%04x, outside the common RAM", where)
                 .next
 
+; ---------- once a pass ----------
+; The order counts. Braking and the cameras come before count, as they need FAST, which count marks as looked at. The
+; sounds come after everything that has something to say, and before say, as what is said starts a sound.
 frame           lda FRESH               ; after a pass of the main loop, not a frame shown again
                 beq +
                 lda RIDERS              ; and on modern (the title page's)
@@ -63,17 +78,19 @@ frame           lda FRESH               ; after a pass of the main loop, not a f
                 beq ++
 +               rts
 +               jsr roll
-                jsr brakes.frame        ; (before count, which marks car.update's run looked at: src/brakes.asm)
-                jsr cams.watch          ; (the GAGGLE cameras', before count too: src/cams.asm)
+                jsr brakes.frame        ; (src/brakes.asm)
+                jsr cams.watch          ; (the GAGGLE cameras look for the player: src/cams.asm)
                 jsr count
                 jsr steer
-                jsr sounds.cue          ; (what it is to say starts a sound: src/alarm.asm)
+                jsr sounds.cue          ; (src/alarm.asm)
                 jmp say
 
-; A new game after jail (bank1.asm, as cams.FRESH says): the player is on foot at the hospital beside the start's
-; car, parked (police.step_out), which has no driver assistance; the last car's goes, with its lane assist's
-; hands on the wheel and its alarm; then the GAGGLE cameras afresh (cams.renew). The game did not stop for them:
-; the jail's pause runs no pass of the main loop, so frame never saw the player on foot (count).
+; ---------- a new game ----------
+; A new game after jail (bank1.asm calls this when cams.FRESH says so). The player is on foot at the hospital, beside
+; the start's car, parked (police.step_out), which has no driver assistance. So the last car's goes, with lane
+; assist's hands on the wheel and the alarm; then the GAGGLE cameras are put up afresh (cams.renew). Getting out of a
+; car does some of this too (count), but the jail's pause runs no pass of the main loop, so frame never saw the
+; player on foot.
 afresh          lda #0
                 sta CAR
                 sta HOLD
@@ -91,7 +108,10 @@ afresh          lda #0
                 sta game.ALARM_CAR
                 jmp cams.renew
 
-; Each new car's.
+; ---------- new cars ----------
+; Decides what each car marked as new has. Anti-theft: every police car, and one car in five else, set to 17 to 39
+; steps of 32 frames. Lane assist: one in five, and emergency braking: one in four, but never a police car. A new car
+; comes in traffic.update, and no one can take it before the next pass, so this is always in time.
 roll            ldx #SLOTS - 1
 roll_one        lda AT,x
                 and #$fe
@@ -137,10 +157,20 @@ rolled          dex
                 bpl roll_one
                 rts
 
-; The player's car's.
+; ---------- the player's car ----------
+; Counts the player's car down while they drive it. It has no clock of its own: it goes by the traffic's tick, as it
+; was when car.update ran (traffic.update has counted it on since, so TICK less 1), and only after a pass in which
+; car.update did run.
+;
+; Anti-theft takes a step every 32 frames. The last one stops the car for good, and from then on src/dial.asm's engine
+; does. Getting into such a car again only gets the immobiliser's no.
+;
+; Lane assist counts only while the car goes forward at 256 or more (a pixel a frame). Every 16 to 47 steps of 16
+; frames it takes the wheel for 40 frames, one way or the other, and every 8 of those frames it changes its mind two
+; times in three. On foot it lets go, and starts afresh in the next car.
 count           lda FOOT
                 beq driving
-                lda #0                  ; on foot: lane assist lets go, and starts afresh in the next car
+                lda #0                  ; on foot
                 sta wait
                 sta swerve
                 sta pull
@@ -159,7 +189,7 @@ driving         lda was_on              ; just got in: to a car anti-theft has s
                 bne +
                 lda #MSG_NO
                 sta msg
-+               lda FAST                ; car.update has not run since the last look: nothing to count
++               lda FAST                ; car.update has not run: nothing to count
                 cmp #$80
                 bne +
                 rts
@@ -175,7 +205,7 @@ driving         lda was_on              ; just got in: to a car anti-theft has s
                 lda #0                  ; ... and lets go
                 sta pull
                 beq anti
-+               lda swerve              ; every 8 frames, two in three the other way
++               lda swerve              ; every 8 frames, two times in three the other way
                 and #7
                 bne anti
                 jsr rnd
@@ -226,8 +256,10 @@ counted         lda #$80
                 sta FAST
                 rts
 
-; Lane assist's hands on the wheel (src/dial.asm's drive): none, ...
-steer           ldx #0
+; Lane assist's hands on the wheel, as src/dial.asm's drive wants them: the bits it sets in the stick (HOLD), then
+; those it turns over (FLIP). To pull one way both LEFT and RIGHT are held and the other is let go again, so the
+; player's own stick makes no difference.
+steer           ldx #0                  ; none, ...
                 ldy #0
                 lda pull
                 beq +
@@ -240,7 +272,12 @@ steer           ldx #0
                 sty FLIP
                 rts
 
-; What it has to say, as status.say.
+; ---------- what the panel says ----------
+; Says msg, if there is one: puts its text in the panel's row 3, as status.say would, but at once. The text goes into
+; the row itself, and that is also where status.asm is told to find it if it draws the row again. It stays for as long
+; as say keeps one (status.asm's frames_of), in white from the next frame with the time.
+;
+; There is one msg a pass. The callers in frame set it in turn, so the last one's is said, unless they look first.
 say             ldy msg
                 beq done
                 lda #0
@@ -280,7 +317,9 @@ text_at         lda $ffff,x
                 sta game.STATUS_INK_DUE
 done            rts
 
-; A random byte: traffic.rnd's, on a seed of its own. X and Y kept.
+; ---------- random bytes ----------
+; A random byte in A, for all of bank 1: traffic.rnd's sums on a seed of their own, so that the traffic's are as on
+; classic. X and Y kept.
 rnd             lda seed + 1
                 lsr a
                 lda seed
@@ -294,6 +333,8 @@ rnd             lda seed + 1
                 sta seed + 1
                 rts
 
+; ---------- the bytes ----------
+; The tests read the six from wait on as one block (tests/e2e/assist-model.mjs readAssist).
 seed            .byte $28, $c1          ; (tests/e2e/assist-model.mjs SEED)
 wait            .byte 0                 ; lane assist's steps to the next time it takes the wheel, 0 to roll
 swerve          .byte 0                 ; the frames it still holds it
@@ -301,8 +342,11 @@ pull            .byte 0                 ; and which way: negative left, positive
 was_on          .byte 0                 ; 1: the player was on foot at the last look
 msg             .byte 0                 ; MSG_*: to say
 ticked          .byte 0                 ; the tick car.update had
-steps           .byte 0                 ; (roll's)
+steps           .byte 0                 ; (roll's: the car's byte as it is made)
 
+; ---------- the texts ----------
+; In the order of MSG_*. A text is at most a row long, as nothing here would scroll it. For each: the frames to show
+; it (left_lo, left_hi), where it is (text_lo, text_hi), and the text up to its 0, in screen codes.
 SAID_FIRST      = ("anti-theft engaged: engine immobilised", "the immobiliser says no")
 SAID_THEN       = ("cursed lane assist took over", "emergency braking engaged", "lift off the gas, then press again")
 SAID_ALARM      = ("bweep bweep. nobody looks up.", "the car alarm wails. nobody cares.", "car alarm: sleazeburg's city anthem")
