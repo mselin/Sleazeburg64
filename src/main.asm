@@ -8,11 +8,11 @@
 ; This is the entry module. It says what the game remembers of the window onto the city, starts everything
 ; (start), runs the frame loop (main_loop), and puts every other module where it goes in memory.
 ;
-; The game is one loop, a pass for each frame. The bottom raster interrupt puts on screen what the pass before
-; left ready, and the pass works out the next frame: first what moves, then what it looks like. A pass that takes
-; too long shows a frame late, and never half made. Two things shape all the rest: a frame is 19656 cycles
-; at the most, so a module does what it can now and then rather than always, and the 64K are full, so code is in pieces, each
-; in a .section where there was room, some of it under the I/O area and the KERNAL. That is why a module's order is
+; The game is one loop, a pass for each frame. The bottom raster interrupt puts on screen what the pass before left
+; ready, and the pass works out the next frame: first what moves, then what it looks like. A pass that takes too
+; long shows a frame late, and never half made. Two things shape all the rest: a frame is 19656 cycles at the most,
+; so a module does what it can now and then rather than always, and the 64K are full, so code is in pieces, each in
+; a .section where there was room, some of it under the I/O area and the KERNAL. That is why a module's order is
 ; not always that of its explanation; its opening says where to start.
 ;
 ; To read the game, begin with main_loop below, and follow the calls in it. The modules, in an order that needs

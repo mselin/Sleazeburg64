@@ -22,15 +22,13 @@ export const MAX_X = MAP_PIXELS - VIEW_W;
 export const MAX_Y = MAP_PIXELS - VIEW_H;
 export const SPEED = 2;
 export const FAST = 4;
-export const FOLLOW = 4;
+const FOLLOW = 4;
 export const CENTRE_X = VIEW_W >> 1;
 export const CENTRE_Y = VIEW_H >> 1;
 export const CAR_SPRITE = 0x0840 / 64;
-export const CHARSET = 0x3800;
+const CHARSET = 0x3800;
 export const HONK_SPRITE = (CHARSET + 184 * 8) / 64; // Big Honk's frames, in the character set's last characters
 export const PLAYER_FRAMES = 0x2600; // the sixteen frames of the player on foot the program file holds (the rest are made)
-export const PLAYER_SPRITE = PLAYER_FRAMES / 64;
-export const PLAYER_BUFFERS = 0x2540; // and the two it makes the others in
 export const PLAYER_FRAME_COUNT = 50;
 export const PLAYER_PUNCH = 42; // the frames punching, by direction (src/frames.asm)
 export const OUT = 'build/e2e';
@@ -38,7 +36,7 @@ export const OUT = 'build/e2e';
 // Colours
 const BLACK = 0, DARK_GREY = 11, LIGHT_GREY = 15, YELLOW = 7;
 /** The colours every multicolour sprite shares for pixel pairs 01 and 11 (honk.init sets them). */
-export const SPRITE_MULTI = [BLACK, YELLOW];
+const SPRITE_MULTI = [BLACK, YELLOW];
 
 const ASMFLAGS = ['--cbm-prg', '--ascii', '--quiet', '-Wall', '-Wno-implied-reg'];
 
@@ -92,7 +90,7 @@ export function arrowFrame(k) {
 }
 export const PICKUP_SPRITE = 0x0c40 / 64;
 export const RIDER_SPRITE = 0x0d80 / 64; // the riders, skaters or scooter riders: four ways, then lying
-export const MARKER_SPRITE = 0x0ec0 / 64; // the paint shop's marker
+const MARKER_SPRITE = 0x0ec0 / 64; // the paint shop's marker
 export const SIGN_SPRITE = 0x0f00 / 64; // the S beside the arrow
 export const ARROW_SPRITE = 0x0f40 / 64; // the arrow, its way copied in (after the S)
 export const BULLET_SPRITE = (0x2540 + 2 * 64) / 64; // a bullet (src/gun.asm): a 2 x 2 square at pixels 12-13 of lines 10-11
@@ -178,13 +176,13 @@ export async function withProgram(prg, body, options = {}) {
  * The character the city has at a character position (each tile is two by two characters); `city` the C64's
  * (assets) or Sleazeburg128's.
  */
-export function cityChar(col, row, city = assets) {
+function cityChar(col, row, city = assets) {
   const tile = city.map[(row >> 1) * MAP_SIZE + (col >> 1)];
   return city.tiles[((row & 1) * 2 + (col & 1)) * 256 + tile];
 }
 
 /** What colour memory should hold at a character position: the colour of the tile it is part of. */
-export function cityColour(col, row, city = assets) {
+function cityColour(col, row, city = assets) {
   return city.tiles[1536 + city.map[(row >> 1) * MAP_SIZE + (col >> 1)]];
 }
 
@@ -193,7 +191,7 @@ export function cityColour(col, row, city = assets) {
  * the colours colour memory should have for them. Columns that are off the east edge of the city are never
  * visible, so they are left out (null) and not compared.
  */
-export function expectedScreen(x, y, city = assets) {
+function expectedScreen(x, y, city = assets) {
   const col0 = x >> 3, row0 = y >> 3;
   const chars = [], colours = [];
   for (let r = 0; r < ROWS; r++)
@@ -272,7 +270,7 @@ export function expectedReadout(x, y) {
  * each { x, y, colour, bitmap }, with multicolour true for a multicolour one. `city` is the C64's (assets) or
  * Sleazeburg128's, its character set as the program has it (cams-model.mjs's city()).
  */
-export function expectedPicture(x, y, panelCodes, panelColours, sprites = [], city = assets) {
+function expectedPicture(x, y, panelCodes, panelColours, sprites = [], city = assets) {
   const { chars } = city;
   const list = sprites === null ? [] : Array.isArray(sprites) ? sprites : [sprites];
   return (px, line) => {

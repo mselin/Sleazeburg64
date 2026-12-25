@@ -453,7 +453,7 @@ export class Traffic {
   }
 }
 
-export const MUX = { FREE: 22, LATE: 2, LAST_WRITE: 210 };
+const MUX = { FREE: 22, LATE: 2, LAST_WRITE: 210 };
 /** A colour's bit 6, which the video chip does not read: listed to be over the one listed just before it (sprites.wrap). */
 export const OVER = 0x40;
 

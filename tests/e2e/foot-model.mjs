@@ -12,10 +12,10 @@ export const F = {
   SOUTH: MAP_PIXELS - 11, COLOUR: 1 | 0x80, // white, multicolour
 };
 /** The way the stick points, by its four direction bits (up 1, down 2, left 4, right 8): 0 east, clockwise in eighths. */
-export const WAY_OF = [-1, 6, 2, -1, 4, 5, 3, 4, 0, 7, 1, 0, -1, 6, 2, -1];
-export const WAY_X = [1, 1, 0, -1, -1, -1, 0, 1], WAY_Y = [0, 1, 1, 1, 0, -1, -1, -1];
+const WAY_OF = [-1, 6, 2, -1, 4, 5, 3, 4, 0, 7, 1, 0, -1, 6, 2, -1];
+const WAY_X = [1, 1, 0, -1, -1, -1, 0, 1], WAY_Y = [0, 1, 1, 1, 0, -1, -1, -1];
 /** The walk: the pose for each part of its cycle. */
-export const CYCLE = [2, 3, 4, 3, 2, 1, 0, 1];
+const CYCLE = [2, 3, 4, 3, 2, 1, 0, 1];
 const WALL = 1, WATER = 3; // a tile's kind (tools/assets.mjs)
 
 /** What kind of ground pixel (x, y) of the city is. */

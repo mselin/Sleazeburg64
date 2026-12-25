@@ -13,7 +13,7 @@ import { putHeat } from './heat-model.mjs';
 const game = assemble('panel', { defs: { SPAWN: 0, HONK: 0 } });
 const L = game.labels;
 const full = assemble('panel-full');
-const BLACK = 0, WHITE = 1, RED = 2, CYAN = 3, GREEN = 5, YELLOW = 7, LIGHT_RED = 10, DARK_GREY = 11, GREY = 12;
+const WHITE = 1, RED = 2, CYAN = 3, GREEN = 5, YELLOW = 7, LIGHT_RED = 10, DARK_GREY = 11, GREY = 12;
 const LIGHT_GREEN = 13, LIGHT_BLUE = 14, LIGHT_GREY = 15;
 const BAR = 255, BAR_PART = (n) => 247 + n; // a whole character of bar, and one with its left n columns
 const MESSAGE = {

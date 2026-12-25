@@ -158,7 +158,7 @@ export function sightSays(table, spot, x, y) {
  * each in eight lists: where each stands (x low, x high, y low, y high), then where its table starts (the same,
  * as 16-bit two's complement: it can be off the map's top or left); then the tables, SIGHT_BYTES each.
  */
-export function camSight(map, spots) {
+function camSight(map, spots) {
   const n = spots.length, out = new Uint8Array(8 * n + n * SIGHT_BYTES);
   spots.forEach((spot, i) => {
     const at = sightAt(spot);
