@@ -45,7 +45,7 @@ const list = (k) => Array.from({ length: CAMS.N }, (_, i) => SIGHT[2 * k * CAMS.
 export const CAM_AT = list(0).map((x, i) => ({ x, y: list(1)[i], ox: list(2)[i], oy: list(3)[i] }));
 const tableOf = (i) => SIGHT.subarray(8 * CAMS.N + i * CAMS.TABLE, 8 * CAMS.N + (i + 1) * CAMS.TABLE);
 /** A camera's kind: 0 (A, character 118) or 1 (B, 119), by which half of its tile it stands in. */
-export const camKindOf = (i) => (CAM_AT[i].x & CAMS.KIND_B ? 1 : 0);
+const camKindOf = (i) => (CAM_AT[i].x & CAMS.KIND_B ? 1 : 0);
 
 /**
  * Which camera sees (x, y), as watch looks it up: the last in the list whose table has the cell, else NONE_SEES;

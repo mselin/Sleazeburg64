@@ -486,7 +486,7 @@ test('the car alarm: anti-theft stopping the car sets it off on voice 3, the rad
       const notes = gates(heard).filter(([f]) => f === HIGH || f === LOW);
       if (rate) {
         const its = [rate << 4, 0xf0 | Math.max(rate, 6)];
-        assert.deepEqual(notes.map(([f, , ad, sr]) => [ad, sr]), [its, its], `two notes at an attack rate of ${rate}, ${d} pixels off`);
+        assert.deepEqual(notes.map(([, , ad, sr]) => [ad, sr]), [its, its], `two notes at an attack rate of ${rate}, ${d} pixels off`);
         assert.ok(heard.every((v) => v.f === HIGH || v.f === LOW) && busy.every((b) => b), `the radio held, ${d} pixels off`);
       } else {
         assert.deepEqual(notes, [], `no alarm note, ${d} pixels off`);

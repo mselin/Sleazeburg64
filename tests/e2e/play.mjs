@@ -4,7 +4,7 @@
 // want them.
 import assert from 'node:assert/strict';
 import { Car, direction16 } from './car-model.mjs';
-import { ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assets, camera, pictureMismatches, planned, spriteData } from './game.mjs';
+import { ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assets, camera, pictureMismatches, planned } from './game.mjs';
 import { HAZARD, Traffic, TrafficCar, hazardBitmap, plan } from './traffic-model.mjs';
 import { Honk, readHonk } from './honk-model.mjs';
 import { F, Player, readPlayer } from './foot-model.mjs';
@@ -17,18 +17,18 @@ import { Assist, assistState, readAssist } from './assist-model.mjs';
 import { Cams, readCams } from './cams-model.mjs';
 import { JOY } from './vice.mjs';
 
-export const START = [9 * 16, 8 * 16]; // the window's top left corner at start; the car is in its middle
+const START = [9 * 16, 8 * 16]; // the window's top left corner at start; the car is in its middle
 /** Ramming (police.shove): from this heat; how far in front it charges, and knocks; to the side; the knock. */
 export const RAM = { HEAT: 3, AHEAD: 36, REACH: 18, SIDE: 9, KNOCK: 176 };
 /** Busted (police.boxed_in, police.busted): slower than SLOW, a police car within BOXED, for AFTER frames. */
 export const BUSTED = { DOWN: 160, SLOW: 61, BOXED: 24, AFTER: 100, FINE: [100, 100, 250, 500, 750, 1000], STATION: [(6 * 12 + 7) * 16, (2 * 12 + 2) * 16 + 8] };
 /** The siren's sound (police.wailing): a wail every WAIL frames, two notes of NOTE frames; `tone` 1 low, 2 high. */
-export const SIREN = { WAIL: 35, NOTE: 17 };
+const SIREN = { WAIL: 35, NOTE: 17 };
 /** The paint shop (police.paint_look): where, how near, frames between. */
 export const PAINT = { AT: [(1 * 12 + 7) * 16, (6 * 12 + 2) * 16 + 8], NEAR: 16, AGAIN: 200 };
 const TRAFFIC_COLOURS = [4, 5, 8, 10, 13, 14, 3, 7]; // (traffic.colours)
 /** The police and the pavement (police.pave_look): a tile's kind, the speed (1/256 pixel a frame), frames between. */
-export const PAVE = { KIND: 4, FAST: 77, AGAIN: 150 };
+const PAVE = { KIND: 4, FAST: 77, AGAIN: 150 };
 /** Hurt, and wasted (police.hits, police.wasted). */
 export const HURT = { FAST: 115, LONG: 12, SHORT: 7, WAIT: 20, HOSPITAL: [(1 * 12 + 7) * 16, (1 * 12 + 2) * 16 + 8] };
 // A game's start at the hospital (police.fresh_city; with WAKE, the first game's too: main.asm): the window's top
@@ -96,7 +96,7 @@ const respond = (c) => Object.assign(c, { lit: c.patrol ? 0x81 : c.lit, cop: 1, 
  * The player's car in the program: where it is, how it moves, the way it faces, its colour, its spin, and
  * whether it owes the last frame's steering and tyres (car.owed).
  */
-export async function readCar(vice, L) {
+async function readCar(vice, L) {
   if (L['car.colour'] - L['car.pos_x'] !== 13) throw new Error('readCar expects pos, vel, angle, inside and colour in a row');
   if (L['car.spin_way'] - L['car.spin'] !== 1) throw new Error('readCar expects spin and spin_way in a row');
   const b = await vice.read(L['car.pos_x'], 14), spin = await vice.read(L['car.spin'], 2);
@@ -108,7 +108,7 @@ export async function readCar(vice, L) {
     owed: (await vice.read(L['car.owed'], 1))[0],
   };
 }
-export const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, colour: c.colour, wet: c.wet, spin: c.spin, spinWay: c.spinWay, owed: c.owed });
+const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, colour: c.colour, wet: c.wet, spin: c.spin, spinWay: c.spinWay, owed: c.owed });
 
 /**
  * The models of everything that moves, starting as the program does. `honk` false leaves Big Honk out (a

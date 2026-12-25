@@ -159,7 +159,7 @@ export function parseTune(text) {
 }
 
 /** A pattern's events: { note (REST for a rest), instrument, steps }. */
-export function events(pattern) {
+function events(pattern) {
   const out = [];
   let instrument = null;
   for (const step of pattern.steps) {

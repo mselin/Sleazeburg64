@@ -13,9 +13,9 @@ export const B = {
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 /** How far it looks ahead at forward speed v (1/256 pixel a frame), in pixels past the bumper (brakes.reach_of). */
-export const reachOf = (v) => clamp(Math.floor((v * v) / 30720) + Math.floor((3 * v) / 256) + 4, 40, 76);
+const reachOf = (v) => clamp(Math.floor((v * v) / 30720) + Math.floor((3 * v) / 256) + 4, 40, 76);
 /** brakes.reach_tab: by the speed's 32nds of a pixel a frame, the top of each. */
-export const REACH_TAB = Array.from({ length: 64 }, (_, i) => reachOf(i * 32 + 31));
+const REACH_TAB = Array.from({ length: 64 }, (_, i) => reachOf(i * 32 + 31));
 const s16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
 
 export class Brakes {

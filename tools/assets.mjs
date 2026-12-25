@@ -148,8 +148,8 @@ if (FIRST_TILE_CHAR + chars.length > 256) throw new Error(`${chars.length} tile 
 // pixel further back than the browser game draws him, so that his outline fits the sprite facing any way.
 // Frame 2 * dir + flap: dir 0 east, 1 south, 2 west, 3 north, as the traffic counts them; flap 1 has his wings
 // out and his beak open. Each pixel pair: 0 transparent, 1 black, 2 white, 3 yellow.
-export const HONK_FIRST_CHAR = 184; // his frames start at character 184 of the character set: $3dc0
-export const HONK_WALK = 0, HONK_FLAP = 1;
+const HONK_FIRST_CHAR = 184; // his frames start at character 184 of the character set: $3dc0
+const HONK_WALK = 0, HONK_FLAP = 1;
 function gooseAt(flap, x, y) {
   const box = (x0, x1, y0, y1) => x >= x0 && x <= x1 && y >= y0 && y <= y1, ay = Math.abs(y);
   let c = 0;
@@ -164,7 +164,7 @@ function gooseAt(flap, x, y) {
   return c;
 }
 /** Big Honk facing `dir`, flapping or not, as 12 x 21 pixel pairs (0-3), outline included. */
-export function honkPixels(dir, flap) {
+function honkPixels(dir, flap) {
   const cs = [1, 0, -1, 0][dir], sn = [0, 1, 0, -1][dir], px = [];
   for (let j = 0; j < 21; j++)
     for (let m = 0; m < 12; m++) {
@@ -179,7 +179,7 @@ export function honkPixels(dir, flap) {
   return px;
 }
 /** His eight frames as sprite data, 64 bytes each. */
-export function honkFrames() {
+function honkFrames() {
   const frames = [];
   for (let dir = 0; dir < 4; dir++)
     for (const flap of [HONK_WALK, HONK_FLAP]) {
@@ -206,7 +206,7 @@ chars.forEach((bytes, n) => charset.set(bytes, (FIRST_TILE_CHAR + n) * 8));
 // which is what goes into colour memory.
 const tileData = new Uint8Array(7 * 256);
 // The program keeps other things in each table by tile after its first TILE_ROOM entries (src/main.asm).
-export const TILE_ROOM = 80;
+const TILE_ROOM = 80;
 if (tiles.length > TILE_ROOM) throw new Error(`${tiles.length} tiles: the tables by tile have room for ${TILE_ROOM}`);
 tiles.forEach((t, n) => {
   tileData[n] = t.tl;
@@ -221,14 +221,14 @@ tiles.forEach((t, n) => (tileData[1536 + n] = t.col));
 if (FIRST_TILE_CHAR + chars.length > 255) throw new Error('character 255 is needed empty');
 // The game keeps its car radio's code in the characters after the tile characters (src/main.asm), then Big
 // Honk's sprite (see below), where the video chip can see it.
-export const RADIO_FIRST_CHAR = 120; // the radio's code from character 120: $3bc0, 512 bytes up to Big Honk
+const RADIO_FIRST_CHAR = 120; // the radio's code from character 120: $3bc0, 512 bytes up to Big Honk
 if (FIRST_TILE_CHAR + chars.length > RADIO_FIRST_CHAR) throw new Error('the tile characters run into the car radio');
 honkFrames().forEach((bytes, n) => charset.set(bytes, HONK_FIRST_CHAR * 8 + n * 64));
 
 // The status panel's bars (src/status.asm), after him: character 247 + n has the bar's left n pixel columns
 // filled, n from 1 to 8, in its rows 2-5, where the browser game fills its bars. Row 7 of the last, the last
 // byte of the character set, stays empty for the video chip's idle fetches.
-export const BAR_FIRST_CHAR = 248;
+const BAR_FIRST_CHAR = 248;
 for (let n = 1; n <= 8; n++) for (let r = 2; r <= 5; r++) charset[(BAR_FIRST_CHAR - 1 + n) * 8 + r] = (0xff00 >> n) & 0xff;
 
 const dir = process.argv[2] || 'build';
@@ -260,8 +260,8 @@ writeFileSync(join(dir, 'cams128-sight.bin'), c128.sight);
 // Sprite pixel (i, j) is the city pixel (x + i - 12, y + j - 10) for a car whose centre is at (x, y). The car
 // is 20 pixels long and 11 wide (the design's sedan, the most a sprite holds turned) with rounded corners, and the windscreen and rear window are holes through
 // it. Direction k points at k * 22.5 degrees clockwise from east, as the program counts angles.
-export const CAR = { length: 20, width: 11 };
-export function carFrame(k) {
+const CAR = { length: 20, width: 11 };
+function carFrame(k) {
   // Rounded, so that a quarter turn is exactly one and pixels on an edge fall the same way in every direction.
   const a = (k * Math.PI) / 8, c = Math.round(Math.cos(a) * 1e9) / 1e9, s = Math.round(Math.sin(a) * 1e9) / 1e9;
   const bytes = new Uint8Array(64);
@@ -294,9 +294,9 @@ writeFileSync(join(dir, 'car.bin'), car);
 // row 6 + r of direction k at r * 8 + k. Mirrored top to bottom (about row 10) the bar in direction k is the one
 // in 8 - k, so entry i is the same as entry 72 - i (row 6 + r and 14 - r; in direction 0, whose rows are all the
 // same, another of its own), and bar.bin is entries 0-36 only.
-export const BAR = 1.25, BAR_LONG = 4;
-export const BAR_ROW = 6, BAR_ROWS = 9;
-export function barFrame(k) {
+const BAR = 1.25, BAR_LONG = 4;
+const BAR_ROW = 6, BAR_ROWS = 9;
+function barFrame(k) {
   const a = (k * Math.PI) / 8, c = Math.round(Math.cos(a) * 1e9) / 1e9, s = Math.round(Math.sin(a) * 1e9) / 1e9;
   const bytes = new Uint8Array(64);
   for (let j = 0; j < 21; j++)
@@ -317,7 +317,7 @@ for (let k = 0; k < 8; k++) {
       throw new Error(`the light bar in direction ${k}: byte ${n} is not what the program draws there`);
   });
 }
-export const BAR_HALF = 37;
+const BAR_HALF = 37;
 for (let i = 1; i < bar.length; i++)
   if (bar[i] !== bar[bar.length - i]) throw new Error(`the light bar is not the same turned round: entry ${i}`);
 writeFileSync(join(dir, 'bar.bin'), bar.subarray(0, BAR_HALF));
@@ -329,8 +329,8 @@ writeFileSync(join(dir, 'bar.bin'), bar.subarray(0, BAR_HALF));
 // at pixel (12, 10) as the car's. A corner falls between pixels across the car: each square's centre is the
 // corner rounded to the nearest pixel, a half towards the car's centre, so that the frame in direction k + 8,
 // the car turned round, is the same as in k, and the program keeps eight (hazard.bin; src/alarm.asm's hazard).
-export const HAZARD = { along: CAR.length / 2 - 2, across: CAR.width / 2 - 2 };
-export function hazardFrame(k) {
+const HAZARD = { along: CAR.length / 2 - 2, across: CAR.width / 2 - 2 };
+function hazardFrame(k) {
   const a = (k * Math.PI) / 8, c = Math.round(Math.cos(a) * 1e9) / 1e9, s = Math.round(Math.sin(a) * 1e9) / 1e9;
   const near = (x) => { x = Math.round(x * 1e9) / 1e9; return Math.sign(x) * Math.ceil(Math.abs(x) - 0.5); };
   const bytes = new Uint8Array(64);
@@ -371,11 +371,11 @@ writeFileSync(join(dir, 'hazard.bin'), hazard);
 // makes the other twenty-nine by flipping them as they are shown (src/frames.asm; player-made.bin says how):
 // east and south in poses 0-2, and south-east in all five. Punching, a way turned over both ways is the way
 // opposite, so of its eight frames it holds four.
-export const PLAYER_DIRS = 8, PLAYER_POSES = 5;
+const PLAYER_DIRS = 8, PLAYER_POSES = 5;
 // Everyone on foot or riding is drawn 1 / FIGURE of the browser game's size at its zoom 1, so that beside a car
 // they look nearer their size (the owner's choice, Sleazeburg64#126): the shapes are sampled FIGURE times as far
 // apart. How big a target they are stays the design's.
-export const FIGURE = 1.2;
+const FIGURE = 1.2;
 const STRIDES = [-1, -0.75, 0, 0.75, 1];
 /**
  * A person facing +x with +y on their right: 0 nothing, 1 black, 2 white, 3 yellow. `punch`: the right arm
@@ -418,7 +418,7 @@ function ring(px, c) {
   for (const i of add) px[i] = c;
 }
 /** The player facing direction `d` in pose `p`, as 12 x 21 pixel pairs (0-3), outlines included. */
-export function playerPixels(d, p, punch = false) {
+function playerPixels(d, p, punch = false) {
   // Rounded, so that mirror images come out exactly alike.
   const a = (d * Math.PI) / 4, cs = Math.round(Math.cos(a) * 1e9) / 1e9, sn = Math.round(Math.sin(a) * 1e9) / 1e9;
   const px = new Array(12 * 21).fill(0);
@@ -438,8 +438,8 @@ export function playerPixels(d, p, punch = false) {
 // shared colour every multicolour sprite has) and the letter yellow or black, the two shared colours. 12 screen
 // pixels across, 6 pixel pairs by 12 lines, its middle where a car's is (screen pixel 12, line 10), so that a
 // letter of 4 pixel pairs by 8 lines fits inside the edge.
-export const PICKUP_KINDS = ['A', '$', 'O', '+', 'K'];
-export const PICKUP_LETTER = [3, 3, 3, 1, 1]; // yellow on orange, green and light red; black on white and grey
+const PICKUP_KINDS = ['A', '$', 'O', '+', 'K'];
+const PICKUP_LETTER = [3, 3, 3, 1, 1]; // yellow on orange, green and light red; black on white and grey
 const PICKUP_GLYPHS = {
   A: ['.##.', '#..#', '#..#', '####', '#..#', '#..#', '#..#', '....'],
   $: ['.##.', '###.', '#.#.', '.##.', '.#.#', '.###', '.##.', '....'],
@@ -447,7 +447,7 @@ const PICKUP_GLYPHS = {
   '+': ['....', '.##.', '.##.', '####', '####', '.##.', '.##.', '....'],
   K: ['#..#', '#.#.', '##..', '#...', '##..', '#.#.', '#..#', '....'],
 };
-export function pickupPixels(k) {
+function pickupPixels(k) {
   const px = new Array(12 * 21).fill(0);
   for (let j = 0; j < 12; j++)
     for (let m = 0; m < 6; m++) {
@@ -461,7 +461,7 @@ export function pickupPixels(k) {
  * The paint shop's marker on the map: the browser game's `marker`, a square with its edge and letter in the
  * sprite's own colour (which flashes) and black inside, in the pickups' square.
  */
-export function markerPixels() {
+function markerPixels() {
   const P = ['###.', '#..#', '#..#', '###.', '#...', '#...', '#...', '....'];
   const px = new Array(12 * 21).fill(0);
   for (let j = 0; j < 12; j++)
@@ -476,7 +476,7 @@ export function markerPixels() {
  * The S beside the paint shop's arrow (the browser game's, on black so it reads over the city): a black square of
  * 10 x 10 pixels (5 pairs across) with a cyan S (the sprite's own colour), 3 pairs by 7 lines, inside.
  */
-export function signPixels() {
+function signPixels() {
   const S = ['.##', '#..', '#..', '.#.', '..#', '..#', '##.'];
   const px = new Array(12 * 21).fill(0);
   for (let j = 0; j < 10; j++)
@@ -490,7 +490,7 @@ const ARROW = ['...#...', '...##..', '######.', '#######', '######.', '...##..',
  * `mkSprite(..., 7, 7, 16, 11)` turns it: 11 lines of 11 hi-res pixels, each line two bytes, the first pixel the
  * top bit.
  */
-export function arrowRows(k) {
+function arrowRows(k) {
   const an = (k / 16) * Math.PI * 2, cs = Math.cos(an), sn = Math.sin(an), S = 11, rows = [];
   for (let y = 0; y < S; y++) {
     let bits = 0;
@@ -503,15 +503,9 @@ export function arrowRows(k) {
   }
   return rows;
 }
-/** Way k's whole frame, as it is in the sprite at $2500 once it is copied there. */
-export function arrowFrame(k) {
-  const bytes = new Uint8Array(64);
-  arrowRows(k).forEach((b, y) => ((bytes[y * 3] = b >> 8), (bytes[y * 3 + 1] = b & 255)));
-  return bytes;
-}
 /** Ways 0-8's lines for the program (under the I/O area), 22 bytes each: ways 9-15 are ways 7-1 upside down,
  * which the program copies them as (refused here if that ever stops being so). */
-export function arrowBytes() {
+function arrowBytes() {
   const out = new Uint8Array(22 * 9);
   for (let k = 0; k < 16; k++) {
     const rows = arrowRows(k);
@@ -522,12 +516,12 @@ export function arrowBytes() {
   }
   return out;
 }
-export function pickupFrames() {
+function pickupFrames() {
   return PICKUP_KINDS.map((_, k) => spriteBytes(pickupPixels(k)));
 }
 
 /** The player punching, facing each of the eight ways: standing, the right arm out (frames PLAYER_PUNCH on). */
-export function punchFrames() {
+function punchFrames() {
   const frames = [];
   for (let d = 0; d < PLAYER_DIRS; d++) frames.push(spriteBytes(playerPixels(d, 2, true)));
   for (const frame of frames) if (frame.subarray(60).some((b) => b)) throw new Error('a punching frame uses line 20');
@@ -537,7 +531,7 @@ export function punchFrames() {
  * The player swimming: a head above the water, black hair behind a white face, in its two outlines; one arm
  * reaching out, on one side and then the other; and ripples a little way off, which move between the two frames.
  */
-export function swimmerPixels(f) {
+function swimmerPixels(f) {
   const px = new Array(12 * 21).fill(0);
   const set = (m, j, c) => (px[j * 12 + m] = c);
   for (const m of [5, 6]) for (const j of [8, 9, 10, 11]) set(m, j, j < 10 ? 1 : 2);
@@ -556,7 +550,7 @@ const spriteBytes = (px) => {
   return bytes;
 };
 /** Sprite data flipped: left to right (h), or top to bottom within lines 0-19 (v). Line 20 stays. */
-export function flipSprite(bytes, h, v) {
+function flipSprite(bytes, h, v) {
   const out = new Uint8Array(64);
   const pairsBack = (b) => ((b & 3) << 6) | ((b & 12) << 2) | ((b & 48) >> 2) | (b >> 6);
   for (let j = 0; j < 21; j++) {
@@ -567,15 +561,14 @@ export function flipSprite(bytes, h, v) {
 }
 /** Frame numbers: direction * 5 + pose for the forty walking frames, then the two swimming ones, then punching,
  * facing each of the eight ways. */
-export const PLAYER_SWIM = PLAYER_DIRS * PLAYER_POSES, PLAYER_PUNCH = PLAYER_SWIM + 2;
-export const PLAYER_FRAME_COUNT = PLAYER_PUNCH + PLAYER_DIRS;
+const PLAYER_SWIM = PLAYER_DIRS * PLAYER_POSES, PLAYER_PUNCH = PLAYER_SWIM + 2;
 /**
  * Everything about the player's frames: all 50 as the program has them once it has started, the 16 the
  * program file holds, and for each of the 50 which of those it is made from and how: stored * 4, plus 1 if
  * flipped left to right and 2 if top to bottom. Punching, a way and the way opposite are the same frame turned
  * over both ways, so four are held: east, south-east, south and south-west.
  */
-export function playerFrames() {
+function playerFrames() {
   const all = [];
   for (let d = 0; d < PLAYER_DIRS; d++) for (let p = 0; p < PLAYER_POSES; p++) all.push(spriteBytes(playerPixels(d, p)));
   for (const f of [0, 1]) all.push(spriteBytes(swimmerPixels(f)));
@@ -599,8 +592,8 @@ const player = playerFrames();
 // the outline are black, and hands and face yellow, the two colours all multicolour sprites share. They have
 // no white outline: that is the player's alone. Frame direction * 5 + pose, the directions east, south, west
 // and north (the player's 0, 2, 4 and 6).
-export const PEOPLE_DIRS = 4, PEOPLE_FRAME_COUNT = PEOPLE_DIRS * PLAYER_POSES;
-export function personPixels(d, p) {
+const PEOPLE_DIRS = 4;
+function personPixels(d, p) {
   const a = (d * Math.PI) / 2, cs = Math.round(Math.cos(a)), sn = Math.round(Math.sin(a));
   const px = new Array(12 * 21).fill(0);
   for (let br = 0; br < 10; br++)
@@ -617,7 +610,7 @@ export function personPixels(d, p) {
  * below in the trousers' colour (black, as the outline), face up (yellow) with the hair at the crown. One
  * frame, whichever way they were going: frame PEOPLE_FRAME_COUNT.
  */
-export function downPixels() {
+function downPixels() {
   const at = (x, y) => {
     const disc = (cx, cy, r) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
     const nearLine = (ax, ay, bx, by, r) => {
@@ -650,7 +643,6 @@ export function downPixels() {
  * have (its own colour is the rider's shirt): here it is black, as the outline. Then, lying, frame 4: someone
  * knocked down, with the scooter on its side beside them.
  */
-export const SCOOTER_FRAME_COUNT = 5;
 function scooterAt(x, y) {
   const box = (x0, x1, y0, y1) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
   const disc = (cx, cy, r) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
@@ -669,7 +661,7 @@ function scooterAt(x, y) {
   if (disc(0.6, 0, 2.7)) c = x > 1.5 ? 3 : 1; // the head: hair, the face to the front
   return c;
 }
-export function scooterPixels(d) {
+function scooterPixels(d) {
   const a = (d * Math.PI) / 2, cs = Math.round(Math.cos(a)), sn = Math.round(Math.sin(a));
   const px = new Array(12 * 21).fill(0);
   for (let br = 0; br < 10; br++)
@@ -680,14 +672,14 @@ export function scooterPixels(d) {
   ring(px, 1);
   return px;
 }
-export function scooterDownPixels() {
+function scooterDownPixels() {
   const px = downPixels();
   // The scooter on its side to their right, along them: a black bar with a wheel at each end.
   for (let j = 4; j < 17; j++) px[j * 12 + 10] = px[j * 12 + 10] || 1;
   for (const j of [4, 5, 15, 16]) px[j * 12 + 11] = 1;
   return px;
 }
-export function scooterFrames() {
+function scooterFrames() {
   return [0, 1, 2, 3].map((d) => spriteBytes(scooterPixels(d))).concat([spriteBytes(scooterDownPixels())]);
 }
 /**
@@ -710,7 +702,7 @@ function skaterAt(x, y) {
   if (disc(0, 0, 2.4)) c = y > 0.8 ? 3 : 1; // the head: hair, the face to the right
   return c;
 }
-export function skaterPixels(d) {
+function skaterPixels(d) {
   const a = (d * Math.PI) / 2, cs = Math.round(Math.cos(a)), sn = Math.round(Math.sin(a));
   const px = new Array(12 * 21).fill(0);
   for (let br = 0; br < 10; br++)
@@ -721,14 +713,14 @@ export function skaterPixels(d) {
   ring(px, 1);
   return px;
 }
-export function skaterDownPixels() {
+function skaterDownPixels() {
   const px = downPixels();
   // The board on its side to their right, along them: a shorter black bar, a wheel at each end.
   for (let j = 5; j < 16; j++) px[j * 12 + 10] = px[j * 12 + 10] || 1;
   for (const j of [5, 15]) px[j * 12 + 11] = 1;
   return px;
 }
-export function skaterFrames() {
+function skaterFrames() {
   return [0, 1, 2, 3].map((d) => spriteBytes(skaterPixels(d))).concat([spriteBytes(skaterDownPixels())]);
 }
 const people = [];
