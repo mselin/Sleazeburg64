@@ -1,33 +1,66 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// A model of Sleazeburg128's emergency braking on modern (the design's "Cursed driver assistance"), bank 1's half
-// (src/brakes.asm), for the end-to-end tests to hold the program to: the same whole-number sums in the same order.
-// The game's half, which brakes the car as hard as this says and holds the gas after it, is car-model.mjs's
-// engine (src/dial.asm's engine). assist-model.mjs runs it in its frame, after the roll, as assist.frame does.
+// Emergency braking, one of the three in Sleazeburg128's driver assistance on modern (the design's "Cursed driver
+// assistance"). This is the model of bank 1's half of it (src/brakes.asm), with the same whole-number sums in the
+// same order, for the end-to-end tests to hold the program to.
+//
+// Once a pass of the main loop, in a car that has it going fast enough, forward or backwards, it looks the way the
+// car goes for the nearest person, car or wall. What moves it always sees; what stands still, one time in three.
+// What it sees it brakes for, just as hard as it must to stop 3 pixels short, and says so. At a stop it lets go, but
+// the gas that way does nothing until it is let go of and pressed again; held on, it says to lift off.
+//
+// Start at Brakes.frame, which is what assist-model.mjs runs in its frame, after the roll, as assist.frame does.
+// Then come seeing (saw), looking (look: people, then cars and walls) and how hard to brake (brakeFor). The game's
+// half, which brakes the car as hard as this says and holds the gas after it, is car-model.mjs's engine
+// (src/dial.asm's).
 import { SIN, axisOf, box, hits } from './car-model.mjs';
 
 export const B = {
-  AHEAD: 154, BACK: 52, GOING: 3, STEP: 8, STILL: 90, SEEN_FRAMES: 50, REACH_BACK: 20,
-  FROM_AHEAD: 3200, FROM_BACK: 2560, ACROSS: 0x880, BEHIND: 2944, SHORT: 768, LEAST: 64, SLOW: 26,
-  HARD_AHEAD: 60, HARD_BACK: 27, MSG_BRAKE: 4, MSG_LIFT: 5,
+  AHEAD: 154, BACK: 52, // it looks from these speeds up, forward and backwards (30 and 10 pixels a second)
+  GOING: 3, // slower than this, it has stopped
+  STEP: 8, // the car is tried this far on each time, in pixels
+  STILL: 90, // a random byte below this, and it sees what stands still
+  SEEN_FRAMES: 50, // passes of nothing until it forgets what it saw
+  REACH_BACK: 20, // how far behind it looks past its bumper: its length
+  // For people, in 1/256 pixel from the car's middle: where its reach starts, ahead and behind; how far to the side
+  // they can be; and what the distance to them is less by.
+  FROM_AHEAD: 3200, FROM_BACK: 2560, ACROSS: 0x880, BEHIND: 2944,
+  SHORT: 768, LEAST: 64, // it stops this short, in 1/256 pixel, and never brakes as if there were less than LEAST
+  SLOW: 26, // slower than this, it lets the car roll out
+  HARD_AHEAD: 60, HARD_BACK: 27, // the hardest it brakes, a frame
+  MSG_BRAKE: 4, MSG_LIFT: 5, // what it says (assist-model.mjs)
 };
+/** What it sees by `what`: people 1-4, a car's place in the traffic's tables + CAR, or a WALL. */
+const CAR = 0x10, WALL = 0xff;
+/** The places of the traffic's tables it looks at, and how fast a car must go to be one that moves. */
+const PLACES = 6, MOVES = 52;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const s16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
+/** `d`, if it is within `lim` either way, else null. */
+const within = (d, lim) => (d >= -lim && d <= lim ? d : null);
 /** How far it looks ahead at forward speed v (1/256 pixel a frame), in pixels past the bumper (brakes.reach_of). */
 const reachOf = (v) => clamp(Math.floor((v * v) / 30720) + Math.floor((3 * v) / 256) + 4, 40, 76);
 /** brakes.reach_tab: by the speed's 32nds of a pixel a frame, the top of each. */
 const REACH_TAB = Array.from({ length: 64 }, (_, i) => reachOf(i * 32 + 31));
-const s16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
 
 export class Brakes {
   constructor() {
-    // Its bytes from brakes.way (state): way (1 ahead, 0xff behind), u and v (the forward speed, and the speed
-    // the way it looks), what it saw last, whether it sees it and the passes to forgetting it, told (it said to
-    // let go of the gas), left (1/256 pixel to stop in), aborts (looks out of time), and the look's: found,
-    // dist, what (people 1-4, cars 0x10 + their place, a wall 0xff), moving, reach.
-    Object.assign(this, { way: 0, ulo: 0, uhi: 0, vlo: 0, vhi: 0, seen: 0, sees: 0, forget: 0, told: 0, left: 0, aborts: 0 });
+    // Its bytes, in the program's order from brakes.way (state). First, what it is about:
+    // way (1 ahead, 0xff behind), and u and v, the forward speed, and the speed the way it looks.
+    Object.assign(this, { way: 0, ulo: 0, uhi: 0, vlo: 0, vhi: 0 });
+    // What it saw last, whether it sees it and the passes to forgetting it, told (it said to let go of the gas),
+    // left (1/256 pixel to stop in), and aborts (looks out of time).
+    Object.assign(this, { seen: 0, sees: 0, forget: 0, told: 0, left: 0, aborts: 0 });
+    // The look's: whether it found anything, how far (1/256 pixel), what, whether that moves, and its reach.
     Object.assign(this, { found: 0, dist: 0, what: 0, moving: 0, reach: 0 });
   }
-  /** brakes.frame: after a pass of World `w`'s, `assist` the Assist (its rnd, msg). */
+
+  // ---------- once a pass ----------
+
+  /**
+   * brakes.frame: after a pass of World `w`'s, `assist` the Assist (its rnd, msg). On foot it lets go of everything.
+   * It counts only a car that has it (bit 6) and that has moved since the last look.
+   */
   frame(w, assist) {
     const car = w.car;
     if (w.player.on) {
@@ -42,20 +75,29 @@ export class Brakes {
     }
     this.ulo = car.speedLo;
     this.uhi = car.fast;
-    if (car.wayOn) {
-      this.way = car.wayOn;
-      this.setV();
-      if (!(this.vhi & 0x80) && (this.vhi || this.vlo >= B.GOING)) {
-        this.look(w);
-        if (this.found) this.left = this.dist;
-        else this.left = Math.max(0, this.left - this.v);
-        car.brakeBy = this.brakeFor();
-        return;
-      }
-      Object.assign(car, { latch: car.wayOn, wayOn: 0, brakeBy: 0, released: 0 }); // (stop_it)
-      this.told = 0;
+    if (car.wayOn && this.keepOn(w, car)) return;
+    this.detect(w, car, assist);
+  }
+  /**
+   * It brakes already. Still going, it looks again for how far that is now, or if nothing is there any more, how far
+   * it was less what it has gone since. False at a stop: it holds the gas that way, and is free to look (stop_it).
+   */
+  keepOn(w, car) {
+    this.way = car.wayOn;
+    this.setV();
+    if (!(this.vhi & 0x80) && (this.vhi || this.vlo >= B.GOING)) {
+      this.look(w);
+      if (this.found) this.left = this.dist;
+      else this.left = Math.max(0, this.left - this.v);
+      car.brakeBy = this.brakeFor();
+      return true;
     }
-    // detect: forward fast enough, or backwards
+    Object.assign(car, { latch: car.wayOn, wayOn: 0, brakeBy: 0, released: 0 });
+    this.told = 0;
+    return false;
+  }
+  /** Going fast enough either way: is there something? What it saw is forgotten after a second of nothing. */
+  detect(w, car, assist) {
     const u = s16((this.uhi << 8) | this.ulo);
     if (u >= B.AHEAD || u <= -B.BACK) {
       this.way = u > 0 ? 1 : 0xff;
@@ -63,10 +105,13 @@ export class Brakes {
       this.look(w);
       if (this.found) return this.saw(car, assist);
     }
-    // nothing: forgotten after a second of nothing
     if (this.forget && --this.forget) return;
     this.seen = 0;
   }
+  /**
+   * Something is there. Whether it sees it is decided once, when it is not what it saw last; if it does, it starts to
+   * brake, and says so.
+   */
   saw(car, assist) {
     if (this.what !== this.seen) {
       this.seen = this.what;
@@ -79,6 +124,7 @@ export class Brakes {
     assist.msg = B.MSG_BRAKE;
     car.brakeBy = this.brakeFor();
   }
+  /** The speed the way it looks: `way` says which, and setV works it out from the forward speed. */
   get v() {
     return (this.vhi << 8) | this.vlo;
   }
@@ -86,68 +132,82 @@ export class Brakes {
     const u = (this.uhi << 8) | this.ulo, v = this.way & 0x80 ? -u & 0xffff : u;
     [this.vlo, this.vhi] = [v & 255, v >> 8];
   }
-  /** brakes.look: found, dist, what, moving (the nearest thing in the way), and reach. */
+
+  // ---------- looking ----------
+
+  /**
+   * brakes.look: found, dist, what, moving (the nearest thing in the way), and reach, which grows with the speed
+   * ahead. People first, as points; then the car itself is tried further and further on, against the walls and the
+   * cars near.
+   */
   look(w) {
     const car = w.car, dir = car.lookDir, back = this.way & 0x80 ? -1 : 1;
+    // The way it looks, across and down, in 256ths; and how far its reach goes from the car's middle.
     const fx = back * SIN[(dir + 64) & 255], fy = back * SIN[dir];
-    let lim;
-    if (back > 0) {
-      this.reach = REACH_TAB[this.vhi >= 8 ? 63 : (this.vhi << 3) | (this.vlo >> 5)];
-      lim = B.FROM_AHEAD + this.reach * 256;
-    } else {
-      this.reach = B.REACH_BACK;
-      lim = B.FROM_BACK + B.REACH_BACK * 256;
-    }
+    this.reach = back < 0 ? B.REACH_BACK : REACH_TAB[this.vhi >= 8 ? 63 : (this.vhi << 3) | (this.vlo >> 5)];
+    const lim = (back < 0 ? B.FROM_BACK : B.FROM_AHEAD) + this.reach * 256;
     this.found = 0;
-    const cpx = car.px & 0xffff, cpy = car.py & 0xffff;
-    const near = (d, lim) => (d >= -lim && d <= lim ? d : null);
-    // People in its lane, the nearest (the first of the nearest, from the last).
-    const people = w.people.people;
+    this.lookForPeople(w.people.people, car, fx, fy, lim);
+    const x = car.px & 0xffff, y = car.py & 0xffff;
+    const cars = Brakes.carsNear(w.traffic.cars, x, y);
+    const walls = !hits(x, y, dir); // unless the car is in one already (its three points)
+    if (walls || cars.length) this.tryOn(this.hitAt(car, fx, fy, walls ? back : 0, cars));
+  }
+  /** People in its lane, the nearest (the first of the nearest, from the last), walking or lying. */
+  lookForPeople(people, car, fx, fy, lim) {
     for (let i = people.length - 1; i >= 0; i--) {
       const p = people[i];
       if (!p.on) continue;
-      const dx = near(s16(p.px - cpx), 89), dy = near(s16(p.py - cpy), 89);
+      const dx = within(s16(p.px - (car.px & 0xffff)), 89), dy = within(s16(p.py - (car.py & 0xffff)), 89);
       if (dx === null || dy === null) continue;
-      const along = dx * fx + dy * fy;
+      const along = dx * fx + dy * fy, aside = dy * fx - dx * fy;
       if (along <= 0 || along >= lim) continue;
-      const aside = dy * fx - dx * fy;
       if (aside <= -B.ACROSS || aside >= B.ACROSS) continue;
       const d = Math.max(0, along - B.BEHIND);
       if (this.found && d >= this.dist) continue;
       Object.assign(this, { found: 1, dist: d, moving: p.down | p.stall ? 0 : 1, what: i + 1 });
     }
-    // Walls, unless the car is in one already (its three points), and then by the box round the point that
-    // leads, the front or the back; cars that might be in the way, their boxes from the car.
-    const walls = !hits(cpx, cpy, dir), [ax, ay] = axisOf(dir);
-    const cand = [];
-    w.traffic.cars.forEach((c, slot) => {
-      if (slot >= 6 || !c.on || c.sink) return;
-      const cx = near(s16(c.px - cpx), 110), cy = near(s16(c.py - cpy), 110);
-      if (cx === null || cy === null) return;
+  }
+  /** Cars that might be in the way of the car at pixel (x, y): their boxes from there. Not one that has flooded. */
+  static carsNear(cars, x, y) {
+    return cars.slice(0, PLACES).flatMap((c, slot) => {
+      if (!c.on || c.sink) return [];
+      const cx = within(s16(c.px - x), 110), cy = within(s16(c.py - y), 110);
+      if (cx === null || cy === null) return [];
       const [hx, hy] = c.dir & 1 ? [6, 11] : [11, 6];
-      cand.push({ xl: cx - hx, xh: cx + hx, yl: cy - hy, yh: cy + hy, id: slot | 0x10, mov: (c.d ?? c.sp * 2) >= 52 ? 1 : 0 });
+      const mov = (c.d ?? c.sp * 2) >= MOVES ? 1 : 0;
+      return [{ xl: cx - hx, xh: cx + hx, yl: cy - hy, yh: cy + hy, what: slot | CAR, mov }];
     });
-    if (!walls && !cand.length) return;
-    // The bumper's points: 10 ahead, and 5 to each side.
+  }
+  /**
+   * What the car touches s pixels on, as a function of s: a wall, by the box round the point that leads, its front
+   * or its back (`walls` 1 or -1; 0, not looked for), else one of `cars`, by the bumper's three points, its
+   * middle, 10 ahead, and 5 to each side; or null.
+   */
+  hitAt(car, fx, fy, walls, cars) {
+    const x = car.px & 0xffff, y = car.py & 0xffff, fracX = car.x & 255, fracY = car.y & 255;
+    const [ax, ay] = axisOf(car.lookDir);
     const offx = [10 * fx + 5 * fy, 10 * fx, 10 * fx - 5 * fy], offy = [10 * fy - 5 * fx, 10 * fy, 10 * fy + 5 * fx];
-    const fracX = car.x & 255, fracY = car.y & 255;
-    const hit = (s) => {
+    return (s) => {
       const ox = fracX + s * fx, oy = fracY + s * fy;
-      if (walls && box(cpx + (ox >> 8) + back * ax, cpy + (oy >> 8) + back * ay)) return { what: 0xff, mov: 0 };
+      if (walls && box(x + (ox >> 8) + walls * ax, y + (oy >> 8) + walls * ay)) return { what: WALL, mov: 0 };
       for (let t = 0; t < 3; t++) {
-        const ptx = (ox + offx[t]) >> 8, pty = (oy + offy[t]) >> 8;
-        const c = cand.find((c) => c.xl <= ptx && ptx <= c.xh && c.yl <= pty && pty <= c.yh);
-        if (c) return { what: c.id, mov: c.mov };
+        const px = (ox + offx[t]) >> 8, py = (oy + offy[t]) >> 8;
+        const c = cars.find((c) => c.xl <= px && px <= c.xh && c.yl <= py && py <= c.yh);
+        if (c) return c;
       }
       return null;
     };
-    // The tries: 2 pixels on, then every STEP, as far as its reach and 2, or till nothing could be nearer.
-    for (let sd = 2; ; sd += B.STEP) {
-      if (this.reach + 2 < sd) return;
+  }
+  /**
+   * The tries (`hit`: hitAt's): 2 pixels on, then every STEP, as far as its reach and 2, or till nothing could be
+   * nearer than what is found. The first that hits is then found to the pixel, between the last try and this.
+   */
+  tryOn(hit) {
+    for (let sd = 2; sd <= this.reach + 2; sd += B.STEP) {
       if (this.found && (this.dist >> 8) + B.STEP < sd) return;
       let h = hit(sd);
       if (!h) continue;
-      // Where, to the pixel, between the last try and this.
       let hi = sd, lo = Math.max(0, sd - B.STEP);
       for (let half = B.STEP / 2; half; half >>= 1) {
         const m = lo + half;
@@ -156,11 +216,19 @@ export class Brakes {
         if (at) [hi, h] = [m, at];
         else lo = m;
       }
-      if (!this.found || lo * 256 < this.dist) Object.assign(this, { found: 1, dist: lo * 256, what: h.what, moving: h.mov });
+      if (!this.found || lo * 256 < this.dist) {
+        Object.assign(this, { found: 1, dist: lo * 256, what: h.what, moving: h.mov });
+      }
       return;
     }
   }
-  /** brakes.brake_for: how hard to brake, to stop SHORT short of `left` going v the way it looks. */
+
+  // ---------- braking ----------
+
+  /**
+   * brakes.brake_for: how hard to brake, to stop SHORT short of `left` going v the way it looks: v squared over
+   * twice the distance, less the drag the car has anyway (car.drag's v / 128), and never harder than it can.
+   */
   brakeFor() {
     const v = this.v;
     if (v < B.SLOW) return 0;
@@ -177,7 +245,9 @@ export class Brakes {
   }
   /** Its bytes from brakes.way, as readAssist reads them. */
   get state() {
-    const { way, ulo, uhi, vlo, vhi, seen, sees, forget, told, left, aborts, found, dist, what, moving, reach } = this;
-    return [way, ulo, uhi, vlo, vhi, seen, sees, forget, told, left & 255, left >> 8, aborts, found, dist & 255, dist >> 8, what, moving, reach];
+    const { way, ulo, uhi, vlo, vhi, seen, sees, forget, told, left, aborts, found, dist, what, moving,
+      reach } = this;
+    return [way, ulo, uhi, vlo, vhi, seen, sees, forget, told, left & 255, left >> 8, aborts, found, dist & 255,
+      dist >> 8, what, moving, reach];
   }
 }

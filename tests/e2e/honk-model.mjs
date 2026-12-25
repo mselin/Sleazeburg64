@@ -194,7 +194,9 @@ function honkTone(flap) {
 
 /** The same, read from the program. */
 export async function readHonk(vice, L) {
-  if (L['honk.seed'] - L['honk.pos'] !== 10) throw new Error('readHonk expects pos, way, wait, flap, jay and seed in a row');
+  if (L['honk.seed'] - L['honk.pos'] !== 10) {
+    throw new Error('readHonk expects pos, way, wait, flap, jay and seed in a row');
+  }
   const b = await vice.read(L['honk.pos'], 11);
   return { x: b[0] | (b[1] << 8) | (b[2] << 16), y: b[3] | (b[4] << 8) | (b[5] << 16), way: b[6], wait: b[7],
     flap: b[8], jay: b[9], seed: b[10] };
@@ -205,6 +207,5 @@ export async function putHonk(vice, L, honk, fields) {
   Object.assign(honk, fields);
   const bytes = (v) => [v & 255, (v >> 8) & 255, v >> 16];
   await vice.write(L['honk.pos'], [...bytes(honk.x), ...bytes(honk.y)]);
-    honk.y >> 16]);
   for (const f of ['way', 'wait', 'flap', 'jay', 'seed']) await vice.write(L[`honk.${f}`], [honk[f]]);
 }

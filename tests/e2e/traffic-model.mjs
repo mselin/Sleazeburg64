@@ -1,67 +1,82 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// A model of the traffic (src/traffic.asm) and of how the sprite multiplexer (src/sprites.asm) shows it,
-// worked out again here so the tests can hold the program to it frame by frame. The rules are the
-// program's: see the comments there for why they are what they are.
+// The traffic: the cars that drive the streets, the police's among them, and the list of sprites that shows them.
+// This is the model of src/traffic.asm, of the parts of src/police.asm that are about its cars, and of the sprite
+// multiplexer (src/sprites.asm), worked out again here so that the tests can hold the program to it frame by frame.
+//
+// The streets are a grid: every twelfth pair of tile rows and of tile columns is road, so a road is 32 pixels wide,
+// and a crossing, where two meet, comes every 192. Cars keep to the right, each way in its own lane. A car drives
+// straight along its lane, decides where to go as it drives into a crossing, and turns as it reaches the lane it is
+// turning into. It stops for what is in front of it in its lane, a car or someone on foot. Traffic cars do not
+// collide with each other; the player's car bounces off them, and one it hits hard becomes a wreck.
+//
+// Units: a position is in 1/256 pixel, a speed in 1/128 pixel a frame. Directions are 0 east, 1 south, 2 west,
+// 3 north, so bit 0 is the axis (0 x, 1 y) and bit 1 the sign.
+//
+// Start at Traffic.step, a frame of it all. The parts then come in this order:
+//
+//   Driving                     move, speed, along
+//   At a crossing               enter, chase
+//   What is in the way          look
+//   Coming and going            farAway, trySpawn
+//   The player's car hits one   nearby, bump, hit
+//   The police's cars           patrols, watch, and their lights: litSwitch, ownSwitch, makeLit
+//   What is seen                show
+//   The random numbers          Rnd
+//   The multiplexer             plan
+//
+// Whoever steps the models sets `heat` (heat-model.mjs) and `people` (people-model.mjs); play.mjs's World has the
+// rest of the police.
 import { CAR_SPRITE, MAP_PIXELS, assets, barBitmap } from './game.mjs';
 
 export const T = {
-  ACCEL: 4, BRAKE: 11, CRUISE_MIN: 120, SLOW: 8, HELD: 175, GHOST: 80, AHEAD_MIN: 4, AHEAD_MAX: 36, SIDE: 8, P_AHEAD: 26, P_SIDE: 9,
-  FAR_X: 400, FAR_Y: 320, NEAR: 37, SPAWN_GAP: 16, SHOWN_X: 182, SHOWN_Y: 110,
-  HARD: 180, RAM: 205, BOX_LONG: 10, BOX_SHORT: 5, NEAR_BOX: 31,
+  // Speeding up and slowing down, and the least a car cruises at (120 to 183, 47 to 71 pixels a second).
+  ACCEL: 4, BRAKE: 11, CRUISE_MIN: 120,
+  // Slower than SLOW for HELD frames, a car has been held up long enough, and drives on without looking for GHOST
+  // frames, so that cars waiting for each other at a crossing cannot wait for ever.
+  SLOW: 8, HELD: 175, GHOST: 80,
+  // How far ahead a car looks for a car, and how far to the side; and the same for someone on foot.
+  AHEAD_MIN: 4, AHEAD_MAX: 36, SIDE: 8, P_AHEAD: 26, P_SIDE: 9,
+  // A car further from the player than this goes.
+  FAR_X: 400, FAR_Y: 320,
+  // A new car: none within NEAR of it both ways, no other for SPAWN_GAP frames, and not where it would be on the
+  // screen, with 30 pixels to spare.
+  NEAR: 37, SPAWN_GAP: 16, SHOWN_X: 182, SHOWN_Y: 110,
+  // Hit by the player's car: at this speed (1/256 pixel a frame) it is a wreck, and at this it is ramming.
+  HARD: 180, RAM: 205,
+  // A car's box, half its length and width, and how near the player's car one must be to be looked at.
+  BOX_LONG: 10, BOX_SHORT: 5, NEAR_BOX: 31,
 };
+/** Where each way's lane is, in pixels from the road's west or north edge. */
 const LANES = [24, 8, 8, 24];
+/** Which road a new car comes on, from the player's: as likely this one as one of the two beside it. */
 const KOFF = [-1, 0, 1, 0];
-const COLOURS = [4, 5, 8, 10, 13, 14, 3, 7]; // purple, green, orange, light red, light green, light blue, cyan, yellow
+// purple, green, orange, light red, light green, light blue, cyan, yellow
+const COLOURS = [4, 5, 8, 10, 13, 14, 3, 7];
+/** The crossing a tile's row or column belongs to, and where road k starts, in pixels. */
 const div12 = (t) => Math.floor(t / 12);
 const road = (k) => k * 192;
 const w16 = (v) => v & 0xffff;
+
 /** A car that flooded (water.asm): the last frame it is awash, under the water, and going down at all. */
 export const SINK = { AWASH: 60, UNDER: 150, DONE: 200 };
-/** The colour a car is shown in: its own, or light blue (14) and then black (0) as it goes down. */
-export const shade = (c) => (!c.sink || c.sink <= SINK.AWASH ? c.col : c.sink <= SINK.UNDER ? 14 : 0);
-/** A lit police car's bar's colours, and the sprites its three frames of the bar alone are made in (police.lit_pointer). */
-export const LIGHT_RED = 10, LIGHT_BLUE = 14;
-export const LIT_SPRITES = [0x0800 / 64, 0x0f80 / 64, 0x0fc0 / 64];
-/**
- * Sleazeburg128's car alarms on modern: the alarmed car's hazard lights (src/alarm.asm's hazard draws them,
- * src/dial.asm's shade and show list them), the sprite frame HAZARD_FRAME (main.asm) and its pointer, their
- * colour; and the frame for a car facing `face` (0-15: the same for face and face + 8), as tools/assets.mjs draws it.
- */
-export const HAZARD = { FRAME: 0x3d80, SPRITE: 246, YELLOW: 7 };
-export const hazardBitmap = (face) => assets.hazard.subarray((face & 7) * 64, (face & 7) * 64 + 63);
-/** The lowest a car's sprite can be listed (traffic.LOWEST): all of it above the black band under the city. */
-export const LOWEST = 160;
 
-/** The 16-bit xorshift (7, 9, 8) of traffic.rnd, step by step as the 6502 does it. */
-export class Rnd {
-  constructor(lo = 0xa5, hi = 0x3c) {
-    this.lo = lo;
-    this.hi = hi;
-  }
-  next() {
-    let c = this.hi & 1; // lda seed + 1 : lsr
-    let a = this.lo; //     lda seed
-    let c2 = a & 1;
-    a = (a >> 1) | (c << 7); // ror
-    c = c2;
-    a ^= this.hi; //        eor seed + 1
-    this.hi = a; //         sta seed + 1
-    c2 = a & 1;
-    a = (a >> 1) | (c << 7); // ror
-    a ^= this.lo; //        eor seed
-    this.lo = a; //         sta seed
-    a ^= this.hi; //        eor seed + 1
-    this.hi = a; //         sta seed + 1
-    return a;
-  }
-}
+// ---------- the traffic ----------
 
 /** One traffic car. Positions are in 1/256 pixel along both axes; only the axis it moves on has a fraction. */
 export class TrafficCar {
   constructor(fields) {
-    // sink: 0, or for a car that flooded the frames since, from 1 (water.asm). wreck: 1 a wreck, 2 a police car its
-    // officer got out of. lit: a police car's switch for its lights and siren (police.lit_on).
-    Object.assign(this, { on: 1, x: 0, y: 0, dir: 0, sp: 0, cruise: 0, face: 0, col: 0, turn: 0xff, ta: 0, held: 0, ghost: 0, blocked: 0, entered: 0, wreck: 0, sink: 0, cop: 0, patrol: 0, lit: 0 }, fields);
+    // Where it is and how it goes: the way it drives and its speed, the speed it wants (0: no driver), and the way
+    // its picture faces, of sixteen.
+    Object.assign(this, { on: 1, x: 0, y: 0, dir: 0, sp: 0, cruise: 0, face: 0, col: 0 });
+    // The turn it has decided on (0xff: none) and where on its lane it turns; entered: it is in another tile.
+    Object.assign(this, { turn: 0xff, ta: 0, entered: 0 });
+    // Something is in its way, how long it has been held up, and the frames it goes without looking.
+    Object.assign(this, { blocked: 0, held: 0, ghost: 0 });
+    // wreck: 1 a wreck, or any car with no driver; 2 a police car its officer got out of. sink: 0, or for a car that
+    // flooded the frames since, from 1 (water.asm).
+    Object.assign(this, { wreck: 0, sink: 0 });
+    // The police's: chasing, on patrol, and the switch for its lights and siren (police.lit_on).
+    Object.assign(this, { cop: 0, patrol: 0, lit: 0 }, fields);
   }
   get px() {
     return this.x >> 8;
@@ -74,103 +89,45 @@ export class TrafficCar {
 export class Traffic {
   /**
    * `cars` is how much traffic there can be (CARS). The tables have one more place than that (n: SLOTS), so
-   * that a car the player leaves always has somewhere to go. `mine` is the place of the car the player left
-   * last, which stays however far they go, or 0xff.
+   * that a car the player leaves always has somewhere to go. `spawn` false: no new cars appear. `modern`:
+   * Sleazeburg128 on modern, whose cars have driver assistance.
    */
   constructor({ cars = 5, spawn = true, modern = false } = {}) {
     this.limit = cars;
     this.n = cars + 1;
     this.spawn = spawn;
     this.cars = Array.from({ length: this.n }, () => new TrafficCar({ on: 0 }));
-    // Sleazeburg128 on modern: each place's driver assistance (radio.assist, src/dial.asm; assist-model.mjs),
-    // which stays as it was when the car in it goes, until a new car or one the player leaves comes there.
+    // The places of two cars that stay however far the player goes, or 0xff: the car the player left last, and the
+    // job's limo (jobs.limo; pickups-model.mjs sets it).
+    this.mine = 0xff;
+    this.limo = 0xff;
+    // The counts: frames, the frames that looked around (turns), the car the next list starts from, and the frames
+    // before a new car may be tried for.
+    this.rnd = new Rnd();
+    Object.assign(this, { tick: 0, turns: 0, rot: 0, spawnWait: 0 });
+    // The police (src/police.asm): the heat (none: no heat), the frames before another can appear, whether one is
+    // near the player this frame, and whether a patrol car is; the siren's sound (wail, tone).
+    Object.assign(this, { heat: null, chaseWait: 0, around: 0, patrolNear: 0, wail: 0, tone: 0 });
+    // The police car the player drives: whether they do, its switch (police.mine_on), and Space last time
+    // (police.space_down).
+    Object.assign(this, { stolen: 0, mineOn: 0, spaceDown: 0 });
+    // A lit police car's bar's frames (police.make_lit): the way (face & 7) each of the three is for (-1: none
+    // made), a way wanted, which the last list showed, the frames with heat (the flashing), and whether show works
+    // the colours out.
+    this.lit = { dir: [-1, -1, -1], want: -1, used: 0, blink: 0, hooked: false };
+    // Sleazeburg128 on modern: each place's driver assistance (radio.assist, src/dial.asm; assist-model.mjs), which
+    // stays as it was when the car in it goes, until a new car or one the player leaves comes there; and the car
+    // whose alarm sounds (radio.alarm_car: n the player's, 0xff none), and whether that is a police car (car_cop).
     this.modern = modern;
     this.assist = Array(this.n).fill(0);
-    this.mine = 0xff;
-    this.limo = 0xff; // (jobs.limo: the job's limo, kept as mine is; pickups-model.mjs sets it)
-    this.alarmCar = 0xff; // (Sleazeburg128: radio.alarm_car, the car whose alarm sounds: n the player's; and car_cop)
-    this.carCop = 0;
-    this.rnd = new Rnd();
-    this.tick = 0;
-    this.turns = 0;
-    this.rot = 0;
-    this.spawnWait = 0;
-    // The police (src/police.asm): frames before another can appear, whether one is near the player this frame,
-    // and the heat (heat-model.mjs), set by whoever steps the models (none: no heat).
-    Object.assign(this, { chaseWait: 0, around: 0, heat: null, wail: 0, tone: 0, stolen: 0, patrolNear: 0 }); // (wail, tone: the siren's sound)
-    // The switch of the police car the player drives (police.mine_on), and Space last time (police.space_down).
-    Object.assign(this, { mineOn: 0, spaceDown: 0 });
-    // A lit police car's bar's frames (police.make_lit): the way (face & 7) each of the three is for (-1: none made), a way wanted,
-    // which the last list showed, the frames with heat (the flashing), and whether show works the colours out.
-    this.lit = { dir: [-1, -1, -1], want: -1, used: 0, blink: 0, hooked: false };
+    Object.assign(this, { alarmCar: 0xff, carCop: 0 });
   }
 
   /**
-   * police.make_lit, once a frame with heat before show: the flashing, and a frame for a way wanted if this frame
-   * has time to spare (spare), into one the last list did not show.
-   */
-  makeLit(spare) {
-    const l = this.lit;
-    l.blink = (l.blink + 1) & 255;
-    l.hooked = true;
-    if (l.want >= 0 && spare) {
-      for (let k = 2; k >= 0; k--)
-        if (!(l.used & (1 << k))) {
-          l.dir[k] = l.want;
-          break;
-        }
-      l.want = -1;
-    }
-    l.used = 0;
-  }
-
-  /**
-   * police.lit_switch, once a frame with heat before makeLit: each police car's switch. On in a chasing car, and
-   * from heat 3 in one on patrol with an officer at the wheel (switching on wins); off for good for one that
-   * flooded, and for a wreck; off with the heat below 3 and the player further than NOTICE (150) either way.
-   * litNear: one switched on is within NOTICE of the player, the player's own included (ownSwitch: `space`); one
-   * answering a radio call (lit bit 7: play.mjs respond) from twice as far, its difference halved first, rounding
-   * down (police.hear: -300 to 301 pixels).
-   */
-  litSwitch(space = 0) {
-    const level = this.heat?.level ?? 0, { px, py } = this.player, within = (d) => w16(d + 150) <= 300;
-    const hear = (c, d) => within(c.lit & 0x80 ? (d << 16) >> 17 : d);
-    this.litNear = this.stolen ? (this.ownSwitch(space), this.mineOn) : 0;
-    for (const c of this.cars) {
-      if (!c.on) continue;
-      if (c.sink || c.wreck === 1) {
-        c.lit = 0;
-        continue;
-      }
-      const set = c.cop || (c.patrol && !c.wreck && level >= 3);
-      if (set) c.lit |= 1; // (keeping the mark)
-      if (!c.lit) continue;
-      if (hear(c, c.px - px) && hear(c, c.py - py)) this.litNear = 1;
-      else if (!set && level < 3) c.lit = 0;
-    }
-  }
-
-  /**
-   * police.own_switch, at the wheel of a police car: Space pressed (down now, not last time) turns its switch over
-   * (and the panel says so: status.MSG_SIREN_ON, MSG_SIREN_OFF).
-   */
-  ownSwitch(space) {
-    const down = space ? 1 : 0, was = this.spaceDown;
-    this.spaceDown = down;
-    if (down && !was) {
-      this.mineOn ^= 1;
-      this.heat?.cams?.said(); // (MSG_SIREN_ON or OFF)
-    }
-  }
-
-  /** Whether a car is lit (police.lit_shade): its switch on (litSwitch). */
-  isLit(c) {
-    return !!c.lit;
-  }
-
-  /**
-   * One frame, after the player (at pixel px, py: their car, or on foot) and the window (cam) have moved.
-   * busy: this frame works out colour memory, so only the moving is done.
+   * One frame, after the player (at pixel px, py: their car, or on foot) and the window (cam) have moved. Every car
+   * moves. The rest is for a frame with time to spare, so not a busy one, which works out colour memory: deciding at
+   * a crossing, for each fourth car by turns looking ahead and going if it is far away, and one try in four at a new
+   * car.
    */
   step(px, py, cam, busy) {
     this.tick = (this.tick + 1) & 255;
@@ -197,19 +154,24 @@ export class Traffic {
     if ((this.turns & 3) === 2) this.trySpawn(cam);
   }
 
+  // ---------- driving ----------
+
+  /**
+   * A frame of car `c`. One with no driver rolls to a stop, and that is all. At rest, as a car the player left is
+   * from the start, there is nothing to do, but for one that flooded to go down.
+   */
   move(c) {
     delete c.d; // (a rammed car's traffic.dlo: play.mjs shove; new_speed sets it again from here)
     if (c.wreck) {
       if (!c.sp) {
-        // At rest, as a car the player left is from the start: nothing to do, but for one that flooded to go down.
         if (c.sink && c.sink < SINK.DONE) c.sink++;
         return;
       }
-      c.sp = Math.max(0, c.sp - T.BRAKE); // rolls to a stop, and that is all
+      c.sp = Math.max(0, c.sp - T.BRAKE);
     } else this.speed(c);
     this.along(c);
   }
-
+  /** Its speed: down to a stop if something is in the way, else up or down to its own. */
   speed(c) {
     if (c.ghost) c.ghost--;
     let want = null;
@@ -232,7 +194,10 @@ export class Traffic {
       } else c.held = 0;
     }
   }
-
+  /**
+   * Along its lane, and round the corner if it is turning: all at once as it reaches the lane, and the picture turns
+   * after it, a step every other frame. Reaching another tile (entered) is what makes it look for a crossing.
+   */
   along(c) {
     const axis = c.dir & 1 ? 'y' : 'x';
     const back = c.dir & 2;
@@ -252,80 +217,13 @@ export class Traffic {
     }
   }
 
-  /** Before the player's car moves (traffic.nearby): the cars within NEAR_BOX of it either way. */
-  nearby(px, py) {
-    this.near = [];
-    this.cars.forEach((c, i) => {
-      if (c.on && !c.sink && Math.abs(c.px - px) <= T.NEAR_BOX && Math.abs(c.py - py) <= T.NEAR_BOX) this.near.push(i);
-    });
-  }
+  // ---------- at a crossing ----------
 
   /**
-   * traffic.bump: moving the player's car on one axis from mo to mn (pixels; oth across), with its three
-   * points at these offsets along and across, does it run into a car? Its index, or -1; and `point`, which of
-   * the three ran into it (0 the middle, 1 the back, 2 the front).
+   * In another tile: if that is the first of a crossing, where to go, on, left or right, never back and never off
+   * the city. Straight on half the time if it can, else any way it can go, straight on included. A police car with
+   * heat on goes after the player.
    */
-  bump(isX, mo, mn, oth, along, across) {
-    for (const k of this.near) {
-      const c = this.cars[k];
-      const long = ((c.dir ^ (isX ? 0 : 1)) & 1) === 0; // lying along the axis moving
-      const reachA = 4 + (long ? T.BOX_LONG : T.BOX_SHORT), reachC = 4 + (long ? T.BOX_SHORT : T.BOX_LONG);
-      const ka = isX ? c.px : c.py, kc = isX ? c.py : c.px;
-      const dn = ka - mn, dc = kc - oth;
-      if (!(Math.abs(ka - mo) > Math.abs(dn))) continue; // only a move that takes it nearer
-      for (const y of [2, 1, 0]) {
-        if (Math.abs(dn - along[y]) <= reachA && Math.abs(dc - across[y]) <= reachC) {
-          this.point = y; // (Y: which of its points, for car.spin_hit)
-          return k;
-        }
-      }
-    }
-    return -1;
-  }
-
-  /**
-   * traffic.hit: the player's car ran into car k at velocity v (1/256 pixel a frame) on that axis. A wreck from
-   * HARD; from RAM, ramming: 9 for a police car with an officer in it, 2 for one with a driver, 0.5 for none.
-   */
-  hit(k, v) {
-    const c = this.cars[k], halves = c.wreck ? 1 : c.cop ? 2 * 9 : 2 * 2;
-    if (Math.abs(v) >= T.HARD) Object.assign(c, { wreck: 1, turn: 0xff, ghost: 0, blocked: 0 });
-    if (Math.abs(v) >= T.RAM) this.heat?.add(halves);
-  }
-
-  /** Every car the program looks at: the traffic cars that are on, then the player's car. */
-  others(c) {
-    const list = this.cars.filter((o) => o.on && o !== c).map((o) => ({ px: o.px, py: o.py }));
-    list.push(this.player);
-    return list;
-  }
-
-  look(c) {
-    const along = c.dir & 1 ? 'py' : 'px', across = c.dir & 1 ? 'px' : 'py', back = c.dir & 2;
-    c.blocked = 0;
-    for (const o of this.others(c)) {
-      const f = w16(back ? c[along] - o[along] : o[along] - c[along]);
-      if (f < T.AHEAD_MIN || f > T.AHEAD_MAX) continue;
-      if (w16(o[across] - c[across] + T.SIDE) > 2 * T.SIDE) continue;
-      c.blocked = 1;
-      return;
-    }
-    // And the passers-by (people-model.mjs, set by whoever steps the models), nearer.
-    for (const p of this.people?.crossing ? this.people.people : []) {
-      if (!p.on) continue;
-      const f = w16(back ? c[along] - p[along] : p[along] - c[along]);
-      if (f < 1 || f > T.P_AHEAD) continue;
-      if (w16(p[across] - c[across] + T.P_SIDE) > 2 * T.P_SIDE) continue;
-      c.blocked = 1;
-      return;
-    }
-  }
-
-  farAway(c) {
-    const { px, py } = this.player;
-    if (w16(c.px - px + T.FAR_X) > 2 * T.FAR_X || w16(c.py - py + T.FAR_Y) > 2 * T.FAR_Y) c.on = 0;
-  }
-
   enter(c) {
     const vertical = c.dir & 1, back = c.dir & 2;
     const tile = (vertical ? c.py : c.px) >> 4;
@@ -349,8 +247,10 @@ export class Traffic {
     c.turn = nd;
     c.ta = road(ka) + LANES[nd];
   }
-
-  /** police.chasing: the way that closes the longer gap to the player, else the other, else straight on, else the first. */
+  /**
+   * police.chasing: the way that closes the longer gap to the player, else the other, else straight on, else the
+   * first.
+   */
   chase(c, ways) {
     const dx = (this.player.px - c.px) << 16 >> 16, dy = (this.player.py - c.py) << 16 >> 16;
     let first = dx < 0 ? 2 : 0, second = dy < 0 ? 3 : 1;
@@ -358,12 +258,139 @@ export class Traffic {
     for (const d of [first, second, c.dir]) if (ways.includes(d)) return d;
     return ways[0];
   }
-  /** police.allowed: with heat, a car may appear only as a police car, when one is due. */
+
+  // ---------- what is in the way ----------
+
+  /** Whether something is in front of car `c` in its lane: a car, the player (their car, or on foot), or a person. */
+  look(c) {
+    const along = c.dir & 1 ? 'py' : 'px', across = c.dir & 1 ? 'px' : 'py', back = c.dir & 2;
+    c.blocked = 0;
+    for (const o of this.others(c)) {
+      const f = w16(back ? c[along] - o[along] : o[along] - c[along]);
+      if (f < T.AHEAD_MIN || f > T.AHEAD_MAX) continue;
+      if (w16(o[across] - c[across] + T.SIDE) > 2 * T.SIDE) continue;
+      c.blocked = 1;
+      return;
+    }
+    // And the passers-by (people-model.mjs, set by whoever steps the models), nearer.
+    for (const p of this.people?.crossing ? this.people.people : []) {
+      if (!p.on) continue;
+      const f = w16(back ? c[along] - p[along] : p[along] - c[along]);
+      if (f < 1 || f > T.P_AHEAD) continue;
+      if (w16(p[across] - c[across] + T.P_SIDE) > 2 * T.P_SIDE) continue;
+      c.blocked = 1;
+      return;
+    }
+  }
+  /** Every car the program looks at: the traffic cars that are on, then the player's car. */
+  others(c) {
+    const list = this.cars.filter((o) => o.on && o !== c).map((o) => ({ px: o.px, py: o.py }));
+    list.push(this.player);
+    return list;
+  }
+
+  // ---------- coming and going ----------
+
+  /** A car far from the player goes. */
+  farAway(c) {
+    const { px, py } = this.player;
+    if (w16(c.px - px + T.FAR_X) > 2 * T.FAR_X || w16(c.py - py + T.FAR_Y) > 2 * T.FAR_Y) c.on = 0;
+  }
+  /**
+   * A new car, if one may appear and the place picked at random will do. With `limit` cars about there are enough,
+   * and a new car never takes the last place in the tables. With heat it is a police car (police.new_car), else 18
+   * times in 256 one on patrol (police.ON_PATROL).
+   */
+  trySpawn(cam) {
+    if (!this.allowed()) return;
+    if (this.cars.filter((c) => c.on).length >= this.limit) return;
+    const slot = this.cars.slice(0, this.limit).map((c) => c.on).lastIndexOf(0);
+    if (slot < 0) return;
+    const r = this.rnd.next(), dir = r & 3;
+    const at = this.newPlace(dir, (r >> 2) & 3, cam);
+    if (!at) return;
+    const own = this.rnd.next();
+    let cruise = T.CRUISE_MIN + (own & 63), col = COLOURS[(r >> 4) & 7], cop = 0, patrol = 0;
+    if (this.heat?.level) [cruise, col, cop, this.chaseWait] = [255, 1, 1, 110];
+    else if (this.rnd.next() < 18) [col, patrol] = [1, 1];
+    this.cars[slot] = new TrafficCar({
+      x: at[0] << 8, y: at[1] << 8, dir, sp: cruise, cruise, face: dir * 4, col, cop, patrol,
+    });
+    this.assist[slot] = this.modern ? 0x7e | cop | patrol : 0; // (radio.fit: for bank 1 to roll, 0x7f a police car)
+    this.spawnWait = T.SPAWN_GAP;
+  }
+  /**
+   * Where a car driving `dir` would appear: in its lane, on the road nearest the player or one beside it (`which`),
+   * at random along it. Null if that will not do: off the city, near a crossing, on the screen, or too near a car or
+   * the player.
+   */
+  newPlace(dir, which, cam) {
+    const vertical = dir & 1, { px, py } = this.player;
+    const k = Math.max(0, Math.min(8, div12(((vertical ? px : py) + 80) >> 4) + KOFF[which]));
+    const across = road(k) + LANES[dir];
+    const r = this.rnd.next();
+    const along = w16((vertical ? py : px) + ((r << 24) >> 24) * 3);
+    const nx = vertical ? across : along, ny = vertical ? along : across;
+    if (w16(along - 40) > MAP_PIXELS - 80) return null; // outside the city
+    if (((((along >> 4) & 255) % 12) - 3 & 255) >= 8) return null; // near a crossing
+    const shown = (d, middle, reach) => w16(d + reach - 1 - middle) < 2 * reach - 1;
+    if (shown(nx - cam.x, 152, T.SHOWN_X) && shown(ny - cam.y, 80, T.SHOWN_Y)) return null;
+    const tooNear = (o) => w16(o.px - nx + T.NEAR) <= 2 * T.NEAR && w16(o.py - ny + T.NEAR) <= 2 * T.NEAR;
+    return this.others(null).some(tooNear) ? null : [nx, ny];
+  }
+  /** police.allowed: with heat, a car may appear only as a police car, when one is due. (Empty ones do not chase.) */
   allowed() {
     if (!this.heat?.level) return true;
-    return !this.chaseWait && this.cars.filter((c) => c.on && c.cop && !c.wreck).length < this.heat.level; // (an empty one does not chase)
+    return !this.chaseWait && this.cars.filter((c) => c.on && c.cop && !c.wreck).length < this.heat.level;
   }
-  /** police.watch, once a frame after step(): the wait for the next police car, and whether one is near the player. */
+
+  // ---------- the player's car runs into one ----------
+  // car-model.mjs calls these as it moves: first which cars are near, once, then each axis against those.
+
+  /** Before the player's car moves (traffic.nearby): the cars within NEAR_BOX of it either way. */
+  nearby(px, py) {
+    this.near = [];
+    this.cars.forEach((c, i) => {
+      if (c.on && !c.sink && Math.abs(c.px - px) <= T.NEAR_BOX &&
+        Math.abs(c.py - py) <= T.NEAR_BOX) this.near.push(i);
+    });
+  }
+  /**
+   * traffic.bump: moving the player's car on one axis from mo to mn (pixels; oth across), with its three
+   * points at these offsets along and across, does it run into a car? Its index, or -1; and `point`, which of
+   * the three ran into it (0 the middle, 1 the back, 2 the front). Only a move that takes it nearer runs into one,
+   * so a car it is in already lets it out.
+   */
+  bump(isX, mo, mn, oth, along, across) {
+    for (const k of this.near) {
+      const c = this.cars[k];
+      const long = ((c.dir ^ (isX ? 0 : 1)) & 1) === 0; // lying along the axis moving
+      const reachA = 4 + (long ? T.BOX_LONG : T.BOX_SHORT), reachC = 4 + (long ? T.BOX_SHORT : T.BOX_LONG);
+      const ka = isX ? c.px : c.py, kc = isX ? c.py : c.px;
+      const dn = ka - mn, dc = kc - oth;
+      if (!(Math.abs(ka - mo) > Math.abs(dn))) continue; // only a move that takes it nearer
+      for (const y of [2, 1, 0]) {
+        if (Math.abs(dn - along[y]) <= reachA && Math.abs(dc - across[y]) <= reachC) {
+          this.point = y; // (Y: which of its points, for car.spin_hit)
+          return k;
+        }
+      }
+    }
+    return -1;
+  }
+  /**
+   * traffic.hit: the player's car ran into car k at velocity v (1/256 pixel a frame) on that axis. A wreck from
+   * HARD; from RAM, ramming: 9 for a police car with an officer in it, 2 for one with a driver, 0.5 for none.
+   */
+  hit(k, v) {
+    const c = this.cars[k], halves = c.wreck ? 1 : c.cop ? 2 * 9 : 2 * 2;
+    if (Math.abs(v) >= T.HARD) Object.assign(c, { wreck: 1, turn: 0xff, ghost: 0, blocked: 0 });
+    if (Math.abs(v) >= T.RAM) this.heat?.add(halves);
+  }
+
+  // ---------- the police's cars ----------
+  // What play.mjs's World calls after step, as it does the rest of the police: src/police.asm.
+
   /**
    * police.patrols, with heat or a stolen police car: a patrol car (not a wreck) within PATROL of the player
    * either way notices them (patrolNear); with heat it joins the chase, at the police's cruising speed.
@@ -378,50 +405,82 @@ export class Traffic {
       if (this.heat?.level) Object.assign(c, { cop: 1, patrol: 0, cruise: 255 });
     }
   }
+  /** police.watch, once a frame after step: the wait for the next police car, and whether one is near the player. */
   watch() {
     if (this.chaseWait) this.chaseWait--;
     const { px, py } = this.player, within = (d) => w16(d + 150) <= 300;
-    this.around = this.heat?.level && this.cars.some((c) => c.on && c.cop && !c.wreck && within(c.px - px) && within(c.py - py)) ? 1 : 0;
-  }
-
-  trySpawn(cam) {
-    if (!this.allowed()) return;
-    // With `limit` cars about there are enough, and a new car never takes the last place.
-    if (this.cars.filter((c) => c.on).length >= this.limit) return;
-    let slot = -1;
-    for (let i = this.limit - 1; i >= 0; i--)
-      if (!this.cars[i].on) {
-        slot = i;
-        break;
-      }
-    if (slot < 0) return;
-    const r1 = this.rnd.next();
-    const dir = r1 & 3, vertical = dir & 1;
-    const { px, py } = this.player;
-    let k = div12(((vertical ? px : py) + 80) >> 4) + KOFF[(r1 >> 2) & 3];
-    k = Math.max(0, Math.min(8, k));
-    const across = road(k) + LANES[dir];
-    const r2 = this.rnd.next();
-    const along = w16((vertical ? py : px) + ((r2 << 24) >> 24) * 3);
-    const nx = vertical ? across : along, ny = vertical ? along : across;
-    if (w16(along - 40) > MAP_PIXELS - 80) return; // inside the city
-    if (((((along >> 4) & 255) % 12) - 3 & 255) >= 8) return; // not near a crossing
-    if (w16(nx - cam.x + T.SHOWN_X - 1 - 152) < 2 * T.SHOWN_X - 1 && w16(ny - cam.y + T.SHOWN_Y - 1 - 80) < 2 * T.SHOWN_Y - 1) return;
-    for (const o of [...this.cars.filter((c) => c.on), this.player]) {
-      if (w16(o.px - nx + T.NEAR) <= 2 * T.NEAR && w16(o.py - ny + T.NEAR) <= 2 * T.NEAR) return; // too near
-    }
-    const r3 = this.rnd.next();
-    let cruise = T.CRUISE_MIN + (r3 & 63), col = COLOURS[(r1 >> 4) & 7], cop = 0, patrol = 0;
-    if (this.heat?.level) [cruise, col, cop, this.chaseWait] = [255, 1, 1, 110]; // a police car (police.new_car)
-    else if (this.rnd.next() < 18) [col, patrol] = [1, 1]; // on patrol: 18 times in 256 (police.ON_PATROL)
-    this.cars[slot] = new TrafficCar({ x: nx << 8, y: ny << 8, dir, sp: cruise, cruise, face: dir * 4, col, cop, patrol });
-    this.assist[slot] = this.modern ? 0x7e | cop | patrol : 0; // (radio.fit: for bank 1 to roll, 0x7f a police car)
-    this.spawnWait = T.SPAWN_GAP;
+    this.around = this.heat?.level && this.cars.some((c) => c.on && c.cop && !c.wreck && within(c.px - px) &&
+      within(c.py - py)) ? 1 : 0;
   }
 
   /**
+   * police.lit_switch, once a frame with heat before makeLit: each police car's switch. On in a chasing car, and
+   * from heat 3 in one on patrol with an officer at the wheel (switching on wins); off for good for one that
+   * flooded, and for a wreck; off with the heat below 3 and the player further than NOTICE (150) either way.
+   *
+   * litNear: one switched on is within NOTICE of the player, the player's own included (ownSwitch: `space`); one
+   * answering a radio call (lit bit 7: play.mjs respond) from twice as far, its difference halved first, rounding
+   * down (police.hear: -300 to 301 pixels).
+   */
+  litSwitch(space = 0) {
+    const level = this.heat?.level ?? 0, { px, py } = this.player, within = (d) => w16(d + 150) <= 300;
+    const hear = (c, d) => within(c.lit & 0x80 ? (d << 16) >> 17 : d);
+    this.litNear = this.stolen ? (this.ownSwitch(space), this.mineOn) : 0;
+    for (const c of this.cars) {
+      if (!c.on) continue;
+      if (c.sink || c.wreck === 1) {
+        c.lit = 0;
+        continue;
+      }
+      const set = c.cop || (c.patrol && !c.wreck && level >= 3);
+      if (set) c.lit |= 1; // (keeping the mark)
+      if (!c.lit) continue;
+      if (hear(c, c.px - px) && hear(c, c.py - py)) this.litNear = 1;
+      else if (!set && level < 3) c.lit = 0;
+    }
+  }
+  /**
+   * police.own_switch, at the wheel of a police car: Space pressed (down now, not last time) turns its switch over
+   * (and the panel says so: status.MSG_SIREN_ON, MSG_SIREN_OFF).
+   */
+  ownSwitch(space) {
+    const down = space ? 1 : 0, was = this.spaceDown;
+    this.spaceDown = down;
+    if (down && !was) {
+      this.mineOn ^= 1;
+      this.heat?.cams?.said(); // (MSG_SIREN_ON or OFF)
+    }
+  }
+  /**
+   * police.make_lit, once a frame with heat before show: the flashing, and a frame for a way wanted if this frame
+   * has time to spare (spare), into one the last list did not show. There are three frames for the light bars, and
+   * a bar needs one for each way its car faces, so show asks for one it has not got (want) and goes without.
+   */
+  makeLit(spare) {
+    const l = this.lit;
+    l.blink = (l.blink + 1) & 255;
+    l.hooked = true;
+    if (l.want >= 0 && spare) {
+      for (let k = 2; k >= 0; k--)
+        if (!(l.used & (1 << k))) {
+          l.dir[k] = l.want;
+          break;
+        }
+      l.want = -1;
+    }
+    l.used = 0;
+  }
+  /** Whether a car is lit (police.lit_shade): its switch on (litSwitch). */
+  isLit(c) {
+    return !!c.lit;
+  }
+
+  // ---------- what is seen ----------
+
+  /**
    * The sprites listed for the next frame, in the order the program lists them, and the next one to start from.
-   * `hazard`: the alarmed car's hazard lights lit (HAZARD_LIT, Sleazeburg128's), listed after it (radio.shade).
+   * `hazard`: the alarmed car's hazard lights lit (HAZARD_LIT, Sleazeburg128's), listed after it (radio.shade);
+   * their bitmap is the frame bank 1 has drawn when it is shown (World.sprites).
    */
   show(cam, hazard = 0) {
     const list = [];
@@ -430,31 +489,86 @@ export class Traffic {
       if (!c.on) continue;
       const t = w16(c.py - (cam.y - 10)), u = w16(c.px - (cam.x - 11));
       if (t > LOWEST || u > 326) continue;
-      const s = { y: t + 34, x: u + 8, pointer: CAR_SPRITE + c.face, colour: shade(c) };
-      const l = this.lit;
-      if (l.hooked && !this.heat?.level) { // (lit_shade puts water.shade back, and every switch goes off)
-        l.hooked = false;
-        for (const d of this.cars) d.lit = 0;
+      const at = { y: t + 34, x: u + 8 }, bar = this.bar(c);
+      list.push({ ...at, pointer: CAR_SPRITE + c.face, colour: shade(c) });
+      if (bar) list.push({ ...at, ...bar });
+      if (hazard && slot === this.alarmCar) {
+        list.push({ ...at, pointer: HAZARD.SPRITE, colour: HAZARD.YELLOW | OVER });
       }
-      list.push(s);
-      if (l.hooked && this.isLit(c)) { // (police.lit_hit: the white car, and its bar listed after it, over it)
-        const k = [2, 1, 0].find((k) => l.dir[k] === (c.face & 7));
-        if (k === undefined) l.want = c.face & 7;
-        else {
-          l.used |= 1 << k;
-          list.push({ y: s.y, x: s.x, pointer: LIT_SPRITES[k], bitmap: barBitmap(c.face), colour: (l.blink & 8 ? LIGHT_BLUE : LIGHT_RED) | OVER });
-        }
-      }
-      // (Its bitmap is the frame bank 1 has drawn when it is shown: World.sprites.)
-      if (hazard && slot === this.alarmCar) list.push({ y: s.y, x: s.x, pointer: HAZARD.SPRITE, colour: HAZARD.YELLOW | OVER });
     }
     this.rot = (this.rot + 1) % this.n;
     return list;
   }
+  /**
+   * police.lit_hit: the light bar of police car `c`, a sprite listed after the white car to be over it, or null if it
+   * is not lit, or none of the three frames is for the way it faces: then that way is wanted (makeLit). The first
+   * car shown with no heat ends it all: lit_shade puts water.shade back, and every switch goes off.
+   */
+  bar(c) {
+    const l = this.lit, way = c.face & 7;
+    if (l.hooked && !this.heat?.level) {
+      l.hooked = false;
+      for (const d of this.cars) d.lit = 0;
+    }
+    if (!l.hooked || !this.isLit(c)) return null;
+    const k = l.dir.lastIndexOf(way);
+    if (k < 0) {
+      l.want = way;
+      return null;
+    }
+    l.used |= 1 << k;
+    const colour = (l.blink & 8 ? LIGHT_BLUE : LIGHT_RED) | OVER;
+    return { pointer: LIT_SPRITES[k], bitmap: barBitmap(c.face), colour };
+  }
 }
 
+/** The lowest a car's sprite can be listed (traffic.LOWEST): all of it above the black band under the city. */
+export const LOWEST = 160;
+/** The colour a car is shown in: its own, or light blue (14) and then black (0) as it goes down. */
+export const shade = (c) => (!c.sink || c.sink <= SINK.AWASH ? c.col : c.sink <= SINK.UNDER ? 14 : 0);
+/** The colours of a lit police car's bar, and the sprites the bar's three frames are made in (police.lit_pointer). */
+export const LIGHT_RED = 10, LIGHT_BLUE = 14;
+export const LIT_SPRITES = [0x0800 / 64, 0x0f80 / 64, 0x0fc0 / 64];
+/**
+ * Sleazeburg128's car alarms on modern: the alarmed car's hazard lights (src/alarm.asm's hazard draws them,
+ * src/dial.asm's shade and show list them), the sprite frame HAZARD_FRAME (main.asm) and its pointer, their
+ * colour; and the frame for a car facing `face` (0-15: the same for face and face + 8), as tools/assets.mjs draws it.
+ */
+export const HAZARD = { FRAME: 0x3d80, SPRITE: 246, YELLOW: 7 };
+export const hazardBitmap = (face) => assets.hazard.subarray((face & 7) * 64, (face & 7) * 64 + 63);
+
+// ---------- the random numbers ----------
+
+/** The 16-bit xorshift (7, 9, 8) of traffic.rnd, step by step as the 6502 does it. */
+export class Rnd {
+  constructor(lo = 0xa5, hi = 0x3c) {
+    this.lo = lo;
+    this.hi = hi;
+  }
+  next() {
+    let c = this.hi & 1; // lda seed + 1 : lsr
+    let a = this.lo; //     lda seed
+    let c2 = a & 1;
+    a = (a >> 1) | (c << 7); // ror
+    c = c2;
+    a ^= this.hi; //        eor seed + 1
+    this.hi = a; //         sta seed + 1
+    c2 = a & 1;
+    a = (a >> 1) | (c << 7); // ror
+    a ^= this.lo; //        eor seed
+    this.lo = a; //         sta seed
+    a ^= this.hi; //        eor seed + 1
+    this.hi = a; //         sta seed + 1
+    return a;
+  }
+}
+
+// ---------- the multiplexer ----------
+// Seven of the chip's sprites show up to sixteen, by moving one that is done further down the screen. The raster
+// lines after a sprite's top before it is free, the lines that writing it takes, and the last line to write on.
+
 const MUX = { FREE: 22, LATE: 2, LAST_WRITE: 210 };
-/** A colour's bit 6, which the video chip does not read: listed to be over the one listed just before it (sprites.wrap). */
+/** A colour's bit 6, which the chip does not read: listed to be over the one listed just before it (sprites.wrap). */
 export const OVER = 0x40;
 
 /**

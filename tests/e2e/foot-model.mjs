@@ -31,7 +31,7 @@ export const F = {
   SOUTH: MAP_PIXELS - 11,
   COLOUR: 1 | 0x80, // white, multicolour
 };
-/** The way the stick points, by its four direction bits (up 1, down 2, left 4, right 8): 0 east, clockwise in eighths. */
+/** The way the stick points, by its direction bits (up 1, down 2, left 4, right 8): 0 east, clockwise in eighths. */
 const WAY_OF = [-1, 6, 2, -1, 4, 5, 3, 4, 0, 7, 1, 0, -1, 6, 2, -1];
 const WAY_X = [1, 1, 0, -1, -1, -1, 0, 1], WAY_Y = [0, 1, 1, 1, 0, -1, -1, -1];
 /** The walk: the pose for each part of its cycle. */
@@ -234,7 +234,7 @@ export class Player {
   // ---------- the picture ----------
   // Fifty frames, of which the program file holds sixteen. The rest are those flipped, made when one is wanted.
 
-  /** Which of the 50 frames (tools/assets.mjs) the player on foot is drawn with: `tick` is the traffic's, after its step. */
+  /** Which of the 50 frames (tools/assets.mjs) they are drawn with: `tick` is the traffic's, after its step. */
   frame(tick) {
     if (this.swim) return 40 + ((tick >> 4) & 1);
     if (this.arm) return PLAYER_PUNCH + this.face;
@@ -282,7 +282,9 @@ export class Player {
 
 /** The same, read from the program. */
 export async function readPlayer(vice, L) {
-  if (L['foot.fire_was'] - L['foot.on'] !== 11) throw new Error('readPlayer expects on, pos, face, phase, swim and fire_was in a row');
+  if (L['foot.fire_was'] - L['foot.on'] !== 11) {
+    throw new Error('readPlayer expects on, pos, face, phase, swim and fire_was in a row');
+  }
   const b = await vice.read(L['foot.on'], 12);
   if (!b[0]) return { on: 0, fireWas: b[11] };
   const [arm] = await vice.read(L['foot.arm'], 1);
