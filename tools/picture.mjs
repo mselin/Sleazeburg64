@@ -5,9 +5,9 @@
 //
 // TEXT in place of PRESS FIRE TO COMMIT CRIMES: the loader's picture says LOADING (src/loader.asm). c128:
 // Sleazeburg128's, with 128 on the plaque for 64 (tools/logo128.mjs) and laid out for it (layout). An empty preview,
-// TEXT or c128 is none, or the usual. tune.txt: the tune that plays with the picture (tools/tune.mjs), credited in the
-// top character row, which is black (credit). For Sleazeburg128 that row takes turns: the difficulty's line, then the
-// credit (title128).
+// TEXT or c128 is none, or the usual. tune.txt: the tune that plays with the picture (tools/tune.mjs), credited in
+// the top character row, which is black (credit). For Sleazeburg128 that row takes turns: the difficulty's line,
+// then the credit (title128).
 //
 // The browser game's picture (mselin/gta-c64, assets/title-sunset.png) is 320 x 180 in the 16 C64 colours,
 // its pixels two wide: a multicolour bitmap's pixels, but with no care for what a character cell may hold.
@@ -190,9 +190,9 @@ export function layout(koala, c128 = false, stash = null) {
 
 // ---------- Sleazeburg128's title page ----------
 // Its difficulty line (specs/design.md in mselin/gta-c64, "Difficulty") is in the top character row, black above the
-// picture: colour 1 of its cells, grey on classic and yellow on modern. With 3-pixel spaces and a narrow colon it fits
-// the 160 pixels across. The title page (src/title-page.asm) copies the top row's bitmap from STASH128, where title128
-// puts classic's line, modern's and the credit, and sets colour 1 of the row.
+// picture: colour 1 of its cells, grey on classic and yellow on modern. With 3-pixel spaces and a narrow colon it
+// fits the 160 pixels across. The title page (src/title-page.asm) copies the top row's bitmap from STASH128, where
+// title128 puts classic's line, modern's and the credit, and sets colour 1 of the row.
 
 const DIFFICULTIES = ['CLASSIC', 'MODERN'], LINE_SPACE = 3;
 export const LINE_COLOURS = [12, 7], LINE_ROW = 0;
@@ -219,7 +219,7 @@ export const difficulty = (pixels, d) =>
 const topRow = (pixels) => Buffer.from(bitmap(pixels).koala.subarray(LINE_ROW * 320, LINE_ROW * 320 + 320));
 
 // ---------- PNG files ----------
-// Only as much of the format as the picture needs, so that the tools need no package.
+// Only as much of the format as these pictures need.
 
 /** An 8-bit RGB or RGBA PNG with no interlace: { width, height, pixel(x, y) → [r, g, b] }. */
 export function readPng(bytes) {
@@ -281,7 +281,8 @@ export function writePng(width, height, rgb) {
   const raw = Buffer.alloc(height * (width * 3 + 1));
   for (let y = 0; y < height; y++) rgb.copy(raw, y * (width * 3 + 1) + 1, y * width * 3, (y + 1) * width * 3);
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  return Buffer.concat([signature, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  const chunks = [chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))];
+  return Buffer.concat([signature, ...chunks]);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/.*\//, ''))) main(process.argv.slice(2));
