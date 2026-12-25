@@ -1,17 +1,21 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; Music test build: a title screen that plays a tune and credits it, then starts the game.
 ;
-; This is a separate program wrapped around the game. It holds the title tune at the address the tune was
-; written for, $1000-$5150, which is right across the game's memory: the title screen's own code comes before
-; the tune, and a copy of the game waits after it (in the tests, the city viewer built with MUSIC=1 and a tune
-; of its own; the game itself has no room for one). Fire stops the tune, moves the game
-; down to where it runs from and starts it. See music/README.md: the tunes are not ours and builds are not to
-; be published.
+; This is a program of its own, wrapped around the game (`make music`). The title page the game is shipped with is
+; another, title-page.asm. See music/README.md: the tunes are not ours, and builds with them are not to be published.
+;
+; The idea is in how it is laid out. The tune must be at the address it was written for, $1000-$5150, which is right
+; across the game's memory. So the title screen's own code comes before the tune, and a copy of the game waits after
+; it. Fire stops the tune, moves the game down to where it runs from (move_game), and starts it. In the tests the
+; game carried is the city viewer, built with MUSIC=1 and a tune of its own; the game itself has no room for one.
 ;
 ; It is all one file, which LOAD and RUN take as far as $cfff, past the end of BASIC's memory at $a000. That
 ; works because the program starts at once with SYS and never asks BASIC for a variable, and it is the only
 ; way to test it here: the open-source ROMs the emulator tests use cannot load a second file from a disk.
 ; The part from $a000 lies under the BASIC ROM, so the routine that moves the game runs with the ROMs out.
+;
+; The file is tight, so the game is carried in pieces, without the gaps between them (below). In memory's order:
+; the title screen (start), its texts, one piece of the game, the tune, the other three pieces, and move_game.
 ;
 ; Build options, set with -D on the command line:
 ;   AUTOPILOT          1 starts the game by itself after a while, for the emulator test
@@ -34,16 +38,29 @@ AUTOPILOT       = 0
 LOAD            = $0801
 GAME_CODE       = $080d                                 ; after the game's BASIC line, which is not needed
 GAME_FILE       = "sleazeburg64-ingame.prg"
-CODE_SIZE       = game.code_end - GAME_CODE             ; the game is code, a gap, the player's frames and
-LOW_SIZE        = game.heli_rows - game.PLAYER_FRAMES   ; more code, another gap, then data: the gaps are not
-ROWS_SIZE       = ROWS_END - game.heli_rows             ; carried (the game unpacks the rest); the end of the
-DATA_SIZE       = game.file_end - DATA_FROM             ; code after the frames (the helicopter's) waits apart,
-JOINED          = game.charset - game.boot_end < 16     ; and, where the data starts right after it, as much of
-ROOM            = title_load - image_rows - (game.charset - game.heli_rows) ; the data as fits there too (the
-EARLY           = JOINED && ROOM > 0 ? ROOM : 0         ; bytes between them are in the file anyway)
+LOAD_LIMIT      = $d000                                 ; LOAD stops at the I/O area
+
+; ---------- the pieces of the game ----------
+; The game's file is code, a gap, the player's frames and more code, another gap, then data, which the game itself
+; unpacks. The gaps are not carried. The four pieces, by the names of their images below:
+;
+;   image_code    the code, up to code_end
+;   image_low     the player's frames and the code after them, up to the helicopter's rows
+;   image_rows    the helicopter's rows, the end of that code. They wait apart, in the room the title screen leaves
+;                 before the tune; and where the data starts right after them (JOINED), as much of the data as fits
+;                 there waits with them (EARLY bytes; the few between the two are in the file anyway)
+;   image_data    the rest of the data
+CODE_SIZE       = game.code_end - GAME_CODE
+LOW_SIZE        = game.heli_rows - game.PLAYER_FRAMES
+ROWS_SIZE       = ROWS_END - game.heli_rows
+DATA_SIZE       = game.file_end - DATA_FROM
+JOINED          = game.charset - game.boot_end < 16
+ROOM            = title_load - image_rows - (game.charset - game.heli_rows)
+EARLY           = JOINED && ROOM > 0 ? ROOM : 0
 DATA_FROM       = game.charset + EARLY
 ROWS_END        = JOINED ? DATA_FROM : game.boot_end
-LOAD_LIMIT      = $d000                                 ; LOAD stops at the I/O area
+
+; ---------- the title screen's own ----------
 PAL_FLAG        = $02a6         ; set by the KERNAL at power-on: 1 on a PAL machine. The tune reads it too.
 AUTO_FRAMES     = 600
 
@@ -57,6 +74,7 @@ to              = $fd
 +               .word 0
 
 ; ---------- the title screen ----------
+; The screen cleared, the lines written and the tune started; then nothing to do but wait for fire.
 start           lda #BLACK
                 sta VIC_BORDER
                 sta VIC_BACKGROUND
@@ -149,6 +167,7 @@ wait_fire       lda CIA1_PORT_A         ; wait for fire on the joystick in port 
                 jmp move_game           ; this code is about to be overwritten
 
 .if AUTOPILOT != 0
+; Until the raster is past the next line 251, once a frame.
 wait_frame
 -               bit VIC_CTRL1
                 bmi -
@@ -161,6 +180,8 @@ wait_frame
                 rts
 .endif
 
+; ---------- its lines ----------
+; The row and colour of each, and the text, 40 characters each, centred.
 ROWS            = (2, 4, 8, 9, 12, 14, 15, 19)
 row_lo          .byte <(SCREEN + ROWS * 40)
 row_hi          .byte >(SCREEN + ROWS * 40)
@@ -189,26 +210,28 @@ text_end
 ntsc_note       .text "ntsc machine: written for pal"
                 .enc "none"
 
-; The end of the code after the player's frames (screen B's hidden rows, the helicopter's) and the start of the
-; data after it, in the room the title screen leaves before its tune: the rest of the game reaches up to the I/O
-; area. move_game copies it first.
+; ---------- the first piece of the game ----------
+; The helicopter's rows (screen B's hidden ones) and the start of the data, here because the rest of the game
+; reaches up to the I/O area. move_game copies this first: it lands on the tune, which has stopped.
 image_rows      .binary GAME_FILE, 2 + game.heli_rows - LOAD, ROWS_SIZE
-                .cerror ROWS_END > image_code, "the helicopter's rows and the data's start would land on the game waiting to be moved"
+                .cerror ROWS_END > image_code, "its first piece would land on the rest, waiting to be moved"
                 .cerror * > title_load, "the title screen has run into its tune"
 
 ; ---------- the title tune, where it was written to be ----------
                 * = title_load
                 .binary "tune-title.bin"
 
-; ---------- the game, waiting to be moved down ----------
+; ---------- the rest of the game, waiting to be moved down ----------
 image_code      .binary GAME_FILE, 2 + GAME_CODE - LOAD, CODE_SIZE
 image_low       .binary GAME_FILE, 2 + game.PLAYER_FRAMES - LOAD, LOW_SIZE
 image_data      .binary GAME_FILE, 2 + DATA_FROM - LOAD, DATA_SIZE
                 ; The copies run upwards, which is safe only when each part moves down in memory.
-                .cerror image_low < game.PLAYER_FRAMES, "the player's frames would be overwritten while they are moved"
+                .cerror image_low < game.PLAYER_FRAMES, "the frames would be overwritten while they are moved"
                 .cerror image_data < DATA_FROM, "the game's data would be overwritten while it is moved"
 
-; Runs with the ROMs out (the title screen switches them before it jumps here), so it can be under BASIC's.
+; ---------- the move ----------
+; Each piece to where it belongs, then the game. This runs with the ROMs out (the title screen switches them before
+; it jumps here), so it can be under BASIC's.
 move_game       .cerror * < game.file_end, "this routine would overwrite itself"
                 ldx #<image_rows
                 ldy #>image_rows
@@ -256,7 +279,7 @@ move_game       .cerror * < game.file_end, "this routine would overwrite itself"
                 jsr copy
                 jmp game.start
 
-; Copy Y * 256 + X bytes from (from) to (to), lowest address first.
+; Copy Y * 256 + X bytes from (from) to (to), lowest address first: whole pages, then what is left.
 copy            stx last
                 tya
                 tax
