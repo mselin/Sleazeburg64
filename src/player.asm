@@ -1,18 +1,27 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; The music player, for tunes of our own: tools/tune.mjs compiles a tune (music/*.txt) into the tables it
-; reads (an .inc, which says what its bytes are), and has a model of it (Player) that the tests hold it to,
-; frame by frame.
+; The music player, for tunes of our own: it plays the title page's (title-page.asm), with nothing else going on.
+; (The car radio has a smaller player, which can do less: radio-player.asm.)
 ;
 ; Include it in a block, with the tune's .inc and ZP: two bytes of zero page it may use. init sets the SID up
 ; and the tune at its start; play, once a frame, plays it. Neither keeps X or Y.
 ;
-; A step is SPEED frames. Each voice reads its pattern one event ahead, in the last frame of the step before
-; the event's: when that brings a note, the voice's gate goes off and its envelope is made quick for that
-; frame (a hard restart), so that the note's attack starts at once. Every frame, each voice takes the next
-; entry of its instrument's wave (its control register and its note), and its pulse width sweeps.
+; tools/tune.mjs compiles a tune (music/*.txt, whose form it explains) into the tables the player reads, the .inc,
+; which says what its bytes are. It also has a model of the player (Player), which the tests hold it to, frame by
+; frame.
+;
+; A step of the tune is SPEED frames. Each voice reads its pattern one event ahead, in the last frame of the step
+; before the event's. When that brings a note, the voice's gate goes off and its envelope is made quick for that
+; frame (a hard restart), so that the note's attack starts at once. Every frame, each voice takes the next entry of
+; its instrument's wave (its control register and its note), and its pulse width sweeps.
+;
+; Start with play. It goes through three parts: step, in a step's first frame, starts what was read ahead; ahead,
+; in its last, reads the next events (read_event, next_pattern); and voice, in every frame, writes the SID. X is
+; the voice, 0 to 2, throughout.
 
 REST            = $60                   ; (tools/tune.mjs)
 
+; ---------- the start ----------
+; The SID quiet, its filter and volume set for good, and every voice's first event read ahead, for the first step.
 init            ldx #vars_end - vars - 1 ; everything to nothing
                 lda #0
 -               sta vars,x
@@ -39,6 +48,7 @@ init            ldx #vars_end - vars - 1 ; everything to nothing
                 sta SID + $18
                 rts
 
+; ---------- a frame ----------
 play            inc frame
                 bne +
                 inc frame + 1
@@ -95,7 +105,8 @@ ahead           lda left,x
                 sta SID + 6,y
 ahead_on        dex
                 bpl ahead
-voices          ldx #2                  ; every frame: each voice's wave, frequency and pulse
+; Every frame: each voice's wave, frequency and pulse.
+voices          ldx #2
 voice           ldy wpos,x
                 lda w_ctrl,y
                 cmp #$ff                ; the wave goes on from another entry
@@ -157,7 +168,9 @@ voice           ldy wpos,x
                 jmp voice
 +               rts
 
-; The next event of voice X's pattern, read ahead: pnote (REST, or the note transposed), dur and inst.
+; ---------- reading ahead ----------
+; The next event of voice X's pattern: pnote (REST, or the note transposed), dur and inst. A byte of a pattern is a
+; note or REST below $80, a length from $80, an instrument from $c0, or $ff, the end. X kept.
 read_event      jsr pat_byte
                 cmp #$ff                ; the end of the pattern
                 bne +
@@ -181,6 +194,7 @@ read_event      jsr pat_byte
 +               sta pnote,x
                 rts
 
+; A = the next byte of voice X's pattern. X kept.
 pat_byte        ldy pat,x
                 lda pat_lo,y
                 sta ZP
@@ -191,7 +205,8 @@ pat_byte        ldy pat,x
                 lda (ZP),y
                 rts
 
-; Voice X's next pattern from its list, and any transposition on the way.
+; Voice X's next pattern from its list, and any transposition on the way. A byte of the list (orders) is a pattern
+; below $80, a transposition from $80, or $ff and where in orders to go on. X kept.
 next_pattern    ldy opos,x
                 inc opos,x
                 lda orders,y
@@ -210,6 +225,7 @@ next_pattern    ldy opos,x
                 sta ppos,x
                 rts
 
+; ---------- its table and its variables ----------
 voff            .byte 0, 7, 14          ; each voice's registers
 
 vars                                    ; (init clears them all)
