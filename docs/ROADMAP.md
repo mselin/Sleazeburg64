@@ -262,8 +262,9 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     messages are fixed: no amount). **Officers shoot** (done): from heat 3, an officer on foot who is not down
     and not in the water, within 95 pixels of the player either way, shoots at them, then again 1.1 to 1.7
     seconds later (55 to 86 frames, from the passers-by's random numbers). The bullet is the gun's (its three
-    places shared with the player's shots), one of eight ways, the nearest to the player's, at the gun's 240
-    pixels a second (the design's officers shoot at 200, straight at the player, with a little scatter: neither
+    places shared with the player's shots, which cost nothing when none is free), one of eight ways, the nearest
+    to the player's, at the gun's 240 pixels a second (the design's officers shoot at 200, straight at the
+    player, with a little scatter: neither
     is done here). It hits only the player, in a car or on foot, within 3 pixels: 11 health. Shot dead, the
     police keep the weapons. Still to come: the FLATLINED banner and the pause, a car blowing up with the
     player in it, the officer's arm out as they shoot.

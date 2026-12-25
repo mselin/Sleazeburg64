@@ -62,7 +62,7 @@ MUSIC           = 0
 VIEWER          = 0
 HONK            = 1
 ITEMS           = 1
-CROWD          = 4                     ; passers-by at most at once (people.asm); 0 leaves them out
+CROWD          = 4                     ; passers-by at most at once (people.asm)
 PACKED          = 0
 PACK_FILE       = "packed.bin"
 TITLE           = 0                     ; 1: the title page first (title-page.asm), as the game is shipped
@@ -180,10 +180,8 @@ tmp             .byte ?
 .if VIEWER == 0
                 .cerror * != PICKUP_FRAMES, "the pickups' frames follow the car's"
                 .binary "pickups.bin"
-.if CROWD != 0
                 .cerror * != RIDER_FRAMES, "the riders' frames follow the pickups'"
                 .binary "skaters.bin"
-.endif
 MARKER_FRAMES                           ; the paint shop's marker, a P (pickups.show_paint), after those, then
 SIGN_FRAME = MARKER_FRAMES + 64         ; the S beside the arrow to the shop (pickups.show_arrow)
                 .binary "marker.bin"
@@ -247,10 +245,8 @@ ready           jsr input.read          ; A = which directions are held
 .if ITEMS != 0
                 jsr jobs.tick           ; ... and the job's time
 .endif
-.if CROWD != 0
                 jsr people.update       ; (and the passers-by, in a frame with time to spare)
                 jsr gun.update          ; the bullets, after them
-.endif
 .if ITEMS != 0
                 jsr pickups.update
 .endif
@@ -259,14 +255,10 @@ ready           jsr input.read          ; A = which directions are held
 .if WITH_HONK
                 jsr honk.show           ; after the traffic, which leaves him where a sprite can start
 .endif
-.if CROWD != 0
                 jsr people.show         ; and the passers-by after him
-.endif
 .if ITEMS != 0
                 jsr pickups.show        ; and the pickups
-.if CROWD != 0
                 jsr gun.show            ; and the bullets
-.endif
 .endif
                 jsr sprites.plan
 .else
@@ -601,16 +593,12 @@ inits           jsr video.init          ; draws the first picture and sets up th
 .if WITH_HONK
                 jsr honk.init           ; the same
 .endif
-.if CROWD != 0
                 jsr people.init
-.endif
                 jsr foot.init
                 jsr radio.init
 .if ITEMS != 0
                 jsr pickups.init        ; after video.init: the window is where it starts
-.if CROWD != 0
                 jsr gun.init            ; (after the passers-by's frames are copied up)
-.endif
 .endif
   .if WAKE != 0
                 jsr status.init         ; after foot.init: the car's part of it depends on where the player is
@@ -907,9 +895,7 @@ NEXT_SC         = frame.next_sc
 SHOW_PLAYER     = foot.show             ; sprite 0: the car, or the player on foot
 SHADE           = water.shade           ; a car's colour (traffic.show; police.lit_shade)
 .endif
-.if CROWD != 0
                 .include "gun.asm"
-.endif
                 .dsection low_code      ; (more, where there is room)
 .if TITLE != 0
                 .include "title-page.asm"

@@ -198,7 +198,8 @@ BOTTOM_IRQ      = radio.bottom          ; Sleazeburg128's goes to 2 MHz first, t
 .else
 BOTTOM_IRQ      = bottom
 .endif
-bottom          pha
+bottom          cld                     ; (it may come in the middle of the main loop's sums in decimal: jobs.tick)
+                pha
                 txa
                 pha
                 tya

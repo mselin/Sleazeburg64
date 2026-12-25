@@ -602,12 +602,12 @@ test('knocking an officer down is 14 heat, killing one 28; one who is down arres
  * On foot, a knife in hand, heat 1, a police officer just ahead, and `put` (others about), then the stab that
  * kills them: what officer down did (police.officer_down) is held to the model (play.mjs) frame by frame.
  */
-async function stabOfficer(vice, w, put) {
+async function stabOfficer(vice, w, put, heat = { level: 1, points: 2 * 8 }) {
   await putOnFoot(vice, Q, w, 200, 24, 0);
   for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
   await vice.write(Q['status.knife'], [1]);
   w.pickups.knife = 1;
-  await putHeat(vice, Q, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
+  await putHeat(vice, Q, w.heat, { ...heat, cool: 60000 });
   const o = await putPerson(vice, Q, w.people, 3, { x: 210, y: 24, way: 2, spd: P.COP_PACE, col: P.OFFICER, officer: 1 });
   const others = await put();
   await pass(vice, Q, w, JOY.FIRE, 'the stab');
@@ -642,13 +642,18 @@ test('officer down, seen by an officer on foot: the heat up to 3, every police c
     assert.ok(await radio(vice, w), 'the radio');
   }));
 
-test('officer down, seen by a police car within 150 pixels: the same; with heat 3 already, the 28 and no more', () =>
-  quietRun(async (vice, w) => {
-    const [near] = await stabOfficer(vice, w, async () => [await putPatrol(vice, w, 0, 350)]); // 140 from them
-    assert.deepEqual([w.heat.level, w.heat.points], [3, 2 * 60], 'heat 3');
-    assert.deepEqual([near.cop, near.patrol, near.cruise], [1, 0, 255], 'it chases');
-    assert.ok(await radio(vice, w), 'the radio');
-  }));
+for (const { name, before, after } of [
+  { name: 'the same', after: 2 * 60 },
+  { name: 'with heat 3 already, the 28 and no more', before: { level: 3, points: 2 * 60 }, after: 2 * (60 + 28) },
+]) {
+  test(`officer down, seen by a police car within 150 pixels: ${name}`, () =>
+    quietRun(async (vice, w) => {
+      const [near] = await stabOfficer(vice, w, async () => [await putPatrol(vice, w, 0, 350)], before); // 140 from them
+      assert.deepEqual([w.heat.level, w.heat.points], [3, after], 'heat 3');
+      assert.deepEqual([near.cop, near.patrol, near.cruise], [1, 0, 255], 'it chases');
+      assert.ok(await radio(vice, w), 'the radio');
+    }));
+}
 
 test('an officer killed with nobody to see it is only the 28 heat: an officer who is down sees nothing, a car too far', () =>
   quietRun(async (vice, w) => {

@@ -316,3 +316,26 @@ test('EXECUTIVE TRANSPORT: the limo driven into the canal botches the job, and i
     assert.equal(w.pickups.job.next, 2, 'the same job next');
     await hold(vice, w, 0, 2, 'botched');
   }));
+
+// The clock counts in decimal once a second, with the interrupts on, and the 6510 leaves that on for them.
+test('an interrupt in the middle of a sum in decimal counts in binary: the multiplexer shows every sprite due', () =>
+  run(async (vice) => {
+    const DECIMAL = 8;
+    const decimal = async () => vice.setRegister('FL', (await vice.registers()).FL | DECIMAL);
+    // The split's interrupt made the multiplexer's, on line 213, with three sprites due above it. In decimal, $d5 + 2
+    // is $37: above the next one's line, so it would be left for an interrupt on a line that has gone.
+    await vice.runTo(L['frame.split']);
+    await vice.write(L['sprites.at'], [0]);
+    await vice.write(L['sprites.b_free'], [168, 169, 170]);
+    await vice.write(L['sprites.b_hw'], [1, 2, 3]);
+    await vice.write(L['sprites.cur_end'], [3]);
+    await decimal();
+    await vice.setRegister('PC', L['sprites.mux']);
+    await vice.runTo(L['sprites.return']);
+    assert.equal((await vice.registers()).X, 3, 'all three shown');
+    // And the bottom interrupt, which works out the next frame's.
+    await vice.runTo(L['frame.bottom']);
+    await decimal();
+    await vice.runTo(L['sprites.show_frame']);
+    assert.equal((await vice.registers()).FL & DECIMAL, 0, 'the bottom interrupt counts in binary');
+  }));

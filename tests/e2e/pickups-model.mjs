@@ -32,7 +32,7 @@ export const K = {
   // ---- the pickups ----
   COUNT: 12, REACH: 11, // how many, and how near their middle the player picks one up, in pixels
   TURN_EACH: 2, NEAR_TILES: 5, // looked at each pass for whether they are within so many tiles of the window
-  BACK_MIN: 83, BACK_SPREAD: 63, // the rounds until one taken comes back: 40 to 70 seconds
+  BACK_MIN: 56, BACK_SPREAD: 42, // the rounds until one taken comes back: 40 to 70 seconds
   CLEAR: 2, START_COL: 18, START_ROW: 13, // none within so many tiles of the player's start (see Pickups)
   SHARES: [87, 159, 205, 241], // a random byte at or above each: cash, donut, bandage, knife (below the first: ammo)
   SPRITE: 0x0c40 / 64, COLOURS: [8, 5, 10, 1, 15], // orange, green, light red, white, light grey

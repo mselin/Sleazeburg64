@@ -162,6 +162,7 @@ export const JOY = {
 const CMD = { MEM_GET: 0x01, MEM_SET: 0x02, CHECKPOINT_SET: 0x12, CHECKPOINT_DELETE: 0x13, REGISTERS_GET: 0x31,
   BANKS_AVAILABLE: 0x82, REGISTERS_AVAILABLE: 0x83, DISPLAY_GET: 0x84, JOYPORT_SET: 0xa2,
   EXIT: 0xaa, QUIT: 0xbb, AUTOSTART: 0xdd };
+CMD.REGISTERS_SET = 0x32; // (setRegister)
 const REPLY = { CHECKPOINT: 0x11, REGISTERS: 0x31, STOPPED: 0x62, RESUMED: 0x63 };
 const EVENT = 0xffffffff; // the request id of what VICE says unasked, as that it has stopped
 
@@ -343,6 +344,13 @@ export class Vice {
       at += size + 1;
     }
     return registers;
+  }
+
+  /** Set one of the processor's registers, by registers()'s name for it. */
+  async setRegister(name, value) {
+    await this.registers(); // (for the monitor's number of it)
+    const id = Number(Object.keys(this.registerIds).find((n) => this.registerIds[n] === name));
+    await this.#command(CMD.REGISTERS_SET, Buffer.from([0, 1, 0, 3, id, value & 0xff, value >> 8]), CMD.REGISTERS_GET);
   }
 
   /**

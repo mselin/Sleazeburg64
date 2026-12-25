@@ -1884,12 +1884,11 @@ hospital        ldy #10
 ; (fresh_city).
 jail_io         jsr busted_io
                 lda #0
-.if CROWD == 0 || people.on + SLOTS <= people.yf
+.if people.on + SLOTS <= people.yf
                 ldx #SLOTS - 1
 -               sta traffic.on,x
-.if CROWD != 0
                 sta people.on,x         ; (and past them, people.down: no one lies anywhere now; with more cars,
-.endif                                  ; where they are across too, which set_up sets for someone new)
+                                        ; where they are across too, which set_up sets for someone new)
                 dex
                 bpl -
 .else

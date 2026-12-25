@@ -954,3 +954,7 @@ What was tried and failed in earlier work, so nobody retries it:
   return switches the I/O area back in under the caller, and the program hung. Use `status.heat_a`.
 - No walls touch the roads (pavement between), and the car cannot be put within 8 px of the map's edge: the
   wall case of the push test is on the pavement by a building (330, 41), wall from y 48.
+- An interrupt comes with decimal mode as the main loop has it, and the 6510 does not clear it: `sprites.mux`'s
+  line + 2 came out as `$10` from line `$a8` on, and the rest of the frame's interrupts were lost. The interrupts that
+  count (`frame.bottom`, `sprites.mux`) start with `cld`; a new one that adds or subtracts must too.
+- 64tass's `size(label)` is the size of the label's own line only, not of the lines after it.

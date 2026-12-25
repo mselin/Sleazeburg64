@@ -294,7 +294,8 @@ put             ldy b_hw,x
 ; ---------- the multiplexer's interrupt: sprites used again ----------
 ; Reuse sprites for the entries from at on, as long as each one's sprite is
 ; free by the next line; then set the interrupt for the next one, or the split's.
-mux             pha
+mux             cld                     ; (as frame.bottom)
+                pha
                 txa
                 pha
                 tya
