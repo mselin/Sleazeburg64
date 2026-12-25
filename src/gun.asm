@@ -262,10 +262,11 @@ show            ldx #BULLETS - 1
 next_shown      dex
                 bpl -
                 rts
-
                 .send
+
                 .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
-; The bullet's sprite frame, made at start (after the passers-by's frames are copied up: the page they come in reaches it).
+; The bullet's sprite frame, made at start (after the passers-by's frames are copied up: the page they
+; come in reaches it).
 init            ldx #63
                 lda #0
 -               sta BULLET_FRAME,x

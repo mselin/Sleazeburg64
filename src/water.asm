@@ -8,9 +8,9 @@
 ; traffic. The player swimming is foot.asm's. The file goes in that order.
 ;
 ; How wet. Three points along the car, its middle and 6 pixels ahead of and behind it (the points car.hits
-; looks at), are each over water or not: wet is 0 to 3. It is looked at after the window has
-; moved, and not in a frame that moves the screen a character, which has no time to spare (as for Big Honk):
-; the frame after one of those never moves it, so what the handling uses is at most two frames old. On foot
+; looks at), are each over water or not: wet is 0 to 3. It is looked at after the
+; window has moved, and not in a frame that moves the screen a character, which has no time to spare (as for Big
+; Honk): the frame after one of those never moves it, so what the handling uses is at most two frames old. On foot
 ; there is no car, and wet is 0.
 ;
 ; Wading. With wet thirds of the car in the water (the design's w = wet / 3):
