@@ -11,8 +11,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
-import { ARROW_SPRITE, SIGN_SPRITE, assemble, readPanel, screenText, withProgram } from './game.mjs';
-import { World, assertPicture, pass, putCar, putOnFoot } from './play.mjs';
+import { ARROW_SPRITE, SIGN_SPRITE, assemble, readPanel, screenText } from './game.mjs';
+import { assertPicture, pass, putCar, putOnFoot, quietCity } from './play.mjs';
 import { K } from './pickups-model.mjs';
 import { P, putPerson } from './people-model.mjs';
 import { putHeat } from './heat-model.mjs';
@@ -23,10 +23,7 @@ const game = assemble('jobs', { defs: { SPAWN: 0, HONK: 0 } });
 const L = game.labels;
 
 const run = (body) =>
-  withProgram(game.prg, async (vice) => {
-    await vice.runTo(L.ready);
-    const w = new World({ honk: false, traffic: { spawn: false } });
-    await pass(vice, L, w, 0, 'first');
+  quietCity(game, async (vice, w) => {
     for (let i = 0; i < K.COUNT; i++) { // (the pickups away for long, so that only the jobs pay)
       Object.assign(w.pickups.items[i], { kind: K.AWAY, back: 255 });
       await vice.write(L['pickups.kind'] + i, [K.AWAY]);

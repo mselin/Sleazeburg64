@@ -37,9 +37,14 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ARROW_SPRITE, CAR_SPRITE, SIGN_SPRITE, arrowFrame, assemble, readPanel, screenText, withProgram } from './game.mjs';
+import {
+  ARROW_SPRITE, CAR_SPRITE, SIGN_SPRITE, arrowFrame, assemble, readPanel, screenText, withProgram,
+} from './game.mjs';
 import { LIGHT_BLUE, LIGHT_RED, LIT_SPRITES, OVER, plan } from './traffic-model.mjs';
-import { BUSTED, HURT, OFFICERS, PAINT, RAM, WAKE, WAKE_CAR, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
+import {
+  BUSTED, HURT, OFFICERS, PAINT, RAM, WAKE, WAKE_CAR, World, assertPicture, missed, pass, putCar, putOnFoot,
+  putTrafficCar, quietCity,
+} from './play.mjs';
 import { P, putPerson } from './people-model.mjs';
 import { DONUT, K as PICKUPS } from './pickups-model.mjs';
 import { JOY } from './vice.mjs';
@@ -143,10 +148,7 @@ const unbcd = (b) => b.reduce((n, d, i) => n + ((d >> 4) * 10 + (d & 15)) * 100 
  * never more than four).
  */
 const boxedIn = (gap, body) =>
-  withProgram(quiet.prg, async (vice) => {
-    await vice.runTo(Q.ready);
-    const w = new World({ honk: false, traffic: { spawn: false } });
-    await pass(vice, Q, w, 0, 'first');
+  quietCity(quiet, async (vice, w) => {
     await putCar(vice, Q, w, 200, 24, 0);
     for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
     const cop = await putTrafficCar(vice, Q, w, 0, { x: 200 + gap, y: 24, dir: 2, cruise: 0, col: WHITE });
@@ -257,10 +259,7 @@ test('not busted: a police car too far, or driving off before two seconds', () =
  * behind it, at heat `level`; four officers down out of sight, as above, so none gets out.
  */
 const rammed = (level, body) =>
-  withProgram(quiet.prg, async (vice) => {
-    await vice.runTo(Q.ready);
-    const w = new World({ honk: false, traffic: { spawn: false } });
-    await pass(vice, Q, w, 0, 'first');
+  quietCity(quiet, async (vice, w) => {
     await putCar(vice, Q, w, 200, 24, 0);
     for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `put there, ${i} frames`);
     const cop = await putTrafficCar(vice, Q, w, 0, { x: 170, y: 24, dir: 0, cruise: 255, col: WHITE });
@@ -403,13 +402,7 @@ async function copNear(vice, w, gap, { onFoot = false, L = Q } = {}) {
 }
 
 /** Run `body` on the quiet build, freshly started, with its models. */
-const quietRun = (body) =>
-  withProgram(quiet.prg, async (vice) => {
-    await vice.runTo(Q.ready);
-    const w = new World({ honk: false, traffic: { spawn: false } });
-    await pass(vice, Q, w, 0, 'first');
-    await body(vice, w);
-  });
+const quietRun = (body) => quietCity(quiet, body);
 
 test('an officer gets out of a slow police car near the player, in light blue, and the car is left empty with its lights on', () =>
   quietRun(async (vice, w) => {

@@ -11,8 +11,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
-import { ARROW_SPRITE, PICKUP_SPRITE, SIGN_SPRITE, arrowFrame, assemble, assets, withProgram } from './game.mjs';
-import { World, assertPicture, missed, pass, putCar, putOnFoot } from './play.mjs';
+import { ARROW_SPRITE, PICKUP_SPRITE, SIGN_SPRITE, arrowFrame, assemble, assets } from './game.mjs';
+import { assertPicture, missed, pass, putCar, putOnFoot, quietCity } from './play.mjs';
 import { AMMO, BANDAGE, CASH, DONUT, K, KNIFE } from './pickups-model.mjs';
 import { P, People, putPerson } from './people-model.mjs';
 import { putHeat } from './heat-model.mjs';
@@ -24,13 +24,7 @@ const game = assemble('pickups', { defs: { SPAWN: 0, HONK: 0 } });
 const L = game.labels;
 const PAVEMENT = 4, GRASS = 2;
 
-const run = (body) =>
-  withProgram(game.prg, async (vice) => {
-    await vice.runTo(L.ready);
-    const w = new World({ honk: false, traffic: { spawn: false } });
-    await pass(vice, L, w, 0, 'first');
-    await body(vice, w);
-  });
+const run = (body) => quietCity(game, body);
 
 async function hold(vice, w, bits, frames, what) {
   for (let i = 1; i <= frames; i++) await pass(vice, L, w, bits, `${what}, frame ${i}`);

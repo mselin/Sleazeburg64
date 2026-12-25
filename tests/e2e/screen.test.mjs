@@ -12,8 +12,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
-import { assemble, withProgram } from './game.mjs';
-import { World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
+import { assemble } from './game.mjs';
+import { assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar, quietCity } from './play.mjs';
 import { putPerson } from './people-model.mjs';
 
 // No traffic and no Big Honk: nothing but the car and the window.
@@ -21,13 +21,7 @@ const game = assemble('screen', { defs: { SPAWN: 0, HONK: 0 } });
 const L = game.labels;
 const EAST = 5; // the copy for the window moving one character right: (0 + 1) * 3 + 1 + 1
 
-const run = (body) =>
-  withProgram(game.prg, async (vice) => {
-    await vice.runTo(L.ready);
-    const w = new World({ honk: false, traffic: { spawn: false } });
-    await pass(vice, L, w, 0, 'first');
-    await body(vice, w);
-  });
+const run = (body) => quietCity(game, body);
 
 test('driving slowly east, the copy for each crossing is made ahead, and the picture is right after it', () =>
   run(async (vice, w) => {
