@@ -1448,7 +1448,8 @@ kind_at         lda py
 ;
 ; By quarter squares: a * b = (a + b)^2 / 4 - (a - b)^2 / 4, from a table of n * n / 4 (init). trig moves the
 ; table's addresses along by |s| (the low bytes of p1, p3, p5, p7) and back by it (p2, p4, p6, p8, both bytes: the
-; table goes on below), which leaves a * |s| = p1[a] - p2[a], 16 bits. mv + 1 is left |v|'s high byte, unless |s| is 256.
+; table goes on below), which leaves a * |s| = p1[a] - p2[a], 16 bits. mv + 1 is left |v|'s high byte, unless
+; |s| is 256.
 times           .macro at
                 ldy size_hi + \at       ; |s| = 256: mr = v, or -v
                 beq ++
