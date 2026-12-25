@@ -2,26 +2,20 @@
 ; Big Honk, Sleazeburg's crime boss: a goose in shades and a gold chain who has the run of The Moat.
 ;
 ; The browser game's design (specs/design.md there) has him wander the canal down the middle of the city and
-; its two banks, x 800 to 959, the whole length of the city, and nothing can hurt him. Here:
+; its two banks, x 800 to 959, the whole length of the city, and nothing can hurt him. A car that runs into him
+; only ruffles him: he flaps, honks and runs off.
 ;
-; Wandering. He walks one of four ways at 18 pixels a second, and swims just as fast. Every so often, and
-; whenever the way he is going stops being one he likes, he picks a way again: he likes the banks and the
-; water, and a road (a bridge) only when he is ready to cross one, which he is three times in ten. He tries
-; the ways in turn from a random one, the way back last; if he likes none, he goes any way that keeps him on
-; The Moat. He looks REACH pixels ahead, so he turns before the edge of it.
+; So he is always doing one of two things, and flap says which: 0 while he wanders, and else the frames he has
+; left to flap. To read this, start at update, called once a frame, which is that choice. show, called later in
+; the frame, puts him on the screen. The parts come in this order:
 ;
-; Nothing hurts him. A car that runs into him (its middle within HIT pixels of his on both axes, going at
-; 0.6 pixels a frame or more) only ruffles him: for FLAP_TIME frames he flaps, wings out and in, and runs
-; away from it at 44 pixels a second, along the axis it is further off on, as far as The Moat goes. While he
-; flaps nothing ruffles him again. The player's car is looked for in every frame he moves in; traffic only
-; while he is near a bridge, the one place a traffic car can reach him. Traffic does not stop for him: the
-; cars here do not look out for people yet.
-;
-; His picture: a multicolour sprite (tools/assets.mjs draws it) in the character set's last free characters,
-; white with the black and yellow every multicolour sprite shares (foot.init sets them), one frame for each
-; way he faces and another with his wings out. Walking or swimming he sways a pixel from side to side, a step
-; every four pixels; flapping, his wings beat every four frames. He is listed for the multiplexer after the
-; traffic, and like it only while all of his sprite is above the black band.
+;   What is remembered   and init, rnd
+;   Once a frame         update
+;   Wandering            move, pick, wants, ahead
+;   Ruffled              hits, struck, and what tells that a car is on him: speedy, close, within
+;   His honk             honking
+;   On the screen        show
+;   The tables
 ;
 ; Time. A frame that moves the screen a character has no time to spare, so in one of those he stands still:
 ; he is only listed for the multiplexer, and his counts (wait, flap) wait too. The frame after it never moves
@@ -29,7 +23,8 @@
 ; five frames to cross him.
 ;
 ; This code is copied above the colour routines when the program starts (see HIGH_CODE in main.asm). His
-; random numbers are his own, so the traffic's do not depend on what he does.
+; random numbers are his own, so the traffic's do not depend on what he does. Traffic does not stop for him: it
+; looks out for passers-by (traffic.look), and not for geese.
 ;
 ; tests/e2e/honk-model.mjs does the same in JavaScript, and the tests hold the two to each other exactly.
 
@@ -50,6 +45,7 @@ HIT             = 10                    ; how near a car's middle hits him, eith
 RUN_OVER        = 154                   ; going at least this fast, in 1/256 pixel a frame, on either axis
 TRAFFIC_RUN_OVER = 77                   ; the same for a traffic car's speed, which is in 1/128 pixel a frame
 
+; ---------- what is remembered ----------
                 .section bss
 pos             .fill 6                 ; x: fraction, pixel low and high; then y the same
 way             .byte ?                 ; the way he faces and goes: 0 east, 1 south, 2 west, 3 north
@@ -70,6 +66,7 @@ far             .byte ?                 ; struck
 seen            .byte ?                 ; show: bit 7 set if he was on the screen (for honking)
                 .send
 
+; On the west bank, at start, about to pick a way; and his honk's voice set up.
                 .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
 init            ldx #5
 -               lda start_pos,x
@@ -101,8 +98,10 @@ rnd             lda seed
 +               sta seed
 still           rts
 
-; Once a pass of the main loop, after the cars and the window have moved.
-update          jsr screen_moves        ; the screen moving a character this frame: he stands still
+; ---------- once a frame ----------
+; Once a pass of the main loop, after the cars and the window have moved. Unless the screen moves a character, he
+; flaps and runs, or he looks whether a car has run into him and, if not, wanders on.
+update          jsr screen_moves
                 bcs still
                 lda flap
                 bne flapping
@@ -124,33 +123,12 @@ flapping        jsr honking             ; running off, as far as The Moat goes (
                 bcc move
                 rts
 
-; His honk: two nasal blasts as he is ruffled (the browser game's sfx.honk), from the SID's third voice, a
-; sawtooth, while he is on the screen (the design's onScreen, there once as he is ruffled). Two frames a step, from
-; flap: the first blast 361, 346 and 331 Hz (0.12 seconds), a gap of 0.04, the second 331 down to 286 (0.16),
-; each fading as it goes (VOICE_AD). A frame he stands still in, the screen moving, holds the note.
-VOICE_AD        = $04                   ; attack 0 (2 ms), decay 4 (114 ms)
-
-                .section police_extra   ; (EXTRA_CODE, where there is room: waiting.asm)
-honking         dec flap                ; a frame of flapping
-                bit seen                ; heard while he is on the screen (show, the frame before)
-                bpl hush
-                lda flap
-                lsr                     ; v = flap / 2, 29 down to 0
-                cmp #22
-                bcc hush                ; done
-                cmp #26
-                beq hush                ; between the blasts
-                bcs +
-                adc #3                  ; the second: v - 3 (the carry clear, then clear for sbc)
-+               sbc #5                  ; the first: v - 5
-pitch           sta SID + 15
-                lda #$21                ; sawtooth, the gate on
-                .byte $2c               ; (bit: skips the next)
-hush            lda #$20                ; the gate off
-gate            sta SID + 18
-                rts
-                .send
-
+; ---------- wandering ----------
+; He walks one of four ways at 18 pixels a second, and swims just as fast. Every so often, and whenever the way he
+; is going stops being one he likes, he picks a way again: he likes the banks and the water, and a road (a bridge)
+; only when he is ready to cross one, which he is three times in ten. He looks REACH pixels ahead, so he turns
+; before the edge of The Moat.
+;
 ; Move A/256 of a pixel the way he goes.
 move            sta amount
                 ldy way
@@ -177,7 +155,8 @@ back            sec                     ; west or north
 +               dec pos + 1,x
 moved           rts
 
-; Pick a way to go, and how long until he picks again.
+; Pick a way to go, and how long until he picks again. He tries the ways in turn from a random one, the way back
+; last; if he likes none, he goes any way that keeps him on The Moat.
 pick            jsr rnd
                 sta jay
 again           jsr rnd                 ; the four ways in turn from a random one, the way back left for last
@@ -272,8 +251,13 @@ row             lda ny + 1
 off             sec
                 rts
 
-; Has a car run into him? The player's car, going fast enough, and near a bridge the traffic. If one has, he
-; is struck.
+; ---------- ruffled ----------
+; Nothing hurts him. A car that runs into him (its middle within HIT pixels of his on both axes, going at 0.6
+; pixels a frame or more) only ruffles him: for FLAP_TIME frames he flaps, wings out and in, and runs away from it
+; at 44 pixels a second, as far as The Moat goes. While he flaps nothing ruffles him again.
+;
+; Has a car run into him? The player's car is looked at in every frame he moves in, and traffic only while he is
+; near a bridge, the one place a traffic car can reach him. If one has, he is struck.
 hits            jsr speedy
                 bcc traffic_cars
                 lda car.pos_x + 1
@@ -397,9 +381,44 @@ within          tay
                 cmp #2 * HIT + 1
 +               rts
 
+; ---------- his honk ----------
+; A frame of flapping: flap counts down, and his honk goes with it. It is two nasal blasts as he is ruffled (the
+; browser game's sfx.honk), from the SID's third voice, a sawtooth, while he is on the screen (the design's
+; onScreen, there once as he is ruffled). Two frames a step, from flap: the first blast 361, 346 and 331 Hz (0.12
+; seconds), a gap of 0.04, the second 331 down to 286 (0.16), each fading as it goes (VOICE_AD). A
+; frame he stands still in, the screen moving, holds the note.
+VOICE_AD        = $04                   ; attack 0 (2 ms), decay 4 (114 ms)
+
+                .section police_extra   ; (EXTRA_CODE, where there is room: waiting.asm)
+honking         dec flap
+                bit seen                ; heard while he is on the screen (show, the frame before)
+                bpl hush
+                lda flap
+                lsr                     ; v = flap / 2, 29 down to 0
+                cmp #22
+                bcc hush                ; done
+                cmp #26
+                beq hush                ; between the blasts
+                bcs +
+                adc #3                  ; the second: v - 3 (the carry clear, then clear for sbc)
++               sbc #5                  ; the first: v - 5
+pitch           sta SID + 15
+                lda #$21                ; sawtooth, the gate on
+                .byte $2c               ; (bit: skips the next)
+hush            lda #$20                ; the gate off
+gate            sta SID + 18
+                rts
+                .send
+
+; ---------- on the screen ----------
+; His picture is a multicolour sprite (tools/assets.mjs draws it) in the character set's last free characters,
+; white with the black and yellow every multicolour sprite shares (foot.init sets them), one frame for each way he
+; faces and another with his wings out. Walking or swimming he sways a pixel from side to side, a step every four
+; pixels; flapping, his wings beat every four frames.
+;
 ; List him for the multiplexer, after traffic.show, which leaves the window's corner, moved by where a sprite
-; can start, in traffic.cx and cy. Placed as a car is, but shown only down to a line higher, which leaves
-; room for his sway.
+; can start, in traffic.cx and cy. Placed as a car is, and like one shown only while all of his sprite is above the
+; black band; but only down to a line higher, which leaves room for his sway.
 show            sec                     ; down: 0 to LOWEST - 1 from cy
                 lda pos + 4
                 sbc traffic.cy
@@ -463,6 +482,7 @@ picture         sec                     ; on the screen
 hidden          lsr seen                ; not on it
                 rts
 
+; ---------- the tables ----------
 ; By the way he goes: REACH pixels ahead, across (reach_x, high byte reach_xh) and down (reach_y, reach_yh);
 ; and the axis, as an index into pos. Each table runs on into the next where their bytes are the same.
 reach_yh        .byte 0                 ; 0, 0, 0, $ff

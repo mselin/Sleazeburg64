@@ -4,32 +4,35 @@
 ; The streets are a grid. Every twelfth pair of tile rows and of tile columns is road, so a road is two tiles
 ; (32 pixels) wide and a crossing, where two meet, is a 32 by 32 pixel square every 192 pixels. Cars keep to
 ; the right: each direction has its lane down the middle of one of the road's two tiles, 8 or 24 pixels from
-; the road's west or north edge (lanes). A car drives straight along its lane at its own speed and decides
-; where to go as it drives into a crossing: on, left or right, never back and never off the city. It goes
-; straight on half the time if it can, and otherwise any way it can go, straight on included. It turns all
-; at once as it reaches the lane it is turning into; the picture turns after it over a few frames.
+; the road's west or north edge (lanes). That is the idea everything rests on: a car is always on a lane, so it
+; moves along one axis at a time, and it has something to decide only as it drives into a crossing.
 ;
-; Cars slow down and stop for any car in front of them in their lane, the player's included (AHEAD_MIN to
-; AHEAD_MAX pixels ahead, at most SIDE to the side), and drive on when it has gone. One held up for
-; HELD_LIMIT frames stops looking for GHOST_TIME frames, so that cars waiting for each other at a crossing
-; cannot wait forever. Traffic cars do not collide with each other. The player's car bounces off them, and
-; one it hits hard becomes a wreck (see bump).
+; To read it, start at update, called once a frame. It moves every car, and then does the rest of what a car
+; needs as far as there is time for it. The parts come in this order:
 ;
-; New cars appear on the streets off screen, a little way from the player, while there are fewer than CARS,
-; and go when they are more than FAR_X or FAR_Y pixels from the player.
+;   Its memory         zero page, the tables of the cars, init
+;   Once a frame       update: every car's speed and move, then the rest in turn; far_away
+;   Along the lane     along
+;   Looking ahead      look, ahead
+;   At a crossing      enter
+;   A new car          try_spawn, place_new
+;   Being run into     nearby, bump, hit: called from the player's car (car.asm)
+;   On the screen      show, called once a frame after everything has moved
+;   The grid's tables
 ;
 ; The player's own car is not one of these: it is the car in car.asm. But when the player gets out (foot.asm)
 ; it goes into these tables as a car with no driver, as a wreck is, and a car the player gets into leaves
 ; them. So the tables have one more place than there is traffic (SLOTS), and new cars stop appearing once
-; CARS places are taken: the car the player is in always has a place to go. The car the player left last
-; (mine) stays however far away they go. The player is looked out for in the same way on foot as in a car.
+; CARS places are taken: the car the player is in always has a place to go. The player is one more row after the
+; cars in the position tables, in a car or on foot, so the cars look out for the player as for each other.
+; Police cars are in the tables too, and police.asm says what is different about them.
 ;
 ; Time. Every car moves every frame. The rest (deciding at a crossing, looking ahead, going, appearing) is
-; done in any frame but one that works out colour memory, which has least to spare: two cars a frame look
-; ahead and check whether to go, in turn, so each car does every fourth such frame, and there is one try at
-; a new car every fourth such frame, and none for SPAWN_GAP of them after one has appeared. Six cars is what
-; fits: the busiest frames of a rough drive are done 280 raster lines after the bottom interrupt with them.
-; The multiplexer could show more.
+; done in any frame but one that works out colour memory, which has least to spare. One or two cars in such a
+; frame look ahead and check whether to go, in turn, so each car does every fourth such frame, and there is one
+; try at a new car every fourth such frame, and none for SPAWN_GAP of them after one has appeared. Five cars is
+; what fits with the passers-by. Before there were any it was six, and the busiest frames of a rough drive were
+; then done 280 raster lines after the bottom interrupt. The multiplexer could show more.
 ;
 ; Units: pixels, with a byte of 1/256 pixel for the position along the lane; speeds in 1/128 pixel a frame.
 ; Directions: 0 east, 1 south, 2 west, 3 north, so bit 0 is the axis (0 x, 1 y) and bit 1 the sign.
@@ -37,7 +40,7 @@
 ; tests/e2e/traffic-model.mjs does the same in JavaScript, and the tests hold the two to each other exactly.
 
                 .weak
-CARS            = 5                     ; traffic cars at most (six before the passers-by: see people.asm)
+CARS            = 5                     ; traffic cars at most
 SPAWN           = 1                     ; 0: no new cars appear (for tests that place their own)
                 .endweak
                 .cerror CARS > MAX_SPRITES, "more cars than the multiplexer can list"
@@ -65,6 +68,9 @@ LOWEST          = 160                   ; show: the lowest a car's sprite can be
 
 traffic         .block
 
+; ---------- its memory ----------
+; Zero page has what is worked on; the cars themselves are columns of the tables after it, a byte for each place.
+; Other modules read and write the tables (foot.asm parks a car in them, police.asm drives some of them).
                 .section zp
 seed            .word ?                 ; for rnd
 tick            .byte ?                 ; passes of the main loop
@@ -124,6 +130,7 @@ sink            .fill SLOTS             ; 0, or for a car that flooded the frame
 mine            .byte ?                 ; the car the player left last, which stays however far they go; or $ff
                 .send
 
+; An empty city, at start, with the random numbers from the same place every time.
                 .section tile_room1     ; (run once, at start, from where the panel's message goes: main.asm)
                 .section once_msg
 init            ldx #SLOTS - 1
@@ -163,11 +170,13 @@ rnd             lda seed + 1
                 sta seed + 1
                 rts
 
-; One frame of traffic, after the player's car and the window have moved. First every car moves; then, in
-; any frame but one that works out colour memory (which has the least time to spare), the rest: deciding
-; which way to go at a crossing, and, two cars a frame in turn, looking ahead and going when far away; then
-; one try at a new car. A frame that works out colour memory always comes straight after one that moves the
-; screen and before one that does not, so that never waits more than a frame.
+; ---------- once a frame ----------
+; One frame of traffic, after the player's car and the window have moved. First every car moves (each): it goes
+; towards the speed it wants, drives on along its lane, and its picture turns after it.
+;
+; A car wants its cruising speed, or none while something is in front (blocked). That alone would let cars that
+; wait for each other at a crossing wait forever, so one held up for HELD_LIMIT frames becomes a ghost: it drives
+; on without looking for GHOST_TIME frames. It can, as traffic cars do not collide with each other.
 update          inc tick
                 lda player_at           ; the player, in a car or on foot, to be looked at like the cars
                 sta pl + SLOTS
@@ -277,6 +286,10 @@ next_car        inx
                 beq +
                 jmp each
 +
+; Then the rest, in any frame but one that works out colour memory (which has the least time to spare): deciding
+; which way to go at a crossing, looking ahead and going when far away, in turn, and one try at a new car. A frame
+; that works out colour memory always comes straight after one that moves the screen and before one that does not,
+; so a car at a crossing never waits more than a frame for its decision.
 rest            lda busy                ; colour memory this frame: the rest waits
                 beq +
                 rts
@@ -322,12 +335,12 @@ up_next         inx
 .endif
                 rts
 
-; Car X goes if it is more than FAR_X or FAR_Y from the player, unless it is the car the player left last or the
-; job's limo.
-; Keeps X. On each axis, the difference + FAR as 16 bits, its low byte in Y, then compared with 2 * FAR + 1.
+; Car X goes if it is more than FAR_X or FAR_Y from the player, which makes room for a new one nearer. Two stay
+; however far away they are: the car the player left last (mine), and the job's limo (jobs.asm). Keeps X.
+; On each axis, the difference + FAR as 16 bits, its low byte in Y, then compared with 2 * FAR + 1.
 far_away        cpx mine
                 beq kept
-                cpx jobs.limo           ; (and the job's limo: jobs.asm)
+                cpx jobs.limo
                 beq kept
                 sec
                 lda pl,x
@@ -365,10 +378,13 @@ far_away        cpx mine
                 sta on,x
 kept            rts
 
+; ---------- along the lane ----------
 ; Move car X along its lane by its speed: on the axis whose positions start at off in the tables, backwards
-; if back. If it is turning, turn once it reaches the lane it turns into; otherwise note when it goes into
-; another tile, for enter. The last of the four (last) comes just before set_entered and moved. Backwards, a
-; turn (seldom) shares the one forwards on the same axis (fore).
+; if back. If it is turning, it turns once it reaches the lane it turns into, all at once (the picture follows
+; over a few frames); otherwise it is noted when it goes into another tile, for enter. A macro, so that each of the
+; four directions has its own code with nothing to work out as it runs. The last of the four (last) comes just
+; before set_entered and moved, and falls or branches into them. Backwards, a turn (seldom) shares the one forwards
+; on the same axis (fore).
 along           .macro off, back, last, fore
                 lda pl + \off,x
                 sta old
@@ -438,9 +454,13 @@ tile            lda pl + \off,x         ; into another tile?
 .endif
                 .endm
 
+; ---------- looking ahead ----------
+; Cars slow down and stop for whatever is in front of them in their lane, and drive on when it has gone: another
+; car, the player in a car or on foot, and someone crossing the road.
+;
 ; Look ahead for car X: A = 1 if a car, the player's included, is AHEAD_MIN to AHEAD_MAX pixels in front of it
-; and at most SIDE to the side, else 0 (the caller puts it in blocked). A loop for each direction, which keeps it
-; short. X not kept.
+; and at most SIDE to the side, or a passer-by nearer (P_AHEAD, P_SIDE); else 0. The caller puts it in blocked. A
+; loop for each direction, which keeps it short. X not kept.
 look            lda pl,x
                 sta ax
                 lda ph,x
@@ -575,6 +595,7 @@ p_none
                 rts
                 .endm
 
+; ---------- at a crossing ----------
 ; A = the tile of position Y in the tables: the pixel / 16.
 tile_at         lda pl,y
                 lsr
@@ -591,7 +612,10 @@ tile_at         lda pl,y
                 rts
 
 ; Car i has moved into another tile on its way. If that is the first tile of a crossing, decide which way to
-; go from it.
+; go from it: on, left or right, never back and never off the city. It goes straight on half the time if it can,
+; and otherwise any way it can go, straight on included. A turn is only noted here, with where its lane is (turn,
+; tal, tah), and along makes it when the car gets there. A police car after the player decides otherwise
+; (police.chasing).
 enter           ldy i                   ; its tile along its axis: the tables' index for that
                 lda dir,y
                 lsr
@@ -688,8 +712,11 @@ chosen          ldy i
                 sta tah,y
 go_on           rts
 
+; ---------- a new car ----------
 .if SPAWN != 0
-; One try at a new car somewhere off screen, a little way from the player, if there is room for one.
+; One try at a new car, while there are fewer than CARS: a place picked at random on the streets round the player.
+; It is given up, until the next try, unless it is inside the city, along a block and not at a crossing, off the
+; screen, and with no car near.
 try_spawn       jsr police.allowed      ; (with heat, only a police car, when one is due: police.asm)
                 bcs +
                 rts
@@ -951,7 +978,6 @@ place_new       ldx slot
                 rts
 
 ; ---------- the player's car running into traffic ----------
-;
 ; As in the browser game, a traffic car is solid and does not give way: the player's car bounces off it as
 ; off a wall (car.axis_move asks bump), and one hit hard (HARD or faster on the axis that hits) becomes a
 ; wreck that rolls to a stop and stays put. A traffic car is a box BOX_LONG pixels from its centre along its
@@ -1147,10 +1173,14 @@ rammed          lda t0                  ; harder still: a crime (car.axis_move b
 +               rts
                 .send
 
-; List the cars on screen for the multiplexer, starting with a different one each frame. After the window
-; has moved for the next frame. A car shows if any of its sprite is inside the window, its centre from 11
-; pixels left of it to 315 right and from 10 above, but only while all of its sprite is above the black band
-; under the city: its centre at most 150 below the window's top. The video chip cannot cut a sprite off part
+; ---------- on the screen ----------
+; List the cars on screen for the multiplexer, starting with a different one each frame. Called after the window
+; has moved for the next frame. It leaves the window's corner in cx, cy, which honk, people and pickups go on to use
+; for theirs.
+;
+; A car shows if any of its sprite is inside the window, its centre from 11 pixels left of it to 315 right and
+; from 10 above, but only while all of its sprite is above the black band under the city: its centre at most 150
+; below the window's top. The video chip cannot cut a sprite off part
 ; way down (switching it off only stops it starting), so it would carry on over the band and the panel; and
 ; a sprite fetched for the lines below the city takes cycles that the split's timed writes cannot spare. So
 ; a car going off the bottom of the window goes as its sprite reaches the edge.
@@ -1225,6 +1255,7 @@ not_shown       inx
 +               stx rot
                 rts
 
+; ---------- the grid's tables ----------
 mod12           .byte range(98) % 12    ; tile % 12: where in a block of the grid it is
 
 ; A = X = A / 12 (A a tile, under 128): which block of the grid. Keeps Y.
