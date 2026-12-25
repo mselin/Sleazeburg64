@@ -163,7 +163,7 @@ export class Player {
   /**
    * The heat for a car taken from its driver: 4, or 16 for a police car's (`cop`), whose heat goes straight up to
    * level 2 in the one rise if it was below (mselin/gta-c64#126). On Sleazeburg128 it is 16 for a camera to boost,
-   * and level 2's start at least, boosted or not (jack128).
+   * and level 2's start at least, boosted or not (jack_heat).
    */
   theft(cop) {
     const h = this.heat;

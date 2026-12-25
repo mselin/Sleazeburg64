@@ -307,7 +307,7 @@ export class Cams {
   /**
    * status.asm's boost, at the start of every heat_a: `halves` of a crime the camera that sees the player sees
    * count half again (rounded up), leave the camera in CAM_SAW, and call the next police car at once (the browser's
-   * hurry); not a top-up to a level (`flat`: police.asm's add_flat). At least `least` either way (jack128's).
+   * hurry); not a top-up to a level (`flat`: police.asm's add_flat). At least `least` either way (jack_heat's).
    */
   boost(halves, flat) {
     if (!flat) {
