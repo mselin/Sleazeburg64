@@ -1,27 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Two made-up tunes for the tests, so the music code can be exercised without anyone else's music. They
 // are not music at all: each is a few instructions that leave marks in memory for a test to read.
+//
+// The real tunes are SID files, which hold a program: an init routine, called once with the number of the piece
+// wanted (the subtune), and usually a play routine, called every frame. INGAME and TITLE are such programs, by hand,
+// each behaving as the real tune it stands for does where that matters to the game. writeTestTunes makes the files
+// of them, and a manifest for them.
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-function sidFile({ format, title, author, released, load, init, play, songs, code }) {
-  const b = Buffer.alloc(124 + 2 + code.length);
-  b.write(format, 0, 'latin1');
-  b.writeUInt16BE(2, 4); // version
-  b.writeUInt16BE(124, 6); // where the data starts
-  b.writeUInt16BE(0, 8); // load address: taken from the data
-  b.writeUInt16BE(init, 10);
-  b.writeUInt16BE(play, 12);
-  b.writeUInt16BE(songs, 14);
-  b.writeUInt16BE(1, 16);
-  b.write(title, 22, 'latin1');
-  b.write(author, 54, 'latin1');
-  b.write(released, 86, 'latin1');
-  b.writeUInt16LE(load, 124);
-  Buffer.from(code).copy(b, 126);
-  return b;
-}
+// ---------- the tune in the game ----------
 
 // Plays during the game, from $e000 like the real one. init keeps the subtune it was asked for and clears a
 // counter; play adds one to the counter, puts its low byte in a SID register, and then takes about as long
@@ -57,6 +46,8 @@ export const INGAME = {
     ...new Array(4518 - 0x43).fill(0),
   ],
 };
+
+// ---------- the tune on the title screen ----------
 
 // Plays on the title screen, from $1000 like the real one, and like it is an RSID with no play address.
 // Like the real one it switches the ROMs out and runs from interrupts of its own: a raster interrupt, and
@@ -99,6 +90,27 @@ export const TITLE = (() => {
   return { load, mark, irqCount, nmiCount, code };
 })();
 
+// ---------- the files ----------
+
+/** A SID file, version 2: a header of 124 bytes, then the load address and the code. */
+function sidFile({ format, title, author, released, load, init, play, songs, code }) {
+  const b = Buffer.alloc(124 + 2 + code.length);
+  b.write(format, 0, 'latin1');
+  b.writeUInt16BE(2, 4); // version
+  b.writeUInt16BE(124, 6); // where the data starts
+  b.writeUInt16BE(0, 8); // load address: taken from the data
+  b.writeUInt16BE(init, 10);
+  b.writeUInt16BE(play, 12);
+  b.writeUInt16BE(songs, 14);
+  b.writeUInt16BE(1, 16);
+  b.write(title, 22, 'latin1');
+  b.write(author, 54, 'latin1');
+  b.write(released, 86, 'latin1');
+  b.writeUInt16LE(load, 124);
+  Buffer.from(code).copy(b, 126);
+  return b;
+}
+
 /** Write both tunes and a manifest for them into a directory, and return the manifest's path. */
 export function writeTestTunes(dir) {
   mkdirSync(dir, { recursive: true });
@@ -107,7 +119,8 @@ export function writeTestTunes(dir) {
       hvsc: '/TESTS/Test_Fanfare.sid', id: 1,
       bytes: sidFile({ format: 'RSID', title: 'Test Fanfare', author: 'Nobody', released: '2026 The Tests',
         load: TITLE.load, init: TITLE.load, play: 0, songs: 1, code: TITLE.code }) },
-    { role: 'ingame', title: 'Test Tune', author: 'Nobody', released: '2026 The Tests', format: 'PSID', subtune: INGAME.subtune,
+    { role: 'ingame', title: 'Test Tune', author: 'Nobody', released: '2026 The Tests', format: 'PSID',
+      subtune: INGAME.subtune,
       hvsc: '/TESTS/Test_Tune.sid', id: 2,
       bytes: sidFile({ format: 'PSID', title: 'Test Tune', author: 'Nobody', released: '2026 The Tests',
         load: INGAME.load, init: INGAME.load, play: INGAME.load + 12, songs: 3, code: INGAME.code }) },

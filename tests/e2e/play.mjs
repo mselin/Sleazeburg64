@@ -536,8 +536,8 @@ export class World {
   // ---------- down: busted, wasted or in jail ----------
   // Both go the same way: goDown takes what is taken, everything stands still for a while under a banner (isDown),
   // and back puts the player on foot somewhere. Busted, that is the police station, less the fine; wasted, the
-  // hospital, less its bill, or with too little for it, as busted. With less than the fine it is jail: the game is over, and
-  // fire starts a new one.
+  // hospital, less its bill, or with too little for it, as busted. With less than the fine it is jail: the game is
+  // over, and fire starts a new one.
 
   /** police.busted: the weapons taken, and the fine, by the heat. */
   busted() {
