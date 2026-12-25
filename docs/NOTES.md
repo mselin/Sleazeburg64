@@ -354,12 +354,13 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     the pickups' or water's code: `chop` calls `foot.leave`, which must run with the I/O area in, and
     `pickups.take_io` runs with it out. `chop` reaches `done` through a gate of its own (`paid`): `done` pays
     with `pickups.pay`, which is under the I/O area. Where it went: `taking` and `pick`'s additions in
-    `top_low`, `limo_put` and `apart`'s old room in `HIGH_CODE` (`apart` moved to `low_code`), `park_it` and
+    `top_low`, `limo_put` and `apart`'s old room in `HIGH_CODE` (`apart` moved to `extra_late`: the autopilot
+    build has no room for it in `low_code`), `park_it` and
     `paid` in `extra_late`, `chop` in `MORE_CODE`, `left` in `low_more`, `said_got` in `io_late`; `m29` in
-    `io_more`, `m30` and `m31` with `say_more`. Room left (C64): low_code 3, io_code 10, the texts 10,
-    MORE_CODE 7, io_more 61, extra_late 27, HIGH_CODE 6, TOP 11, low_more 0, what waits 203; on Sleazeburg128
-    low_code 2, io_code 15, the texts 8, MORE_CODE 7, io_more 23, extra_late 28, HIGH_CODE 5, TOP 1 (+8 below
-    the MMU), low_more 0, the packed area 80 under `TITLE_HOME`, what waits 177. The next jobs need another size
+    `io_more`, `m30` and `m31` with `say_more`. Room left (C64): low_code 14 (4 in the autopilot build), io_code 10, the texts
+    10, MORE_CODE 7, io_more 61, extra_late 16, HIGH_CODE 6, TOP 11, low_more 0, what waits 203; on Sleazeburg128
+    low_code 13, io_code 15, the texts 8, MORE_CODE 7, io_more 23, extra_late 17, HIGH_CODE 5, TOP 1 (+8 below
+    the MMU), low_more 0, the packed area 73 under `TITLE_HOME`, what waits 177. The next jobs need another size
     pass, or Sleazeburg128's texts in bank 1.
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area

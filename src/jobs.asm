@@ -598,11 +598,6 @@ chop            bmi +                   ; (A: end_as)
                 .send
 
                 .section extra_late     ; (where there is room: waiting.asm)
-; Done from tick (chop), through a gate: it pays with pickups.pay, under the I/O area.
-paid            #io_gate done
-                .send
-
-                .section low_code       ; (where there is room: main.asm)
 ; How far tile A is from the player's, across (Y 0) or down (1), either way.
 apart           sec
                 sbc pickups.p_col,y
@@ -610,6 +605,11 @@ apart           sec
                 eor #$ff
                 adc #1
 +               rts
+; Done from tick (chop), through a gate: it pays with pickups.pay, under the I/O area.
+paid            #io_gate done
+                .send
+
+                .section low_code       ; (where there is room: main.asm)
 ; The jobs: time, pay and half of it, the title (row 2) and the words (a message).
 j_mins          .byte 1, 1, 2, 1                ; PIZZA? SURE. 70 seconds; SKATE OR DIE 110; EXECUTIVE TRANSPORT
 j_secs          .byte $10, $50, $40, $00        ; 160; CONSULTING FEE 60
