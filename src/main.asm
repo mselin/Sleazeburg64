@@ -236,10 +236,10 @@ ready           jsr input.read          ; A = which directions are held
                 jsr foot.update         ; the player: in the car or on foot
                 jsr follow_car
                 jsr move_both
-                jsr traffic.update      ; after the window has moved: it needs to know whether the screen will move
-                                        ; a character this frame (screen_moves)
-                jsr police.watch        ; whether the police are near: before the status panel cools heat
-                jsr water.update        ; the same as the traffic, for the water ...
+                jsr traffic.update      ; after the player and the window have moved, which it goes by
+                jsr police.watch        ; (whether the police are near, before the status panel cools heat)
+                jsr water.update        ; after the window too: many of these wait in a frame in which the screen
+                                        ; moves a character (screen_moves): the water ...
 .if WITH_HONK
                 jsr honk.update         ; ... Big Honk ...
 .endif
@@ -1078,7 +1078,7 @@ PACK_OVERLAP    = (program_end - PACK_HOME) * 129 / 128 + 2
                 .cerror PACK_OVERLAP > packed_end - packed_start, "what is unpacked catches up with the packed copy"
 .endif                                  ; have no negative difference)
 PACK_TOP        = PACK_HOME + (packed_end - packed_start)
-                .cerror PACK_TOP > COPY_END, format("%d over: ", PACK_TOP - COPY_END) .. "the packed copy reaches the vectors"
+                .cerror PACK_TOP > COPY_END, format("%d over: ", PACK_TOP - COPY_END) .. "it runs into the vectors"
                                         ; (past $d000 it is in the RAM under the I/O area and the KERNAL, which the
                                         ; code copied up there only takes once it has been unpacked)
                 .cerror packed_end > PACK_HOME, "the packed data would be overwritten as it is moved"
@@ -1094,7 +1094,7 @@ packed_title_end
                 .fill TITLE_HOME - *    ; (nothing, up to it)
                 .dsection title_code
 title_end
-                .cerror title_end > $be00, format("%d over: ", title_end - $be00) .. "the title page runs into the loader"
+                .cerror title_end > $be00, format("%d over: ", title_end - $be00) .. "it runs into the loader's home"
 .endif
 .endif
 
