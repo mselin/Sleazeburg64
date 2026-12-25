@@ -1,14 +1,27 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The Sleazeburg city generator. This is the same code as the browser game's (js/world.js in
-// mselin/gta-c64), kept identical on purpose so both versions have the same streets.
-// CITY_CHECKSUM below is the browser game's value; assets.mjs refuses to build if this copy drifts from it.
+// The Sleazeburg city generator: what is at each place in the city, before anything is drawn.
+//
+// This is the same code as the browser game's (js/world.js in mselin/gta-c64), kept identical on purpose so both
+// versions have the same streets. So its order and its names are the browser game's too, and a change belongs there
+// first. CITY_CHECKSUM below is the browser game's value; tools/assets.mjs refuses to build if this copy drifts from
+// it.
+//
+// The city is a grid of NB x NB blocks, PB tiles from one to the next. A block's first two tiles each way are road,
+// then come a tile of pavement, 8 x 8 tiles of whatever is there, and a tile of pavement. What is there is decided
+// by a random number generator that always starts from the same seed: a park, a car park, a plaza with a fountain, or
+// buildings, in one of four layouts. One column is the canal, and five blocks are always the same (SPECIAL).
+//
+// generate makes it, and is where to start. tools/assets.mjs gives each place a picture, tools/cams.mjs puts the
+// cameras on its corners, and the tests ask it what is where.
 
+/** What a tile can be. */
+export const ROAD = 0, WALK = 1, BLD = 2, GRASS = 3, WATER = 4, LOT = 5, PLAZA = 6, TREE = 7, FOUNT = 8;
 export const MW = 98; // tiles per side
 export const NB = 8; // blocks per side
 export const PB = 12; // tiles from one block to the next
-export const ROAD = 0, WALK = 1, BLD = 2, GRASS = 3, WATER = 4, LOT = 5, PLAZA = 6, TREE = 7, FOUNT = 8;
 export const CITY_CHECKSUM = 42367120;
 
+/** The blocks that are always the same: a building over the whole block, its colour and its sign. */
 const SPECIAL = {
   '1,1': { col: 1, txt: 'ST. INVOICE' },
   '6,2': { col: 6, txt: 'PRECINCT 64' },
@@ -17,6 +30,7 @@ const SPECIAL = {
   '1,6': { col: 4, txt: 'PAINT & PRAY' },
 };
 
+/** Random numbers from 0 up to 1, the same ones each time for the same seed `a`. */
 function mulberry(a) {
   return () => {
     a |= 0;
@@ -26,6 +40,7 @@ function mulberry(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+/** A number for each place, for what differs from one tile to the next of a kind: a speck on the road, say. */
 export const hash = (x, y) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0;
 
 /** Generate the city. Returns the tile type, building id and building colour of every tile, plus the signs. */
@@ -109,6 +124,7 @@ export function generate() {
     }
   return { map, bid, bcol, signs };
 }
+/** One number for the whole map, which no longer matches when any tile of it differs. */
 export function checksum(map) {
   let s = 0;
   for (const t of map) s = (s * 31 + t) >>> 0;

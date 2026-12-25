@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// Tests of what tools/assets.mjs draws, run as the build runs it, into a directory of its own: that the city is the
+// browser game's, that the characters, tiles and frames are where the program expects them and have the limits it
+// counts on, and that what it mirrors or turns instead of keeping comes out the same. How the pictures look on the
+// screen is for the end-to-end tests; the GAGGLE cameras' files are tools/cams.test.mjs's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -31,7 +35,7 @@ test('the city is the same one as in the browser game', () => {
 
 test('the files are the sizes the program expects', () => {
   assert.equal(chars.length, 2048, '256 characters of 8 bytes');
-  assert.equal(tiles.length, 7 * 256, 'four characters for each of 256 tiles, a colour for each character, a kind and a colour for each tile');
+  assert.equal(tiles.length, 7 * 256, 'seven tables by tile: four characters, a page left empty, a kind and a colour');
   assert.equal(car.length, 16 * 64, 'the car in 16 directions, a sprite each');
   assert.equal(map.length, MW * MW);
 });
@@ -244,8 +248,8 @@ test('the player on foot: 50 multicolour frames, each one of the sixteen the pro
         assert.equal(pair(playerAll, n, m, j), pair(player, from, h ? 11 - m : m, v && j < 20 ? 19 - j : j), `frame ${n}, pixel ${m},${j}`);
     assert.ok(playerAll.subarray(n * 64 + 60, n * 64 + 64).every((b) => b === 0), `frame ${n}: line 20 and the 64th byte are empty`);
   }
-  // The forty walking frames (drawn 1/FIGURE size, #126): yellow jacket, black hair and feet, white face and hands, and round all of it a
-  // black outline and then a white one, so no black or yellow touches the outside.
+  // The forty walking frames (drawn 1/FIGURE size, #126): yellow jacket, black hair and feet, white face and hands,
+  // and round all of it a black outline and then a white one, so no black or yellow touches the outside.
   for (let n = 0; n < 40; n++) {
     const counts = [0, 0, 0, 0];
     for (let j = 0; j < 21; j++)

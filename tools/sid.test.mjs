@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// These tests use a made-up tune, so they need no download and no one else's music.
+// Tests of tools/sid.mjs: that it reads a SID file's header, refuses a tune that is not the one its manifest entry
+// describes or that the game cannot use, and writes credits the game's font can show. They use a made-up tune, so
+// they need no download and no one else's music.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

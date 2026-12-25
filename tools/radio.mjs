@@ -1,52 +1,56 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The car radio's tune, for the small player in src/radio.asm that plays it in play, while the player is in a car.
+// The car radio's tunes, for the small player that plays them in play, while the player is in a car
+// (src/radio-player.asm): one tune in src/radio.asm, and on Sleazeburg128 stations of several.
 //
-//   node tools/radio.mjs music/radio.txt build/radio-tune.inc
+//   node tools/radio.mjs music/neon-mile.txt build/radio-tune.inc
+//   node tools/radio.mjs --c128 music/stations.txt build/radio128-bank1.inc build/radio128-dial.inc
 //
-// A tune file as tools/tune.mjs reads it, with less in it, as the radio plays in the time a frame has left and
-// in two small rooms (src/main.asm): no filter and no volume (the game's is 15), a speed of 3 or more, and an
-// instrument's wave of one or two entries, the first for a note's first frame, the second from then on, with no
-// '|', no sweep and no pulse width of its own (every voice's is $0800, the siren's). Each voice goes round on its
-// own, so their lists may be of different lengths, each going into the longest a whole number of times. Instead an instrument may slide: a signed number added to the top byte of its frequency
-// every frame from the note's third (for a drum that falls, say).
+// A tune is a tune file as tools/tune.mjs reads it, with less in it, as the radio plays in the time a frame has left
+// and in two small rooms (src/main.asm):
+//
+//   - no filter and no volume (the game's is 15), and a speed of 3 or more;
+//   - an instrument's wave of one or two entries, the first for a note's first frame, the second from then on, with
+//     no '|', no sweep and no pulse width of its own (every voice's is $0800, the siren's).
+//
+// Two things it can do that the title page's cannot. Each voice goes round on its own, so their lists may be of
+// different lengths, each going into the longest a whole number of times. And an instrument may slide: a signed
+// number added to the top byte of its frequency every frame from the note's third (for a drum that falls, say).
 //
 //   instrument kick ad=$08 sr=$00 wave=81:=c-6 11:=c-3 slide=-3
 //
-// Out: the tune as src/radio.asm reads it, an .inc for 64tass, all of it in one page. Radio is a model of the
-// player that tools/radio.test.mjs and tests/e2e/radio.test.mjs check it against.
+// The parts come in this order: main; the tune in bytes (compileRadio) and as an .inc for 64tass (emitRadio); when
+// the radio may play, and what it shares with the game's sounds; and Radio, a model of the player. Then the same
+// again for Sleazeburg128: its stations (parseStations), its two .incs, and its models, Dial, Bank1 and the two
+// together, Radio128. The tests hold the 6502 to the models: tests/e2e/radio.test.mjs, radio-game.test.mjs and
+// radio128.test.mjs; tools/radio.test.mjs holds the models to what is worked out by hand.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { FONT } from './font.mjs';
-import { REST, TABLE, VOICES, bytes, frequency, label, parseTune, sequence } from './tune.mjs';
+import {
+  REST, TABLE, VOICES, bytes, duration, frequency, frequencyTables, hexByte, label, parseTune, sequence,
+} from './tune.mjs';
 
-// The player holds the tune when the main loop ends this many lines before the bottom interrupt, or nearer (lines
-// 225-249, in the panel), where a frame of it might run into that interrupt and start the next pass late. A frame
-// of it takes at most MOST cycles from the main loop's jmp to it (tests/e2e/radio.test.mjs holds it to that),
-// READ of them before it reads the line. Read at the end of line BOTTOM - SKIP - 1, the last it plays from, the
-// rest have the lines from there to the bottom interrupt less what the panel's bad lines take (spare): 1,446
-// cycles from line 224, 1,383 from 225, for 1,387. SKIP is the fewest that leave them room (tools/radio.test.mjs).
-// Flat out, a pass that colours the city mostly ends in those lines all the same (#198, docs/NOTES.md).
-export const SKIP = 25;
-export const BOTTOM = 250; // (the bottom interrupt's line: src/irq.asm)
-export const MOST = 1400;
-export const READ = 13; // (jmp 3, lda VIC_CTRL1 4, bmi 2, and lda VIC_RASTER reads on its fourth)
-const PANEL_BAD = [223, 231, 239, 247]; // (the panel's rows, fine scroll 7: src/irq.asm)
-/** The cycles from the end of line `line`, after the panel's interrupt (222 on), to the bottom interrupt. */
-export const spare = (line) => (BOTTOM - 1 - line) * 63 - 43 * PANEL_BAD.filter((bad) => bad > line).length;
-// src/radio.asm's variables, in the tune's page after it, each a byte or one for each voice. They start as
-// they are in the file: as the model's after it is made (Radio's constructor).
-export const VAR_LIST = [
-  ['tick', 1], ['shift', 1], ['opos', 3], ['pos', 3], ['trans', 3], ['inst', 3], ['dur', 3], ['left', 3], ['pnote', 3],
-  ['ins', 3], ['age', 3], ['gate', 3], ['s_flo', 3], ['s_fhi', 3], ['s_ctrl', 3], ['s_ad', 3], ['s_sr', 3],
-];
-export const VARS = VAR_LIST.reduce((n, [, size]) => n + size, 0);
+function main(args) {
+  if (args[0] === '--c128') return main128(args.slice(1));
+  const [source, out] = args;
+  const compiled = compileRadio(parseTune(readFileSync(source, 'utf8')));
+  writeFileSync(out, emitRadio(compiled, source));
+  console.log(`${out}: ${compiled.size} of ${256 - VARS} bytes, ${duration(compiled)}`);
+}
+
+function main128([source, bank1, dial]) {
+  const tuneFile = (name) => readFileSync(join(dirname(source), name), 'utf8');
+  const stations = parseStations(readFileSync(source, 'utf8'), tuneFile);
+  writeFileSync(bank1, emitBank1(stations, source));
+  writeFileSync(dial, emitDial(stations, source));
+  for (const { name, tunes } of stations)
+    for (const { c, length } of tunes)
+      console.log(`${name}: ${c.credit.title}, ${c.size} bytes, ${(length / 50).toFixed(1)} s`);
+}
+
+// ---------- the tune in the radio's bytes ----------
+
 export const PW = 0x800; // every voice's pulse width, the siren's too (src/police.asm), which radio.init sets
-const FIELDS = ['ad', 'sr', 'slide', 'c1', 'c2', 'n1', 'n2']; // (c2 after c1, n2 after n1: the player reads
-// an instrument's second entry INSTS on from its first)
-// A wave entry's note as the player reads it: one more, so that it needs no 1 of its own to put b-6 at the
-// start of the table (tools/tune.mjs's frequency), still seven bits.
-const PLUS1 = new Set(['n1', 'n2']);
-const plus1 = (n) => (n & 0x80) | ((n + 1) & 0x7f);
 
 /**
  * The tune in the radio's bytes: orders and patterns as tools/tune.mjs's compile (but a pattern is found by
@@ -60,7 +64,8 @@ export function compileRadio(tune, { page = true } = {}) {
   const insts = [...tune.instruments.values()].map((ins) => {
     if (ins.sweep) throw new Error(`instrument ${ins.name}: the car radio has no sweep`);
     if (ins.pw !== PW) throw new Error(`instrument ${ins.name}: the car radio's pulse width is the siren's, $800`);
-    if (ins.loop !== null || ins.wave.length > 2) throw new Error(`instrument ${ins.name}: the car radio's waves are one or two entries`);
+    if (ins.loop !== null || ins.wave.length > 2)
+      throw new Error(`instrument ${ins.name}: the car radio's waves are one or two entries`);
     const [w1, w2 = w1] = ins.wave;
     const note = (w) => (w.absolute ? 0x80 | w.note : w.note & 0x7f); // (an absolute one is at most TOP_NOTE)
     return { ad: ins.ad, sr: ins.sr, c1: w1.ctrl, n1: note(w1), c2: w2.ctrl, n2: note(w2), slide: ins.slide & 0xff };
@@ -80,53 +85,21 @@ export function compileRadio(tune, { page = true } = {}) {
   c.size = VOICES + orders.length + pStart.length + at + insts.length * FIELDS.length + 2 * TABLE.length;
   // (Sleazeburg 64's in a page of its own; Sleazeburg128's in RAM bank 1, where a pattern's place in them all
   // and a voice's in its list are still a byte: sequence and the check above)
-  if (page && c.size + VARS > 256) throw new Error(`the car radio's tune is ${c.size} bytes: with its player's ${VARS} more than its page`);
+  if (page && c.size + VARS > 256)
+    throw new Error(`the car radio's tune is ${c.size} bytes: with its player's ${VARS} more than its page`);
   return c;
 }
 
-/** A tune's constants and tables, as the player reads them (src/radio-player.asm), in its own scope. */
-function tuneTables(c) {
-  return [
-    `${label('SPEED')}= ${c.speed}`,
-    `${label('INSTS')}= ${c.insts.length}`,
-    `${label('orders')}`,
-    bytes(c.orders),
-    `${label('p_start')}.byte ${c.pStart.join(', ')}`,
-    `${label('patterns')}`,
-    ...c.patterns.map((p) => bytes(p)),
-    ...FIELDS.flatMap((name) => [`${label('i_' + name)}`, bytes(c.insts.map((i) => (PLUS1.has(name) ? plus1(i[name]) : i[name])))]),
-  ];
-}
-
-/** What every tune's player reads the same: each voice's registers and the frequencies of the top octave. */
-const playerTables = () => [
-  `${label('voff')}.byte 0, 7, 14 ; each voice's registers (src/radio.asm's put)`,
-  `${label('f_lo')}.byte ${TABLE.map((f) => '$' + (f & 255).toString(16).padStart(2, '0')).join(', ')}`,
-  `${label('f_hi')}.byte ${TABLE.map((f) => '$' + (f >> 8).toString(16).padStart(2, '0')).join(', ')}`,
+// src/radio.asm's variables, in the tune's page after it, each a byte or one for each voice. They start as
+// they are in the file: as the model's after it is made (Radio's constructor).
+export const VAR_LIST = [
+  ['tick', 1], ['shift', 1], ['opos', 3], ['pos', 3], ['trans', 3], ['inst', 3], ['dur', 3], ['left', 3],
+  ['pnote', 3], ['ins', 3], ['age', 3], ['gate', 3], ['s_flo', 3], ['s_fhi', 3],
+  ['s_ctrl', 3], ['s_ad', 3], ['s_sr', 3],
 ];
+export const VARS = VAR_LIST.reduce((n, [, size]) => n + size, 0);
 
-/**
- * Sleazeburg128's: the frequency of every note the player works out (seven bits: tools/tune.mjs's note and the 1
- * radio.mjs adds), so that its player in bank 1 reads it in one go instead of halving the top octave's (#175: the
- * time it takes at the start of a note).
- */
-export const NOTE_FREQS = Array.from({ length: 128 }, (_, a) => frequency((a + 127) & 0x7f));
-const noteTables = () => [
-  `${label('n_lo')}.byte ${NOTE_FREQS.map((f) => hex(f & 255)).join(', ')}`,
-  `${label('n_hi')}.byte ${NOTE_FREQS.map((f) => hex(f >> 8)).join(', ')}`,
-];
-
-/** The player's variables as they start (as the model's are when it is made), each a byte or one a voice. */
-function variables(c) {
-  const start = new Radio(c);
-  return VAR_LIST.map(([name, size]) => {
-    const value = [start[name]].flat();
-    if (value.length !== size) throw new Error(`the model has no ${name} of ${size}`);
-    return { name, value };
-  });
-}
-
-const credit = (c) => `${c.credit.title}, by ${c.credit.author}. Copyright (C) ${c.credit.released}.`;
+// ---------- the .inc ----------
 
 /** The .inc src/radio.asm is assembled with: the tune's constant and tables, and the player's variables. */
 export function emitRadio(c, source) {
@@ -141,9 +114,70 @@ export function emitRadio(c, source) {
   ].join('\n');
 }
 
-// What an effect that has a voice needs of it, which the radio puts back while the effect is heard (it writes
-// the rest; the pulse width, the siren's, it never changes): the siren (src/police.asm's init), the helicopter's chop (src/foot.asm's init; not its sustain and
-// release, which src/heli.asm sets as it comes) and Big Honk's honk (src/honk.asm's init).
+/** A tune's constants and tables, as the player reads them (src/radio-player.asm), in its own scope. */
+function tuneTables(c) {
+  return [
+    `${label('SPEED')}= ${c.speed}`,
+    `${label('INSTS')}= ${c.insts.length}`,
+    `${label('orders')}`,
+    bytes(c.orders),
+    `${label('p_start')}.byte ${c.pStart.join(', ')}`,
+    `${label('patterns')}`,
+    ...c.patterns.map((p) => bytes(p)),
+    ...FIELDS.flatMap((name) => {
+      const values = c.insts.map((i) => (PLUS1.has(name) ? plus1(i[name]) : i[name]));
+      return [`${label('i_' + name)}`, bytes(values)];
+    }),
+  ];
+}
+
+// An instrument's tables, in the order they are in. c2 is after c1 and n2 after n1, as the player reads an
+// instrument's second entry INSTS on from its first.
+const FIELDS = ['ad', 'sr', 'slide', 'c1', 'c2', 'n1', 'n2'];
+// A wave entry's note as the player reads it: one more, so that it needs no 1 of its own to put b-6 at the
+// start of the table (tools/tune.mjs's frequency), still seven bits.
+const PLUS1 = new Set(['n1', 'n2']);
+const plus1 = (n) => (n & 0x80) | ((n + 1) & 0x7f);
+
+/** What every tune's player reads the same: each voice's registers and the frequencies of the top octave. */
+const playerTables = () => [
+  `${label('voff')}.byte 0, 7, 14 ; each voice's registers (src/radio.asm's put)`,
+  ...frequencyTables('f', TABLE),
+];
+
+/** The player's variables as they start (as the model's are when it is made), each a byte or one a voice. */
+function variables(c) {
+  const start = new Radio(c);
+  return VAR_LIST.map(([name, size]) => {
+    const value = [start[name]].flat();
+    if (value.length !== size) throw new Error(`the model has no ${name} of ${size}`);
+    return { name, value };
+  });
+}
+
+const credit = (c) => `${c.credit.title}, by ${c.credit.author}. Copyright (C) ${c.credit.released}.`;
+
+// ---------- when it may play ----------
+// The player holds the tune when the main loop ends this many lines before the bottom interrupt, or nearer (lines
+// 225-249, in the panel), where a frame of it might run into that interrupt and start the next pass late. A frame
+// of it takes at most MOST cycles from the main loop's jmp to it (tests/e2e/radio.test.mjs holds it to that),
+// READ of them before it reads the line. Read at the end of line BOTTOM - SKIP - 1, the last it plays from, the
+// rest have the lines from there to the bottom interrupt less what the panel's bad lines take (spare): 1,446
+// cycles from line 224, 1,383 from 225, for 1,387. SKIP is the fewest that leave them room (tools/radio.test.mjs).
+// Flat out, a pass that colours the city mostly ends in those lines all the same (#198, docs/NOTES.md).
+export const SKIP = 25;
+export const BOTTOM = 250; // (the bottom interrupt's line: src/irq.asm)
+export const MOST = 1400;
+export const READ = 13; // (jmp 3, lda VIC_CTRL1 4, bmi 2, and lda VIC_RASTER reads on its fourth)
+const PANEL_BAD = [223, 231, 239, 247]; // (the panel's rows, fine scroll 7: src/irq.asm)
+/** The cycles from the end of line `line`, after the panel's interrupt (222 on), to the bottom interrupt. */
+export const spare = (line) => (BOTTOM - 1 - line) * 63 - 43 * PANEL_BAD.filter((bad) => bad > line).length;
+
+// ---------- what it shares with the game's sounds ----------
+// The game's sounds come first: the siren has voice 1, the helicopter's chop voice 2 and Big Honk's honk voice 3.
+// What a sound that has a voice needs of it, the radio puts back while the sound is heard (the sound writes the rest;
+// the pulse width, the siren's, the radio never changes): the siren (src/police.asm's init), the chop (src/foot.asm's
+// init; not its sustain and release, which src/heli.asm sets as it comes) and the honk (src/honk.asm's init).
 export const RESTORE = [
   { 5: 0, 6: 0xf0 },
   { 7: 0, 8: 7, 12: 7 },
@@ -160,6 +194,8 @@ export function newSid() {
   return sid;
 }
 
+// ---------- the model of the player ----------
+
 /**
  * The radio, as src/radio.asm plays it, a frame at a time: sid holds what it has written to the SID's 25
  * registers. Its variables have the same names as the player's; s_* are what it means a voice to play.
@@ -173,7 +209,8 @@ export class Radio {
     this.tick = 0;
     const v3 = (x) => new Array(VOICES).fill(x);
     Object.assign(this, {
-      opos: [...c.ostart], pos: v3(0), trans: v3(0), inst: v3(0), dur: v3(0), left: v3(1), pnote: v3(0), ins: v3(0), age: v3(2), gate: v3(0xfe),
+      opos: [...c.ostart], pos: v3(0), trans: v3(0), inst: v3(0), dur: v3(0), left: v3(1),
+      pnote: v3(0), ins: v3(0), age: v3(2), gate: v3(0xfe),
       s_flo: v3(0), s_fhi: v3(0), s_ctrl: v3(0), s_ad: v3(0), s_sr: v3(0),
     });
     for (let x = 0; x < VOICES; x++) {
@@ -234,8 +271,9 @@ export class Radio {
     return true;
   }
 
+  /** The tune's part of a frame: what each voice is to play, in s_*. */
   sequence(c) {
-    if (this.tick === 0) {
+    if (this.tick === 0) { // a step's first frame: the notes read ahead start
       for (let x = VOICES - 1; x >= 0; x--) {
         if (--this.left[x]) continue;
         this.left[x] = this.dur[x];
@@ -251,7 +289,7 @@ export class Radio {
       }
       this.tick = c.speed;
     }
-    if (--this.tick === 0) {
+    if (--this.tick === 0) { // its last: what comes next is read, for the voices whose note is over
       for (let x = VOICES - 1; x >= 0; x--) {
         if (this.left[x] !== 1) continue;
         this.readEvent(x);
@@ -261,7 +299,7 @@ export class Radio {
         this.s_sr[x] = 0;
       }
     }
-    for (let x = VOICES - 1; x >= 0; x--) {
+    for (let x = VOICES - 1; x >= 0; x--) { // every frame: the note's wave, by its age, then its slide
       const i = c.insts[this.ins[x]];
       if (this.age[x] >= 2) {
         this.s_fhi[x] = (this.s_fhi[x] + i.slide) & 0xff;
@@ -278,10 +316,7 @@ export class Radio {
   }
 }
 
-// ---------- Sleazeburg128's radio: stations of several tunes, in RAM bank 1 ----------
-//
-//   node tools/radio.mjs --c128 music/stations.txt build/radio128-bank1.inc build/radio128-dial.inc
-//
+// ---------- Sleazeburg128's radio: stations of several tunes ----------
 // A list of stations, in the order R goes round them, each with its tunes, in the order N goes through them
 // and they follow each other (tune files as above, next to the list):
 //
@@ -289,14 +324,7 @@ export class Radio {
 //   tune    neon-mile.txt
 //
 // Out: the tunes, each with its own copy of the player (src/radio-player.asm, which addresses a tune's tables
-// and variables absolutely), for src/bank1.asm in RAM bank 1; and the names and titles the panel shows, for
-// its dial. Bank1 and Dial are models of the two, which the tests hold them to.
-
-export const MINUTE = 3000; // frames: a tune plays a whole number of its rounds, and at least this long
-export const KEY = { R: 0x02, M: 0x10, N: 0x80 }; // the keys' bits as src/dial.asm reads them (port B)
-export const PAUSED = 1; // and src/bank1.asm's flags: the tune held, and a voice for each sound that has one
-export const BUSY = [2, 4, 8];
-const PANEL = 40; // the panel's row
+// and variables absolutely), for src/bank1.asm in RAM bank 1; and the names and titles the panel shows, for its dial.
 
 /** The stations of a list (text), each tune compiled from the file read(name) gives. */
 export function parseStations(text, read) {
@@ -325,15 +353,22 @@ export function parseStations(text, read) {
   for (const st of stations) if (!st.tunes.length) throw new Error(`station ${st.name}: no tunes`);
   const tunes = stations.flatMap((st) => st.tunes);
   if (tunes.length > 255) throw new Error('more than 255 tunes'); // ($ff: none, src/bank1.asm's current)
-  for (const st of stations)
-    for (const t of st.tunes) {
-      const shown = panelText(st, t);
-      if (shown.length > PANEL) throw new Error(`station ${st.name}: '${shown}' is longer than the panel's ${PANEL}`);
-      for (const ch of shown) if (ch !== ' ' && !(ch in FONT)) throw new Error(`station ${st.name}: '${shown}': the font has no '${ch}'`);
-    }
+  for (const st of stations) for (const t of st.tunes) checkShown(st.name, panelText(st, t));
   return stations;
 }
 
+/** Refuses a text the panel cannot show. */
+function checkShown(station, shown) {
+  if (shown.length > PANEL) throw new Error(`station ${station}: '${shown}' is longer than the panel's ${PANEL}`);
+  for (const ch of shown)
+    if (ch !== ' ' && !(ch in FONT)) throw new Error(`station ${station}: '${shown}': the font has no '${ch}'`);
+}
+
+const PANEL = 40; // the panel's row
+/** What the panel's row 3 says while a tune plays (src/bank1.asm's dial.row, which src/dial.asm's idle asks for). */
+const panelText = (station, tune) => `RADIO ${station.name}: ${tune.c.credit.title.toUpperCase()}`;
+
+export const MINUTE = 3000; // frames: a tune plays a whole number of its rounds, and at least this long
 /** In frames: the tune's rounds, before and after its '|', the fewest that are a minute or more. */
 export function tuneLength(c) {
   const { before, after } = c.steps;
@@ -343,12 +378,7 @@ export function tuneLength(c) {
   return steps * c.speed;
 }
 
-/** What the panel's row 3 says while a tune plays (src/bank1.asm's dial.row, which src/dial.asm's idle asks for). */
-const panelText = (station, tune) => `RADIO ${station.name}: ${tune.c.credit.title.toUpperCase()}`;
-
-// The text as the screen shows it: the font's characters where the C64's screen codes have them.
-const screenCode = (ch) => (ch >= 'A' && ch <= 'Z' ? ch.charCodeAt(0) - 64 : ch.charCodeAt(0));
-const hex = (b) => '$' + b.toString(16).padStart(2, '0');
+// ---------- Sleazeburg128's .incs ----------
 
 /** The .inc src/bank1.asm is assembled with: every tune with its own player, and tables of them all. */
 export function emitBank1(stations, source) {
@@ -358,11 +388,12 @@ export function emitBank1(stations, source) {
     return `.text "${s.replaceAll('"', '""')}"`;
   };
   const lines = [
-    `; Sleazeburg128's radio: its tunes, in RAM bank 1. Made by tools/radio.mjs from ${source}: change that, not this.`,
+    "; Sleazeburg128's radio: its tunes, in RAM bank 1. " +
+      `Made by tools/radio.mjs from ${source}: change that, not this.`,
     `${label('TUNES')}= ${tunes.length}`,
     `${label('VARS')}= ${VARS}                  ; the bytes of a tune's player's variables, from tick`,
     ...playerTables(),
-    ...noteTables(),
+    ...frequencyTables('n', NOTE_FREQS),
   ];
   tunes.forEach((t, i) => {
     const vars = variables(t.c);
@@ -387,12 +418,19 @@ export function emitBank1(stations, source) {
     table('plays_hi', (t, i) => `>tune${i}.play`),
     table('resets_lo', (t, i) => `<tune${i}.reset`),
     table('resets_hi', (t, i) => `>tune${i}.reset`),
-    table('lengths_lo', (t) => hex(t.length & 0xff)),
-    table('lengths_hi', (t) => hex(t.length >> 8)),
+    table('lengths_lo', (t) => hexByte(t.length & 0xff)),
+    table('lengths_hi', (t) => hexByte(t.length >> 8)),
     '',
   );
   return lines.join('\n');
 }
+
+/**
+ * Sleazeburg128's: the frequency of every note the player works out (seven bits: tools/tune.mjs's note and the 1
+ * radio.mjs adds), so that its player in bank 1 reads it in one go instead of halving the top octave's (#175: the
+ * time it takes at the start of a note).
+ */
+export const NOTE_FREQS = Array.from({ length: 128 }, (_, a) => frequency((a + 127) & 0x7f));
 
 /** The .inc src/bank1.asm's dial is assembled with: the stations, their tunes and what the panel says of them. */
 export function emitDial(stations, source) {
@@ -425,6 +463,29 @@ export function emitDial(stations, source) {
     bytes(texts),
     '',
   ].join('\n');
+}
+
+// The text as the screen shows it: the font's characters where the C64's screen codes have them.
+const screenCode = (ch) => (ch >= 'A' && ch <= 'Z' ? ch.charCodeAt(0) - 64 : ch.charCodeAt(0));
+
+// ---------- the models of Sleazeburg128's radio ----------
+
+export const KEY = { R: 0x02, M: 0x10, N: 0x80 }; // the keys' bits as src/dial.asm reads them (port B)
+export const PAUSED = 1; // and src/bank1.asm's flags: the tune held, and a voice for each sound that has one
+export const BUSY = [2, 4, 8];
+
+/** The whole radio, a bottom interrupt at a time: the keys pressed since the last, on foot, the sounds. */
+export class Radio128 {
+  constructor(stations, sid = newSid()) {
+    this.dial = new Dial(stations);
+    this.bank1 = new Bank1(stations.flatMap((st) => st.tunes), sid);
+    this.sid = sid;
+  }
+
+  frame({ keys = 0, foot = false, busy = [false, false, false] } = {}) {
+    this.dial.press(keys);
+    if (this.bank1.frame(this.dial.tune, this.dial.flags({ foot, busy }))) this.dial.next();
+  }
 }
 
 /**
@@ -515,34 +576,4 @@ export class Dial {
   }
 }
 
-/** The whole radio, a bottom interrupt at a time: the keys pressed since the last, on foot, the sounds. */
-export class Radio128 {
-  constructor(stations, sid = newSid()) {
-    this.dial = new Dial(stations);
-    this.bank1 = new Bank1(stations.flatMap((st) => st.tunes), sid);
-    this.sid = sid;
-  }
-
-  frame({ keys = 0, foot = false, busy = [false, false, false] } = {}) {
-    this.dial.press(keys);
-    if (this.bank1.frame(this.dial.tune, this.dial.flags({ foot, busy }))) this.dial.next();
-  }
-}
-
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/.*\//, ''))) {
-  const args = process.argv.slice(2);
-  if (args[0] === '--c128') {
-    const [, source, bank1, dial] = args;
-    const stations = parseStations(readFileSync(source, 'utf8'), (name) => readFileSync(join(dirname(source), name), 'utf8'));
-    writeFileSync(bank1, emitBank1(stations, source));
-    writeFileSync(dial, emitDial(stations, source));
-    for (const st of stations)
-      for (const t of st.tunes) console.log(`${st.name}: ${t.c.credit.title}, ${t.c.size} bytes, ${(t.length / 50).toFixed(1)} s`);
-    process.exit(0);
-  }
-  const [source, out] = args;
-  const compiled = compileRadio(parseTune(readFileSync(source, 'utf8')));
-  writeFileSync(out, emitRadio(compiled, source));
-  const seconds = ((compiled.steps.before + compiled.steps.after) * compiled.speed) / 50;
-  console.log(`${out}: ${compiled.size} of ${256 - VARS} bytes, ${seconds.toFixed(1)} s before it goes round (${compiled.steps.after * compiled.speed / 50} s of it again and again)`);
-}
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/.*\//, ''))) main(process.argv.slice(2));
