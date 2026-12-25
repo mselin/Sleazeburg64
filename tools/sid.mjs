@@ -14,7 +14,7 @@
 // The tests name a manifest of their own, describing made-up tunes that sit in the same directory as it: from there
 // nothing is fetched.
 //
-// main does this in that order. prepare is the checking, and stands apart from the files so that the tests can give
+// main does this, step by step. prepare is the checking, and stands apart from the files so that the tests can give
 // it a tune of their own; parseSid reads the file's header.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';

@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Runs the music test builds in VICE without a display. Needs `make music` to have been run.
+# Runs the music test builds, with tunes that are not ours (music/README.md), in VICE without a display.
 #
-# It checks what a machine can check: that the title screen comes up with its credits, that the game the
-# title screen starts is the same as the game started directly, and that the title tune makes sound. It
-# cannot tell whether it sounds right. That takes ears, and a real SID.
+#   tools/music-test.sh               after `make music`, which makes the builds
+#
+# It checks what a machine can check, in this order: that the title screen comes up, and looks the same loaded from a
+# disk; that the game the title screen starts is the same as the game started directly; and that the title tune
+# makes sound (tools/sound-check.mjs). It cannot tell whether it sounds right. That takes ears, and a real SID.
 #
 # The recordings in build/sound-*.wav contain the tunes: do not publish them (see music/README.md).
 set -euo pipefail

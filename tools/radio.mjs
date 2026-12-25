@@ -432,7 +432,6 @@ export function emitBank1(stations, source) {
  */
 export const NOTE_FREQS = Array.from({ length: 128 }, (_, a) => frequency((a + 127) & 0x7f));
 
-
 /** The .inc src/bank1.asm's dial is assembled with: the stations, their tunes and what the panel says of them. */
 export function emitDial(stations, source) {
   const tunes = stations.flatMap((st) => st.tunes);
