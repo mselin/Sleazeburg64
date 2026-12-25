@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // End-to-end tests of Sleazeburg128's car radio (src/dial.asm in RAM bank 0: its keys; src/bank1.asm in bank 1:
 // the dial and the tunes) in the game, in x128: the real program, frame by frame, as play.mjs's World holds the
-// rest of it. Each frame the dial, bank 1's variables and the player of the tune it plays must be
-// tools/radio.mjs's model's (Radio128), told the keys pressed in a car (R, N, M), the player on foot and the
-// game's sounds (the siren, the helicopter, Big Honk); the SID what the radio means for each voice no sound has,
-// the volume 15; and the panel's row 3, with no message on it, what the model says: RADIO, the station and the
-// tune, light blue, or the election fund, dark grey.
+// rest of it.
+//
+// Each frame the dial, bank 1's variables and the player of the tune it plays must be tools/radio.mjs's model's
+// (Radio128), told the keys pressed in a car (R, N, M), the player on foot and the game's sounds (the siren, the
+// helicopter, Big Honk); the SID what the radio means for each voice no sound has, the volume 15; and the panel's
+// row 3, with no message on it, what the model says: RADIO, the station and the tune, light blue, or the election
+// fund, dark grey. frame(), below, does all that, so the tests only say what is pressed and what comes of it.
 //
 // The keys: x128 has no joystick in port 1 here (vice.mjs start), so a key is held by making its line of the
 // keyboard's port B (CIA 1 $dc01) an output, low: the program reads it down whichever row it scans. M and Space
 // share a line (row 4 and row 7, bit 4), so Space, for the siren in a police car (police.asm own_switch, in the
 // body), is held only until the end of the main loop, where dial.asm's frame reads the keys.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -23,6 +26,7 @@ import { putHonk } from './honk-model.mjs';
 import { KEY, PW, Radio128, VAR_LIST, VARS, parseStations } from '../../tools/radio.mjs';
 import { readPng, title128 } from '../../tools/picture.mjs';
 
+// ---------- the builds ----------
 // The title picture as c128.test.mjs makes it (this file may run on its own), then two builds of the game: as
 // it is, and with no traffic or passers-by appearing by themselves, for the tests that place their own.
 writeFileSync(join(ROOT, 'build/title128.bin'),
@@ -36,6 +40,8 @@ function build(dir, defs, world) {
 }
 const BUSY = build('radio128', {}, {});
 const QUIET = build('radio128-quiet', { SPAWN: 0 }, { traffic: { spawn: false } });
+
+// ---------- what the radio should be ----------
 
 const stations = parseStations(readFileSync(join(ROOT, 'music/stations.txt'), 'utf8'),
   (name) => readFileSync(join(ROOT, 'music', name), 'utf8'));
@@ -52,6 +58,8 @@ const meant = (s, x) => [s.s_flo[x], s.s_fhi[x], PW & 255, PW >> 8, s.s_ctrl[x] 
 const gates = (sid) => [0, 1, 2].map((x) => sid[7 * x + 4] & 1);
 /** What the panel says for tune n of station s. */
 const says = (s, n) => `RADIO ${stations[s].name}: ${stations[s].tunes[n].c.credit.title.toUpperCase()}`;
+
+// ---------- the keys ----------
 
 /** The emulator, but Space (JOY.SPACE) only for the models: frame holds it on the keyboard. */
 const noSpace = (vice) => new Proxy(vice, {
@@ -72,6 +80,8 @@ async function hold(vice, keys) {
     await vice.write(CIA1_PORT_B, [0xff]);
   }
 }
+
+// ---------- what the radio is ----------
 
 /**
  * The dial in bank 1 (src/bank1.asm's dial: station, tune, off, now) and the keys in bank 0 (src/dial.asm: off as
@@ -110,6 +120,8 @@ async function heard(vice, L) {
   const [flap] = await vice.read(L['honk.flap'], 1);
   return { foot: foot !== 0, busy: [(wail | tone) !== 0, hook === 0x4c, flap !== 0] };
 }
+
+// ---------- a frame of the game and the radio ----------
 
 /**
  * A pass of the game (pass) and of the radio in it, with `keys` held through it (or Space, only until the keys
@@ -239,6 +251,8 @@ const run = (build, body) =>
     await body(vice, t);
     return late;
   }, { machine: 'c128' });
+
+// ---------- the tests ----------
 
 test('in a car the panel says RADIO, the station and its tune in light blue; R, N and M turn the dial as the browser game\'s; it plays at 2 MHz in the border, and no frame is late on a drive', () =>
   run(BUSY, async (vice, t) => {

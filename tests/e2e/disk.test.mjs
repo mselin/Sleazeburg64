@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end test of the disk (`make disk`: src/loader.asm, then the game): booted in VICE from the disk image,
-// the loader shows the sunset picture saying LOADING while the KERNAL loads the game from the drive, then the
-// game's title page shows it saying PRESS FIRE ..., and fire starts the game.
+// End-to-end test of the disk (`make disk`: src/loader.asm, then the game).
+//
+// Booted in VICE from the disk image, the loader shows the sunset picture saying LOADING while the KERNAL loads the
+// game from the drive; then the game's title page shows it saying PRESS FIRE ..., and fire starts the game. The
+// first test looks at the disk itself, the second plays it.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -10,6 +13,8 @@ import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
 import { assemble, readPanel, withProgram } from './game.mjs';
 import { HEIGHT, LOADING, WIDTH, bitmap, colours, credit, readPng, text } from '../../tools/picture.mjs';
+
+// ---------- the disk, and VICE's drive ----------
 
 execFileSync('make', ['--quiet', 'build/sleazeburg64.d64'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
 // The disk's two files, read back out of it; and a folder holding them, as VICE's drive 8. (VICE's own drive
@@ -22,20 +27,26 @@ for (const [as, name] of Object.entries(files)) {
   rmSync(join(ROOT, DIR, as), { force: true });
   execFileSync('c1541', ['-silent', '-attach', 'build/sleazeburg64.d64', '-read', name, `${DIR}/${as}`], { cwd: ROOT, stdio: 'ignore' });
 }
+
 const G = assemble('disk-game', { defs: { TITLE: 1, WAKE: 1 } }).labels; // the game on the disk (Makefile): its labels
 const loader = assemble('loader', { source: 'src/loader.asm' });
+
+// What the screen should show.
 const png = readPng(readFileSync(join(ROOT, 'assets/title-sunset.png')));
 const tune = readFileSync(join(ROOT, 'music/sunset.txt'), 'utf8');
 /** The picture saying those words; the title page's has its tune's credit too (the loader plays none). */
 const shown = (words, credited = true) => bitmap(credited ? credit(text(colours(png), words), tune) : text(colours(png), words)).shown;
 const FIRST = 51, LEFT = 24; // the screen's first line and pixel (vice.mjs's display)
 
+/** How many of the picture's pixels are not as wanted. */
 async function wrong(vice, want) {
   const d = await vice.display();
   let n = 0;
   for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) for (const half of [0, 1]) if (d.at(LEFT + 2 * x + half, FIRST + y) !== want[y * WIDTH + x]) n++;
   return n;
 }
+
+// ---------- the tests ----------
 
 test('the disk holds the loader first, then the game, as they were built', () => {
   assert.ok(readFileSync(join(ROOT, DIR, 'loader.prg')).equals(readFileSync(join(ROOT, 'build/loader.prg'))), 'the loader');

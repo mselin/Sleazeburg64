@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the city viewer: the real program, running in VICE, driven through the joystick port.
-// Most checks compare what VICE actually drew, pixel by pixel, with a model of what the city looks like at
-// the window's position. Each test starts its own emulator, so they do not depend on one another.
+// End-to-end tests of the city viewer: the program built with VIEWER=1, with no car and no traffic, where the stick
+// moves the view itself.
+//
+// It is the part everything else is drawn on, tested here by itself: the city's tiles and colours, two screens drawn
+// by turns, fine scrolling, and the panel under it. The real program runs in VICE, driven through the joystick port.
+// Most checks compare what VICE drew, pixel by pixel, with a model of what the city looks like at the window's
+// position (game.mjs). Each test starts its own emulator, so they do not depend on one another.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
@@ -40,6 +45,8 @@ async function teleport(vice, x, y) {
   await vice.write(L.busy, [0]);
   await vice.frames(L.ready, 2); // a pass to draw the other screen, then one to swap and colour it
 }
+
+// ---------- standing still: the picture, the video chip and memory ----------
 
 test('it starts with the city at the starting tile, and the panel under it', () =>
   run(async (vice) => {
@@ -93,6 +100,8 @@ test('the character set, tiles and map are in memory where the program expects t
     assert.ok((await vice.read(L.tile_tl, assets.tiles.length)).equals(assets.tiles), 'tile definitions, character colours, tile kinds and colours');
     assert.ok((await vice.read(L.city_map, assets.map.length)).equals(assets.map), 'map');
   }));
+
+// ---------- moving ----------
 
 for (const [name, bits] of [
   ['right', JOY.RIGHT], ['left', JOY.LEFT], ['down', JOY.DOWN], ['up', JOY.UP],
@@ -154,6 +163,10 @@ test('the starting tile can be chosen at build time', () => {
   }, elsewhere);
 });
 
+// ---------- in time ----------
+// Every frame has to be ready before the bottom interrupt that shows it, and the screen being drawn is never the one
+// shown.
+
 test('a long wander: the window follows the stick exactly, both screens stay right, and no frame is late', () =>
   run(async (vice) => {
     const model = new Camera(...START);
@@ -201,7 +214,6 @@ test('at full speed diagonally for ten seconds, every frame is ready in time', (
     assert.equal(missed, 0, `no late frames (${missed} of ${frames})`);
     assert.equal(frames, 300, 'one pass of the main loop per frame');
     assert.deepEqual(await camera(vice, L), [1200, 1200]);
-    // How much of the frame the busiest passes leave over: the raster line where the main loop is done.
     await assertFrame(vice, 1200, 1200);
   }));
 

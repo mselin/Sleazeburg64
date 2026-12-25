@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the riders (src/people.asm): skaters in a light grey hoodie at 46 pixels a second, who
-// stand on the board the way they go, lie beside it when knocked down, and drop nothing when killed. The real
-// program in VICE, the models held to it frame by frame (people-model.mjs).
+// End-to-end tests of the riders (src/people.asm), who are skaters on classic, and in every C64 build.
+//
+// They wear a light grey hoodie, go at 46 pixels a second, stand on the board the way they go, lie beside it when
+// knocked down, and drop nothing when killed. The real program runs in VICE, the models held to it frame by frame
+// (people-model.mjs). Modern's scooter riders are riders128.test.mjs's, and killing skaters for money is a job:
+// jobs.test.mjs.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
@@ -20,9 +24,12 @@ const run = (body) =>
     await pass(vice, L, w, 0, 'first');
     await body(vice, w);
   });
+
 async function hold(vice, w, bits, frames, what) {
   for (let i = 1; i <= frames; i++) await pass(vice, L, w, bits, `${what}, frame ${i}`);
 }
+
+/** A skater at their speed in place `i`, or as `fields` say. */
 const rider = (vice, w, i, fields) => putPerson(vice, L, w.people, i, { col: P.SKATER, spd: P.SKATE_SPEED, ...fields });
 
 test('the skaters\' frames, four ways on the board and lying beside it, in the program file', () =>

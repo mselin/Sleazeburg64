@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the water: the player's car wading, flooding and sinking, in the real program in VICE,
-// held frame by frame to the models (play.mjs steps them all together), with the picture pixel by pixel.
+// End-to-end tests of the water (src/water.asm): the player's car wading, flooding and sinking.
+//
+// The real program runs in VICE, held frame by frame to the models (play.mjs steps them all together), with the
+// picture pixel by pixel. The first test follows one car from the bank to the bottom of the canal; the others are
+// what a sunk car is afterwards, backing out in time, a fountain, and going in flat out. Swimming is
+// foot.test.mjs's.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';

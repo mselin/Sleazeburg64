@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the passers-by (src/people.asm): the real program in VICE, held frame by frame to the
-// models (people-model.mjs, stepped with everything else by play.mjs), and their pictures pixel by pixel.
+// End-to-end tests of the passers-by (src/people.asm), and of what the player does to them: running them over,
+// pushing them aside, punches and the knife.
+//
+// The real program runs in VICE, held frame by frame to the models (people-model.mjs, stepped with everything else by
+// play.mjs), and their pictures are compared pixel by pixel. The gun has its own tests (gun.test.mjs), as have the
+// skaters and scooters (riders.test.mjs, riders128.test.mjs); a car that stops for someone, or stands in their way,
+// is traffic.test.mjs's.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
@@ -9,7 +15,9 @@ import { Car } from './car-model.mjs';
 import { World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { P, PAVEMENT, People, WALL, putPerson } from './people-model.mjs';
 
-// Nobody arrives by themselves and no Big Honk: the tests put people where they want them.
+// ---------- the set-up ----------
+// Nobody arrives by themselves and no Big Honk: the tests put people where they want them. Only the tests of the
+// game as it is, with people who come and go, run the full build.
 const game = assemble('people', { defs: { SPAWN: 0, HONK: 0 } });
 const L = game.labels;
 const full = assemble('people-full');
@@ -27,6 +35,8 @@ const run = (body, prg = game, options = { honk: false, traffic: { spawn: false 
 async function hold(vice, w, bits, frames, what, labels = L) {
   for (let i = 1; i <= frames; i++) await pass(vice, labels, w, bits, `${what}, frame ${i}`);
 }
+
+// ---------- walking about ----------
 
 test('their twenty frames are copied into place at start: four ways, five poses, in the shirt\'s colour', () =>
   withProgram(game.prg, async (vice) => {
@@ -125,6 +135,9 @@ test('in the game, people arrive by themselves out of sight on pavements, walk, 
     assert.ok(most <= P.CROWD);
   }, full, {}));
 
+// ---------- the player's car ----------
+// Fast, it runs them over; slowly, it pushes them out of its way. A stopped car does neither.
+
 test('the player\'s car going fast runs someone over: they lie flat for 4 seconds, then are gone; slowly, it does not', () =>
   run(async (vice, w) => {
     // On the street at the top of the city, facing east, someone standing in the road ahead (they cannot
@@ -162,8 +175,8 @@ test('the whole car runs people over, to its back corners, at any turn; just bes
   run(async (vice, w) => {
     // Going at 300/256 of a pixel a frame, for one frame, the car turned k sixteenths of a turn; one passer-by
     // by each back corner of the body and one by a front corner (u along it, v across, in pixels from where its
-    // middle will be after the frame, as the model has it), and one just past its side. (Two points with a
-    // square round each, as the program had before, miss the back corners.)
+    // middle will be after the frame, as the model has it), and one just past its side. (Two points
+    // with a square round each would miss the back corners.)
     for (const k of [0, 2, 3, 5, 8, 11, 14]) {
       const angle = k * 16 * 256, a = (k * Math.PI) / 8, c = Math.cos(a), s = Math.sin(a);
       await putCar(vice, L, w, 216, 24, angle);
@@ -239,6 +252,8 @@ test('the car going slowly pushes someone in its way aside, nearer side first, e
       assert.ok(w.heat.points > heat, 'a crime');
     }
   }));
+
+// ---------- punches and the knife ----------
 
 test('fire on foot is a punch: it knocks down the passer-by in front, who gets up after 4 seconds and runs, as does anyone near', () =>
   run(async (vice, w) => {

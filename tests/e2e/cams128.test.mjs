@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the GAGGLE cameras in Sleazeburg128 (src/cams.asm, tools/cams.mjs): on modern, set on the
-// title page as a player sets it, each camera's character shows it black on a dark grey pole at its corner of the
-// crossing, its light red for 34 frames in each 100; the camera whose sight has the player sees them, holds their
-// heat while it does, and reports a car driven past it too fast: a crime, half again as it sees it, the next
-// police car at once, its kind flashing and a line. On classic the same characters are the pavement, no camera
-// sees, and the city looks as the C64's. The real program in x128, the models held to it frame by frame
-// (cams-model.mjs, and on modern the driver assistance's: assist-model.mjs).
+// End-to-end tests of the GAGGLE cameras in Sleazeburg128 (src/cams.asm, tools/cams.mjs).
+//
+// On modern, set on the title page as a player sets it, each camera's character shows it black on a dark grey pole
+// at its corner of the crossing, its light red for 34 frames in each 100. The camera whose sight has the player sees
+// them, holds their heat while it does, and reports a car driven past it too fast: a crime, half again as it sees
+// it, the next police car at once, its kind flashing and a line. It can be shot or driven into, which is a crime as
+// well: it beeps, goes down for 2 minutes, and comes back up once it is off screen. On classic the same characters
+// are the pavement, no camera sees, and the city looks as the C64's.
+//
+// The real program runs in x128, the models held to it frame by frame (cams-model.mjs, and on modern the driver
+// assistance's: assist-model.mjs). Nearly every test plays at one camera, SEER, at the crossing
+// of the first avenue and street.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -20,6 +26,8 @@ import { P, setRiders } from './people-model.mjs';
 import { PALETTE, readPng, title128, writePng } from '../../tools/picture.mjs';
 import { CAM_CHARS, CAM_TILES, RED_MULTI } from '../../tools/cams.mjs';
 
+// ---------- the set-up ----------
+
 // The title picture as the build makes it (Makefile), for the title page the game starts with.
 writeFileSync(join(ROOT, 'build/title128.bin'),
   title128(readPng(readFileSync(join(ROOT, 'assets/title-sunset.png'))), readFileSync(join(ROOT, 'music/sunset.txt'), 'utf8')).bin);
@@ -29,14 +37,17 @@ const file = assemble('cams128/sleazeburg128', {
   source: 'src/c128.asm', include: ['build/e2e/cams128'], defs: { GAME_FILE: '"game.prg"', GAME_LABELS: '"game.labels.txt"' },
 });
 const F = file.labels;
+
 const CIA1_PORT_B = 0xdc01, CIA1_DDR_B = 0xdc03, D_ROW = 0x04; // D: the keyboard's column 2 (port A), row 2 (port B)
 const RIDER_COL = 0xff; // people.RIDER_COL: the riders' colour, zero page (a constant: not in the labels)
+
 // The camera at the south-east corner of the crossing of the first avenue and street (tools/cams.mjs), kind A, in
 // its tile's top-left character; the player stands on the pavement south of it.
 const CAM = { x: 230, y: 230 }, STAND = { x: 230, y: 262 };
 // Which camera that is in the list, and so which sees STAND; further south, a place on the pavement none sees; and
 // the middle of the street west of the crossing, where a car driving east comes into its sight.
 const SEER = CAM_AT.findIndex((c) => c.x === CAM.x && c.y === CAM.y), AWAY = { x: 230, y: 340 }, ROAD = { x: 40, y: 208 };
+
 // The cameras' lines (src/assist.asm's SAID_CAM) by the driver assistance model's names for them (assist-model.mjs).
 const CAM_SAID = {
   'CAM 3,000': 'GAGGLE CAM: SHARED WITH 3,000 AGENCIES', 'CAM COPS': 'GAGGLE CAM SAW THAT. SO DID THE COPS.',
@@ -52,6 +63,7 @@ const DOWN_SAID = {
   'CAM PRIVACY': 'GAGGLE CAM OFFLINE. PRIVACY, BRIEFLY.', 'CAM PIGEON': 'GAGGLE CAM DOWN. A PIGEON APPLAUDS.',
   'CAM 404': 'GAGGLE CAM: 404 CRIME NOT FOUND', 'CAM GEESE': 'GAGGLE CAM DOWN. THE GEESE APPROVE.',
 };
+
 // The pavement south of the next street, where the window is far enough south for the camera to be over 40 pixels
 // off screen (a camera down comes back up there); and on the pavement south of the camera, a car's start to drive
 // north into it.
@@ -136,6 +148,8 @@ async function screenshot(vice, name) {
   writeFileSync(join(ROOT, 'build', name), writePng(wd, ht, rgb));
 }
 
+// ---------- how they look ----------
+
 test("the cameras' characters are the character set's 118 and 119, and a camera of kind A stands where the tests look", () => {
   assert.equal(L.CAMS_GLYPHS, L.charset + CAM_CHARS[0] * 8);
   assert.equal(L.CAM_CHAR, CAM_CHARS[0]);
@@ -195,6 +209,8 @@ test('classic: the cameras\' characters are the pavement, a camera left drawn is
     await assertPicture(vice, L, w, 'on classic');
     assert.deepEqual(await pictureMismatches(vice, w.cam.x, w.cam.y, w.sprites(), assets), [], "the picture: the C64's city");
   }));
+
+// ---------- what they see ----------
 
 test('modern: the camera at the crossing sees the player on its pavement, and while it does their heat does not cool', () =>
   run(true, async (vice, w) => {
@@ -265,6 +281,10 @@ test('modern: a car driven past the camera too fast is a crime it sees: half aga
     assert.ok(w.cams.sawWait[SEER] > 0, 'the camera waits');
   }, { drive: true }));
 
+// ---------- tampering, and back up ----------
+// A camera shot or driven into alarms, beeping and blind, and then is down, until its time is over and it is off
+// screen, or a new game starts.
+
 test('modern: a bullet in a camera tampers with it: a crime, the police hurried, a line, and it is blind while it beeps, high and low', () =>
   run(true, async (vice, w) => {
     await putOnFoot(vice, L, w, STAND.x, STAND.y, 6); // (facing north, at the camera)
@@ -321,6 +341,26 @@ test('modern: a bullet in a camera tampers with it: a crime, the police hurried,
     await screenshot(vice, 'screenshot-c128-cam-down.png');
     await pass(vice, L, w, 0, 'after the picture');
   }));
+
+test('modern: a car driven into a camera fast enough tampers with it, once', () =>
+  run(true, async (vice, w) => {
+    // On the pavement south of it, driving north into it: fast enough, the camera's foot in the car's body.
+    await putCar(vice, L, w, RUN_UP.x, RUN_UP.y, NORTH);
+    await vice.write(L['police.chase_wait'], [200]);
+    w.traffic.chaseWait = 200;
+    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `in the car, ${i} frames`);
+    let frame = 0;
+    while (!w.cams.alarm[SEER] && frame++ < 150) await pass(vice, L, w, JOY.UP, `driving north, ${frame} frames`);
+    assert.ok(w.cams.alarm[SEER] > 0, `the camera tampered with, ${frame} frames in`);
+    const y = w.car.y >> 8;
+    assert.ok(Math.abs(y - CAM.y) <= CAMS.NEAR, `at the camera (${y})`);
+    for (let i = 1; i <= 2 && w.heat.points < CAMS.TAMPERING; i++) await pass(vice, L, w, JOY.UP, `on, ${i} frames`);
+    assert.ok(w.heat.points >= CAMS.TAMPERING, `the crime added (${w.heat.points})`);
+    assert.equal(w.traffic.chaseWait, 0, 'the police hurried');
+    // On through it: alarmed already, so no more.
+    for (let i = 1; i <= 10; i++) await pass(vice, L, w, JOY.UP, `through it, ${i} frames`);
+    assert.equal(w.cams.pending, 0, 'tampered with once');
+  }, { drive: true }));
 
 test('modern: a camera down comes back up once its time is over and it is off screen', () =>
   run(true, async (vice, w) => {
@@ -398,23 +438,3 @@ test('modern: a new game after jail puts every camera back up, as the browser pl
     assert.equal(w.cams.sees, SEER, 'it sees again');
     await drawn(vice, w, 'drawn up');
   }));
-
-test('modern: a car driven into a camera fast enough tampers with it, once', () =>
-  run(true, async (vice, w) => {
-    // On the pavement south of it, driving north into it: fast enough, the camera's foot in the car's body.
-    await putCar(vice, L, w, RUN_UP.x, RUN_UP.y, NORTH);
-    await vice.write(L['police.chase_wait'], [200]);
-    w.traffic.chaseWait = 200;
-    for (let i = 1; i <= 3; i++) await pass(vice, L, w, 0, `in the car, ${i} frames`);
-    let frame = 0;
-    while (!w.cams.alarm[SEER] && frame++ < 150) await pass(vice, L, w, JOY.UP, `driving north, ${frame} frames`);
-    assert.ok(w.cams.alarm[SEER] > 0, `the camera tampered with, ${frame} frames in`);
-    const y = w.car.y >> 8;
-    assert.ok(Math.abs(y - CAM.y) <= CAMS.NEAR, `at the camera (${y})`);
-    for (let i = 1; i <= 2 && w.heat.points < CAMS.TAMPERING; i++) await pass(vice, L, w, JOY.UP, `on, ${i} frames`);
-    assert.ok(w.heat.points >= CAMS.TAMPERING, `the crime added (${w.heat.points})`);
-    assert.equal(w.traffic.chaseWait, 0, 'the police hurried');
-    // On through it: alarmed already, so no more.
-    for (let i = 1; i <= 10; i++) await pass(vice, L, w, JOY.UP, `through it, ${i} frames`);
-    assert.equal(w.cams.pending, 0, 'tampered with once');
-  }, { drive: true }));

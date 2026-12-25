@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // End-to-end tests of Sleazeburg128 (src/c128.asm, the game built with C128=1 behind it), in x128, VICE's
-// Commodore 128 in C128 mode: the title picture pixel by pixel, the machine left in C128 mode, and fire starting
-// the game in RAM bank 0 with the I/O area in. The rest of the game is the C64's, held to its models by the other
-// tests; what differs is where things sit in memory (docs/NOTES.md, "Sleazeburg128").
+// Commodore 128 in C128 mode.
+//
+// The program file and the disk it is published on, the title picture pixel by pixel, the machine left in C128 mode,
+// and fire starting the game in RAM bank 0 with the I/O area in; then the title page's difficulty, and the two speeds
+// the game runs at. The rest of the game is the C64's, held to its models by the other tests; what differs is where
+// things sit in memory (docs/NOTES.md, "Sleazeburg128"). What only the C128 has is tested in files of its own:
+// radio128, riders128, assist128 and cams128.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -16,16 +21,19 @@ import { HEIGHT, LINE_ROW, PALETTE, WIDTH, readPng, title128, writePng } from '.
 import { region } from '../../tools/pack.mjs';
 import { bitunpack } from '../../tools/bitpack.mjs';
 
+// ---------- the set-up ----------
 // The picture as the build makes it (Makefile): 128 on the plaque, classic's line on top, laid out for
 // Sleazeburg128 with the top row's other two after it, made afresh here.
 const made = title128(readPng(readFileSync(join(ROOT, 'assets/title-sunset.png'))), readFileSync(join(ROOT, 'music/sunset.txt'), 'utf8'));
 const { picture } = made;
 writeFileSync(join(ROOT, 'build/title128.bin'), made.bin);
+
 const game = assemble('c128/game', { defs: { TITLE: 1, C128: 1, WAKE: 1 } }); // (as the Makefile builds it)
 const L = game.labels;
 const file = assemble('c128/sleazeburg128', {
   source: 'src/c128.asm', include: ['build/e2e/c128'], defs: { GAME_FILE: '"game.prg"', GAME_LABELS: '"game.labels.txt"' },
 });
+
 const FIRST = 51, LEFT = 24; // the screen's first line and pixel (vice.mjs's display)
 const MMU_CR = 0xff00, MMU_MCR = 0xd505, MMU_RCR = 0xd506;
 const BITMAP = 0xc000, PIC_SCREEN = 0xe000; // the title picture's (src/title-page.asm)
@@ -115,6 +123,8 @@ function expected(d, shown) {
   };
 }
 
+// ---------- the files ----------
+
 test('the program file: a BASIC 7 line at $1c01, ending before the MMU at $ff00', () => {
   const at = file.bytes.readUInt16LE(0);
   assert.equal(at, 0x1c01, 'loads where BASIC 7 programs go');
@@ -122,8 +132,9 @@ test('the program file: a BASIC 7 line at $1c01, ending before the MMU at $ff00'
   assert.equal(file.bytes[2 + 4], 0x9e, 'SYS');
 });
 
-// RAM bank 1's part is carried packed (tools/build-c128.sh, tools/bitpack.mjs) and unpacked in RAM bank 1 by to_bank1: the packed
-// stream is what the program file has from bank1_image, and unpacks to the build that was packed.
+// RAM bank 1's part is carried packed (tools/build-c128.sh, tools/bitpack.mjs) and unpacked in RAM bank 1 by
+// to_bank1: the packed stream is what the program file has from bank1_image, and unpacks to the build that was
+// packed.
 test('RAM bank 1\'s part: carried packed, it unpacks to what runs there', () => {
   const F = file.labels, size = F.bank1_top - F.BANK1_AT;
   const packed = region(file.bytes, F.bank1_image, F.bank1_end);
@@ -150,6 +161,8 @@ test('the disk, autostarted: its one file is the program, and it starts the titl
     assert.equal((await vice.read(MMU_MCR))[0] & 0x40, 0, 'in C128 mode');
   }, { machine: 'c128', extra: ['+drive8truedrive', '-virtualdev8'] });
 });
+
+// ---------- from the title picture into the game ----------
 
 test('Sleazeburg128 in C128 mode: the title picture, then fire starts the game in RAM bank 0 with I/O in', () =>
   withProgram(file.prg, async (vice) => {
@@ -202,7 +215,7 @@ test('Sleazeburg128 in C128 mode: the title picture, then fire starts the game i
     await screenshot(vice, 'screenshot-c128.png');
   }, { machine: 'c128' }));
 
-
+// ---------- the difficulty ----------
 // The difficulty (specs/design.md in mselin/gta-c64, "Difficulty"): CLASSIC where a visit starts, D on the title
 // page turns it, and the top row takes turns, its line for 10 seconds and the tune's credit for 8.
 test('Sleazeburg128\'s title page: D turns CLASSIC and MODERN, its line on the top row, modern\'s riders on scooters', () =>
@@ -244,7 +257,7 @@ test('Sleazeburg128\'s title page: D turns CLASSIC and MODERN, its line on the t
     assert.deepEqual(await vice.read(L.RIDER_FRAMES, 5 * 64), scooters(), 'and frames');
   }, { machine: 'c128' }));
 
-
+// ---------- the two speeds ----------
 // Sleazeburg128's two speeds (#207): 2 MHz in the border, for the main loop as well as the bottom interrupt, and
 // 1 MHz while the video chip draws the city and the panel, from radio.top on line 40, before the city's first bad
 // line can come, to the bottom interrupt on line 250. Driving, then standing among parked cars and people put one

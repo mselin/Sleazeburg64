@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the music builds, in VICE, with made-up tunes in place of the real ones (see
-// test-tunes.mjs). They cover the code this project wrote around a tune: putting it where it plays from,
-// calling it, crediting it on screen, and handing over from the title screen to the game. Whether a real
-// tune sounds right is not something a test can tell.
+// End-to-end tests of the music builds (`make music`), in VICE, with made-up tunes in place of the real ones (see
+// test-tunes.mjs).
+//
+// They cover the code this project wrote around a tune: putting it where it plays from, calling it, crediting it on
+// screen, and handing over from the title screen to the game. Whether a real tune sounds right is not something a
+// test can tell.
+//
+// The game with a tune comes first, by itself, and then the title screen that starts it. (The game itself has no
+// room for a tune: one test starts that from the title screen too.)
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -12,6 +18,8 @@ import { INGAME, TITLE, writeTestTunes } from './test-tunes.mjs';
 import {
   OUT, assemble, assets, camera, expectedReadout, pictureMismatches, readPanel, screenMismatches, screenText, withProgram,
 } from './game.mjs';
+
+// ---------- the builds, with made-up tunes ----------
 
 const TUNES = `${OUT}/tunes`;
 const manifest = writeTestTunes(join(ROOT, TUNES));
@@ -31,6 +39,8 @@ const CREDIT_FRAMES = 200;
 const TITLE_SCREEN = 0x0400;
 const HINT = 'JOYSTICK IN PORT 2. FIRE GOES FASTER';
 const counter = async (vice) => (await vice.read(INGAME.counter, 2)).readUInt16LE(0);
+
+// ---------- a tune in the game ----------
 
 test('the tune is copied to its own address and started with the subtune the manifest names', () =>
   withProgram(game.prg, async (vice) => {
@@ -95,6 +105,8 @@ test('the panel credits the tune: title, then author and copyright, then the hin
     }
     assert.deepEqual((await readPanel(vice)).slice(0, 2), ['SLEAZEBURG 64 - THE CITY VIEWER', expectedReadout(144, 128)], 'the other rows are left alone');
   }));
+
+// ---------- the title screen, and the game it starts ----------
 
 test('the title screen credits both tunes, says the build is not for distribution, and starts its tune', () =>
   withProgram(title.prg, async (vice) => {
