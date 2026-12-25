@@ -2,6 +2,7 @@
 // A model of the pickups (src/pickups.asm), worked out again here so the tests can hold the program to it frame
 // by frame: where they are, which kind, which are away and for how long, and what is shown. The rules are the
 // program's: see the comments there for why they are what they are.
+import { TrafficCar } from './traffic-model.mjs';
 import { assets, CENTRE_X, CENTRE_Y, MAP_SIZE, arrowFrame, spriteData, ARROW_SPRITE, SIGN_SPRITE } from './game.mjs';
 
 export const K = {
@@ -23,17 +24,20 @@ export const K = {
   // the J's are; the jobs' times (minutes, seconds in BCD), pay and half of it (BCD), titles, and the odds of a
   // skater among the passers-by who come while each runs (a kill job's half, people.odds); the X's distance in
   // tiles (big + small / 2) and city hall, where it goes if none is found; the marker's colours; where row 2
-  // counts a kill job's skaters.
-  ALL: 18, J_FIRST: 12, DROP: 17, KIND_J: 5, KIND_X: 6,
+  // counts a kill job's skaters. EXECUTIVE TRANSPORT (steal): the limo parked NEAR to FAR tiles away, its ! a
+  // tile north of it (KIND_LIMO), then the X at the chop shop (CHOP), and getting in a crime of 10 (heat_a's halves).
+  ALL: 18, J_FIRST: 12, DROP: 17, KIND_J: 5, KIND_X: 6, KIND_LIMO: 7,
   J_COL: [31, 67, 43, 91, 7], J_ROW: [26, 50, 86, 2, 50],
   JOBS: [
-    { mins: 1, secs: 0x10, pay: 0x1500, half: 0x750, title: 'PIZZA? SURE.', odds: 36 },
+    { mins: 1, secs: 0x10, pay: 0x1500, half: 0x750, title: 'PIZZA? SURE.', odds: 36, near: 41, far: 81 },
     { mins: 1, secs: 0x50, pay: 0x2000, half: 0x1000, title: 'SKATE OR DIE   0/3', odds: 128 },
-    { mins: 1, secs: 0x00, pay: 0x2500, half: 0x1250, title: 'CONSULTING FEE', odds: 36 },
+    { mins: 2, secs: 0x40, pay: 0x4000, half: 0x2000, title: 'EXECUTIVE TRANSPORT', odds: 36, near: 31, far: 69, steal: 1 },
+    { mins: 1, secs: 0x00, pay: 0x2500, half: 0x1250, title: 'CONSULTING FEE', odds: 36, near: 41, far: 81 },
   ],
   RIDER_ODDS: 36, KILL_ODDS: 128, COUNT_AT: 15,
-  NEAR: 41, FAR: 81, HALL: [31, 62], FLASH_J: [4 | 0x80, 2 | 0x80], YELLOW: 7, WHITE: 1, HALF: 25,
+  NEAR: 41, FAR: 81, HALL: [31, 62], FLASH_J: [4 | 0x80, 2 | 0x80, 0 | 0x80], CHOP: [79, 74], LIMO_HEAT: 20, YELLOW: 7, WHITE: 1, HALF: 25,
   JOB_VARS: 0x0840 + 63, // (jobs.on and the rest: the car's sprite frames' last bytes, 64 apart)
+  LIMO_VARS: 0x0c40 + 63, // (jobs.limo, steal, in_limo, end_as, got: the pickups' frames')
 };
 // 400 r / sqrt(1 + r * r), r = i / 64; and the S's offsets, 12 / sqrt(1 + r * r) by 16 and 12 r / sqrt(1 + r * r), r = i / 32.
 const A_OFF = Array.from({ length: K.A_CAP }, (_, i) => Math.round((400 * i) / 64 / Math.sqrt(1 + (i / 64) ** 2)));
@@ -43,7 +47,7 @@ const PAVEMENT = 4, GRASS = 2;
 const kindOfTile = (col, row) => assets.tiles[1280 + assets.map[row * MAP_SIZE + col]];
 const w16 = (v) => v & 0xffff;
 /** The marker's frame with letter n (0 P, 1 J, 2 X), as jobs.letter writes it in: 8 lines of a byte each. */
-const GLYPHS = [[0xa9, 0x96, 0x96, 0xa9, 0x95, 0x95, 0x95, 0x55], [0x6a, 0x56, 0x56, 0x56, 0x56, 0x96, 0x69, 0x55], [0x96, 0x96, 0x69, 0x69, 0x69, 0x96, 0x96, 0x55]];
+const GLYPHS = [[0xa9, 0x96, 0x96, 0xa9, 0x95, 0x95, 0x95, 0x55], [0x6a, 0x56, 0x56, 0x56, 0x56, 0x96, 0x69, 0x55], [0x96, 0x96, 0x69, 0x69, 0x69, 0x96, 0x96, 0x55], [0x69, 0x69, 0x69, 0x69, 0x69, 0x55, 0x69, 0x55]];
 function markerFrame(n) {
   const frame = Uint8Array.from(spriteData(K.MARKER));
   GLYPHS[n].forEach((b, j) => (frame[6 * 3 + 1 + 3 * j] = b));
@@ -61,10 +65,14 @@ export class Pickups {
     for (let i = K.COUNT - 1; i >= 0; i--) this.place(i);
     for (let j = 0; j < 5; j++) Object.assign(this.items[K.J_FIRST + j], { col: K.J_COL[j], row: K.J_ROW[j] });
     /** jobs.asm's: on, the job a J starts (next), laps; the time left, frames to the next half second, the half. */
-    this.job = { on: 0, next: 0, lap: 0, mins: 0, secs: 0, ticks: 0, half: 0, flip: 0, odds: K.RIDER_ODDS };
+    // The limo job's (limo: its place in the traffic's tables, or 0xff; steal: a limo job runs; inLimo: the player
+    // drives it; endAs: the job's end in the next tick, 0xff at the chop shop, else a message; got: NICE LIMO to say).
+    this.job = { on: 0, next: 0, lap: 0, mins: 0, secs: 0, ticks: 0, half: 0, flip: 0, odds: K.RIDER_ODDS, limo: 0xff, steal: 0, inLimo: 0, endAs: 0, got: 0 };
+    this.traffic = null; // (the world's, for the limo: traffic-model.mjs; and the player, to step out at the chop shop)
+    this.player = null;
     this.pCol = 0; // (pickups.p_col, p_row: the player's tile, as show last had it)
     this.pRow = 0;
-    this.said = []; // the jobs' messages, in order: 'job', 'done', 'botched'
+    this.said = []; // the jobs' messages, in order: 'job', 'done', 'botched', 'limo' (NICE LIMO), 'submarine'
     this.paid = []; // what the X's paid, in BCD
     this.resetJobs();
     [this.lastCol, this.lastRow] = Pickups.tileOf(cam);
@@ -299,7 +307,8 @@ export class Pickups {
     this.ended();
   }
   ended() {
-    Object.assign(this.job, { on: 0, odds: K.RIDER_ODDS });
+    Object.assign(this.job, { on: 0, odds: K.RIDER_ODDS, limo: 0xff, steal: 0, inLimo: 0, endAs: 0, got: 0 });
+    if (this.traffic) this.traffic.limo = 0xff;
     this.items[K.DROP].kind = K.AWAY;
     for (let j = 0; j < 5; j++) this.items[K.J_FIRST + j].kind = K.KIND_J;
     this.row2 = { text: 'NO JOB. FOLLOW THE ARROW TO A "J".', ink: 'grey' };
@@ -308,17 +317,22 @@ export class Pickups {
   lost() {
     this.ended();
   }
-  /** jobs.taken: a J (the job starts: the J's go, and a delivery's X is put down) or the X (done). */
+  /**
+   * jobs.taken: a J (the job starts: the J's go, and a delivery's X is put down, or the limo and its !) or the X
+   * (at_x: done; the chop shop's only at the wheel of the limo, and then in the next tick); the ! is nothing.
+   */
   taken_(kind) {
     const job = this.job;
-    if (kind === K.KIND_X) return this.done();
+    if (kind >= K.KIND_X) {
+      if (kind !== K.KIND_X) return;
+      if (!job.steal) return this.done();
+      if (job.inLimo) this.soon(0xff);
+      return;
+    }
     for (let j = 0; j < 5; j++) this.items[K.J_FIRST + j].kind = K.AWAY;
     const j = K.JOBS[job.next];
     job.odds = j.odds;
-    if (j.odds < 0x80) {
-      this.pick();
-      this.items[K.DROP].kind = K.KIND_X;
-    }
+    if (j.odds < 0x80) this.pick();
     Object.assign(job, { mins: j.mins, secs: j.secs, on: 1, ticks: 1, half: 0 });
     this.row2 = { text: j.title, ink: 'yellow' };
     this.said.push('job');
@@ -344,7 +358,14 @@ export class Pickups {
 
   /** jobs.pick: the X on a pavement or plaza tile NEAR to FAR tiles (big + small / 2) away, out of sight of the paint shop; city hall if none in 255 tries. */
   pick() {
-    const x = this.items[K.DROP];
+    const x = this.items[K.DROP], j = K.JOBS[this.job.next];
+    this.job.steal = j.steal ?? 0;
+    const placed = () => {
+      if (!this.job.steal) return void (x.kind = K.KIND_X);
+      this.limoPut();
+      x.row = (x.row - 1) & 255;
+      x.kind = K.KIND_LIMO;
+    };
     for (let tries = 255; tries > 0; tries--) {
       let r = this.rnd();
       if (r >= MAP_SIZE) continue;
@@ -355,9 +376,71 @@ export class Pickups {
       if (kindOfTile(x.col, x.row) !== PAVEMENT) continue;
       if (x.col < (K.PAINT_X >> 4) + 20 && ((x.row - ((K.PAINT_Y >> 4) - 10)) & 255) < 21) continue; // (in sight with the P: they share a frame)
       const a = this.apart(x.col, 0), b = this.apart(x.row, 1), d = Math.max(a, b) + (Math.min(a, b) >> 1);
-      if (d >= K.NEAR && d <= K.FAR) return;
+      if (d >= j.near && d <= j.far) return placed();
     }
     [x.col, x.row] = K.HALL;
+    placed();
+  }
+  /**
+   * jobs.limo_put and park_it: the limo in the middle of the drop's tile, facing east, white, standing, with no
+   * driver: in the lowest free place if two are free; else in place of the highest car that is not the player's
+   * (traffic.mine) nor a police car; else in the free one, or with none, the player's car left.
+   */
+  limoPut() {
+    const t = this.traffic;
+    let best = t.mine, free = 0, slot = -1;
+    for (let i = t.n - 1; i >= 0; i--) if (!t.cars[i].on) [free, best] = [free + 1, i];
+    if (free < 2) for (let i = t.n - 1; i >= 0 && slot < 0; i--) if (i !== t.mine && t.cars[i].on && !t.cars[i].cop) slot = i;
+    if (slot < 0) slot = best;
+    const [x, y] = Pickups.middle(this.items[K.DROP]);
+    t.cars[slot] = new TrafficCar({ x: x << 8, y: y << 8, col: K.WHITE, wreck: 1 });
+    t.assist[slot] = 0;
+    this.job.limo = t.limo = slot;
+  }
+  /** jobs.taking: car `i` got into (foot.take_io); the limo the first time, a crime of 10 and the X at the chop shop. */
+  taking(i) {
+    const job = this.job, x = this.items[K.DROP];
+    job.inLimo = 0;
+    if (i !== job.limo) return;
+    job.limo = this.traffic.limo = 0xff;
+    if (x.kind === K.KIND_LIMO) {
+      this.heat?.add(K.LIMO_HEAT);
+      [x.col, x.row, x.kind, job.got] = [...K.CHOP, K.KIND_X, 1];
+    }
+    job.inLimo = 1;
+  }
+  /** jobs.said_got, after the car's hint. */
+  saidGot() {
+    if (!this.job.got) return;
+    this.job.got = 0;
+    this.said.push('limo');
+  }
+  /** jobs.left: the car the player left is in place `slot`; the limo kept, and botched in the next tick if it flooded. */
+  left(slot, sink) {
+    const job = this.job;
+    if (!job.inLimo) return;
+    job.limo = this.traffic.limo = slot;
+    job.inLimo = 0;
+    if (sink) this.soon(0x1f); // (status.MSG_SUBMARINE)
+  }
+  /** jobs.soon: the job ends in the next tick, as `a` says (tick). */
+  soon(a) {
+    Object.assign(this.job, { endAs: a, ticks: 1, half: 1 });
+  }
+  /** jobs.chop: the limo sunk, botched; or at the chop shop, the player steps out, if there is room, and it is gone; done. */
+  chop(a) {
+    if (a < 0x80) {
+      this.said.push('submarine');
+      return this.ended();
+    }
+    const car = this.player.car, t = this.traffic;
+    car.vx = car.vy = 0;
+    this.player.leave(t);
+    if (this.player.on) {
+      t.cars[this.job.limo].on = 0;
+      t.mine = 0xff;
+    }
+    this.done();
   }
   /** jobs.tick, once a pass after the status panel: with a job, its time, half a second at a time; none left, botched. */
   tick() {
@@ -365,6 +448,7 @@ export class Pickups {
     if (!job.on || (job.ticks = (job.ticks - 1) & 255)) return;
     job.ticks = K.HALF;
     if ((job.half ^= 1)) return;
+    if (job.endAs) return this.chop(job.endAs);
     if (!job.secs && !job.mins) {
       this.said.push('botched');
       return this.ended();
@@ -390,7 +474,7 @@ export class Pickups {
     return {
       seed: this.seed, clock: this.clock, turn: this.turn, rounds: this.rounds, lastCol: this.lastCol, lastRow: this.lastRow, list: [...this.list],
       paint: this.paint, arrow: this.arrow ? { way: this.arrow.way, at: [...this.arrow.at], colour: this.arrow.colour, sign: this.arrow.sign } : null,
-      job: this.job.on ? { ...this.job } : { on: 0, next: this.job.next, lap: this.job.lap, flip: this.job.flip },
+      job: this.job.on ? { ...this.job } : { on: 0, next: this.job.next, lap: this.job.lap, flip: this.job.flip, limo: this.job.limo },
       items: this.items.map((p, i) => ({ ...p, back: p.kind === K.AWAY && i < K.COUNT ? p.back : 0 })),
       drops: this.drops.map((d) => (d.kind === K.AWAY ? { kind: K.AWAY } : { ...d })),
     };
@@ -412,7 +496,8 @@ export async function readPickups(vice, L) {
   const arrow = tail === 0x4c ? { way, at: lo4.map((v, i) => v | (hi4[i] << 8)), colour, sign: from[1] === 1 } : null; // (jmp: shown)
   const v = [...(await vice.read(K.JOB_VARS, 15 * 64 + 1))].filter((_, i) => i % 64 === 0);
   const [on, next, lap, mins, secs, ticks, half] = v, flip = v[12], [odds] = await vice.read(L['people.odds'] + 1, 1);
-  const job = on ? { on, next, lap, mins, secs, ticks, half, flip, odds } : { on, next, lap, flip };
+  const [limo, steal, inLimo, endAs, got] = [...(await vice.read(K.LIMO_VARS, 4 * 64 + 1))].filter((_, i) => i % 64 === 0);
+  const job = on ? { on, next, lap, mins, secs, ticks, half, flip, odds, limo, steal, inLimo, endAs, got } : { on, next, lap, flip, limo };
   const [dk, dxl, dxh, dyl, dyh, dll, dlh] = await Promise.all(['dkind', 'dx_lo', 'dx_hi', 'dy_lo', 'dy_hi', 'dlife_lo', 'dlife_hi'].map((n) => get(n, K.DROPS)));
   const drops = dk.map((kind, i) => (kind === K.AWAY ? { kind } : { kind, x: dxl[i] | (dxh[i] << 8), y: dyl[i] | (dyh[i] << 8), life: dll[i] | (dlh[i] << 8) }));
   return {

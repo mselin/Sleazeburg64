@@ -56,7 +56,8 @@ async function walkOnto(vice, w, kind, what) {
 
 test('at the start: twelve on pavements, plazas and grass, none by the start, in their five frames', () =>
   run(async (vice, w) => {
-    assert.ok((await vice.read(L.PICKUP_FRAMES, 5 * 64)).equals(assets.pickups), 'their frames, as tools/assets.mjs draws them');
+    const frames = await vice.read(L.PICKUP_FRAMES, 5 * 64), shown = (b) => b.filter((_, i) => i % 64 !== 63); // (the 64th bytes: the limo job's)
+    assert.deepEqual(shown(frames), shown(assets.pickups), 'their frames, as tools/assets.mjs draws them');
     assert.equal(L.PICKUP_FRAMES / 64, PICKUP_SPRITE);
     assert.equal(w.pickups.items.length, K.ALL); // (with the jobs' J's and X: jobs.test.mjs)
     for (const p of w.pickups.items.slice(0, K.COUNT)) {

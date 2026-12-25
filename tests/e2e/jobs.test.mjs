@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the jobs (src/jobs.asm), so far the deliveries and SKATE OR DIE: the real program in VICE, held frame by
+// End-to-end tests of the jobs (src/jobs.asm), so far the deliveries, SKATE OR DIE and EXECUTIVE TRANSPORT: the real program in VICE, held frame by
 // frame to the model (pickups-model.mjs, whose slots after the pickups are the J's and the X), with what the
 // panel's second row says, what the message says, and the money.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
 import { ARROW_SPRITE, SIGN_SPRITE, assemble, readPanel, screenText, withProgram } from './game.mjs';
-import { World, assertPicture, pass, putOnFoot } from './play.mjs';
+import { World, assertPicture, pass, putCar, putOnFoot } from './play.mjs';
 import { K } from './pickups-model.mjs';
 import { P, putPerson } from './people-model.mjs';
 import { putHeat } from './heat-model.mjs';
@@ -115,8 +115,8 @@ test('the X reached in time pays the job, says so, and the J\'s come back with t
     assert.equal(await row2(vice), 'NO JOB. FOLLOW THE ARROW TO A "J".');
     assert.equal(w.pickups.job.next, 1, 'SKATE OR DIE next (its own test, below)');
     // Past it, consulting, $2500; then pizza again, a lap on: $1500 + $750.
-    await putNext(vice, w, 2);
-    await startJob(vice, w, 'the third');
+    await putNext(vice, w, 3);
+    await startJob(vice, w, 'the fourth');
     assert.match(await message(vice), /^BRING THE ENVELOPE TO THE DROP\./);
     await hold(vice, w, 0, 2, 'started');
     assert.equal(await row2(vice), 'CONSULTING FEE                     1:00');
@@ -197,8 +197,99 @@ test('SKATE OR DIE: no X and no arrow, half the passers-by who come are skaters,
     assert.equal(w.pickups.said.at(-1), 'done');
     assert.equal(await money(vice), before + 2000, 'paid $2000');
     assert.match(await message(vice), /^JOB DONE\. \+\$2000 \(UNDECLARED\)/);
-    assert.equal(w.pickups.job.next, 2, 'CONSULTING FEE next');
+    assert.equal(w.pickups.job.next, 2, 'EXECUTIVE TRANSPORT next');
     assert.equal(w.pickups.job.odds, K.RIDER_ODDS, 'the skaters as few as ever');
     for (let j = 0; j < 5; j++) assert.equal(w.pickups.items[K.J_FIRST + j].kind, K.KIND_J, `J ${j} back`);
     assert.equal(await row2(vice), 'NO JOB. FOLLOW THE ARROW TO A "J".');
+  }));
+
+/** EXECUTIVE TRANSPORT started at the first J: the limo, where it is in the traffic's tables. */
+async function startLimo(vice, w) {
+  await putNext(vice, w, 2);
+  await startJob(vice, w);
+  return w.pickups.job.limo;
+}
+/** Into car `slot`: on foot beside it, then fire with the stick centred. */
+async function getIn(vice, w, slot) {
+  const c = w.traffic.cars[slot];
+  await putOnFoot(vice, L, w, c.px, c.py + 12, 6);
+  await hold(vice, w, 0, 2, 'beside it');
+  await pass(vice, L, w, JOY.FIRE, 'fire: in');
+  assert.equal(w.player.on, 0, 'in the car');
+  await pass(vice, L, w, 0, 'let go');
+}
+
+test('EXECUTIVE TRANSPORT: the limo parked 500-1100 pixels away, white, with no driver, its ! a tile north; getting in is 10 heat and NICE LIMO, and the X goes to the chop shop', () =>
+  run(async (vice, w) => {
+    const slot = await startLimo(vice, w), p = w.pickups, mark = p.items[K.DROP];
+    assert.match(await message(vice), /^BORROW THE MAYOR'S LIMO\. BRING IT TO THE CHOP SHOP\./);
+    await hold(vice, w, 0, 2, 'started');
+    assert.match(await row2(vice), /^EXECUTIVE TRANSPORT +2:40$/);
+    assert.equal(mark.kind, K.KIND_LIMO, 'the !');
+    assert.equal(slot, 0, 'in the lowest free place');
+    const limo = w.traffic.cars[slot];
+    assert.deepEqual([limo.px, limo.py], [mark.col * 16 + 8, (mark.row + 1) * 16 + 8], 'the ! a tile north of it');
+    assert.deepEqual([limo.col, limo.wreck, limo.cruise, limo.sp, limo.face], [K.WHITE, 1, 0, 0, 0], 'white, standing, facing east');
+    const a = Math.abs(mark.col - K.J_COL[0]), b = Math.abs(mark.row + 1 - K.J_ROW[0]), d = Math.max(a, b) + (Math.min(a, b) >> 1);
+    assert.ok((d >= 31 && d <= 69) || (mark.col === K.HALL[0] && mark.row + 1 === K.HALL[1]), `${d} tiles away`);
+    await hold(vice, w, 0, 40, 'far away, kept');
+    assert.equal(w.traffic.cars[slot].on, 1, 'the limo stays however far the player is');
+    // The ! is nothing to walk onto.
+    await putOnFoot(vice, L, w, mark.col * 16 + 8, mark.row * 16 + 8, 6);
+    await hold(vice, w, 0, 6, 'on the !');
+    assert.equal(mark.kind, K.KIND_LIMO, 'still the !');
+    const heat = w.heat.points;
+    await getIn(vice, w, slot);
+    assert.equal(w.heat.points, heat + K.LIMO_HEAT, 'a crime of 10');
+    assert.deepEqual(w.pickups.said.slice(-1), ['limo']);
+    assert.match(await message(vice), /^NICE LIMO\. NOW THE CHOP SHOP, BEFORE HE NOTICES\./);
+    assert.deepEqual([mark.col, mark.row, mark.kind], [...K.CHOP, K.KIND_X], 'the X at the chop shop');
+    assert.equal(w.pickups.job.inLimo, 1);
+  }));
+
+test('EXECUTIVE TRANSPORT: the chop shop reached on foot is nothing; at the wheel of the limo, the player steps out, the limo is gone and the job pays $4000', () =>
+  run(async (vice, w) => {
+    const before = await money(vice), slot = await startLimo(vice, w);
+    await getIn(vice, w, slot);
+    // Out again on a street, and to the X on foot: nothing; the limo kept where it was left.
+    await putCar(vice, L, w, 784, 870);
+    await hold(vice, w, 0, 3, 'on a street');
+    await pass(vice, L, w, JOY.FIRE, 'fire: out');
+    await pass(vice, L, w, 0, 'let go');
+    assert.equal(w.player.on, 1, 'out');
+    assert.equal(w.pickups.job.limo, w.traffic.mine, 'the limo kept');
+    const [x, y] = middle(K.DROP, w);
+    await putOnFoot(vice, L, w, x, y, 6);
+    await hold(vice, w, 0, 6, 'on the X, on foot');
+    assert.equal(w.pickups.job.on, 1, 'not done');
+    assert.equal(w.pickups.items[K.DROP].kind, K.KIND_X);
+    // Back in it, and put at the X.
+    const heat = w.heat.points;
+    await getIn(vice, w, w.pickups.job.limo);
+    assert.ok(w.heat.points <= heat, 'the crime only the first time');
+    await putCar(vice, L, w, x, y);
+    for (let n = 1; n <= 6 && w.pickups.job.on; n++) await pass(vice, L, w, 0, `at the chop shop, ${n} frames`);
+    assert.equal(w.pickups.said.at(-1), 'done');
+    assert.equal(w.player.on, 1, 'stepped out');
+    assert.ok(w.traffic.cars.every((c) => !c.on), 'the limo gone');
+    assert.equal(w.traffic.mine, 0xff);
+    assert.equal(await money(vice), before + 4000, 'paid $4000');
+    assert.match(await message(vice), /^JOB DONE\. \+\$4000 \(UNDECLARED\)/);
+    assert.equal(w.pickups.job.next, 3, 'CONSULTING FEE next');
+    await hold(vice, w, 0, 2, 'done');
+  }));
+
+test('EXECUTIVE TRANSPORT: the limo driven into the canal botches the job, and it is a submarine', () =>
+  run(async (vice, w) => {
+    await startLimo(vice, w);
+    await getIn(vice, w, w.pickups.job.limo);
+    await putCar(vice, L, w, 784, 870); // (west of The Moat, facing east: water.test.mjs)
+    await hold(vice, w, 0, 3, 'by the canal');
+    for (let n = 1; n <= 150 && w.pickups.job.on; n++) await pass(vice, L, w, JOY.UP, `driving in, ${n} frames`);
+    assert.equal(w.player.on, 1, 'swimming');
+    assert.equal(w.pickups.said.at(-1), 'submarine');
+    assert.match(await message(vice), /^JOB BOTCHED\. THE LIMO IS NOW A SUBMARINE\./);
+    for (let j = 0; j < 5; j++) assert.equal(w.pickups.items[K.J_FIRST + j].kind, K.KIND_J, `J ${j} back`);
+    assert.equal(w.pickups.job.next, 2, 'the same job next');
+    await hold(vice, w, 0, 2, 'botched');
   }));

@@ -87,6 +87,7 @@ export class Traffic {
     this.modern = modern;
     this.assist = Array(this.n).fill(0);
     this.mine = 0xff;
+    this.limo = 0xff; // (jobs.limo: the job's limo, kept as mine is; pickups-model.mjs sets it)
     this.alarmCar = 0xff; // (Sleazeburg128: radio.alarm_car, the car whose alarm sounds: n the player's; and car_cop)
     this.carCop = 0;
     this.rnd = new Rnd();
@@ -185,7 +186,7 @@ export class Traffic {
       }
       if (((i + this.turns) & 3) === 0) {
         if (!c.ghost && !c.wreck) this.look(c);
-        if (i !== this.mine) this.farAway(c);
+        if (i !== this.mine && i !== this.limo) this.farAway(c);
       }
     });
     if (!this.spawn) return;
