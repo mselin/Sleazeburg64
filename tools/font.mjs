@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The 5x7 font shared with the browser game: seven rows per glyph, five bits per row, leftmost pixel in bit 4.
+// The 5 x 7 font shared with the browser game: seven rows per glyph, five bits per row, leftmost pixel in bit 4.
+// It has capitals, digits and the signs the game's texts use, and no more.
+//
+// tools/assets.mjs puts it in the character set, and tools/picture.mjs writes on the title picture with it.
+// tools/radio.mjs and tools/sid.mjs refuse a title or a credit it has no glyph for.
 export const FONT = {
   "0": [14, 17, 19, 21, 25, 17, 14],
   "1": [4, 12, 4, 4, 4, 4, 14],

@@ -346,7 +346,7 @@ const carFrames = () => sixteenWays((k) => hiresFrame(k, carAt));
 //     bit 7 of the middle byte). So the table is the middle byte of row 6 + r of direction k, at r * 8 + k;
 //   - mirrored top to bottom (about row 10) the bar in direction k is the one in 8 - k, so entry i is the same as
 //     entry 72 - i (row 6 + r and 14 - r; in direction 0, whose rows are all the same, another of its own).
-// bar.bin is entries 0-36 only. All three are checked here.
+// bar.bin is entries 0-36 only. The last two are checked here.
 const BAR = 1.25, BAR_LONG = 4;
 const BAR_ROW = 6, BAR_ROWS = 9;
 const BAR_HALF = 37;
