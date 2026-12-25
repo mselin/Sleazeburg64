@@ -143,7 +143,7 @@ place_io        jsr rnd
                 sta row,x
                 rts
 share           .byte 87, 159, 205, 241 ; a random byte below these: ammo, cash, donut, bandage; else a knife
-; A = the kind of the tile in row X, column Y (place_io, jobs.pick).
+; A = the kind of the tile in row X, column Y (place_io, jobs.pick_drop).
 kind_of         lda video.row_lo,x
                 sta car.mp
                 lda video.row_hi,x
@@ -402,9 +402,9 @@ pay_tens        ldy #0                  ; (knife too)
 
 take_io         ldx who
                 lda kind,x
-                cmp #jobs.KIND_J        ; (a J or the X: jobs.taken)
+                cmp #jobs.KIND_J        ; (a J or the X: jobs.marker_reached)
                 bcc +
-                jmp jobs.taken
+                jmp jobs.marker_reached
 +
                 pha
                 lda #AWAY
@@ -590,9 +590,9 @@ one             ldy kind,x
 ; Listed if in sight: one of kind A, its middle at mid_x, mid_y, bobbing. X kept.
 sight           sta seen
                 tay
-                cpy #jobs.KIND_J        ; (a J or the X: jobs.mark)
+                cpy #jobs.KIND_J        ; (a J or the X: jobs.show_marker)
                 bcc +
-                jmp jobs.mark
+                jmp jobs.show_marker
 +
                 clc
                 adc #PICKUP_SPRITE
@@ -826,8 +826,8 @@ paint_hook      rts                     ; then the paint shop's marker: written 
 ; shop's middle; always shown, heat or not.
 show_paint
 paint_skip      bit show_arrow          ; written JMP when the shop is not near (paint_near): then only the arrow
-                lda #0                  ; (the marker's frame with a P: jobs.letter)
-                jsr jobs.letter
+                lda #0                  ; (the marker's frame with a P: jobs.show_letter)
+                jsr jobs.show_letter
                 lda #MARKER_FRAMES / 64
                 sta sprites.sp
                 lda clock

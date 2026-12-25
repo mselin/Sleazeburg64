@@ -305,7 +305,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
       `io_more`): Y selects, X goes through, the carry comes back, N, V and Z do not. A new gate is an entry and
       an `io_targets` element.
     - `people.car_way` is `foot.k` (`foot.way16`); `people.in_sight` reads `sight_lo`/`sight_hi`; `pickups.kind_of`
-      (X row, Y column) is shared by `place_io` and `jobs.pick`; the jobs have no `j_pay_lo` (every pay is whole
+      (X row, Y column) is shared by `place_io` and `jobs.pick_drop`; the jobs have no `j_pay_lo` (every pay is whole
       hundreds); ROADWAY must stay 0.
     - `car.box` expects `tx0`, `tx1`, `ty0`, `ty1` and `qx`, `qy` in that order (`.cerror`s); `car.hits` takes the
       back point half a turn on.
@@ -318,7 +318,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     slots after the twelve (`pickups.ALL`, kinds 5 and 6), so nearness, sight and reach are the pickups'; the
     J's never come back by `back` (`look_each` skips slots past `COUNT`). Its variables are the car's sprite
     frames' 64th bytes (`CAR_FRAMES + k * 64 + 63`), which the video chip does not show. The P, J and X share
-    the paint shop's frame (`jobs.letter` writes the letter in when another is wanted), so the X is never put in
+    the paint shop's frame (`jobs.show_letter` writes the letter in when another is wanted), so the X is never put in
     sight of the paint shop. The arrow is the paint shop's: `arrow_round` takes its target from `pickups.t_lo`,
     `t_hi` (the shop, or `jobs.target`'s) and whether to show the S from `s_from`. `pickups.init` leaves the
     arrow off (`paint_tail` and `paint_hook` RTS) until the first round, as `player_at` is not set yet then. The
@@ -328,7 +328,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     packed file was over `TITLE_HOME`), the texts `m24`-`m27` in `io_more`. Room left (C64): low_code 48,
     io_code 104, io_more 74, the texts 55, MORE_CODE 31, extra_late 48, HIGH_CODE 45, TOP 17; on
     Sleazeburg128 the packed file ends exactly at `TITLE_HOME` (no byte to spare in the packed area there).
-  - SKATE OR DIE (22 December 2026, #9): a kill job is one whose `j_odds` is `KILL_ODDS` (128). `jobs.taken`
+  - SKATE OR DIE (22 December 2026, #9): a kill job is one whose `j_odds` is `KILL_ODDS` (128). `jobs.marker_reached`
     writes it into the operand of `people.odds` (the rider roll's `cmp #`), so the same byte is the passers-by's
     rider odds and the flag that a kill job runs (bit 7: `jobs.target` gives no arrow, `pickups.rider` counts);
     `jobs.ended` puts `RIDER_ODDS` back. Every kill by the player reaches `pickups.drop_io`, which already sends
@@ -336,7 +336,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     done when it equals the goal's two columns on (`COUNT_AT`), so the goal is only in the title's text
     (`"skate or die   0/3"`). On Sleazeburg128 the title page's D key swaps the title's first 15 characters with
     `job_title` and writes `jobs.j_msg + KILL_JOB` (MSG_JOB_2, or MSG_JOB_3, SCOOTER SEASON's words, which only
-    Sleazeburg128 has), as it swaps the riders' frames. To make room, `jobs.taken` moved under the I/O area
+    Sleazeburg128 has), as it swaps the riders' frames. To make room, `jobs.marker_reached` moved under the I/O area
     (`io_code`: only `pickups.take_io` calls it), so that the packed file shrank; `m28` is with the texts. Room
     left (C64): low_code 18, io_code 3, io_more 74, the texts 19, MORE_CODE 31, extra_late 43, TOP 73; on
     Sleazeburg128 low_code 0, io_code 8, the texts 17, TOP 1, and the packed area 8 bytes under `TITLE_HOME`.
@@ -347,9 +347,9 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     `try_spawn` (moved out of `.if SPAWN`, so test builds with no traffic have it too); `foot.park` zeroes its
     speed. Its variables are the pickups' sprite frames' 64th bytes (`PICKUP_FRAMES + k * 64 + 63`): `limo`
     (its place, or $ff), `steal`, `in_limo`, `end_as` and `got`. `traffic.far_away` keeps `jobs.limo` as it
-    keeps `mine`. The hooks: `foot.take_io` calls `jobs.taking` first (the crime with `status.heat_a`, as I/O is
+    keeps `mine`. The hooks: `foot.take_io` calls `jobs.car_taken` first (the crime with `status.heat_a`, as I/O is
     out there; the X moved to the chop shop) and `jobs.said_got` after the hint, so NICE LIMO is said over it;
-    `foot.out_here` calls `jobs.left`, which keeps the limo and, if it flooded (`foot.sinking`), ends the job.
+    `foot.out_here` calls `jobs.car_left`, which keeps the limo and, if it flooded (`foot.sinking`), ends the job.
     The X reached at the wheel and the limo sunk both end the job in the next `tick` (`soon`, `end_as`), not in
     the pickups' or water's code: `chop` calls `foot.leave`, which must run with the I/O area in, and
     `pickups.take_io` runs with it out. `chop` reaches `done` through a gate of its own (`paid`): `done` pays
