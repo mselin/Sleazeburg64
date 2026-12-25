@@ -527,8 +527,8 @@ loop            cpy i
                 rts
 next            dey
                 bpl loop
-.if CROWD != 0                          ; and the passers-by on a road, nearer: up to P_AHEAD in front, P_SIDE
-                lda people.crossing     ; to the side (only if anyone is on a road, which is seldom)
+; And the passers-by on a road, nearer: up to P_AHEAD in front, P_SIDE to the side.
+                lda people.crossing     ; (only if anyone is on a road, which is seldom)
                 beq p_none
                 ldy #CROWD - 1
 p_loop          lda people.on,y
@@ -590,7 +590,6 @@ p_loop          lda people.on,y
 p_next          dey
                 bpl p_loop
 p_none
-.endif
                 lda #0
                 rts
                 .endm

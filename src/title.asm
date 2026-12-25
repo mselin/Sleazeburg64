@@ -89,12 +89,18 @@ start           lda #BLACK
                 inx
                 bne -
 
-                ldx #size(row_lo) - 1   ; write the lines, last first
-                lda #<(text_end - 40)
+                ldx #len(LINES) - 1     ; write the lines, last first
+                lda #<text_end
                 sta from
-                lda #>(text_end - 40)
+                lda #>text_end
                 sta from + 1
-next_line       lda row_lo,x
+next_line       sec
+                lda from
+                sbc row_len,x
+                sta from
+                bcs +
+                dec from + 1
++               lda row_lo,x
                 sta to
                 sta colour_at + 1
                 lda row_hi,x
@@ -102,20 +108,15 @@ next_line       lda row_lo,x
                 clc
                 adc #>(COLOUR_RAM - SCREEN)
                 sta colour_at + 2
-                ldy #39
+                ldy row_len,x
+                dey
 -               lda (from),y
                 sta (to),y
                 lda row_colour,x
 colour_at       sta COLOUR_RAM,y
                 dey
                 bpl -
-                sec
-                lda from
-                sbc #40
-                sta from
-                bcs +
-                dec from + 1
-+               dex
+                dex
                 bpl next_line
 
                 lda PAL_FLAG
@@ -181,31 +182,35 @@ wait_frame
 .endif
 
 ; ---------- its lines ----------
-; The row and colour of each, and the text, 40 characters each, centred.
+; The text, row and colour of each; and as the program has them, where on the screen each starts, centred, and how
+; long it is. The texts come one after the other with no spaces round them, as the room is short.
+TOP             = ("sleazeburg 64", "music test build - not for distribution", title_credit_title, title_credit_by)
+FIRE            = "press fire - joystick in port 2"
+.if game.MUSIC != 0
+LINES           = TOP .. ("then, in the game", ingame_credit_title, ingame_credit_by, FIRE)
 ROWS            = (2, 4, 8, 9, 12, 14, 15, 19)
-row_lo          .byte <(SCREEN + ROWS * 40)
-row_hi          .byte >(SCREEN + ROWS * 40)
-row_colour      .byte YELLOW, LIGHT_RED, WHITE, CYAN, GREY, WHITE, CYAN, YELLOW
-
-centred         .macro text
-                .text " " x ((40 - len(\text)) / 2), \text, " " x (40 - len(\text) - (40 - len(\text)) / 2)
-                .endm
+COLOURS         = (YELLOW, LIGHT_RED, WHITE, CYAN, GREY, WHITE, CYAN, YELLOW)
+.else
+LINES           = TOP .. ("then the game, which has no room", "for a tune of its own", FIRE)
+ROWS            = (2, 4, 8, 9, 12, 14, 19)
+COLOURS         = (YELLOW, LIGHT_RED, WHITE, CYAN, GREY, WHITE, YELLOW)
+.endif
+start_of        .sfunction n, SCREEN + ROWS[n] * 40 + (40 - len(LINES[n])) / 2
+row_lo          .for n = 0, n < len(LINES), n += 1
+                .byte <start_of(n)
+                .endfor
+row_hi          .for n = 0, n < len(LINES), n += 1
+                .byte >start_of(n)
+                .endfor
+row_len         .for n = 0, n < len(LINES), n += 1
+                .byte len(LINES[n])
+                .endfor
+row_colour      .byte COLOURS
 
                 .enc "screen"
-                #centred "sleazeburg 64"
-                #centred "music test build - not for distribution"
-                #centred title_credit_title
-                #centred title_credit_by
-.if game.MUSIC != 0
-                #centred "then, in the game"
-                #centred ingame_credit_title
-                #centred ingame_credit_by
-.else
-                #centred "then the game, which has no room"
-                #centred "for a tune of its own"
-                #centred ""
-.endif
-                #centred "press fire - joystick in port 2"
+                .for n = 0, n < len(LINES), n += 1
+                .text LINES[n]
+                .endfor
 text_end
 ntsc_note       .text "ntsc machine: written for pal"
                 .enc "none"
@@ -233,57 +238,37 @@ image_data      .binary GAME_FILE, 2 + DATA_FROM - LOAD, DATA_SIZE
 ; Each piece to where it belongs, then the game. This runs with the ROMs out (the title screen switches them before
 ; it jumps here), so it can be under BASIC's.
 move_game       .cerror * < game.file_end, "this routine would overwrite itself"
-                ldx #<image_rows
-                ldy #>image_rows
-                stx from
-                sty from + 1
-                ldx #<game.heli_rows
-                ldy #>game.heli_rows
-                stx to
-                sty to + 1
-                ldx #<ROWS_SIZE
-                ldy #>ROWS_SIZE
+                ldx #0
+piece           ldy #0                  ; from, to and the size, of the next of pieces
+-               lda pieces,x
+                sta from,y
+                inx
+                iny
+                cpy #4
+                bne -
+                lda pieces,x
+                sta last
+                lda pieces + 1,x        ; (whole pages, for copy)
+                inx
+                inx
+                stx at
+                tax
                 jsr copy
-                ldx #<image_code
-                ldy #>image_code
-                stx from
-                sty from + 1
-                ldx #<GAME_CODE
-                ldy #>GAME_CODE
-                stx to
-                sty to + 1
-                ldx #<CODE_SIZE
-                ldy #>CODE_SIZE
-                jsr copy
-                ldx #<image_low
-                ldy #>image_low
-                stx from
-                sty from + 1
-                ldx #<game.PLAYER_FRAMES
-                ldy #>game.PLAYER_FRAMES
-                stx to
-                sty to + 1
-                ldx #<LOW_SIZE
-                ldy #>LOW_SIZE
-                jsr copy
-                ldx #<image_data
-                ldy #>image_data
-                stx from
-                sty from + 1
-                ldx #<DATA_FROM
-                ldy #>DATA_FROM
-                stx to
-                sty to + 1
-                ldx #<DATA_SIZE
-                ldy #>DATA_SIZE
-                jsr copy
+                ldx at
+                cpx #at - pieces       ; (at comes right after them)
+                bne piece
                 jmp game.start
 
-; Copy Y * 256 + X bytes from (from) to (to), lowest address first: whole pages, then what is left.
-copy            stx last
-                tya
-                tax
-                ldy #0
+; The four, in the order they are moved: where each waits, where it goes, and its size.
+pieces          .word image_rows, game.heli_rows, ROWS_SIZE
+                .word image_code, GAME_CODE, CODE_SIZE
+                .word image_low, game.PLAYER_FRAMES, LOW_SIZE
+                .word image_data, DATA_FROM, DATA_SIZE
+at              .byte 0                 ; the next one's place in pieces
+                .cerror to != from + 2, "from and to are filled as four bytes"
+
+; Copy X * 256 + last bytes from (from) to (to), lowest address first: whole pages, then what is left.
+copy            ldy #0
                 cpx #0
                 beq rest
 -               lda (from),y            ; whole pages

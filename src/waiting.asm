@@ -52,9 +52,7 @@ high_image
 .endif
                 .include "foot.asm"
                 .dsection police_high
-.if CROWD != 0
                 .dsection people_high
-.endif
 high_end
                 .endlogical
 more_image
@@ -64,9 +62,7 @@ more_image
                 .dsection car_more
                 .dsection pickups_more
                 .dsection heli_more
-.if CROWD != 0
                 .dsection people_more
-.endif
                 .dsection say_more
 more_end
                 .endlogical
@@ -86,9 +82,7 @@ extra_image
                 .logical EXTRA_CODE
                 .include "video.asm"    ; (up here to leave room for the passers-by's frames lower down)
                 .include "status.asm"
-.if CROWD != 0
                 .include "people.asm"
-.endif
                 .dsection status
                 .dsection police_extra
 extra_end

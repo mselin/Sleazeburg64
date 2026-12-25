@@ -49,7 +49,14 @@ fire            lda status.ammo
 fire_io         lda people.punch_left
                 beq +
                 rts
-+               lda #GUN_WAIT
++               ldx #BULLETS - 1        ; a place for the bullet
+-               lda ticks,x
+                beq +
+                dex
+                bpl -
+                rts                     ; (none, as officers' bullets have them: no shot)
++               stx who
+                lda #GUN_WAIT
                 sta people.punch_left
                 lda #ARM_OUT
                 sta foot.arm
@@ -61,13 +68,6 @@ fire_io         lda people.punch_left
                 cld
                 lda #1
                 sta status.changed
-                ldx #BULLETS - 1        ; a place for the bullet
--               lda ticks,x
-                beq +
-                dex
-                bpl -
-                bmi scare               ; (none: officers' bullets have them)
-+               stx who
                 lda #0                  ; (the player's)
                 sta own,x
                 lda #LIFE
@@ -90,7 +90,7 @@ fire_io         lda people.punch_left
                 sta yl,x
                 lda people.cy + 1
                 sta yh,x
-scare           lda #0                  ; anyone within SCARE_SHOT of the player runs
+                lda #0                  ; anyone within SCARE_SHOT of the player runs
                 sta people.try
                 jsr people.nudge_both   ; (people.cx, cy: where the player is)
                 lda #SCARE_SHOT

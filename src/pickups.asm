@@ -45,9 +45,10 @@ PAINT_COL       = police.PAINT_X / 16   ; the paint shop's tile
 PAINT_ROW       = police.PAINT_Y / 16
 NEAR_TILES      = 5                     ; tiles round the window (19 by 10 of them) to be looked at closely: the
                                         ; window moves at most 4 pixels a frame, 68 before a pickup's turn again
-BACK_MIN        = 83                    ; back after this many of every fourth round of turns ...
-BACK_SPREAD     = 63                    ; ... and up to this many more. (The design's 40 to 70 seconds, with a round
-                                        ; of 6 frames, for COUNT; it is ALL / TURN_EACH, 9: 60 to 104 seconds)
+BACK_MIN        = 56                    ; back after this many of every fourth round of turns ...
+BACK_SPREAD     = 42                    ; ... and up to this many more: the design's 40 to 70 seconds, as a round is
+                                        ; ALL / TURN_EACH frames, 9, and a fourth of them 36
+                .cerror ALL / TURN_EACH != 9, "BACK_MIN and BACK_SPREAD are for rounds of 9 frames"
 START_COL       = START_CX / 16         ; the tile the player starts on (with WAKE, the hospital's: main.asm)
 START_ROW       = START_CY / 16
 CLEAR           = 2                     ; none within this many tiles of it, either way (32 pixels)
@@ -1231,11 +1232,7 @@ io_go           lda io_hi,y
                 lda io_lo,y
                 pha
                 rts
-.if CROWD != 0
 io_targets      = (place_io, arrow_copy_io, foot.take_io, gun.fire_io, take_drop_io, take_io, drop_io)
-.else
-io_targets      = (place_io, arrow_copy_io, foot.take_io, place_io, take_drop_io, take_io, drop_io)
-.endif
 io_lo           .byte <(io_targets - 1)
 io_hi           .byte >(io_targets - 1)
                 .send
@@ -1250,10 +1247,8 @@ arrow_copy      ldy #1                  ; the arrow's frame for way a_way (arrow
                 .byte $2c
 gate_car        ldy #2                  ; car X becomes the player's (foot.take_io)
                 .byte $2c
-.if CROWD != 0
 gate_fire       ldy #3                  ; a shot (gun.fire_io)
                 .byte $2c
-.endif
 take_drop       ldy #4                  ; dropped one X picked up (take_drop_io). X kept.
                 .byte $2c
 gate_take       ldy #5                  ; pickup who picked up (take_io)

@@ -135,13 +135,11 @@ walking         jsr walk
                 lda on
                 beq where
 +
-.if CROWD != 0
                 lda press               ; else fire is a shot with ammo left (gun.fire), or a stab with a
                 beq where               ; knife or a punch (people.punch); nobody fights in the water
                 lda swim
                 bne where
                 jsr gun.fire
-.endif
 where           lda on
                 bne +
                 lda car.pos_x + 1
@@ -716,11 +714,7 @@ way_y           .char 0, 1                              ; each way's steps down 
 way_x           .char 1, 1, 0, -1, -1, -1, 0, 1         ; running on into across, a quarter turn behind)
 amount_lo       .byte <WALK_SPEED, <WALK_DIAGONAL, <SWIM_SPEED, <SWIM_DIAGONAL
 amount_hi       .byte >WALK_SPEED, >WALK_DIAGONAL, >SWIM_SPEED, >SWIM_DIAGONAL
-.if CROWD != 0
 cycle           = people.cycle          ; the walk: the pose for each part of its cycle (the passers-by's too)
-.else
-cycle           .byte 2, 3, 4, 3, 2, 1, 0, 1
-.endif
 turned          .byte 4, 12, 8, 0               ; leave: right, left, behind, in front, in sixteenths of a turn
 ; leave: 12 pixels from the car's middle (beside_x, beside_y) and 18 (beyond), by the car's picture, 0-15. The
 ; sine at i is the cosine at i - 4, so each y table is the cosines from 12 on, running on into its x table.

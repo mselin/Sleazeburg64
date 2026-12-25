@@ -128,3 +128,25 @@ test('a bullet that hits a police car, even an empty one, is 5 heat', () =>
     assert.ok(frames < 12, `stopped by the car (${frames} frames)`);
     assert.equal(await heat(vice), 1.5 + 5, '5 heat for hitting a police car');
   }));
+
+test("with officers' bullets in all three places, fire does nothing, and costs nothing, until a bullet can fly", () =>
+  run(async (vice, w) => {
+    await armed(vice, w, 3);
+    // Three bullets of officers', standing still in the air, the last with the fewest frames left.
+    const x = (400 << 8) | 0x80, y = (24 << 8) | 0x80, left = [20, 20, 4];
+    for (let i = 0; i < G.BULLETS; i++) {
+      w.people.bullets[i] = { ticks: left[i], x, y, vx: 0, vy: 0, own: 1 };
+      for (const [name, value] of Object.entries({ xf: x, xl: x >> 8, xh: x >> 16, yf: y, yl: y >> 8, yh: y >> 16,
+        vxl: 0, vxh: 0, vyl: 0, vyh: 0, own: 1, ticks: left[i] })) {
+        await vice.write(L[`gun.${name}`] + i, [value & 0xff]);
+      }
+    }
+    await pass(vice, L, w, JOY.FIRE, 'fire, with no place');
+    assert.equal(w.pickups.ammo, 3, 'no round is gone');
+    assert.equal(await heat(vice), 0, 'and no heat for it');
+    await hold(vice, w, 0, 4, 'one of theirs is spent');
+    await pass(vice, L, w, JOY.FIRE, 'fire again');
+    assert.equal(w.pickups.ammo, 2, 'a shot, now there is a place');
+    assert.ok(w.people.bullets.some((b) => b.ticks && !b.own), 'and its bullet flies');
+    assert.equal(await heat(vice), 1.5);
+  }));

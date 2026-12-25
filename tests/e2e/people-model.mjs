@@ -338,21 +338,19 @@ export class People {
 
   /**
    * gun.fire: fire on foot out of the water, from the player `player` (foot-model.mjs). With ammo left, a shot,
-   * unless the last was under WAIT frames ago: a round less, a bullet from just ahead of the player the way they
+   * unless the last was under WAIT frames ago or officers' bullets have all the places: a round less, a bullet from just ahead of the player the way they
    * face, and anyone within SCARE of them runs. With none, punch().
    */
   fire(player) {
     if (!this.items?.ammo) return this.punch(player);
-    if (this.punchLeft) return;
+    const i = this.bullets.map((b) => b.ticks).lastIndexOf(0);
+    if (this.punchLeft || i < 0) return;
     this.punchLeft = G.WAIT;
     player.arm = P.ARM_OUT;
     this.items.ammo--;
-    const i = this.bullets.map((b) => b.ticks).lastIndexOf(0);
-    if (i >= 0) {
-      const [fx, fy] = G.FROM[player.face], [vx, vy] = G.VELOCITY[player.face];
-      const x = (w16(player.px + fx) << 8) | 0x80, y = (w16(player.py + fy) << 8) | 0x80;
-      this.bullets[i] = { ticks: G.LIFE, x, y, vx, vy, own: 0 };
-    }
+    const [fx, fy] = G.FROM[player.face], [vx, vy] = G.VELOCITY[player.face];
+    const x = (w16(player.px + fx) << 8) | 0x80, y = (w16(player.py + fy) << 8) | 0x80;
+    this.bullets[i] = { ticks: G.LIFE, x, y, vx, vy, own: 0 };
     this.scare(player, G.SCARE, G.FLEE);
     this.heat?.add(3); // 1.5, for a shot
   }

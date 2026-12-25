@@ -33,7 +33,7 @@
 ; sight) happens every frame, as it must.
 ;
 ; Where the C64 differs from the browser game:
-;   - four at once (CROWD in main.asm; -D CROWD=0 leaves them out), where it keeps 24 within 400 pixels: four is
+;   - four at once (CROWD in main.asm), where it keeps 24 within 400 pixels: four is
 ;     what the frame time allows here;
 ;   - someone run over leaves no stain, which the city's characters cannot show.
 ;
