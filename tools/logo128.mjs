@@ -47,16 +47,13 @@ function withShortStripes(old, first, last) {
   if (cutLeft < 0 || cutRight < 0) throw new Error('128 is narrower than 64');
   const fromLeft = (STRIPES[0] + STRIPES[1] - cutLeft) >> 1;
   const fromRight = (STRIPES[2] + STRIPES[3] - cutRight) >> 1;
-  const lines = [];
-  for (let y = TOP; y <= BOTTOM; y++) {
-    const line = new Array(RIGHT - LEFT + 1).fill(0);
-    for (let x = LEFT; x <= RIGHT; x++) {
-      if (x < first - GAP) line[x - LEFT] = old(x < fromLeft ? x : x + cutLeft, y);
-      else if (x > last + GAP) line[x - LEFT] = old(x >= fromRight + cutRight ? x : x - cutRight, y);
-    }
-    lines.push(line);
-  }
-  return lines;
+  const from = (x) => { // the picture's column for the plaque's x, or null for black
+    if (x < first - GAP) return x < fromLeft ? x : x + cutLeft;
+    if (x > last + GAP) return x < fromRight + cutRight ? x - cutRight : x;
+    return null;
+  };
+  const columns = Array.from({ length: RIGHT - LEFT + 1 }, (_, i) => from(LEFT + i));
+  return Array.from({ length: BOTTOM - TOP + 1 }, (_, i) => columns.map((x) => (x === null ? 0 : old(x, TOP + i))));
 }
 
 // ---------- the digits ----------
@@ -77,8 +74,9 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const YELLOW = 7, ORANGE = 8, BLUE = 6, PURPLE = 4, LIGHT_RED = 10, DARK_GREY = 11, RED = 2;
 
 /**
- * A digit's colour at x, y (picture pixels), as the 64 has it on that line. Where two colours meet, a 4 x 4 pattern
- * (BAYER) says which pixels have which, more of the one as its number is higher.
+ * A digit's colour at x, y (picture pixels), as the 64 has it on that line. Where one band goes over
+ * into the next, a 4 x 4 pattern (BAYER) says which pixels have which: the lower its number there, the sooner a
+ * pixel has the second colour named.
  */
 function paint(x, y, leftEdge, rightEdge) {
   const t = BAYER[(y & 3) * 4 + (x & 3)];
