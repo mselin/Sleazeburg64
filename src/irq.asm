@@ -1,21 +1,31 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; The raster interrupts, and the handshake with the main loop.
 ;
-; Three interrupts a frame, and the sprite multiplexer's (sprites.asm) between the bottom one and the split:
+; A frame starts at the bottom of the screen. The bottom interrupt, in the border on line 250, puts in place the
+; frame that the main loop (main.asm) left ready, and the loop, which has waited for that (wait), then has until the
+; next line 250 to work out the one after and hand it over (publish). It works on next_ and the interrupt shows
+; cur_, so a frame that is not ready in time is late and never half made: the last one is shown again (missed).
 ;
-;   line 213  The split. The city ends after line 215 whatever its fine scroll and lines 216-222 are black.
-;   line 221  The panel starts on line 223 in its own mode, colours and scroll.
-;   line 250  In the bottom border. Puts in place the city's mode, fine scroll, screen and sprites for the
-;             next frame, and plays the music.
+; Three interrupts a frame are here, and the sprite multiplexer's (sprites.asm) comes between the bottom one and the
+; split, as often as it has sprites to use again. Each sets the line and the address of the next:
 ;
-; How the split works. The video chip fetches a row of characters on a "bad line", a line whose low three
-; bits equal the vertical fine scroll, and shows the row for eight lines. The city's last row (20) has its bad
-; line somewhere in 208-215. The panel must start on line 223 for every fine scroll, so 223 has to be a bad
-; line and 216-222 must not be: one there would start the panel early, or show row 20 again. So the fine
-; scroll is set to 6 early in line 215 (unless it is 7, when 215 is row 20's own bad line), and to 7 once
-; line 216 has begun, which leaves 223 as the next bad line. From line 216 the mode is extended colour plus
-; bitmap, which is invalid and shows black whatever the multicolour bit says: that hides what is left of
-; row 20, so the city has a fixed edge, and lets the panel's character mode be set while it is black.
+;   line 250  bottom. Puts in place the city's mode, fine scroll, screen and sprites for the next frame, and
+;             plays the music: a test build's tune, or Sleazeburg128's radio (dial.asm, which on that machine also
+;             puts an interrupt of its own on line 40, on the way to the next one).
+;   line 213  split. The city ends after line 215 whatever its fine scroll, and lines 216-222 are black.
+;   line 221  panel_irq. The panel starts on line 223 in its own mode, colours and scroll.
+;
+; Start with wait and publish, then bottom, which is the whole of the handshake. They are apart because the order
+; here is that in memory. split and panel_irq are a matter of timing, and this is how it works:
+;
+; The video chip fetches a row of characters on a "bad line", a line whose low three bits equal the vertical fine
+; scroll, and shows the row for eight lines. The city's last row (20) has its bad line somewhere in 208-215. The
+; panel must start on line 223 for every fine scroll, so 223 has to be a bad line and 216-222 must not be: one
+; there would start the panel early, or show row 20 again. So the fine scroll is set to 6 early in line 215
+; (unless it is 7, when 215 is row 20's own bad line), and to 7 once line 216 has begun, which leaves 223 as the
+; next bad line. From line 216 the mode is extended colour plus bitmap, which is invalid and shows black whatever
+; the multicolour bit says: that hides what is left of row 20, so the city has a fixed edge, and lets the panel's
+; character mode be set while it is black.
 ;
 ; Two writes are timed to the cycle, and both are aimed at the right border and the start of the next line,
 ; after one line's picture and before the next one's: the black mode for line 216 at the end of line 215,
@@ -27,8 +37,8 @@
 ; early in line 216, a few cycles before its picture. Those few cycles are why no sprite may be fetched on line
 ; 216 or below (traffic.show): one would take them, and the band would start a pixel late.
 ;
-; The interrupt comes on line 213, two lines early: when the line it comes on is a bad line (fine scroll 5),
-; the processor only gets to it at cycle 55, and it must still be waiting before line 215 begins.
+; The split's interrupt comes on line 213, two lines early: when the line it comes on is a bad line (fine scroll
+; 5), the processor only gets to it at cycle 55, and it must still be waiting before line 215 begins.
 
 SPLIT_LINE      = 213
 BLACK_LINE      = 216
@@ -43,6 +53,9 @@ PANEL_D016      = %00001000     ; two-colour characters, 40 columns, no scroll
 
 frame           .block
 
+; ---------- the frame being made, and the one shown ----------
+; The main loop writes next_ and the bottom interrupt copies it to cur_. The copy goes by the order of these, sprite
+; 0's six bytes in a row in both.
                 .section zp
 commit          .byte ?         ; 1 when next_ holds a frame for the bottom interrupt to put in place
 next_d011       .byte ?
@@ -71,50 +84,22 @@ count           .word ?         ; frames shown
 missed          .word ?         ; frames shown again because the main loop had not finished the next one
                 .send
 
-; Start the interrupts with the city shown as cur_ says. The caller clears the interrupt mask.
-                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
-init            lda #0
-                sta cur_d015            ; no sprite until the main loop places one
-                sta next_d015
-                sta SPRITE_MC
-                sta SPRITE_EXPAND_X
-                sta SPRITE_EXPAND_Y
-                sta SPRITE_BEHIND
-                jsr sprites.init
-                lda #0
-                sta commit
-                sta count
-                sta count + 1
-                sta missed
-                sta missed + 1
-                lda #<split
-                sta $fffe
-                lda #>split
-                sta $ffff
-                lda #SPLIT_LINE
-                sta VIC_RASTER
-                lda cur_d011            ; bit 7 clear: the interrupt lines are below 256
-                sta VIC_CTRL1
-                lda cur_d016
-                sta VIC_CTRL2
-                lda cur_d018
-                sta VIC_MEMORY
-                lda #1
-                sta VIC_IRQ_MASK
-                sta VIC_IRQ             ; forget one that may be waiting
-                rts
-                .send
-
-; Wait until the frame published last is taken by the bottom interrupt.
+; ---------- the handshake, on the main loop's side ----------
+; Wait until the bottom interrupt has taken the frame published last: the start of a pass of the main loop, with
+; next_ free to be written again. X and Y kept.
 wait            lda commit
                 bne wait
                 rts
 
-; next_ holds the next frame.
+; next_ holds the next frame, whole: the next bottom interrupt may take it. X and Y kept. (video.follow may publish
+; before it copies the screen, as that can go on past the interrupt: video.asm.)
 publish         lda #1
                 sta commit
                 rts
 
+; ---------- line 213: the city ends ----------
+; In time for line 215, one of two ways, as the fine scroll leaves that line a bad one or not (the opening).
+; black_6 and black_7 are the timed write, for line 216's black.
 split           pha
                 txa
                 pha
@@ -172,7 +157,8 @@ band            lda #0                  ; no sprites below the city
                 pla
                 rti
 
-; Line 221, in the black band, where no bad line can hold it up.
+; ---------- line 221: the panel starts ----------
+; It comes in the black band, where no bad line can hold it up. panel_on is the timed write, at the end of line 222.
 panel_irq       pha
                 txa
                 pha
@@ -203,6 +189,10 @@ panel_on        stx VIC_CTRL1           ; lands in cycles 57-63 of line 222
                 pla
                 rti
 
+; ---------- line 250: the next frame is put in place ----------
+; The published frame becomes the shown one, or the last is shown again if there is none (late), and all of it goes to
+; the video chip, in the border, where nothing of it shows. Then sprites.show_frame does the same for sprites 1-7. The
+; main loop goes on from wait when this returns.
 .if C128 != 0
 BOTTOM_IRQ      = radio.bottom          ; Sleazeburg128's goes to 2 MHz first, then here (src/dial.asm)
 .else
@@ -274,5 +264,41 @@ shown           pla                     ; (the tests stop here: a frame is in pl
                 tax
                 pla
                 rti
+
+; ---------- at the start ----------
+; Start the interrupts with the city shown as cur_ says. The interrupts stay
+; masked: main.asm's start lets them in when all the rest is set up.
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
+init            lda #0
+                sta cur_d015            ; no sprite until the main loop places one
+                sta next_d015
+                sta SPRITE_MC
+                sta SPRITE_EXPAND_X
+                sta SPRITE_EXPAND_Y
+                sta SPRITE_BEHIND
+                jsr sprites.init
+                lda #0
+                sta commit
+                sta count
+                sta count + 1
+                sta missed
+                sta missed + 1
+                lda #<split
+                sta $fffe
+                lda #>split
+                sta $ffff
+                lda #SPLIT_LINE
+                sta VIC_RASTER
+                lda cur_d011            ; bit 7 clear: the interrupt lines are below 256
+                sta VIC_CTRL1
+                lda cur_d016
+                sta VIC_CTRL2
+                lda cur_d018
+                sta VIC_MEMORY
+                lda #1
+                sta VIC_IRQ_MASK
+                sta VIC_IRQ             ; forget one that may be waiting
+                rts
+                .send
 
                 .bend
