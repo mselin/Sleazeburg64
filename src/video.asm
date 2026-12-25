@@ -4,25 +4,48 @@
 ; The window shows 38 columns and 161 lines of the city (38-column and 24-row modes hide the partly shown
 ; characters at the edges). The video chip's fine scroll moves the picture 0-7 pixels. When the window
 ; crosses a character, the whole screen has to move by one: that is done on a second screen, out of sight,
-; by copying the shown one moved by a character and drawing the newly exposed row and column from the map.
-; The bottom interrupt then shows the other screen from the next frame on.
+; by copying the shown one moved by a character, and the bottom interrupt shows the other screen from the next
+; frame on. The row and the column that came into view are then drawn on it from the map, ahead of the beam.
 ;
 ; Colour memory cannot be doubled like that. Each tile has one colour (see tools/assets.mjs), so after a swap
 ; colour memory is worked out again from the map, a tile at a time, from the top down, straight after the
 ; bottom interrupt: it keeps ahead of the video chip, which reads each row's colours on that row's bad line.
-; The routines that do it are written at start (see write_colour).
 ;
 ; The cost sets the top speed. Moving a screen and drawing its edges takes about a third of a frame and
 ; working out colour memory about a third, and the car, the panel and the rest have to fit around them, so
 ; the window can cross at most one character every two frames: 4 pixels a frame, which is how fast the
 ; browser game's sports car goes. In the frame after a swap the window stays within its character (see
-; move_camera).
+; move_axis in main.asm, which goes by busy). So frames go by twos when the window moves fast: one copies the
+; screen, the next does the edges and colour memory.
+;
+; The main loop calls three routines here in every pass. Start with follow, then after_swap, which finishes in the
+; next pass what follow began, then ahead, which only saves time:
+;
+;   after_swap     first in the pass: if the frame before brought in the other screen, its edges and colour memory
+;   follow         once all has moved: the fine scroll, the other screen if the window crossed a character; publishes
+;   ahead          after that, in the time left: part of the copy that the next pass may need (the game only)
+;
+; The two busiest loops, the copy of a screen and the colouring, are unrolled, and too long for the program file. So
+; init writes them into memory at start (write_copies, write_colour): nine copies, one for each way the window can
+; move, and four colour routines, one for each half of a tile it can start on across and down.
+;
+; The parts come in this order, which is that in memory where they share a section:
+;
+;   The next frame           fine, follow
+;   The screen come in       after_swap, colour
+;   The copy                 shift, draw_edges, way_of, part, swap_pair
+;   The copy made ahead      ahead
+;   At the start             init
+;   The copies, written      write_copies
+;   Drawing from the map     draw_all, draw_row, draw_col
+;   The colour routines, written   write_colour, emit
+;   The tables               row40, row (by row of the screen and of the map)
 
 SCREEN_A        = $3000
 SCREEN_B        = $3400
 PANEL_SCREEN    = $0400             ; the panel's own: only its rows 21-23 are shown
 ROWS            = 21            ; rows of city in each screen; the panel shows rows 21-23 of PANEL_SCREEN
-PANEL_CODE      = $0640             ; code in the panel's screen, after the variables, in rows it never shows (main.asm)
+PANEL_CODE      = $0640             ; code in the panel's screen, after the variables, in rows never shown (main.asm)
 PANEL_CLEAR     = PANEL_CODE + $100     ; video.init clears from here ...
 PANEL_CLEARED   = $80                   ; ... this much: to the helicopter's frame (heli.asm)
 D018_A          = (SCREEN_A & $3fff) / $400 * 16 | (charset & $3fff) / $800 * 2
@@ -33,6 +56,7 @@ EARLY           = 160                   ; follow: published before the copy from
 
 video           .block
 
+; ---------- what is remembered ----------
                 .section zp
 front           .byte ?         ; the screen shown: 0 for SCREEN_A, 1 for SCREEN_B
 swapped         .byte ?         ; 1 when the frame published last brings in the other screen
@@ -70,83 +94,7 @@ advance         .macro pointer, amount
 +
                 .endm
 
-                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
-init            lda #$ff                ; no copy made ahead yet
-                sta pre_way
-                lda #BLACK
-                sta VIC_BORDER
-                lda #DARK_GREY          ; value 0 in a tile character: asphalt
-                sta VIC_BACKGROUND
-                lda #LIGHT_GREY         ; value 1: pavement and highlights
-                sta VIC_MULTI1
-                lda #BLACK              ; value 2: outlines
-                sta VIC_MULTI2
-                lda CIA2_PORT_A         ; the video chip sees the first 16K
-                and #%11111100
-                ora #%00000011
-                sta CIA2_PORT_A
-                ldx #0
-                lda #' '
--               sta SCREEN_A,x
-                sta SCREEN_A + $100,x
-                sta SCREEN_A + $200,x
-                sta SCREEN_A + ROWS * 40 - $100,x     ; (rows 0-20: the rest holds the helicopter: heli.asm)
-                sta SCREEN_B,x
-                sta SCREEN_B + $100,x
-                sta SCREEN_B + $200,x
-                sta SCREEN_B + ROWS * 40 - $100,x     ; (rows 0-20: the rest holds the helicopter: heli.asm)
-                sta PANEL_SCREEN,x      ; (the panel's screen but for PANEL_CODE)
-                sta PANEL_SCREEN + $100,x
-                inx
-                bne -
-                ldx #PANEL_CLEARED
--               sta PANEL_CLEAR - 1,x
-                dex
-                bne -
-                lda #0                  ; the first picture goes straight onto screen A
-                sta front
-                sta swapped
-                sta edges
-                ldx #0
-                jsr char_of
-                sta cell
-                ldx #1
-                jsr char_of
-                sta cell + 1
-                ldx #3                  ; the four colour routines
--               lda colour_lo,x
-                sta ptr
-                lda colour_hi,x
-                sta ptr + 1
-                txa
-                and #1
-                sta gx
-                txa
-                lsr
-                sta gy
-                txa
-                pha
-                jsr write_colour
-                pla
-                tax
-                dex
-                bpl -
-                jsr write_copies
-                lda #>SCREEN_A
-                sta target
-                jsr draw_all
-                jsr colour
-                jsr fine
-                lda frame.next_d011
-                sta frame.cur_d011
-                lda frame.next_d016
-                sta frame.cur_d016
-                lda #D018_A
-                sta frame.cur_d018
-                sta frame.next_d018
-                jmp frame.init
-                .send
-
+; ---------- the next frame ----------
 ; The fine scroll for the window's position. Scrolling the picture right by 7 - n shows it from pixel n.
 fine            lda cam_lo
                 and #7
@@ -160,8 +108,13 @@ fine            lda cam_lo
                 sta frame.next_d011
                 rts
 
-; Get the next frame ready for where the window is now: fine scroll, and the other screen if the window has
-; moved to another character.
+; Get the next frame ready for where the window is now, and publish it: fine scroll, and the other screen if the
+; window has moved to another character. Moved by one character, that screen is copied from the one shown (shift);
+; by more (police.asm puts the player somewhere else), it is all drawn from the map.
+;
+; The copy can take longer than what is left of the frame. A pass that gets here before line EARLY publishes first and
+; copies after, which is safe although the bottom interrupt may show the screen while it is being filled: the copy is
+; done before the video chip reads the city's first row.
 follow          jsr fine
                 lda #0
                 sta swapped
@@ -219,8 +172,10 @@ show            ldx front               ; and published
 screen_hi       .byte >SCREEN_A, >SCREEN_B, >SCREEN_A  ; the third: "the other one" from B
 d018_of         .byte D018_A, D018_B
 
+; ---------- the screen that has come in ----------
 ; The screen that has just come in: its new edges, then colour memory, both from the top down and ahead of
-; the video chip. Called straight after the bottom interrupt.
+; the video chip. Called straight after the bottom interrupt, in every pass; it does nothing if no screen came in.
+; It sets busy for the rest of the pass: 1 when this frame's time has gone on colour memory.
 after_swap      lda swapped
                 sta busy
                 bne +
@@ -259,9 +214,10 @@ colour          lda cell + 1
                 sta colour_jump + 2
 colour_jump     jmp $ffff
 
+; ---------- the copy from one screen to the other ----------
 ; Fill the back screen with the front one moved by dcol and drow. What came into view is drawn once that
 ; screen is shown, ahead of the video chip (edges), which takes the time out of this frame and puts it in the
-; next, which has more to spare.
+; next, which has more to spare. If ahead has made the first part of this very copy, only the rest is left.
 shift           lda drow                ; which way: (drow + 1) * 3 + dcol + 1
                 asl
                 clc
@@ -289,7 +245,6 @@ shift           lda drow                ; which way: (drow + 1) * 3 + dcol + 1
                 lda k_last
                 jmp part
 +               rts
-
 
 ; Draw the column and row that came into view on the screen at target: those the copy left out.
 draw_edges      ldx dcol
@@ -389,10 +344,22 @@ pair            .byte 0
 copy_for        .fill 9, 0              ; which way round each copy is now: 0 from SCREEN_A, 1 from SCREEN_B
                 .send
 
-; In the time a frame has left once it has been published: if the window, moving on as far as it just did,
-; would cross into the next character in the next pass, the first part of the copy that pass will then need
-; (its columns down to HALF), made now on the screen not shown. Only when there is time for it before the
-; bottom interrupt, as it goes by the raster, which is all this changes: the copy in that pass does the rest.
+; ---------- the copy made ahead ----------
+; In the time a frame has left once it has been published: if the window would cross into the next character in the
+; next pass, the first part of the copy that pass will then need is made here, on the screen not shown. How many of
+; its columns goes by the raster, so that it is done before the bottom interrupt; it carries on in the next frame with
+; time, and the copy in the pass that crosses does the rest (pre_way, pre_next). A wrong guess of the way costs only
+; time this frame had spare, and that pass then makes its copy whole.
+;
+; Where the window will be is guessed for each way, down and across:
+;
+; - On foot, it moves as far again as in this pass.
+; - In the car, it follows the car to where the car's speed takes it, as main.asm's follow_car does, at most FOLLOW.
+;   What counts is the pixel the car will be in, and the speed is made a little more (EAGER), as the car may be
+;   speeding up. Slower than half a pixel a frame it may yet stop or turn back, so then the guess is the nearer pixel
+;   on either side within that reach.
+;
+; The result is a character each way, -1, 0 or 1 from the one the window is in, and from the two the way of the copy.
 .if VIEWER == 0
 EAGER           = 24                    ; 1/256 pixel a frame: a little more than the car speeds up by
 PRE_BY          = 228                   ; the raster line it is to be done by: a column takes about 6 lines (as
@@ -421,7 +388,7 @@ ahead           ldx #1
                 bpl +
 no_time         rts
 +               ldx #1
--               lda foot.on             ; where the window will be: on foot, as far on again ...
+-               lda foot.on             ; on foot: as far on again
                 beq in_car
                 clc
                 lda cam_lo,x
@@ -430,11 +397,11 @@ no_time         rts
                 lda cam_hi,x
                 adc step_hi,x
                 jmp guessed
-in_car          ldy vel_of,x            ; ... in the car, following it to where its speed takes it, as
-                lda car.vel_x,y         ; follow_car does (at most FOLLOW): the pixel the speed, a little more,
-                sta guess               ; takes it into (the guess only says what to get ready); slower than
-                lda car.vel_x + 1,y     ; half a pixel a frame, as it may yet stop or turn back, the nearer
-                sta guess + 1           ; pixel either side within that reach
+in_car          ldy vel_of,x            ; in the car: its speed, in 1/256 pixel a frame
+                lda car.vel_x,y
+                sta guess
+                lda car.vel_x + 1,y
+                sta guess + 1
                 beq forth
                 cmp #$ff
                 bne quick
@@ -476,7 +443,7 @@ quick           lda guess + 1           ; fast: a little more, the way it goes
                 sta guess
                 bcs add
                 dec guess + 1
-add             ldy pos_of,x            ; the fraction and that: what carries into the pixel ...
+add             ldy pos_of,x            ; the fraction and that: what carries into the pixel
                 lda car.pos_x,y
                 clc
                 adc guess
@@ -622,6 +589,7 @@ start_col       .byte 0
 stop_col        .byte 0
                 .send
 
+; ---------- the nine ways, and at the start ----------
 ; Where the new screen's characters come from in the old one: 40 * drow + dcol. Each way leaves out the column
 ; and row that came into view, which are drawn from the map afterwards (draw_edges).
 DELTAS          = (-41, -40, -39, -1, 0, 1, 39, 40, 41)
@@ -629,6 +597,86 @@ first_col       .byte 39, 39, 38, 39, 39, 38, 39, 39, 38        ; the window mov
 last_col        .byte 0, $ff, $ff, 0, $ff, $ff, 0, $ff, $ff     ; moved left: column 0 is new (stop at 0, not -1)
 row_count       .byte ROWS - 1, ROWS - 1, ROWS - 1, ROWS, ROWS, ROWS, ROWS - 1, ROWS - 1, ROWS - 1
 
+; At the start (main.asm's inits): the video chip's setting, blank screens, the routines written below, and the first
+; picture, straight onto screen A; then the interrupts' own init. The window must be in place (cam_lo, cam_hi).
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
+init            lda #$ff                ; no copy made ahead yet
+                sta pre_way
+                lda #BLACK
+                sta VIC_BORDER
+                lda #DARK_GREY          ; value 0 in a tile character: asphalt
+                sta VIC_BACKGROUND
+                lda #LIGHT_GREY         ; value 1: pavement and highlights
+                sta VIC_MULTI1
+                lda #BLACK              ; value 2: outlines
+                sta VIC_MULTI2
+                lda CIA2_PORT_A         ; the video chip sees the first 16K
+                and #%11111100
+                ora #%00000011
+                sta CIA2_PORT_A
+                ldx #0
+                lda #' '
+-               sta SCREEN_A,x
+                sta SCREEN_A + $100,x
+                sta SCREEN_A + $200,x
+                sta SCREEN_A + ROWS * 40 - $100,x     ; (rows 0-20: the rest holds the helicopter: heli.asm)
+                sta SCREEN_B,x
+                sta SCREEN_B + $100,x
+                sta SCREEN_B + $200,x
+                sta SCREEN_B + ROWS * 40 - $100,x     ; (rows 0-20: the rest holds the helicopter: heli.asm)
+                sta PANEL_SCREEN,x      ; (the panel's screen but for PANEL_CODE)
+                sta PANEL_SCREEN + $100,x
+                inx
+                bne -
+                ldx #PANEL_CLEARED
+-               sta PANEL_CLEAR - 1,x
+                dex
+                bne -
+                lda #0                  ; the first picture goes straight onto screen A
+                sta front
+                sta swapped
+                sta edges
+                ldx #0
+                jsr char_of
+                sta cell
+                ldx #1
+                jsr char_of
+                sta cell + 1
+                ldx #3                  ; the four colour routines
+-               lda colour_lo,x
+                sta ptr
+                lda colour_hi,x
+                sta ptr + 1
+                txa
+                and #1
+                sta gx
+                txa
+                lsr
+                sta gy
+                txa
+                pha
+                jsr write_colour
+                pla
+                tax
+                dex
+                bpl -
+                jsr write_copies
+                lda #>SCREEN_A
+                sta target
+                jsr draw_all
+                jsr colour
+                jsr fine
+                lda frame.next_d011
+                sta frame.cur_d011
+                lda frame.next_d016
+                sta frame.cur_d016
+                lda #D018_A
+                sta frame.cur_d018
+                sta frame.next_d018
+                jmp frame.init
+                .send
+
+; ---------- the copies, written at the start ----------
 ; The copies. Each moves ROWS rows of 40 characters from one screen to the other, from a fixed offset: an
 ; unrolled run of
 ;       lda from + 40 * row + delta,x   4 or 5 cycles
@@ -646,13 +694,14 @@ copy_hi         .byte >(COPIES + range(9) * COPY_SIZE)
 delta_lo        .byte <(DELTAS + $10000)
 delta_hi        .byte >(DELTAS + $10000)
 
-; Write the nine copies at COPIES, each from SCREEN_A to SCREEN_B (part turns them round when it has to).
+; Write the nine copies at COPIES, each from SCREEN_A to SCREEN_B (part turns them round when it has to). The loop
+; over j, the screen copied from, goes round once: only the copies from SCREEN_A are made.
 write_copies    lda #<COPIES
                 sta ptr
                 lda #>COPIES
                 sta ptr + 1
                 lda #0
-                sta j                   ; 0: SCREEN_A to SCREEN_B, then 1: the other way
+                sta j                   ; 0: SCREEN_A to SCREEN_B
 next_pair       lda #0
                 sta k                   ; which way, 0-8
 next_way        lda j                   ; each in its own place
@@ -752,6 +801,7 @@ next_way        lda j                   ; each in its own place
 first_row       .byte 1, 1, 1, 0, 0, 0, 0, 0, 0                 ; moved up: row 0 is new
                 .send
 
+; ---------- drawing from the map ----------
 ; Draw every row of the screen at target from the map.
 draw_all        lda #$ff                ; (no copy made ahead is any good after this)
                 sta pre_way
@@ -902,6 +952,7 @@ last_upper      lda tile_tl,x
                 sta (ptr),y
 +               rts
 
+; ---------- the colour routines, written at the start ----------
 ; Colour memory for the city rows, from the map: each tile's colour (tile_colour) in all of its characters on
 ; screen, row by row from the top, so it keeps ahead of the video chip. A character only shows its colour in
 ; pixels of value 3, and a tile's characters that have any are drawn in its colour (tools/assets.mjs), so
@@ -1022,6 +1073,8 @@ emit            sta (ptr),y
 +               rts
                 .send
 
+; ---------- the tables ----------
+; Where each row of a screen starts, from its start.
 row40_lo        .byte <(range(ROWS) * 40)
 row40_hi        .byte >(range(ROWS) * 40)
 ; Where each row of the map starts.
