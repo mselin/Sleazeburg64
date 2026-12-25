@@ -55,6 +55,7 @@ MSG_COP         = 11                    ; ... the last a stolen police car's
 MSG_CAM         = 12                    ; a GAGGLE camera's report (src/cams.asm): six, ...
 MSG_TAMPER      = 18                    ; ... its alarm on being tampered with: three, ...
 MSG_DOWN        = 21                    ; ... and as it goes dark: four
+
 ; Bank 1 reads and writes the game's bytes where they are, so every one of them must be in the common RAM. The
 ; other files of bank 1 check theirs with this too.
 common          .function loc           ; in the 8K at the bottom or the top that both banks see (src/c128.asm)
@@ -333,6 +334,7 @@ rnd             lda seed + 1
                 rts
 
 ; ---------- the bytes ----------
+; The tests read the six from wait on as one block (tests/e2e/assist-model.mjs readAssist).
 seed            .byte $28, $c1          ; (tests/e2e/assist-model.mjs SEED)
 wait            .byte 0                 ; lane assist's steps to the next time it takes the wheel, 0 to roll
 swerve          .byte 0                 ; the frames it still holds it
