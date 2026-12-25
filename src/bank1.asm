@@ -1,23 +1,33 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; Sleazeburg128's radio in RAM bank 1: a player for each of its tunes (src/radio-player.asm, with the tables
-; tools/radio.mjs makes from music/stations.txt), its dial (the station, each station's tune, the music on or
-; off, and what the panel says of them), and entry, which turns the dial and plays a frame. src/c128.asm
-; copies it there at the start, to the address it is assembled for (.logical). Its NMI, reset and IRQ vectors
-; are bank 0's, in the common top 8K: no interrupt comes while it runs (it runs in the bottom interrupt), and
+; Sleazeburg128's half in RAM bank 1: what runs once a frame, in the bottom interrupt, beside the game in RAM bank 0.
+; It is the car radio, which is in this file, and after it what modern difficulty adds, which has files of its own:
+;
+;   tunes        entry, called once a frame, and a player for each tune (src/radio-player.asm, with the tables
+;                tools/radio.mjs makes from music/stations.txt)
+;   dial         the station, each station's tune, the music on or off, and what the panel says of them
+;   assist       the cursed driver assistance (src/assist.asm), and brakes, its emergency braking (src/brakes.asm)
+;   sounds       the car alarms and the other sounds (src/alarm.asm)
+;   cams         the GAGGLE cameras (src/cams.asm)
+;
+; Start with entry: it calls all the rest. src/c128.asm unpacks this to where it runs before the game starts. The
+; radio's half in RAM bank 0 (the keys, the interrupt, the panel's row) is src/dial.asm, and tools/radio.mjs has
+; a model of the tunes and the dial (Bank1 and Dial), which the tests hold them to.
+;
+; How it is reached, the bridge: src/dial.asm's irq has A = the keys pressed since the last frame and KEY_ROW
+; (dial.KEY_*), and X = the flags. It jumps to its bridge, whose `sta MMU_LOAD_C` puts RAM bank 1 everywhere but
+; I/O and the common 8K at the bottom and the top (the game's variables there). The next byte the processor reads
+; is then bank 1's, at bridge + 3, which is where this file starts: `jsr entry`, then `sta MMU_LOAD_A`, which puts
+; bank 0 back. The processor goes on in bank 0, at bridge + 9, which keeps A (1 if the music is off, else 0) and
+; returns from irq.
+;
+; Two rules follow. What the two banks share must be in the common RAM (assist.common, which the .cerrors check with),
+; or be reached by RCR_16K for a moment, as src/cams.asm does. And no interrupt may come while bank 1 is in: none
+; does, as this runs in the bottom interrupt. Its NMI, reset and IRQ vectors are bank 0's, in the common top 8K, and
 ; RESTORE's NMI goes to the game's rti.
 ;
-; The bridge: src/dial.asm's irq has A = the keys pressed since the last frame and KEY_ROW (dial.KEY_*),
-; X = the flags, and jumps to bridge, whose `sta MMU_LOAD_C` puts RAM bank 1 everywhere but I/O and the common 8K
-; at the bottom and the top (the game's variables there). The next byte the processor reads is bank 1's, at
-; bridge + 3: here, `jsr entry`, then `sta MMU_LOAD_A`, which puts bank 0 back, and the processor goes on in bank
-; 0, at bridge + 9, which keeps A (1 if the music is off, else 0) and returns from irq.
-;
-; The flags: bit 0 (PAUSED) the tune held: the player on foot (and dial.turn holds it with the music off); then
-; a voice for each of the
-; game's sounds that has one, as the C64's radio reads them from the game: SIREN (voice 1), HELI (voice 2),
-; HONK (voice 3). As tools/radio.mjs's model (Bank1): another tune than last time starts from its beginning, with
-; a frame held first (the gates off and the envelopes quick: a hard restart); a tune not held counts its length
-; down, and when that is out it has ended, after which even the same tune starts again.
+; The flags: bit 0 (PAUSED) is the tune held, as the player is on foot (dial.turn sets it too, with the music off).
+; Then there is one for each of the game's sounds that has a voice, as the C64's radio reads them from the game:
+; SIREN (voice 1), HELI (voice 2) and HONK (voice 3).
 
 tunes           .block
 BANK1           = true                  ; (src/radio-player.asm: Sleazeburg128's, in bank 1)
@@ -32,12 +42,19 @@ HONK_AD         = game.RADIO_HONK_AD    ; (src/honk.asm's VOICE_AD)
                 jsr entry               ; (at bridge + 3: the bridge's other half)
                 sta MMU_LOAD_A          ; and back to bank 0, at bridge + 9
 
+; ---------- once a frame ----------
+; In: A = the keys and KEY_ROW, X = the flags. Out: A = 1 if the music is off, else 0.
+;
+; The tune first. The dial says which is wanted. Another than last time starts from its beginning, with a frame held
+; first (the gates off and the envelopes quick: a hard restart). A tune not held counts its length down, and when
+; that is out it has ended, after which even the same tune starts again. Then all the rest: the driver assistance,
+; the sounds and the cameras, and last the dial again.
 entry           stx flags
                 sta dial.asked
                 jsr dial.turn           ; the keys: A = the tune wanted
                 cmp current
                 beq counted
-                sta current             ; another tune: from its start, held a frame
+                sta current             ; another tune
                 sta playing
                 tax
                 lda resets_lo,x
@@ -83,6 +100,7 @@ call_play       jsr $ffff               ; (the tune's player)
                 jsr cams.frame          ; ... and the GAGGLE cameras' look (src/cams.asm)
                 jmp dial.after          ; (the next tune if this one has ended, and row 3: A = off)
 
+; Its bytes.
 flags           .byte 0
 current         .byte $ff               ; the tune last wanted, or $ff for none: the next starts from its start
 playing         .byte 0                 ; and the one whose player plays (current, or the one that has ended)
@@ -92,10 +110,13 @@ ended           .byte 0
                 .include "radio128-bank1.inc"
                 .bend
 
-; The dial, as the browser game's radio: in a car, R tunes to the next station, N to the station's next tune, M
-; turns the music off and on again; each station remembers its tune, and a tune that has played its length goes
-; on to the station's next. And the words of the panel's row 3 for it, in the bottom interrupt after
-; src/dial.asm's idle (status.asm's draw_row3) has asked for them: no message to show, in a car, the music on.
+; ---------- the dial ----------
+; As the browser game's radio: in a car, R tunes to the next station, N to the station's next tune, M turns the
+; music off and on again. Each station remembers its tune, and a tune that has played its length goes on to the
+; station's next. entry calls turn before the tune's frame and after after it.
+;
+; The dial also writes the words of the panel's row 3, in the frame after src/dial.asm's idle (status.asm's
+; draw_row3) has asked for them: no message to show, in a car, the music on.
 dial            .block
 KEY_R           = $02                   ; (src/dial.asm's, tools/radio.mjs KEY)
 KEY_M           = $10
@@ -204,6 +225,7 @@ off             .byte 0                 ; 1: the music off (M)
                 .include "radio128-dial.inc" ; (first, now: each station's tune, and the words)
                 .bend
 
+; ---------- the rest ----------
                 .include "assist.asm"
                 .include "alarm.asm"
                 .include "cams.asm"

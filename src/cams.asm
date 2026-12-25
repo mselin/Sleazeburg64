@@ -1,49 +1,45 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; Sleazeburg128's GAGGLE cameras on modern (the browser game's "GAGGLE cameras", mselin/gta-c64's js/cams.js), in
-; RAM bank 1 (src/bank1.asm includes it): what they see, and how they look. tests/e2e/cams-model.mjs is the model
-; of it that the tests hold it to.
+; RAM bank 1 (src/bank1.asm includes it): what they see, and how they look. A camera that sees the player with heat
+; on them keeps the heat up, reports the crimes it sees, and can be rammed or shot, which puts it out of action for
+; two minutes. tests/e2e/cams-model.mjs is the model of it that the tests hold it to.
 ;
-; Each stands on a tile of its own whose top-left (kind A) or top-right (kind B) character, 118 or 119, holds the
-; pavement (tools/cams.mjs, which says where they stand and why so). frame, every frame at the end of tunes.entry,
-; counts each camera's alarm and time down and draws a camera into each kind's character: on modern, black on a
-; dark grey pole, its light lit for 34 frames in each 100 (the browser game's floor(clock * 1.5) % 3 = 0), or for
-; 50 frames after a report flashing (floor(clock * 8) & 1: lit in frames 7-12 and 19-24 of each 25); on classic,
-; the pavement alone again. Every camera of a kind looks the same, flashing too: none comes within a screen of
-; another of its kind, so the one on screen is the one that reported. The characters, and bank 0's bytes below, are
-; in its RAM below $4000, which RCR_16K brings in for a moment; this code and its bytes are above it, in bank 1's
-; as ever.
+; There are 17, each on a tile of its own (tools/cams.mjs says where they stand and why so). It is a character of
+; the city: the tile's top-left (kind A) or top-right (kind B) one, 118 or 119, holds the pavement, and a camera is
+; drawn into it. So every camera of a kind looks the same, flashing too. That works because none comes within a
+; screen of another of its kind: the one on screen is the one that reported.
 ;
-; watch, after a pass of the main loop on modern (src/assist.asm's frame, before its count, while src/dial.asm's
-; fast still has car.fwd's high byte):
+; Two routines run once a frame, and the rest is theirs:
 ;
-; - sight: the camera that sees the player at player_at, from its table (tools/cams.mjs's camSight: 24 x 24 cells
-;   of 8 pixels, the browser's sees() at each cell's middle), $ff none; no two see one place. It goes to bank 0's
-;   CAM_SEES (src/status.asm), whose boost makes a crime the camera sees count half again, calls the next police
-;   car at once and leaves the camera in CAM_SAW for this;
-; - watching: while a camera sees the player with heat on them, the heat does not cool (status.asm's cool back to
-;   its 9 seconds; not when its low byte is 0, as the main loop may be in the middle of counting it down);
-; - reckless driving: in a car a camera sees, faster than 125 pixels a second, or 60 on the pavement, is a crime
-;   of 2, which each camera reports once in 4 seconds: CAM_CRIME, for src/dial.asm's done to add (boosted, as it
-;   is seen) and call the next police car at once, once it has added the last. The speed is |car.fwd|, not the
-;   browser's with the slide in it;
-; - reports (CAM_SAW): that camera's kind flashes for a second and says one of the six CAM_SEEN lines in turn
-;   (src/assist.asm's MSG_CAM), at most once in 6 seconds, and not when something was said since (status.asm's
-;   said128: the browser says its line first and a rise in heat after it), nor over braking's words;
-; - tampering (upkeep, the browser's tamper): ramming a camera, in a car faster than 15 pixels a second (|car.fwd|
-;   again) with its foot in the car's body or 1.5 pixels from it (the browser's sedan, 20 x 11, whatever the car;
-;   by quarter squares, sounds.add_q), or shooting it, a bullet of the player's within 6 pixels of the point 5 up
-;   from its foot (looked for once a pass, as a bullet flies 4.8 pixels a frame; one spent on a passer-by first
-;   is gone), spends the bullet and sets off its alarm: 3 seconds of beeps every 0.15 seconds (8 frames, then 7),
-;   1700 and 1300 Hz in turn (sounds.warble, as loud as the player is near), a crime of 4 that calls the next
-;   police car at once (CAM_CRIME again), and one of three lines (that a report of it
-;   would have said: the browser's is said over at once, and starts the 6 seconds before another). Then it is
-;   down for two minutes, with one of four lines, and back up once 40 pixels off screen. Alarmed or down, it sees
-;   nothing; on screen, its kind's character is its own look: lit with each high beep, unlit with each low, or
-;   down. A line of lane assist's or anti-theft's in the same pass is said over the camera's.
+;   watch     after a pass of the main loop on modern (called by src/assist.asm's frame, before its count, while
+;             src/dial.asm's fast still has car.fwd's high byte): what the cameras see and do
+;   frame     every frame, at the end of tunes.entry: their clocks, and how they look
 ;
-; renew, for a new game in a fresh city after jail (src/police.asm's jail_io sets FRESH, in the common RAM, and
-; src/bank1.asm calls this at its next entry, before the rest): every camera up and working, as the browser's new
-; game places them afresh.
+; and two now and then: init, once at the start (src/c128.asm's mover), and renew, for a new game in a fresh city
+; after jail. The parts come in this order:
+;
+;   How they look           frame, show
+;   What they see           watch: sight, watching, reckless driving, reports
+;   Tampering with one      upkeep, which watch calls first; and what it needs, down to widen
+;   The start               init, and renew
+;   Rammed or shot          within, hit, body
+;   What follows            tamper, beep
+;   The variables and tables
+;
+; The time is what shaped it: looking closely at all 17 every pass took 18 to 26 raster lines, and made late passes.
+; So sight looks only at the cameras whose squares reach the player's column of 256 pixels, only those alarmed or
+; down are kept count of (troubles), and the rest are looked at one by one only while a bullet of the player's is
+; in flight. That takes 4 to 8 lines (docs/NOTES.md).
+;
+; The characters, and bank 0's bytes that this reads and writes (src/status.asm's CAM_*, the bullets), are in bank
+; 0's RAM below $4000, which RCR_16K brings in for a moment. This code and its own bytes are above it, in bank 1's
+; as ever. The rest of what it shares with the game is in the common RAM.
+;
+; Where it differs from the browser game:
+;   - speed is the car's forward speed, |car.fwd|, without the slide in it;
+;   - ramming takes the browser's sedan, 20 x 11, whatever the car;
+;   - a bullet is looked for once a pass (it flies 4.8 pixels a frame), and one spent on a passer-by first is gone;
+;   - a line of lane assist's or anti-theft's in the same pass is said over the camera's.
 
 cams            .block
 RIDERS          = assist.RIDERS
@@ -116,7 +112,14 @@ SN_AT           = 6
 NCS_AT          = 8                     ; ... and their negatives, 16 bits each
 NSN_AT          = 10
 
-; Each frame: the clock, the countdowns and the looks on modern; on classic the pavement, and nobody sees.
+; ---------- how they look ----------
+; Each frame: on modern the clock, the countdowns (reports, alarms, downtimes) and the look of each kind's character;
+; on classic the pavement alone, and nobody sees.
+;
+; A camera is black on a dark grey pole. Its light is lit for 34 frames in each 100 (the browser game's
+; floor(clock * 1.5) % 3 = 0), or for 50 frames after a report flashes (floor(clock * 8) & 1: lit in frames 7-12
+; and 19-24 of each 25). One alarmed or down and on screen has its kind's character for its own look: lit with each
+; high beep, unlit with each low, or down.
 frame           lda RIDERS
                 cmp #MODERN
                 beq on_modern
@@ -268,7 +271,21 @@ draw            lda looks,y
                 ldx which
 shown_rts       rts
 
-; After a pass of the main loop, on modern.
+; ---------- what they see ----------
+; After a pass of the main loop, on modern. First the cameras tampered with (upkeep), and then four things:
+;
+; - sight: the camera that sees the player at player_at, from its table (tools/cams.mjs's camSight: 24 x 24 cells
+;   of 8 pixels, the browser's sees() at each cell's middle), $ff none; no two see one place. It goes to bank 0's
+;   CAM_SEES (src/status.asm), whose boost makes a crime the camera sees count half again, calls the next police
+;   car at once and leaves the camera in CAM_SAW for this;
+; - watching: while a camera sees the player with heat on them, the heat does not cool (status.asm's cool back to
+;   its 9 seconds; not when its low byte is 0, as the main loop may be in the middle of counting it down);
+; - reckless driving: in a car a camera sees, faster than 125 pixels a second, or 60 on the pavement, is a crime
+;   of 2, which each camera reports once in 4 seconds: CAM_CRIME, for src/dial.asm's done to add (boosted, as it
+;   is seen) and call the next police car at once, once it has added the last;
+; - reports (CAM_SAW): that camera's kind flashes for a second and says one of the six CAM_SEEN lines in turn
+;   (src/assist.asm's MSG_CAM), at most once in 6 seconds, and not when something was said since (status.asm's
+;   said128: the browser says its line first and a rise in heat after it), nor over braking's words.
 watch           jsr upkeep
                 ldx PLAYER_AT + 1       ; sight: the camera whose table has the player's cell, of those whose
                 cpx #COLS               ; squares reach the player's column of 256 pixels (init's lists, the
@@ -464,7 +481,7 @@ stepped         lda to_say              ; a camera's alarm or its going down: it
 +               stx line
                 rts
 
-; |car.fwd|: Y its low byte, A its high.
+; |car.fwd|: Y its low byte, A its high. X kept.
 speed           lda FAST
                 bpl +
                 lda #0
@@ -477,12 +494,24 @@ speed           lda FAST
 +               ldy SPEED_LO
                 rts
 
-; Before sight, each pass: each camera alarmed or down (troubles) back up once its two minutes are over and it is
-; 40 pixels off screen, or on screen its kind's character (view, for frame's looks); then one rammed or shot,
-; tampered with. With no bullet of the player's in flight, only the car can, and sight rams the camera it finds
-; (ram), if any: the car's reach is in no other's square. Else only one near can be: in the box, in tiles of 16
-; pixels (init's), of the window and 40 pixels round it, the car's reach and the player's bullets'. So each
-; camera's tile against the box, then each near and working, closely (all 17 so took 20 lines).
+; ---------- tampering with one ----------
+; The browser's tamper. A camera is tampered with by ramming it, in a car faster than 15 pixels a second with its
+; foot in the car's body or 1.5 pixels from it, or by shooting it, a bullet of the player's within 6 pixels of the
+; point 5 up from its foot, which spends the bullet. That sets off its alarm: 3 seconds of beeps every 0.15 seconds
+; (8 frames, then 7), 1700 and 1300 Hz in turn (sounds.warble, as loud as the player is near), a crime of 4 that
+; calls the next police car at once (CAM_CRIME again), and one of three lines. Then it is down for two minutes, with
+; one of four lines, and back up once 40 pixels off screen. Alarmed or down, it sees nothing.
+;
+; Another camera that sees the tampering reports it, but no line of a report is said: the browser says the tamper's
+; line over it at once. So the report only starts the 6 seconds before another line (tampered, in seen).
+;
+; upkeep looks for it before sight, each pass. Each camera alarmed or down (troubles) comes back up once its two
+; minutes are over and it is 40 pixels off screen, or on screen has its kind's character (view, for frame's looks).
+; Then comes the camera rammed or shot, if any. With no bullet of the player's in flight, only the car can do it, and
+; sight rams the camera it finds (ram): the car's reach is in no other's square. Else only one near can be: in the
+; box, in tiles of 16 pixels (init's), of the window and 40 pixels round it, the car's reach and the player's
+; bullets'. So it holds each camera's tile against the box, and then looks closely at each that is near and
+; working (all 17 so took 20 lines).
 upkeep          lda #$ff
                 sta view
                 sta view + 1
@@ -723,7 +752,9 @@ widen           jsr tile
                 sta box_at,x
 +               rts
 
-; Once, at the start (src/c128.asm's mover, after brakes.init): each camera's tile, across and down; ...
+; ---------- the start ----------
+; Once (src/c128.asm's mover, after brakes.init): each camera's tile, across and down, for upkeep's box, and for
+; sight each column of 256 pixels' list of the cameras whose squares reach it.
 init            ldx #CAMS - 1
 -               ldy x_lo,x
                 lda x_hi,x
@@ -735,8 +766,8 @@ init            ldx #CAMS - 1
                 sta tile_y,x
                 dex
                 bpl -
-                lda #0                  ; ... and for sight, each column of 256 pixels' list of the cameras whose
-                sta col                 ; squares reach it: a $ff, then those, in order; col_last its last
+                lda #0                  ; the lists: a $ff, then the cameras, in order; col_last is its last
+                sta col
                 tay
 each_col        lda #$ff
                 sta col_cams,y
@@ -788,7 +819,9 @@ renew           lda #0
                 .cerror troubled - saw_wait > 127 || line_wait != flashing + 2, "renew's bytes not as it clears"
                 .cerror down_hi + CAMS != view || alarm != saw_wait + CAMS, "renew's bytes not in a row"
 
-; C clear if camera X is within the window and a margin, by Y: 0 for 8 pixels, 2 for 39. X and Y kept.
+; ---------- rammed or shot ----------
+; C clear if camera X is within the window and a margin, by Y: 0 for 8 pixels, 2 for 39 (edges first). X and Y
+; kept.
 within          lda x_lo,x
                 sec
                 sbc left_lo,y
@@ -975,8 +1008,9 @@ one_q           ldy step                ; (never far: |a + c| <= 269)
                 inc step
                 jmp sounds.add_q
 
-; Camera X tampered with (the browser's tamper): its alarm, the crime (for CAM_CRIME, which calls the next police
-; car at once), one of the three lines, and into troubles; on screen, its kind's character shows it. X kept.
+; ---------- what follows ----------
+; Camera X tampered with: its alarm, the crime (for CAM_CRIME, which calls the next police car at once), one of the
+; three lines, and into troubles; on screen, its kind's character shows it. X kept.
 tamper          lda #WAIL
                 sta alarm,x
                 lda #1                  ; (the first beep, high, the next frame)
@@ -1033,7 +1067,8 @@ beep            stx at
 beeped          ldx at
                 rts
 
-; Its bytes (cams-model.mjs reads them from shown on, in this order).
+; ---------- the variables ----------
+; cams-model.mjs reads them from shown on, in this order, and renew clears two runs of them.
 shown           .byte $ff, $ff          ; each kind's look drawn: none yet
 clock           .byte 0
 flashing        .byte 0, 0              ; each kind's frames left flashing
@@ -1111,7 +1146,10 @@ tab_hi
                 .for i in range(CAMS)
                 .byte >(tables + i * TABLE)
                 .next
-looks           .binary "cams128.bin"   ; tools/cams.mjs
+; ---------- the tables ----------
+; Made by tools/cams.mjs: the looks, then where each camera is, where its square of sight starts (o*) and what it
+; sees of it.
+looks           .binary "cams128.bin"
                 .cerror * - looks != 4 * 16, "four looks of two characters"
 sight           .binary "cams128-sight.bin" ; (tools/cams.mjs's camSight: eight lists, then the tables)
                 .cerror * - sight != CAMS * (8 + TABLE), "a camera's place and table for each of 17"
@@ -1124,6 +1162,10 @@ ox_hi           = sight + 5 * CAMS
 oy_lo           = sight + 6 * CAMS
 oy_hi           = sight + 7 * CAMS
 tables          = sight + 8 * CAMS
+
+; ---------- what must be where ----------
+; What runs or is used while RCR_16K is set must be in bank 1's own RAM ($4000-$bfff), what is bank 0's within its
+; reach, and the rest that is shared in the common RAM.
 in_bank1        = (frame, show, draw, shown_rts, window, shut + 4, upkeep, upset, in_view, edges, tile, widen)
 in_bank1_1      = (init, renew, hit, tamper, beep, beeped + 3, shown, troubles, tile_y + CAMS - 1)
 in_bank1_2      = (bytes, looks, looks + 63, alarm, shot_who, vals, ends + 1, col_last, col_cams + COLS + 33)

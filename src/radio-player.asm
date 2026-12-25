@@ -1,10 +1,27 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; The car radio's player, a frame of the tune whose tables and variables are in the scope it is included in
-; (tools/radio.mjs makes them): src/radio.asm says how it plays. Sleazeburg 64 has one, in the city's characters
-; (src/radio.asm), which reads what goes on in the game itself and goes on to main_loop. Sleazeburg128 has one
-; for each of its tunes, in RAM bank 1 (src/bank1.asm, where BANK1 is true), which reads it from bank1's flags,
-; as src/dial.asm sets them in bank 0, and returns; and reset, which starts the tune again.
+; The car radio's player: play plays one frame of a tune, and shares the SID with the game's sounds.
+;
+; It is included in a scope that has the tune's tables and the player's variables (tools/radio.mjs makes both),
+; and which says with BANK1 which of the two machines it is for:
+;
+;   Sleazeburg 64    (BANK1 false) one player, in the city's characters (src/radio.asm). It reads what goes on
+;                    from the game itself, and goes on to main_loop.
+;   Sleazeburg128    (BANK1 true) one for each of its tunes, in RAM bank 1 (src/bank1.asm), as the tables are
+;                    addressed absolutely. It reads what goes on from bank 1's flags, which src/dial.asm works
+;                    out in bank 0, and returns. It has reset too, which starts the tune again.
+;
+; A step of the tune is SPEED frames. Each voice reads its pattern one event ahead, in a step's last frame, so
+; that the frame before a note can have a hard restart: the gate off and the envelope quick, for the note's attack
+; to start at once. Then every frame each voice's note goes on: its first frame is its instrument's first wave
+; entry, its second the second entry, which stays, and from the third its frequency's top byte slides.
+; src/player.asm, for the title page, works alike, but can do more.
+;
+; A frame goes from play through four parts, each on to the next: steps (what was read ahead starts), read_on (the
+; next events), ages (the notes' waves and slides) and output (the SID). X is the voice, 0 to 2, and most loops
+; count it down. Nothing is kept: A, X and Y are used.
 
+; ---------- a frame ----------
+; With the player on foot, or on Sleazeburg128 with the tune held for any reason, nothing goes on.
 play            ldx #2
 .if BANK1
                 lda flags               ; held (bit 0): on foot, the music off, or a tune's first frame
@@ -14,14 +31,17 @@ play            ldx #2
                 lda foot.on
                 beq steps
 .endif
--               jsr hold                ; on foot: nothing goes on, and the voices are let go
+-               jsr hold                ; held: the voices are let go
                 dex
                 bpl -
                 jmp output
 
+; ---------- a step starts ----------
+; In a step's first frame (tick is 0), a voice whose event is over (left) starts the one it has read ahead: a rest
+; lets go of the note, and a note takes its instrument, from its first frame (age 0).
 steps           lda tick
                 bne same_step
-new_step        dec left,x              ; the first frame of a step: what was read ahead starts (X = 2)
+new_step        dec left,x              ; (X = 2 from play)
                 bne step_on
                 lda dur,x
                 sta left,x
@@ -44,14 +64,19 @@ step_on         dex
                 bpl new_step
                 lda #SPEED
                 sta tick
+; ---------- reading ahead ----------
+; In a step's last frame, a voice whose event ends with it reads the next one: pnote (REST, or the note
+; transposed), dur and inst. A byte of a pattern is a note or REST below $80, a length from $80, an instrument
+; from $c0, or $ff, the end. A byte of a voice's list (orders) is a pattern below $80, a transposition from $80, or
+; $ff and where in orders to go on.
 same_step       dec tick
                 bne ages
-                ldx #2                  ; the last frame of a step: read on where an event ends
+                ldx #2
 read_on         ldy left,x
                 dey
                 bne read_on_next
-read_event      ldy pos,x               ; the next event of the pattern: pnote (REST, or the note transposed),
-                inc pos,x               ; dur and inst
+read_event      ldy pos,x
+                inc pos,x
                 lda patterns,y
                 cmp #$ff                ; the end of the pattern
                 bne event
@@ -97,7 +122,10 @@ event           cmp #$c0                ; an instrument
 read_on_next    dex
                 bpl read_on
 
-ages            ldx #2                  ; each voice's note: its first frame, its second, and then its slide
+; ---------- the notes go on ----------
+; Each voice's note by its age: its first frame, its second, and then its slide. The variables s_* are what the
+; radio means the voice's registers to be, whether or not a sound of the game's has the voice.
+ages            ldx #2
 each_age        ldy ins,x
                 lda age,x
                 cmp #2
@@ -148,6 +176,9 @@ fhi             sta s_fhi,x
                 dex
                 bpl each_age
 
+; ---------- to the SID ----------
+; Each voice is the radio's (put) unless a sound of the game's has it. Then the registers that sound set up once
+; and expects to stay are put back, as the radio may have written over them, and the radio's note is let go.
 output          ldx #0                  ; voice 1: the siren's while it is heard
 .if BANK1
                 lda flags
@@ -218,12 +249,14 @@ done            rts
 done            jmp main_loop
 .endif
 
-hold            lda #$fe                ; voice X's note silent till its next
+; Voice X's note silent till its next. A is $fe after, so not zero: callers branch on it. X and Y kept.
+hold            lda #$fe
                 sta gate,x
                 rts
 
-put             ldy voff,x              ; voice X as the radio means it: its envelope before its control
-                lda s_flo,x             ; register, for the hard restart
+; Voice X as the radio means it: its envelope before its control register, for the hard restart. X kept.
+put             ldy voff,x
+                lda s_flo,x
                 sta SID,y
                 lda s_fhi,x
                 sta SID + 1,y
@@ -237,7 +270,8 @@ put             ldy voff,x              ; voice X as the radio means it: its env
                 rts
 
 .if BANK1
-reset           ldx #VARS - 1           ; the tune from its start: the variables as they start (start)
+; The tune from its start: the variables, from tick on, as they start (start's).
+reset           ldx #VARS - 1
 -               lda start,x
                 sta tick,x
                 dex

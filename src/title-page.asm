@@ -1,19 +1,24 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; The title page (TITLE=1, the game as it is shipped): the sunset picture from the browser game's title screen
 ; (mselin/gta-c64, assets/title-sunset.png), with PRESS FIRE TO COMMIT CRIMES blinking under it, and its tune
-; (music/sunset.txt, credited at the top of the picture) playing, until fire. Sleazeburg128 has it the same, in
-; a C128 picture file (title128.bin), its bitmap first, and with the difficulty (the design's "Difficulty",
-; under the title screen): the top row shows its line, DIFFICULTY: CLASSIC - PRESS D, for 10 seconds and the
-; tune's credit for 8, in turn, as the browser game's text page and picture; D turns it CLASSIC or MODERN, puts
-; the line back, and on modern makes the riders scooter riders (people.RIDER_COL). A visit starts on classic.
+; (music/sunset.txt, credited at the top of the picture) playing, until fire.
 ;
-; It is the first thing start does, before anything is unpacked or copied up, so memory is free: the picture
-; (tools/picture.mjs: a multicolour bitmap, packed, after the rest of the packed program file) is unpacked to
-; the video chip's last bank, its screen at $c000 and its bitmap at $e000, and colour memory is set from it.
-; What start does next writes over all of it. The screen is left blank, and the video chip in its first bank.
+; show does it all, and returns once fire is pressed, with the screen blank, the SID quiet and the video chip in
+; its first bank. It is the first thing start does (main.asm's boot), before anything is unpacked or copied up, so
+; memory is free. The picture (tools/picture.mjs: a multicolour bitmap, packed, after the rest of the packed
+; program file) is unpacked to the video chip's last bank, its screen at $c000 and its bitmap at $e000, and colour
+; memory is set from it. What start does next writes over all of it. The code here waits above where the rest is
+; unpacked to (main.asm, title_code): nothing there is needed once fire is pressed.
 ;
-; Its code waits above where the rest is unpacked to (main.asm, title_code): nothing there is needed once fire
-; is pressed.
+; Sleazeburg128 has the same page, from a picture file of its own (title128.bin), its bitmap first, and with the
+; difficulty (the design's "Difficulty", under the title screen). The top row shows the difficulty's line,
+; DIFFICULTY: CLASSIC - PRESS D, for 10 seconds and the tune's credit for 8, in turn, as the browser game does its
+; text page and its picture. D turns it CLASSIC or MODERN and puts the line back. Modern makes the riders scooter
+; riders, and their colour (people.RIDER_COL) is what the rest of the game knows the difficulty by. A visit starts
+; on classic.
+;
+; To read it: show, up to each_frame, puts the picture up, and each_frame is the wait, a frame at a time. turn (D)
+; and next_row (the top row) are Sleazeburg128's. The tune's player, at the end, is src/player.asm.
 
 title_page      .block
 
@@ -42,8 +47,11 @@ D_COLUMN        = %11111011             ; D: the keyboard's column with it, on p
 D_ROW           = %00000100             ; ... and its row, on port B
 .endif
 
+; ---------- the picture ----------
                 .section title_code     ; (runs once: from above where the rest is unpacked to, main.asm)
-show            lda #<packed_title      ; the picture, from the program file to $c000-$ff3f (-$e7cf in Sleazeburg128)
+; Unpacked from the program file to $c000-$ff3f (to $ebbf in Sleazeburg128, with the top row's three bitmaps), by
+; the game's own unpacker, then shown.
+show            lda #<packed_title
                 sta unpack.src
                 lda #>packed_title
                 sta unpack.src + 1
@@ -86,9 +94,14 @@ show            lda #<packed_title      ; the picture, from the program file to 
                 lda #people.SKATER      ; classic's riders, where a visit starts (their frames and speed are
                 sta people.RIDER_COL    ; classic's in the program file)
 .endif
+
+; ---------- until fire ----------
+; Once a frame, below the picture: a frame of the tune, the blink, on Sleazeburg128 the top row and D, and then
+; fire. Y counts the frames to the next blink. X is 0 until fire has been seen let go: a fire held since before
+; (to start the program, say) is not a press.
                 ldy #BLINK
-                ldx #0                  ; 0: waiting for fire to be let go (if it was held to start), 1: pressed
-each_frame      lda VIC_RASTER          ; once a frame, below the picture
+                ldx #0
+each_frame      lda VIC_RASTER
 -               cmp VIC_RASTER
                 beq -
                 lda VIC_RASTER
@@ -156,8 +169,10 @@ frame_up        ldx #1
                 bne each_frame
 .if C128 != 0
 
+; ---------- Sleazeburg128: the difficulty ----------
 ; D pressed: the other difficulty, its riders (colour, speed and frames) and the job about them (its words and
-; title: jobs.asm), and its line on the top row. X, Y kept.
+; title: jobs.asm), and its line on the top row. There is one copy of the riders' frames and of the job's title in
+; use, and one of the other difficulty's here, so turning swaps the two. X, Y kept.
 turn            txa
                 pha
                 tya
@@ -201,11 +216,12 @@ turn            txa
                 tax
                 rts
 
-; The top row's next turn: the credit after the line, the line after the credit. Called just after the frame's
-; tune, below the picture, it is written before the screen reaches the row again. X, Y kept.
+; The top row's next turn (next_row): the credit after the line, the line after the credit. Or the one A says
+; (show_row): 0 the line, 1 the credit. Called just after the frame's tune, below the picture, it is written before
+; the screen reaches the row again. X, Y kept.
 next_row        lda showing
                 eor #1
-show_row        sta showing             ; (A: 0 the line, 1 the credit)
+show_row        sta showing
                 txa
                 pha
                 tya
@@ -261,7 +277,8 @@ others          .binary "scooters.bin"  ; the other difficulty's riders' frames:
                 .cerror size(others) != 5 * 64, "the riders have four ways and lying" ; RIDER_FRAMES
 .endif
 
-music           .block                  ; the tune (src/player.asm)
+; ---------- the tune ----------
+music           .block                  ; (src/player.asm)
 ZP              = unpack.src            ; (free once the picture is unpacked)
                 .include "player.asm"
                 .include "song-sunset.inc"

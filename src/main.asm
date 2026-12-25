@@ -46,6 +46,11 @@
 ;                      game is shipped; else in the car at START_X, START_Y. A new game after jail starts at the
 ;                      hospital either way
 
+; The rest of this file, in this order: the build's constants, zero page, the start of the program file, start,
+; main_loop, the window (follow_car, move_axis), the gates, what start does once, and then where everything goes:
+; the modules, the memory under the I/O area and the KERNAL, the variables, and the city.
+
+; ---------- the build ----------
         .cpu "6502"
         .include "c64.inc"
 
@@ -89,6 +94,7 @@ CITY_MAP_FILE   = "map.bin"
                 .include "tune-ingame.inc"
 .endif
 
+; ---------- the city and the window onto it ----------
 MAP_SIZE        = 98                    ; tiles per side of the city
 MAP_PIXELS      = MAP_SIZE * 16         ; and screen pixels
 VIEW_W          = 304                   ; the window onto the city: 38 columns of 8 pixels ...
@@ -101,6 +107,10 @@ FOLLOW          = 4                     ; the car: the most the view moves towar
 WINDOW_STEP     = FOLLOW                ; (the same, for video.asm, where follow is a routine)
 CENTRE_X        = VIEW_W / 2            ; where in the window the view keeps the car
 CENTRE_Y        = VIEW_H / 2
+
+; ---------- where things are in memory ----------
+; Lower down is what the video chip must see (it sees the first 16K), with code in every gap. From $4000 come the
+; tables by tile and the map, then what video.asm makes at the start, with the game's code between and above.
 CAR_FRAMES      = $0840                 ; the car's sprite in 16 directions, 64 bytes each
 CAR_SPRITE      = CAR_FRAMES / 64       ; sprite pointer of the first
 PICKUP_FRAMES   = CAR_FRAMES + 16 * 64  ; the pickups' sprite in five kinds, after the car's
@@ -129,6 +139,7 @@ PLAYER_FRAMES   = $2600                 ; the twelve the others are made from, i
                                         ; that makes them, and more code, up to the screens
 
 ; ---------- zero page ----------
+; Every module adds its own variables (.section zp), and it is full.
                 * = $02
                 .dsection zp
                 .cerror * > $e0, "zero page overflow: from $e0 on is the music test builds' tune's"
@@ -188,11 +199,15 @@ COP_FRAME_0     = $0800                 ; third is where the BASIC line was, onc
                 .cerror * != $1000, "the police cars' frames end where the code starts"
 .endif
 
+; ---------- start ----------
+; What the BASIC line runs, on into main_loop. Everything it calls runs once, so it is in places that are used for
+; something else afterwards, and the order matters: each step is done with what the next one writes over. (boot and
+; inits are further down, under "starting up".)
 start           sei
                 ldx #$ff
                 txs
-                jsr boot                ; what runs once, before video.init (from where the screens will be, in
-                                        ; the game: video.init then draws them over it)
+                jsr boot                ; what comes before video.init (from where the screens will be, in the
+                                        ; game: video.init then draws them over it)
 .if VIEWER != 0
                 jsr video.init
                 jsr panel.init
@@ -206,36 +221,11 @@ start           sei
 .endif
                 cli
 
-.if VIEWER == 0
-                .section once_sq        ; (run once, at start, from where the multiplications' table goes)
-inits           jsr video.init          ; draws the first picture and sets up the raster interrupts
-                jsr traffic.init        ; after video.init clears the panel's screen, where its tables are
-                jsr frames.init         ; and where the player's flipped frames are kept track of
-.if WITH_HONK
-                jsr honk.init           ; the same
-.endif
-.if CROWD != 0
-                jsr people.init
-.endif
-                jsr foot.init
-                jsr radio.init
-.if ITEMS != 0
-                jsr pickups.init        ; after video.init: the window is where it starts
-.if CROWD != 0
-                jsr gun.init            ; (after the passers-by's frames are copied up)
-.endif
-.endif
-  .if WAKE != 0
-                jsr status.init         ; after foot.init: the car's part of it depends on where the player is
-                #io_gate police.fresh_city      ; (out of the car at the hospital: after the rest of it)
-  .else
-                jmp status.init         ; after foot.init: the car's part of it depends on where the player is
-  .endif
-                .send
-.endif
-
-; One pass per frame. The interrupt at the bottom of the screen puts in place what the pass before left
-; ready; this pass then works out the next frame.
+; ---------- the main loop ----------
+; One pass per frame. The interrupt at the bottom of the screen puts in place what the pass before left ready; this
+; pass then works out the next frame, in three parts: what moves (the player, the window, and then the rest, much
+; of which needs to know where the window is), what it looks like (the list of sprites), and the city's own picture
+; (video.follow), which publishes the frame. What time is left goes to the next pass's work and the radio.
 main_loop       jsr frame.wait          ; until the last frame made is on its way to the screen
 .if VIEWER != 0
                 jsr panel.update        ; the readout for that frame, written well away from the panel's lines
@@ -246,9 +236,10 @@ ready           jsr input.read          ; A = which directions are held
                 jsr foot.update         ; the player: in the car or on foot
                 jsr follow_car
                 jsr move_both
-                jsr traffic.update      ; after the window has moved: it needs to know whether the screen will
-                jsr police.watch        ; (and whether the police are near, before the status panel cools heat)
-                jsr water.update        ; move a character this frame; the same for the water ...
+                jsr traffic.update      ; after the player and the window have moved, which it goes by
+                jsr police.watch        ; (whether the police are near, before the status panel cools heat)
+                jsr water.update        ; after the window too: many of these wait in a frame in which the screen
+                                        ; moves a character (screen_moves): the water ...
 .if WITH_HONK
                 jsr honk.update         ; ... Big Honk ...
 .endif
@@ -290,8 +281,250 @@ ready           jsr input.read          ; A = which directions are held
                 jmp main_loop
 .endif
 
+; RESTORE's interrupt: nothing (boot points the vector here).
 ignore          rti
 
+; ---------- the window ----------
+; Where the window onto the city goes: by the stick in the city viewer (move_camera), and after the player in the
+; game (follow_car). Both set step, how far it is to move each way, and move_both moves it, keeping it inside the
+; city. In a frame whose time went on colour memory (busy) there is none left to move the screen a character, so the
+; window stays within its character that frame.
+
+; The city viewer's. In: A = joystick bits.
+move_camera     .block
+                tay
+                ldx #SPEED
+                and #JOY_FIRE
+                beq +
+                ldx #FAST
++               stx pace
+                tya
+                jsr axis_step
+                sta step
+                tya
+                asl                     ; up and down into the left and right bits
+                asl
+                jsr axis_step
+                sta step + 1
+                jmp move_both
+
+; In: A with JOY_LEFT and JOY_RIGHT (or the stick shifted down to put up and down there).
+; Out: A = -pace, 0 or pace. Both directions at once is no direction.
+axis_step       and #JOY_LEFT | JOY_RIGHT
+                cmp #JOY_RIGHT
+                bne +
+                lda pace
+                rts
++               cmp #JOY_LEFT
+                bne +
+                lda #0
+                sec
+                sbc pace
+                rts
++               lda #0
+                rts
+                .bend
+
+; Move the window by step, across and then down.
+move_both       ldx #0
+                jsr move_axis
+                ldx #1
+                jmp move_axis
+
+.if VIEWER == 0
+; After the window has moved: C set if the screen moves a character this frame (video.follow), a frame with no
+; time to spare. Then the window is in another character from the one in cell, and no more than one away, so
+; the bottom five bits of the two differ.
+screen_moves    lda cam_lo
+                lsr
+                lsr
+                lsr
+                eor cell
+                and #$1f
+                bne +
+                lda cam_lo + 1
+                lsr
+                lsr
+                lsr
+                eor cell + 1
+                and #$1f
+                beq ++
++               sec
+                rts
++               clc
+                rts
+.endif
+
+.if VIEWER == 0
+; Aim the view at the player, in the car or on foot: step = how far to move the window this frame, at most
+; FOLLOW each way, to put them at CENTRE_X, CENTRE_Y in it (or as near as the edge of the city lets it).
+follow_car      .block
+                ldx #0
+-               sec                     ; target = where they are - centre, or 0
+                ldy offset,x
+                lda player_at,y
+                sbc centre_lo,x
+                sta target
+                lda player_at + 1,y
+                sbc centre_hi,x
+                sta target + 1
+                bpl +
+                lda #0
+                sta target
+                sta target + 1
++               lda target              ; no further than MAX
+                cmp max_lo,x
+                lda target + 1
+                sbc max_hi,x
+                bcc +
+                lda max_lo,x
+                sta target
+                lda max_hi,x
+                sta target + 1
++               sec                     ; how far: target - cam, at most FOLLOW either way
+                lda target
+                sbc cam_lo,x
+                sta target
+                lda target + 1
+                sbc cam_hi,x
+                bmi left
+                bne far_right
+                lda target
+                cmp #FOLLOW + 1
+                bcc +
+far_right       lda #FOLLOW
+                bne +
+left            cmp #$ff
+                bne far_left
+                lda target
+                cmp #$100 - FOLLOW
+                bcs +
+far_left        lda #$100 - FOLLOW
++               sta step,x
+                inx
+                cpx #2
+                bne -
+                rts
+offset          .byte 0, 2
+centre_lo       .byte <CENTRE_X, <CENTRE_Y
+centre_hi       .byte >CENTRE_X, >CENTRE_Y
+                .section zp
+target          .word ?
+                .send
+                .bend
+                .section bss
+player_at       .word ?, ?              ; the player's middle in the city, in a car or on foot: x, then y
+                .send
+                .section tile_room1     ; (where there is room)
+; The message being shown, copied here by status.say. Till the first (status.init), code start runs once after
+; video.init (traffic.init and frames.init).
+msg_buf
+                .dsection once_msg
+                .cerror * > msg_buf + 64, "what start runs once runs past the panel's message"
+                .fill msg_buf + 64 - *, 0
+                .send
+.endif
+
+                .section tile_room6     ; (room for the police cars' frames at $0f80: COP_FRAMES)
+; One way of it: X = 0 across or 1 down, step,x = how far. X kept.
+move_axis       .block
+                lda step,x
+                beq stay
+                bmi back
+                clc                     ; forward, no further than the edge of the city
+                adc cam_lo,x
+                sta cam_lo,x
+                bcc +
+                inc cam_hi,x
++               lda cam_lo,x
+                cmp max_lo,x
+                lda cam_hi,x
+                sbc max_hi,x
+                bcc stay
+                lda max_lo,x
+                sta cam_lo,x
+                lda max_hi,x
+                sta cam_hi,x
+                bne stay                ; (always: MAX_X and MAX_Y are over 255)
+back            clc                     ; back, no further than 0
+                adc cam_lo,x
+                sta cam_lo,x
+                bcs +
+                dec cam_hi,x
++               lda cam_hi,x
+                bpl stay
+                lda #0
+                sta cam_lo,x
+                sta cam_hi,x
+stay            lda busy
+                beq done
+                jsr char_of
+                cmp cell,x
+                beq done
+                lda #0                  ; back to the edge of the cell it left: cell * 8, plus 7 going forward
+                sta cam_hi,x
+                bcc +
+                lda #7
++               sta tmp
+                lda cell,x
+                asl
+                rol cam_hi,x
+                asl
+                rol cam_hi,x
+                asl
+                rol cam_hi,x
+                ora tmp
+                sta cam_lo,x
+done            rts
+                .bend
+                .send
+
+                .section tile_room2     ; (the same)
+max_lo          .byte <MAX_X, <MAX_Y
+max_hi          .byte >MAX_X, >MAX_Y
+                .cerror MAX_X < 256 || MAX_Y < 256, "move_axis expects MAX_X and MAX_Y over 255"
+
+; A = the character of the city under the window's top left corner on axis X: the position divided by 8.
+char_of         lda cam_hi,x
+                sta tmp
+                lda cam_lo,x
+                lsr tmp
+                ror
+                lsr tmp
+                ror
+                lsr tmp
+                ror
+                rts
+                .send
+
+; ---------- gates to the code under the I/O area ----------
+; Code that touches no chip can be in the RAM under the I/O area (io_code, io_late and io_more, below). A gate, in
+; RAM that is always there, switches that RAM in, calls the code and switches the I/O area back. Code that runs
+; there cannot use a gate itself, whose end would switch the I/O area back in under it.
+.if VIEWER == 0
+; A gate to `target`, under the I/O area: interrupts off and the I/O area out while it runs (it must touch
+; nothing there), and as they were after. X and Y go through; A does not. 10 bytes, sharing io_open and
+; io_close (police.asm), for 15 cycles more than io_gate_fast, which is for the one gate used every frame.
+io_gate         .macro target
+                php
+                jsr police.io_open
+                jsr \target
+                jmp police.io_close
+                .endm
+io_gate_fast    .macro target
+                php
+                sei
+                #all_ram
+                jsr \target
+                #io_in
+                plp
+                rts
+                .endm
+.endif
+
+; ---------- starting up ----------
+; What start runs once is in places that are used for something else afterwards. boot is where the screens will be,
+; and inits where the table of quarter squares goes.
                 .section boot
 ; What start does once, before video.init: the title page and unpacking (in the game), copying code up to
 ; where it runs, and setting up what video.init needs.
@@ -361,29 +594,43 @@ boot            cld
                 .send
 
 .if VIEWER == 0
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes)
+inits           jsr video.init          ; draws the first picture and sets up the raster interrupts
+                jsr traffic.init        ; after video.init clears the panel's screen, where its tables are
+                jsr frames.init         ; and where the player's flipped frames are kept track of
+.if WITH_HONK
+                jsr honk.init           ; the same
+.endif
+.if CROWD != 0
+                jsr people.init
+.endif
+                jsr foot.init
+                jsr radio.init
+.if ITEMS != 0
+                jsr pickups.init        ; after video.init: the window is where it starts
+.if CROWD != 0
+                jsr gun.init            ; (after the passers-by's frames are copied up)
+.endif
+.endif
+  .if WAKE != 0
+                jsr status.init         ; after foot.init: the car's part of it depends on where the player is
+                #io_gate police.fresh_city      ; (out of the car at the hospital: after the rest of it)
+  .else
+                jmp status.init         ; after foot.init: the car's part of it depends on where the player is
+  .endif
+                .send
+.endif
+
+; ---------- unpacking, and copying the code up ----------
+; The program file is loaded in one piece from $0801, and has the code that runs higher up, and in odd corners lower
+; down, packed after the city's tiles. unpack puts it where a build that is not packed has it (waiting.asm), and
+; raise_all and lay_down copy it from there to where it runs.
+.if VIEWER == 0
                 .section boot
 ; Copy whole pages of code from where they wait in the program file to where they run.
 raise           .macro image, home, pages ; an entry of raised: where it waits, where it runs, its pages
                 .word \image, \home
                 .byte \pages
-                .endm
-; A gate to `target`, under the I/O area: interrupts off and the I/O area out while it runs (it must touch
-; nothing there), and as they were after. X and Y go through; A does not. 10 bytes, sharing io_open and
-; io_close (police.asm), for 15 cycles more than io_gate_fast, which is for the one gate used every frame.
-io_gate         .macro target
-                php
-                jsr police.io_open
-                jsr \target
-                jmp police.io_close
-                .endm
-io_gate_fast    .macro target
-                php
-                sei
-                #all_ram
-                jsr \target
-                #io_in
-                plp
-                rts
                 .endm
 ; Copy `size` bytes (1-255; none: nothing) from image to home, by the byte (the stack page's top is in use).
 lay_down        .macro image, home, size
@@ -498,7 +745,8 @@ high            #raise extra_image, EXTRA_CODE, EXTRA_PAGES ; (first, as the end
                 #raise panel_image, PANEL_CODE, 1     ; (before video.init clears round it)
 end
                 .bend
-; Copy up the entries of raised from offset X to offset A (not included); X ends at A.
+; Copy up the entries of raised from offset X to offset A (not included); X ends at A. The code here writes its
+; addresses into itself, as it runs once.
 raise_all       .block
                 sta stop + 1
 each            lda raised,x
@@ -522,6 +770,7 @@ stop            cmp #0                  ; (the end, written above)
                 bne each
                 rts
                 .bend
+; X pages from copy_up.from's address to copy_up.to's. X ends at 0.
 copy_up         .block
                 ldy #0
 from            lda $ffff,y             ; (both addresses are written by raise)
@@ -537,214 +786,7 @@ to              sta $ffff,y
                 .send
 .endif
 
-; Move the window by the joystick, keeping it inside the city. In a frame whose time went on colour memory
-; there is none left to move the screen a character, so the window stays within its character that frame.
-; In: A = joystick bits.
-move_camera     .block
-                tay
-                ldx #SPEED
-                and #JOY_FIRE
-                beq +
-                ldx #FAST
-+               stx pace
-                tya
-                jsr axis_step
-                sta step
-                tya
-                asl                     ; up and down into the left and right bits
-                asl
-                jsr axis_step
-                sta step + 1
-                jmp move_both
-
-; In: A with JOY_LEFT and JOY_RIGHT (or the stick shifted down to put up and down there).
-; Out: A = -pace, 0 or pace. Both directions at once is no direction.
-axis_step       and #JOY_LEFT | JOY_RIGHT
-                cmp #JOY_RIGHT
-                bne +
-                lda pace
-                rts
-+               cmp #JOY_LEFT
-                bne +
-                lda #0
-                sec
-                sbc pace
-                rts
-+               lda #0
-                rts
-                .bend
-
-move_both       ldx #0
-                jsr move_axis
-                ldx #1
-                jmp move_axis
-
-.if VIEWER == 0
-; After the window has moved: C set if the screen moves a character this frame (video.follow), a frame with no
-; time to spare. Then the window is in another character from the one in cell, and no more than one away, so
-; the bottom five bits of the two differ.
-screen_moves    lda cam_lo
-                lsr
-                lsr
-                lsr
-                eor cell
-                and #$1f
-                bne +
-                lda cam_lo + 1
-                lsr
-                lsr
-                lsr
-                eor cell + 1
-                and #$1f
-                beq ++
-+               sec
-                rts
-+               clc
-                rts
-.endif
-
-.if VIEWER == 0
-; Aim the view at the player, in the car or on foot: step = how far to move the window this frame, at most
-; FOLLOW each way, to put them at CENTRE_X, CENTRE_Y in it (or as near as the edge of the city lets it).
-follow_car      .block
-                ldx #0
--               sec                     ; target = where they are - centre, or 0
-                ldy offset,x
-                lda player_at,y
-                sbc centre_lo,x
-                sta target
-                lda player_at + 1,y
-                sbc centre_hi,x
-                sta target + 1
-                bpl +
-                lda #0
-                sta target
-                sta target + 1
-+               lda target              ; no further than MAX
-                cmp max_lo,x
-                lda target + 1
-                sbc max_hi,x
-                bcc +
-                lda max_lo,x
-                sta target
-                lda max_hi,x
-                sta target + 1
-+               sec                     ; how far: target - cam, at most FOLLOW either way
-                lda target
-                sbc cam_lo,x
-                sta target
-                lda target + 1
-                sbc cam_hi,x
-                bmi left
-                bne far_right
-                lda target
-                cmp #FOLLOW + 1
-                bcc +
-far_right       lda #FOLLOW
-                bne +
-left            cmp #$ff
-                bne far_left
-                lda target
-                cmp #$100 - FOLLOW
-                bcs +
-far_left        lda #$100 - FOLLOW
-+               sta step,x
-                inx
-                cpx #2
-                bne -
-                rts
-offset          .byte 0, 2
-centre_lo       .byte <CENTRE_X, <CENTRE_Y
-centre_hi       .byte >CENTRE_X, >CENTRE_Y
-                .section zp
-target          .word ?
-                .send
-                .bend
-                .section bss
-player_at       .word ?, ?              ; the player's middle in the city, in a car or on foot: x, then y
-                .send
-                .section tile_room1     ; (where there is room)
-; The message being shown, copied here by status.say. Till the first (status.init), code start runs once after
-; video.init (traffic.init and frames.init).
-msg_buf
-                .dsection once_msg
-                .cerror * > msg_buf + 64, "what start runs once runs past the panel's message"
-                .fill msg_buf + 64 - *, 0
-                .send
-.endif
-
-                .section tile_room6     ; (room for the police cars' frames at $0f80: COP_FRAMES)
-; In: X = 0 across or 1 down, step,x = how far.
-move_axis       .block
-                lda step,x
-                beq stay
-                bmi back
-                clc                     ; forward, no further than the edge of the city
-                adc cam_lo,x
-                sta cam_lo,x
-                bcc +
-                inc cam_hi,x
-+               lda cam_lo,x
-                cmp max_lo,x
-                lda cam_hi,x
-                sbc max_hi,x
-                bcc stay
-                lda max_lo,x
-                sta cam_lo,x
-                lda max_hi,x
-                sta cam_hi,x
-                bne stay                ; (always: MAX_X and MAX_Y are over 255)
-back            clc                     ; back, no further than 0
-                adc cam_lo,x
-                sta cam_lo,x
-                bcs +
-                dec cam_hi,x
-+               lda cam_hi,x
-                bpl stay
-                lda #0
-                sta cam_lo,x
-                sta cam_hi,x
-stay            lda busy
-                beq done
-                jsr char_of
-                cmp cell,x
-                beq done
-                lda #0                  ; back to the edge of the cell it left: cell * 8, plus 7 going forward
-                sta cam_hi,x
-                bcc +
-                lda #7
-+               sta tmp
-                lda cell,x
-                asl
-                rol cam_hi,x
-                asl
-                rol cam_hi,x
-                asl
-                rol cam_hi,x
-                ora tmp
-                sta cam_lo,x
-done            rts
-                .bend
-                .send
-
-                .section tile_room2     ; (the same)
-max_lo          .byte <MAX_X, <MAX_Y
-max_hi          .byte >MAX_X, >MAX_Y
-                .cerror MAX_X < 256 || MAX_Y < 256, "move_axis expects MAX_X and MAX_Y over 255"
-
-; A = the character of the city under the window's top left corner on axis X: the position divided by 8.
-char_of         lda cam_hi,x
-                sta tmp
-                lda cam_lo,x
-                lsr tmp
-                ror
-                lsr tmp
-                ror
-                lsr tmp
-                ror
-                rts
-                .send
-
+; ---------- the modules, from here to the passers-by's frames ----------
                 .include "irq.asm"
                 .include "input.asm"
 .if VIEWER != 0
@@ -770,7 +812,11 @@ char_of         lda cam_hi,x
                 .include "heli.asm"     ; (in pieces, where there is room)
 .if C128 != 0
                 .include "dial.asm"     ; Sleazeburg128's: the keys here; the dial, tunes in RAM bank 1 (bank1.asm)
-RADIO_BRIDGE    = radio.bridge          ; (for c128.asm, which has only the top-level labels)
+
+; What RAM bank 1's code (bank1.asm and what it includes) and c128.asm know of the game. They are assembled apart
+; from it, with its labels, and 64tass gives only those outside blocks: so what is in a block has a name here. All
+; that bank 1 reads or writes must be where both banks see it (the common RAM), or below $4000, for RCR_16K.
+RADIO_BRIDGE    = radio.bridge          ; (for c128.asm)
 FRAME_BOTTOM    = frame.bottom          ; (for dial.asm's bottom, where frame is the dial's)
 RADIO_HONK_AD   = WITH_HONK ? honk.VOICE_AD : 0
 ASSIST_HOLD     = radio.hold            ; (for bank1.asm's driver assistance, src/assist.asm: what it reads and
@@ -848,6 +894,7 @@ CAMS_GUN_XL     = gun.xl
 CAMS_GUN_XH     = gun.xh
 CAMS_GUN_YL     = gun.yl
 CAMS_GUN_YH     = gun.yh
+; And for the game itself, what differs between the two machines.
 SHOW_PLAYER     = radio.show            ; sprite 0, and the player's alarmed car's hazard lights (src/dial.asm)
 SHADE           = radio.shade           ; a car's colour, and an alarmed car's hazard lights listed after it
 NEXT_SX         = frame.next_sx         ; (sprite 0 next frame, for radio.show: radio has a frame of its own)
@@ -878,6 +925,9 @@ code_end
 .if VIEWER == 0
                 .cerror * > PEOPLE_FRAMES, "code has run into the passers-by's frames"
 
+; ---------- what waits in the low 16K ----------
+; From the passers-by's frames to the character set, the program file has what start copies up, or runs once, and the
+; player's frames, which stay.
                 * = PEOPLE_FRAMES
 ; Code under the I/O area (IO_CODE, the RAM at $d000-$dfff): what runs now and then and does nothing with the
 ; video chip, the SID, the CIAs or colour memory, run through a gate (above) with interrupts off. It waits
@@ -887,7 +937,7 @@ io_image
                 .dsection io_code
 io_end
                 .endlogical
-                .cerror io_end > IO_MORE, format("%d over: ", io_end - IO_MORE) .. "the code under the I/O area runs into the rest of it"
+                .cerror io_end > IO_MORE, format("%d over: ", io_end - IO_MORE) .. "io_code runs into the rest of it"
 IO_PAGES        = (io_end - IO_CODE + 255) / 256
                 .cerror * > PLAYER_FRAMES, "the code under the I/O area, waiting, runs into the player's frames"
 
@@ -910,7 +960,7 @@ text_image
                 .dsection io_text
 text_end
                 .endlogical
-                .cerror text_end > $e000, format("%d over: ", text_end - $e000) .. "the texts under the I/O area run into EXTRA_CODE"
+                .cerror text_end > $e000, format("%d over: ", text_end - $e000) .. "the texts run into EXTRA_CODE"
 TEXT_PAGES      = (text_end - IO_LATE + 255) / 256
                 .cerror * > heli.ROWS_B, "what start runs once runs into screen B's hidden rows"
                 .fill heli.ROWS_B - *, 0
@@ -918,7 +968,7 @@ TEXT_PAGES      = (text_end - IO_LATE + 255) / 256
 ; in the program file where they are; screen A's hold more, copied there at start (waiting.asm).
 heli_rows                               ; (src/title.asm carries these apart, and sees only labels outside blocks)
                 .dsection heli_b1
-                .cerror * > heli.RING * 64, format("%d over: ", * - heli.RING * 64) .. "the helicopter's code runs into the ring's frame"
+                .cerror * > heli.RING * 64, format("%d over: ", * - heli.RING * 64) .. "heli_b1 runs into the ring"
                 .fill heli.RING * 64 - *, 0
                 .dsection heli_ring
                 .dsection heli_b2
@@ -939,12 +989,13 @@ bss_end
                 .endv
                 .cerror bss_end > PANEL_SCREEN + ROWS * 40, "the variables have run into the panel's rows"
 .if VIEWER == 0
-                .cerror SLOTS <= 6 && bss_end > PANEL_CODE, "the variables have run into the code in the panel's screen"
+                .cerror SLOTS <= 6 && bss_end > PANEL_CODE, "the variables run into the code in the panel's screen"
                                         ; (A test build with more cars, for the multiplexer, has its variables
                                         ; over that code: what is there runs only with heat, which it never has.)
 .endif
 
-; ---------- data ----------
+; ---------- the city ----------
+; The character set, whose characters the city does not use hold code, and then the tables by tile and the map.
                 * = $3800
 RADIO_CHAR      = 120                   ; (tools/assets.mjs: RADIO_FIRST_CHAR, HONK_FIRST_CHAR)
 HONK_CHAR       = 184
@@ -1002,9 +1053,11 @@ radio_page      .dsection radio_data
 .endif
 tile_kind       #room 5, 5      ; ... what each tile is to a car ...
 tile_colour     #room 6, 6      ; ... and its colour, for colour memory
-; What waits after the tiles: the map, and the code start copies up and the code it runs once, which video.init
-; later writes the colour routines over. A packed build (PACKED, tools/pack.mjs) carries it packed in the
-; program file, here, and start unpacks it in place before anything else.
+
+; ---------- what waits after the tiles ----------
+; The map, and the code start copies up and the code it runs once, which video.init later writes the colour
+; routines over (waiting.asm). A packed build (PACKED, tools/pack.mjs) carries it packed in the program file, here,
+; and start unpacks it in place before anything else.
 .if PACKED == 0
                 .include "waiting.asm"
 .else
@@ -1021,9 +1074,11 @@ PACK_HOME       = (COPY_END - (packed_end - packed_start)) & $ff00 ; where start
                                         ; is in RAM that is free until the code is copied up after it (over the
                                         ; title page's code and picture, which are done with by then).
 .if program_end > PACK_HOME             ; (with no overlap there is nothing to check, and 64tass's addresses
-                .cerror (program_end - PACK_HOME) * 129 / 128 + 2 > packed_end - packed_start, "what is unpacked catches up with the packed copy"
+PACK_OVERLAP    = (program_end - PACK_HOME) * 129 / 128 + 2
+                .cerror PACK_OVERLAP > packed_end - packed_start, "what is unpacked catches up with the packed copy"
 .endif                                  ; have no negative difference)
-                .cerror PACK_HOME + (packed_end - packed_start) > COPY_END, format("%d over: ", PACK_HOME + (packed_end - packed_start) - COPY_END) .. "the packed copy runs into the interrupt vectors"
+PACK_TOP        = PACK_HOME + (packed_end - packed_start)
+                .cerror PACK_TOP > COPY_END, format("%d over: ", PACK_TOP - COPY_END) .. "it runs into the vectors"
                                         ; (past $d000 it is in the RAM under the I/O area and the KERNAL, which the
                                         ; code copied up there only takes once it has been unpacked)
                 .cerror packed_end > PACK_HOME, "the packed data would be overwritten as it is moved"
@@ -1039,15 +1094,17 @@ packed_title_end
                 .fill TITLE_HOME - *    ; (nothing, up to it)
                 .dsection title_code
 title_end
-                .cerror title_end > $be00, format("%d over: ", title_end - $be00) .. "the title page's code runs into the loader (TITLE_ROOM)"
+                .cerror title_end > $be00, format("%d over: ", title_end - $be00) .. "it runs into the loader's home"
 .endif
 .endif
+
+; ---------- the title page's code ----------
 .if TITLE != 0
 ; The title page's code (title-page.asm), which runs first of all, waits as high as it goes under the loader
-; (at $be00 while it loads the game), by its size (TITLE_ROOM): in the program file after the title picture in the build that is packed, and in
-; the build that is not, only where it would be (that build's title page is never shown). It is done before
-; start moves the packed copy up over it (PACK_HOME). Not from the end of what is unpacked, which a smaller
-; program would move down a page while the packed title's end hardly moves.
+; (at $be00 while it loads the game), by its size (TITLE_ROOM). In the build that is packed it is in the program
+; file after the title picture; in the build that is not, it is only where it would be, and that build's title page
+; is never shown. It is done before start moves the packed copy up over it (PACK_HOME). It does not go at the end
+; of what is unpacked, which a smaller program would move down a page while the packed title's end hardly moves.
 TITLE_ROOM      = C128 != 0 ? $6a0 : $460 ; (what its code takes, rounded up to 16: the title_end check holds it)
 TITLE_HOME      = $be00 - TITLE_ROOM    ; (under the loader, src/loader.asm, at $be00-$bfff)
 .if PACKED == 0

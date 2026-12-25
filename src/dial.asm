@@ -1,23 +1,34 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; Sleazeburg128's car radio, the part in RAM bank 0 (src/main.asm includes it in place of src/radio.asm when
-; C128 is 1): its keys, its interrupts and the colour of what the panel says. The dial, the tunes and their
-; players, and the panel's text, are in RAM bank 1 (src/bank1.asm), and tools/radio.mjs has a model of the two
-; together (Radio128) that the tests hold them to.
+; Sleazeburg128's half in RAM bank 0 (src/main.asm includes it in place of src/radio.asm when C128 is 1): what the
+; game itself does for the parts that are in RAM bank 1 (src/bank1.asm), and the way over to them.
 ;
-; Stations of several tunes each (music/stations.txt), as the browser game's radio: in a car, R tunes to the
-; next station, N to the station's next tune, M turns the music off and on again. Each station remembers its
-; tune, and a tune that has played its length (tools/radio.mjs tuneLength: whole rounds, at least a minute) goes
-; on to the station's next. On foot, and with the music off, the tune holds where it is and lets its voices go,
-; as Sleazeburg 64's (src/radio.asm). It shares the SID with the game's sounds as that does, and the volume is
-; the siren's.
+; First of all it is the car radio: stations of several tunes each (music/stations.txt), as the browser game's
+; radio. In a car, R tunes to the next station, N to the station's next tune, and M turns the music off and on
+; again. Each station remembers its tune, and a tune that has played its length (tools/radio.mjs tuneLength: whole
+; rounds, at least a minute) goes on to the station's next. On foot, and with the music off, the tune holds where
+; it is and lets its voices go, as Sleazeburg 64's does (src/radio.asm). It shares the SID with the game's sounds as
+; that does, and the volume is the siren's. The keys, the interrupts and the colour of what the panel says are here;
+; the dial, the tunes and their players, and the panel's text are in bank 1. tools/radio.mjs has a model of the two
+; together (Radio128), which the tests hold them to.
 ;
-; It plays in the bottom interrupt (src/irq.asm's bottom, which calls irq in place of its own ack), in the
-; border below the panel, at 2 MHz from the interrupt's start: the video chip reads nothing there, and the C128
-; can go at twice the speed (VIC_CLOCK). frame, at the end of the main loop, reads the keys; irq hands what was
-; pressed to bank 1 through the bridge, which turns the dial with it and plays a frame of the tune. No zero page.
+; It plays in the bottom interrupt, in the border below the panel, at 2 MHz from the interrupt's start: the video
+; chip reads nothing there, and the C128 can go at twice the speed (VIC_CLOCK). In a frame's order:
 ;
-; The main loop goes on at 2 MHz from there, through the border to line TOP_LINE, where top goes back to 1 MHz
-; before the city's first bad line can come and hands on to the interrupt sprites.show_frame chose (#207).
+;   bottom   the bottom interrupt starts here: 2 MHz, then irq.asm's own
+;   irq      irq.asm calls this at its end, in place of its own ack. It hands what was pressed to bank 1 through
+;            bridge, which turns the dial with it and plays a frame of the tune
+;   top      line TOP_LINE. The main loop has gone on at 2 MHz from the interrupt, through the border, to here;
+;            this goes back to 1 MHz before the city's first bad line can come, and hands on to the interrupt
+;            sprites.show_frame chose (#207)
+;   frame    the end of the main loop: reads the keys
+;
+; Then come the game's halves of what modern difficulty adds, all of it bank 1's to decide: the driver assistance
+; (drive, engine, fit, got, park), its emergency braking (emergency) and the car alarms' hazard lights (shade,
+; show). The game calls each in place of a routine of its own, which it calls or goes on to in its turn. What the
+; two halves share is in bytes that both banks see (src/c128.asm's common RAM).
+;
+; No zero page is used. The code is in the city's characters 120-183 (radio_code) and the page at $4400
+; (radio_data), where Sleazeburg 64 has its radio, and the shared bytes are where there was room.
 
 radio           .block
 KEY_R           = $02                   ; (tools/radio.mjs KEY: port B, rows 2 and 4 together)
@@ -28,33 +39,11 @@ F_PAUSED        = 1                     ; the flags src/bank1.asm reads (tools/r
 F_SIREN         = 2                     ; has no case, and honk is the goose)
 F_HELI          = 4
 F_HONK          = 8
-                .cerror F_PAUSED != 1 || F_SIREN != 2, "irq's flags count on foot.on (0, 1) being F_PAUSED, and inx for F_SIREN"
+                .cerror F_PAUSED != 1 || F_SIREN != 2, "irq counts on foot.on being F_PAUSED, and inx for F_SIREN"
 TOP_LINE        = 40                    ; top's: 8 lines before the city's first bad line can be (48: 24 rows,
                                         ; fine scroll 0)
 
-                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
-init            lda #8                  ; voices 2 and 3's pulse width $0800, for good, as the siren's (police.asm)
-                sta SID + 10
-                sta SID + 17
-                lda #0
-                sta SID + 9
-                sta SID + 16
-                ldx #assists_end - hold - 1 ; no driver assistance anywhere yet (after video.init, which fills where
-                                        ; the bytes are with spaces)
--               sta hold,x
-                dex
-                bpl -
-                lda #$80                ; (car.update has not run)
-                sta fast
-                rts
-                .send
-
-                .section car_extra      ; (past the MMU's registers, where top_low has no room: waiting.asm)
-; Bytes bank 1 and the game share, in the common top 8K (src/c128.asm), as the image has them at start.
-alarm_car       .byte $ff               ; the car whose alarm sounds: $ff none, SLOTS the player's, else its slot
-car_cop         .byte 0                 ; 1: the player's car is a police car (police.stolen, got: for bank 1)
-                .send
-
+; ---------- the interrupts ----------
                 .section radio_code
 ; The bottom interrupt's start (irq.asm's BOTTOM_IRQ): 2 MHz at once, as the border, to raster line 311 and on
 ; from 0, has no picture; then irq.asm's bottom, which calls irq.
@@ -129,10 +118,12 @@ next_line       = * - 1
 +               pla                     ; (as it came in)
                 jmp ($fffe)
 
-; A frame of the radio in RAM bank 1 (src/bank1.asm), with A the keys pressed (KEY_*) and KEY_ROW, and X the
-; flags; then off = 1 if the music is off, else 0 (bank 1's A), and back to irq's caller.
+; ---------- over to bank 1 ----------
+; A frame of all that is in RAM bank 1 (src/bank1.asm), with A the keys pressed (KEY_*) and KEY_ROW, and X the
+; flags; then off = 1 if the music is off, else 0 (bank 1's A), and back to irq's caller. The first instruction
+; switches the bank it is read from, so the six bytes after it are never run here: they hold variables.
 bridge          sta MMU_LOAD_C          ; RAM bank 1: the processor reads on there, `jsr entry` and `sta MMU_LOAD_A`
-off             .byte 0                 ; (these six bytes bank 0's own: never run) 1: the music off (M; bank 1's)
+off             .byte 0                 ; 1: the music off (M; bank 1's)
 keys            .byte 0                 ; KEY_*: down when frame last read them
 request         .byte 0                 ; and pressed since irq last handed them to bank 1
 row4            .byte 0                 ; (frame's)
@@ -142,6 +133,7 @@ draw            .byte 0                 ; KEY_ROW: idle's, for the next bottom i
                 sta off                 ; (back in bank 0: bank 1's, for idle)
                 rts
 
+; ---------- the keys ----------
 ; The end of the main loop (and of police.asm's downed): in a car, the keys pressed since it last looked; then
 ; a crime of bank 1's, if any.
 frame           lda foot.on
@@ -178,6 +170,7 @@ done            lda status.CAM_CRIME    ; a GAGGLE camera's crime (src/cams.asm)
                 jsr status.add_heat
 +               jmp main_loop
 
+; ---------- what the panel says ----------
 ; The panel's row 3 with no message (status.asm's draw_row3): on foot or with the music off the election fund
 ; (status.asm), else RADIO, the station and what it plays, in light blue: bank 1 has the words, and writes them
 ; in the next bottom interrupt (src/bank1.asm's dial.row), its colour a frame after them as status.asm's are.
@@ -190,7 +183,27 @@ idle            lda foot.on
                 lda #KEY_ROW
                 sta draw
                 rts
+                .send
 
+; ---------- at the start ----------
+                .section once_sq        ; (run once, at start, from where the multiplications' table goes: main.asm)
+init            lda #8                  ; voices 2 and 3's pulse width $0800, for good, as the siren's (police.asm)
+                sta SID + 10
+                sta SID + 17
+                lda #0
+                sta SID + 9
+                sta SID + 16
+                ldx #assists_end - hold - 1 ; no driver assistance anywhere yet (after video.init, which fills where
+                                        ; the bytes are with spaces)
+-               sta hold,x
+                dex
+                bpl -
+                lda #$80                ; (car.update has not run)
+                sta fast
+                rts
+                .send
+
+; ---------- the driver assistance ----------
 ; Modern's driver assistance (the design's "Cursed driver assistance"): anti-theft, which stops the car for
 ; good after a while, and lane assist, which now and then takes the wheel. These are the game's half; the rest
 ; is bank 1's (src/assist.asm), once a frame after the main loop's pass, at 2 MHz, which rolls each new car's,
@@ -210,6 +223,7 @@ assists_end
                 .cerror assists_end > status.PANEL, "the driver assistance's bytes reach the panel's rows"
                 .cerror car_assist != assist + SLOTS, "bank 1 counts car_assist as the slot after the last"
 
+                .section radio_code
 ; foot.update's car.update (C128): the stick, with lane assist's hands on it.
 drive           ora hold
                 eor flip
@@ -285,6 +299,7 @@ park            lda alarm_car
                 jmp foot.park
                 .send
 
+; ---------- emergency braking ----------
                 .section radio_data     ; (where there is room)
 ; Emergency braking (bank 1 has found something in the way and works out how hard): the forward speed less the
 ; brake, towards 0 and not past it, whatever the stick says; the drag as with the throttle the way that brakes
@@ -340,7 +355,29 @@ latched         lda latch
 released_it     lda #1
                 sta released
 again           jmp car.engine          ; (radio_code's go)
+                .send
 
+                .section top_low        ; (where there is room)
+; Bytes bank 1 and the game share, in the common top 8K (src/c128.asm), as the image has them at start.
+way_on          .byte 0                 ; emergency braking: 1 forward, $ff reversing, 0 off (bank 1's)
+brake_by        .byte 0                 ; how hard: nf less this a frame (bank 1's)
+latch           .byte 0                 ; after it: the way it stopped, its gas off (both banks')
+released        .byte 0                 ; 1: and that gas let go of since (both banks')
+tell            .byte 0                 ; 1: and held on, for bank 1 to say to let go of (the game's)
+speed_lo        .byte 0                 ; car.fwd, low byte (fast is its high byte), and the direction it was
+look_dir        .byte 0                 ; worked out for (car.angle + 1)
+                .send
+
+; ---------- the car alarms ----------
+; Which car's it is (got and park keep that as the player changes cars), and its lights. Bank 1 does the rest
+; (src/alarm.asm).
+                .section car_extra      ; (past the MMU's registers, where top_low has no room: waiting.asm)
+; Bytes bank 1 and the game share, in the common top 8K (src/c128.asm), as the image has them at start.
+alarm_car       .byte $ff               ; the car whose alarm sounds: $ff none, SLOTS the player's, else its slot
+car_cop         .byte 0                 ; 1: the player's car is a police car (police.stolen, got: for bank 1)
+                .send
+
+                .section radio_data
 ; Modern's car alarms: the hazard lights of the car whose alarm sounds (alarm_car), while bank 1 has them lit
 ; (src/alarm.asm's hazard, which draws them in HAZARD_FRAME for the way the car faces, and sets HAZARD_LIT).
 ; traffic.show's colour for car X (SHADE: water.shade's), and after it, at its place, the lights, over it
@@ -395,19 +432,9 @@ show            lda NEXT_SP
                 lda #YELLOW
                 sta NEXT_SC
 +               rts
-                .cerror SLOTS <= 6 && 3 + 1 + 2 * SLOTS > MAX_SPRITES, "no room in the list for the helicopter, every car and its bar, and the player's car or an alarmed car's lights"
-                .cerror HAZARD_SPRITE > 255 || (HAZARD_SPRITE >= CAR_SPRITE && HAZARD_SPRITE < CAR_SPRITE + 16), "the hazard lights' frame among the car's"
-
-                .send
-
-                .section top_low        ; (where there is room)
-; Bytes bank 1 and the game share, in the common top 8K (src/c128.asm), as the image has them at start.
-way_on          .byte 0                 ; emergency braking: 1 forward, $ff reversing, 0 off (bank 1's)
-brake_by        .byte 0                 ; how hard: nf less this a frame (bank 1's)
-latch           .byte 0                 ; after it: the way it stopped, its gas off (both banks')
-released        .byte 0                 ; 1: and that gas let go of since (both banks')
-tell            .byte 0                 ; 1: and held on, for bank 1 to say to let go of (the game's)
-speed_lo        .byte 0                 ; car.fwd, low byte (fast is its high byte), and the direction it was
-look_dir        .byte 0                 ; worked out for (car.angle + 1)
+; The list must hold the helicopter, every car and its bar, and the player's car or an alarmed car's lights.
+                .cerror SLOTS <= 6 && 3 + 1 + 2 * SLOTS > MAX_SPRITES, "no room in the list for the hazard lights"
+                .cerror HAZARD_SPRITE > 255, "the hazard lights' frame is too high for a sprite pointer"
+                .cerror HAZARD_SPRITE >= CAR_SPRITE && HAZARD_SPRITE < CAR_SPRITE + 16, "the lights are a car's frame"
                 .send
                 .bend
