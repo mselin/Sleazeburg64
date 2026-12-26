@@ -428,8 +428,10 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     above the player's part of it however many lines it has, and the district and radio names at the top move
     below it while it is up. In the design's
     [Banners](https://github.com/mselin/gta-c64/blob/main/specs/design.md#banners).
-    **On the C64** (mselin/Sleazeburg64#187): to do. The one banner, BUSTED or WASTED, is screen rows 9-13
-    (`police.BAND`), the middle of the view; officer down has none (the radio says it in the panel).
+    **On the C64** (mselin/Sleazeburg64#187): done. The one banner, BUSTED or FLATLINED (and jail's lines),
+    is the top six rows of the screen (`police.BAND`), the first of them blank, and ends 32 lines or more above
+    the player's middle. It has no line of the title's colour under it. Officer down and the jobs have no banner:
+    a title takes up to six sprites, which the city needs while the game goes on, so the panel's message says it.
   - **The fine goes up with the heat, in dollars** (mselin/gta-c64#144, by mselin/gta-c64#145). Busted, the
     player was fined a fifth of their cash at any heat, and a fifth never takes all of it, so a bust ended the
     game only with no cash at all. The fine is now by the heat at the arrest: $100 at heat 0 or 1, $250 at 2,
@@ -576,7 +578,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   or busted"). Wasted short of the hospital's $500 bill goes as a bust, so it ends the same way. With exactly the
   fine, the player pays it all and plays on. The fine is taken as the player goes down (`police.down_io`), and
   with less than it the money goes to $0 and `police.down_kind` is 2. The screen is text only, in the band
-  (`police.BAND`, rows 9-13) with no title sprites: `BUSTED AND BROKE`, `NO MONEY. NO BAIL. NO LAWYER.`,
+  (`police.BAND`, the top six rows) with no title sprites: `BUSTED AND BROKE`, `NO MONEY. NO BAIL. NO LAWYER.`,
   `THE SYSTEM WORKS. FOR SOMEBODY.` and `FIRE: NEW GAME`. After the pause (`police.downed`) it waits for fire,
   then a new game: $0, full health, no weapons, no heat, in a fresh city (below), started as a game starts
   (below, #225). Where the C64 differs: the behind-bars picture is #11

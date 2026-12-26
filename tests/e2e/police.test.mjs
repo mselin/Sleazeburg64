@@ -310,16 +310,20 @@ test('below heat 3 a chasing police car stops behind the player\'s car', () =>
 // Whatever put the player down, what follows is the same, so these two play it for the tests of busted (above) and
 // of wasted (below).
 
+/** The band's rows as text, the top six of the screen at `screen`; the first is only blank. */
+const bandRows = async (vice, screen) =>
+  screenText(await vice.read(screen, 6 * 40)).match(/.{40}/gs).map((row) => row.trim());
+
 /**
  * Just gone down (busted or wasted): the banner (its title's sprites, BUSTED light blue in four, FLATLINED red in
- * six, and the reason across the screen shown), then the pause, everything still, to the pass it ends in.
+ * six, and the reason under it, along the top of the screen shown, clear of the player), then the pause, everything still, to the pass it ends in.
  */
 async function bannerAndPause(vice, w, title, reason) {
   const [n] = await vice.read(Q['police.banner_n'], 1), [colour] = await vice.read(Q['police.banner_colour'], 1);
   assert.deepEqual([n, colour], title === 'BUSTED' ? [4, 14] : [6, 2], `${title}: its sprites and colour`);
   const [front] = await vice.read(Q['video.front'], 1);
-  const row = screenText(await vice.read((front ? Q.SCREEN_B : Q.SCREEN_A) + 12 * 40, 40)).trim();
-  assert.equal(row, reason, 'the reason under it');
+  const band = await bandRows(vice, front ? Q.SCREEN_B : Q.SCREEN_A);
+  assert.deepEqual(band, ['', '', '', '', reason, ''], 'the reason under it');
   assert.equal((await vice.read(Q['police.paused'], 1))[0], BUSTED.DOWN, 'the pause begins');
   const still = JSON.stringify(w.player.state);
   let i = 0;
@@ -340,9 +344,8 @@ async function bannerAndPause(vice, w, title, reason) {
 async function jailTillFire(vice, w, L = Q) {
   assert.equal((await vice.read(L['police.banner_n'], 1))[0], 0, 'no title: the band says it');
   const [front] = await vice.read(L['video.front'], 1);
-  const rows = [];
-  for (let r = 9; r < 14; r++) rows.push(screenText(await vice.read((front ? L.SCREEN_B : L.SCREEN_A) + r * 40, 40)).trim());
-  assert.deepEqual(rows, ['BUSTED AND BROKE', '', 'NO MONEY. NO BAIL. NO LAWYER.', 'THE SYSTEM WORKS. FOR SOMEBODY.', 'FIRE: NEW GAME']);
+  const rows = await bandRows(vice, front ? L.SCREEN_B : L.SCREEN_A);
+  assert.deepEqual(rows, ['', 'BUSTED AND BROKE', '', 'NO MONEY. NO BAIL. NO LAWYER.', 'THE SYSTEM WORKS. FOR SOMEBODY.', 'FIRE: NEW GAME']);
   assert.equal(unbcd([...(await vice.read(L['status.money'], 3))]), 0, 'no money');
   const still = JSON.stringify(w.player.state);
   for (let i = 1; i <= BUSTED.DOWN + 50; i++) {

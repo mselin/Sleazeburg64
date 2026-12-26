@@ -1761,9 +1761,9 @@ go_down         sta down_reason
                 sta paused
                 ldx #BAND_ROWS * 40     ; the band's text in white (as a character's own colour: 0-7)
                 lda #WHITE
--               sta COLOUR_RAM + BAND * 40 - 1,x
-                dex
-                bne -
+-               dex
+                sta COLOUR_RAM + BAND * 40,x
+                bne -                   ; (dex's: sta leaves the flags)
                 jmp quiet
                 .send
                 .section tile_room3     ; (where there is room: main.asm)
@@ -2099,10 +2099,12 @@ jack_more       rts
                 .send
 
 ; ---------- the banner ----------
-; What the pause shows: BUSTED or FLATLINED over the city, and the reason under it.
-BAND            = 9                     ; its rows of the screen, from this one ...
-BAND_ROWS       = 5                     ; ... this many: the title's sprites over the first two
-TITLE_Y         = 50 + BAND * 8 + 1     ; their top (as sprite registers have it)
+; What the pause shows: BUSTED or FLATLINED along the top of the view, and the reason under it, ending above the
+; player in the middle of it (the design's "Banners"). Of the screen's first row the fine scroll leaves 1 to 8 lines in
+; sight, so nothing is written there: it is only blank, or a strip of the city would show above the band.
+BAND            = 0                     ; its rows of the screen, from this one ...
+BAND_ROWS       = 6                     ; ... this many: the first blank, the title's sprites over the next two
+TITLE_Y         = 50 + (BAND + 1) * 8 + 1 ; their top (as sprite registers have it)
 
                 .section io_more        ; (under the I/O area too: main.asm)
 ; Called with all RAM in, by down_io through jobs.lost. The title, BUSTED in light blue or FLATLINED in red, in
@@ -2113,18 +2115,17 @@ text_at         = video.mp_loop         ; (a zero page word only start uses: fre
 make_banner     ldx video.front         ; the band, across the screen shown: blank, and its lines in it
                 lda video.screen_hi,x
                 clc
-                adc #>(BAND * 40 - 1)
+                adc #>(BAND * 40)
                 sta band_at + 2
                 sta text_at + 1         ; (and where the lines go: status.unpack's `to`)
-                .cerror (>(BAND * 40 - 1)) != (>(BAND * 40)), "make_banner's band needs one high byte"
                 .cerror status.to != text_at, "make_banner unpacks its lines to text_at"
                 lda #<(BAND * 40)
                 sta text_at
                 ldx #BAND_ROWS * 40
                 lda #' '
-band_at         sta BAND * 40 - 1,x     ; (on the screen: the high byte is written above)
-                dex
-                bne band_at
+-               dex
+band_at         sta @w BAND * 40,x      ; (on the screen: the high byte is written above, so never the short form)
+                bne -                   ; (dex's: sta leaves the flags)
                 ldx #status.MSG_LINES   ; the lines (reasons, below), unpacked as the panel's messages are
                 jsr status.aim
                 ldy down_reason
@@ -2235,13 +2236,13 @@ glyph           lda $ffff               ; (written above)
 title_flat      .text "flatlined"
 title_busted    .text "busted"
 title_n         .byte 4, 6, 0                   ; sprites: 16 pixels a letter, 24 a sprite (none in jail)
-; The lines of the band, by reason (R_...): each its text and its row in the band, centred there; in reasons,
+; The lines of the band, by reason (R_...): each its text and its row under the blank one, centred there; in reasons,
 ; where it starts and ends in the band, then its text packed as the panel's messages are (status.packed). A
 ; reason's lines go down the band, and the next reason's first starts before its last ends (make_banner).
 BAND_LINES      = ((("you have the right to remain broke", 3),), (("boxed in. like your career prospects.", 3),), (("busted and broke", 0), ("no money. no bail. no lawyer.", 2), ("the system works. for somebody.", 3), ("fire: new game", 4)), (("a pedestrian. in this economy?", 3),), (("resisting arrest. allegedly.", 3),), (("please step out of the stolen vehicle", 3),))
                 .cerror len(BAND_LINES) != 6 || R_JAIL != 2, "a reason's lines for each R_"
 from_of         .function l                     ; where line l starts in the band
-                .endf l[1] * 40 + (40 - len(l[0])) / 2
+                .endf (l[1] + 1) * 40 + (40 - len(l[0])) / 2
 reason_at                                       ; where each reason's lines are in reasons
 o               := 0
                 .for r in BAND_LINES
