@@ -109,17 +109,22 @@ test("modern: someone in the skaters' colour is no rider, and drops what a passe
     assert.notEqual(w.pickups.seed, 1, 'a roll for a drop');
   }));
 
+/** Job n, one of the two rider jobs, started at the first J, and a frame or two for the panel. */
+async function startRiderJob(vice, w, n) {
+  await vice.write(K.JOB_VARS + 64, [n]); // (the next job, in the program and the model)
+  w.pickups.job.next = n;
+  const j = w.pickups.items[K.J_FIRST];
+  await putOnFoot(vice, L, w, j.col * 16 + 8, j.row * 16 + 8, 6);
+  for (let i = 1; i <= 6 && !w.pickups.job.on; i++) await pass(vice, L, w, 0, `at a J, ${i} frames`);
+  assert.equal(w.pickups.job.on, 1, 'started');
+  await hold(vice, w, 0, 2, 'started');
+}
+
 test('modern: the rider job is SCOOTER SEASON, its words the scooter riders\', and a scooter rider the player kills counts', () =>
   run(async (vice, w) => {
-    await vice.write(K.JOB_VARS + 64, [1]); // (the rider job next, in the program and the model)
-    w.pickups.job.next = 1;
-    const j = w.pickups.items[K.J_FIRST];
-    await putOnFoot(vice, L, w, j.col * 16 + 8, j.row * 16 + 8, 6);
-    for (let n = 1; n <= 6 && !w.pickups.job.on; n++) await pass(vice, L, w, 0, `at a J, ${n} frames`);
-    assert.equal(w.pickups.job.on, 1, 'started');
+    await startRiderJob(vice, w, 1);
     assert.match(screenText(await vice.read(L.msg_buf, 64)), /^FLATTEN 3 E-SCOOTER BROS\. THE PAVEMENT THANKS YOU\./);
-    await hold(vice, w, 0, 2, 'started');
-    assert.equal((await readPanel(vice))[1], 'SCOOTER SEASON 0/3                 1:50');
+    assert.equal((await readPanel(vice))[1], 'SCOOTER SEASON      0/3            1:50');
     await vice.write(L['status.knife'], [1]);
     w.pickups.knife = 1;
     await putOnFoot(vice, L, w, 40, 150, 6);
@@ -128,5 +133,13 @@ test('modern: the rider job is SCOOTER SEASON, its words the scooter riders\', a
     await pass(vice, L, w, JOY.FIRE, 'the stab');
     assert.equal(p.down, P.DOWN_TIME - 1, 'killed');
     await hold(vice, w, 0, 2, 'counted');
-    assert.match((await readPanel(vice))[1], /^SCOOTER SEASON 1\/3 /);
+    assert.match((await readPanel(vice))[1], /^SCOOTER SEASON      1\/3 /);
+  }));
+
+test('modern: the second rider job is MICROMOBILITY AUDIT, five scooter riders', () =>
+  run(async (vice, w) => {
+    await startRiderJob(vice, w, 5);
+    const said = screenText(await vice.read(L.msg_buf, 64)), [, row2] = await readPanel(vice);
+    assert.ok(said.startsWith('5 MORE SCOOTER BROS. THEY RESPAWN FASTER THAN POTHOLES.'), said);
+    assert.equal(row2, 'MICROMOBILITY AUDIT 0/5            2:20');
   }));

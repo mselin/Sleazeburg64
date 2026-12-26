@@ -8,8 +8,9 @@
 //
 // A job's markers are pickups too: five J's, any of which starts the next job, and then the job's own marker. They
 // have the places after the pickups' in the same tables, so the same code finds them, shows them and says when one
-// is reached. The rest of a job is which it is, its clock and its pay. Four jobs come in turn: two deliveries, a kill
-// job (SKATE OR DIE) and the limo's (EXECUTIVE TRANSPORT).
+// is reached. The rest of a job is which it is, its clock and its pay. Seven jobs come in turn: two deliveries, two
+// kill jobs (SKATE OR DIE and GNARLY AUDIT), two for a limo (EXECUTIVE TRANSPORT and ASSET RELOCATION) and one for
+// staying wanted (GOING VIRAL).
 //
 // Three calls a pass, by play.mjs's World: tick, the job's clock; step, which counts and looks at which pickups are
 // near the window; and show, which has the player pick up what they are on and lists the rest that is in sight. The
@@ -56,16 +57,21 @@ export const K = {
   // Each job: its time (minutes, and seconds in BCD), its pay and half of it (BCD), its title, the odds of a rider
   // among the passers-by who come while it runs (a kill job's half), and how far off its marker or the limo is, in
   // tiles (big + small / 2). steal: the limo is parked there, its ! a tile north of it, and then the X at the chop
-  // shop.
+  // shop. survive: how many seconds of heat 2 or more it takes. A job without a distance has no marker and no arrow.
   JOBS: [
     { mins: 1, secs: 0x10, pay: 0x1500, half: 0x750, title: 'PIZZA? SURE.', odds: 36, near: 41, far: 81 },
-    { mins: 1, secs: 0x50, pay: 0x2000, half: 0x1000, title: 'SKATE OR DIE   0/3', odds: 128 },
+    { mins: 1, secs: 0x50, pay: 0x2000, half: 0x1000, title: 'SKATE OR DIE        0/3', odds: 128 },
     { mins: 2, secs: 0x40, pay: 0x4000, half: 0x2000, title: 'EXECUTIVE TRANSPORT', odds: 36, near: 31, far: 69,
       steal: 1 },
     { mins: 1, secs: 0x00, pay: 0x2500, half: 0x1250, title: 'CONSULTING FEE', odds: 36, near: 41, far: 81 },
+    { mins: 2, secs: 0x40, pay: 0x3500, half: 0x1750, title: 'GOING VIRAL          0/30S', odds: 36, survive: 30 },
+    { mins: 2, secs: 0x20, pay: 0x3500, half: 0x1750, title: 'GNARLY AUDIT        0/5', odds: 128 },
+    { mins: 2, secs: 0x30, pay: 0x4500, half: 0x2250, title: 'ASSET RELOCATION', odds: 36, near: 31, far: 69,
+      steal: 1 },
   ],
   RIDER_ODDS: 36, KILL_ODDS: 128, // with no kill job, and with one
-  COUNT_AT: 15, // where row 2 counts a kill job's riders, in its title
+  COUNT_AT: 20, // where row 2 counts a kill job's riders, or the seconds of GOING VIRAL (two digits), in its title
+  VIRAL_HEAT: 2, // the heat a second of it counts from
   NEAR: 41, FAR: 81, // a delivery's distance
   HALL: [31, 62], CHOP: [79, 74], // city hall, where a marker goes if no place is found, and the chop shop, in tiles
   LIMO_HEAT: 20, // getting into the limo: a crime of 10 (heat_a's halves)
@@ -375,13 +381,13 @@ export class Pickups {
     return [...s, { x: at[0], y: at[2], pointer: ARROW_SPRITE, colour, bitmap: arrowFrame(way) }];
   }
   /**
-   * jobs.target: none with a kill job; the job's marker with another, yellow and white by rounds; else the nearest J
-   * (by the bigger distance), white.
+   * jobs.target: none with a job that has no marker; the job's marker with another, yellow and white by rounds; else the
+   * nearest J (by the bigger distance), white.
    */
   target() {
     const job = this.job;
-    if (job.odds >= 0x80) return null;
     if (job.on) {
+      if (this.items[K.DROP].kind === K.AWAY) return null;
       job.flip ^= 1;
       return [Pickups.middle(this.items[K.DROP]), job.flip ? K.YELLOW : K.WHITE];
     }
@@ -420,15 +426,15 @@ export class Pickups {
   // ---------- a job starts ----------
 
   /**
-   * jobs.marker_reached: a J, and the next job starts: the J's go, a kill job brings out the riders, any other puts
-   * its marker down, and the clock starts. Or the job's own marker (atMarker).
+   * jobs.marker_reached: a J, and the next job starts: the J's go, a kill job brings out the riders, one with a
+   * marker puts it down, and the clock starts. Or the job's own marker (atMarker).
    */
   markerReached(kind) {
     if (kind >= K.KIND_X) return this.atMarker(kind);
     for (let j = 0; j < 5; j++) this.items[K.J_FIRST + j].kind = K.AWAY;
     const job = this.job, j = K.JOBS[job.next];
     job.odds = j.odds;
-    if (j.odds < 0x80) this.pickDrop();
+    if (j.near) this.pickDrop();
     Object.assign(job, { mins: j.mins, secs: j.secs, on: 1, ticks: 1, half: 0 });
     this.row2 = { text: j.title, ink: 'yellow' };
     this.said.push('job');
@@ -443,6 +449,7 @@ export class Pickups {
     job.ticks = K.HALF;
     if ((job.half ^= 1)) return;
     if (job.endAs) return this.chop(job.endAs);
+    if (this.hold()) return;
     if (!job.secs && !job.mins) {
       this.said.push('botched');
       return this.ended();
@@ -453,6 +460,16 @@ export class Pickups {
 
   // ---------- its end ----------
 
+  /** jobs.each_second: GOING VIRAL counts a second with the heat at 2 or more on row 2; true if it was the last. */
+  hold() {
+    const { survive } = K.JOBS[this.job.next];
+    if (!survive || this.heat.level < K.VIRAL_HEAT) return false;
+    const t = this.row2.text, n = Number(t.slice(K.COUNT_AT, K.COUNT_AT + 2)) + 1;
+    this.row2 = { ...this.row2, text: t.slice(0, K.COUNT_AT) + String(n).padStart(2) + t.slice(K.COUNT_AT + 2) };
+    if (n < survive) return false;
+    this.done();
+    return true;
+  }
   /**
    * jobs.x_reached: a delivery's X: done. The chop shop's only at the wheel of the limo, and then in the next tick.
    * The ! over the limo is nothing.

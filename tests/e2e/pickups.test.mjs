@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
 import { ARROW_SPRITE, PICKUP_SPRITE, SIGN_SPRITE, arrowFrame, assemble, assets, withProgram } from './game.mjs';
-import { World, assertPicture, missed, pass, putCar, putOnFoot } from './play.mjs';
+import { World, assertPicture, missed, pass, putCar, putOnFoot, withKnife } from './play.mjs';
 import { AMMO, BANDAGE, CASH, DONUT, K, KNIFE } from './pickups-model.mjs';
 import { P, People, putPerson } from './people-model.mjs';
 import { putHeat } from './heat-model.mjs';
@@ -259,10 +259,7 @@ async function putSeed(vice, w, seed) {
 
 /** With a knife, the player on the pavement facing north stabs someone STAB_REACH ahead, the roll from `seed`. */
 async function stab(vice, w, seed) {
-  await vice.write(L['status.knife'], [1]);
-  w.pickups.knife = 1;
-  await putOnFoot(vice, L, w, 40, 150, 6);
-  await hold(vice, w, 0, P.STAB_WAIT, 'put on the pavement');
+  await withKnife(vice, L, w);
   return stabNow(vice, w, seed);
 }
 

@@ -133,7 +133,7 @@ EXTRA_PAGES     = (extra_end - EXTRA_CODE + 255) / 256
                 .cerror high_end > SQUARES_START, format("%d over: ", high_end - SQUARES_START) .. "the code at HIGH_CODE runs into the table"
                                         ; (the rest of its last page is copied over the multiplications' table's
                                         ; place too, before car.init makes the table)
-                .cerror top_end > $fffa, "the code at TOP_CODE runs into the interrupt vectors"
+                .cerror top_end > $fffa, format("%d over: ", top_end - $fffa) .. "the code at TOP_CODE runs into the interrupt vectors"
                 .cerror MORE_CODE < video.COPIES + 9 * video.COPY_SIZE, "MORE_CODE is in the screen copies"
                 .cerror more_end > $d000, "the code at MORE_CODE runs into the I/O area"
                 .cerror EXTRA_CODE + EXTRA_PAGES * 256 > TOP_CODE, "the code at EXTRA_CODE runs into TOP_CODE"
@@ -157,7 +157,7 @@ more_io_image
                 .dsection io_more
 more_io_end
                 .endlogical
-                .cerror more_io_end > IO_LATE, "the rest of the code under the I/O area runs into io_late"
+                .cerror more_io_end > IO_LATE, format("%d over: ", more_io_end - IO_LATE) .. "the rest of the code under the I/O area runs into io_late"
 MORE_IO_PAGES   = (more_io_end - IO_MORE + 255) / 256
 ; The end of the code at EXTRA_CODE (extra_late) waits after it, for the same reason: start copies it up
 ; after the rest of EXTRA_CODE's, whose last page runs over it, and before HIGH_CODE's and TOP_CODE's, which

@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// End-to-end tests of the jobs (src/jobs.asm): the deliveries, SKATE OR DIE and EXECUTIVE TRANSPORT.
+// End-to-end tests of the jobs (src/jobs.asm): the deliveries, SKATE OR DIE and GNARLY AUDIT, EXECUTIVE TRANSPORT and
+// ASSET RELOCATION, and GOING VIRAL.
 //
 // The real program runs in VICE, held frame by frame to the model (pickups-model.mjs, whose slots after the pickups
 // are the J's and the X), with what the panel's second row says, what the message says, and the money.
 //
 // The deliveries come first, with what every job has: a J starts it, the panel's second row counts it down, it is
-// paid or botched, and the J's come back. SKATE OR DIE has no X but skaters to
-// kill, and EXECUTIVE TRANSPORT a limo to steal first.
+// paid or botched, and the J's come back. SKATE OR DIE has no X but skaters to kill, and EXECUTIVE TRANSPORT a limo to
+// steal first; the later job of each kind is held only to what differs. GOING VIRAL has neither: only the heat counts.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
 import { ARROW_SPRITE, SIGN_SPRITE, assemble, readPanel, screenText, withProgram } from './game.mjs';
-import { World, assertPicture, pass, putCar, putOnFoot } from './play.mjs';
+import { World, assertPicture, pass, putCar, putOnFoot, withKnife } from './play.mjs';
 import { K } from './pickups-model.mjs';
 import { P, putPerson } from './people-model.mjs';
 import { putHeat } from './heat-model.mjs';
@@ -118,7 +119,7 @@ test('a J in sight is the marker with a J, flashing; reached, the job starts: th
     assert.deepEqual([...colours].sort(), [K.WHITE, K.YELLOW], 'flashing white and yellow, a round each');
   }));
 
-test('the X reached in time pays the job, says so, and the J\'s come back with the next job; a lap pays half as much again', () =>
+test('the X reached in time pays the job, says so, and the J\'s come back with the next job', () =>
   run(async (vice, w) => {
     const before = await money(vice);
     await startJob(vice, w);
@@ -132,7 +133,7 @@ test('the X reached in time pays the job, says so, and the J\'s come back with t
     await hold(vice, w, 0, 2, 'done');
     assert.equal(await row2(vice), 'NO JOB. FOLLOW THE ARROW TO A "J".');
     assert.equal(w.pickups.job.next, 1, 'SKATE OR DIE next (its own test, below)');
-    // Past it, consulting, $2500; then pizza again, a lap on: $1500 + $750.
+    // Past it, consulting, $2500.
     await putNext(vice, w, 3);
     await startJob(vice, w, 'the fourth');
     assert.match(await message(vice), /^BRING THE ENVELOPE TO THE DROP\./);
@@ -140,11 +141,7 @@ test('the X reached in time pays the job, says so, and the J\'s come back with t
     assert.equal(await row2(vice), 'CONSULTING FEE                     1:00');
     await reach(vice, w, K.DROP, 'its X');
     assert.equal(await money(vice), before + 1500 + 2500, 'paid $2500');
-    await startJob(vice, w, 'a lap on');
-    await reach(vice, w, K.DROP, 'its X');
-    assert.equal(await money(vice), before + 1500 + 2500 + 2250, 'paid $2250');
-    assert.match(await message(vice), /^JOB DONE\. \+\$2250/);
-    assert.deepEqual(w.pickups.paid, [0x1500, 0x2500, 0x2250]);
+    assert.deepEqual(w.pickups.paid, [0x1500, 0x2500]);
   }));
 
 test('out of time, the job is botched: the J\'s come back, the same job next; the time goes red under 15 seconds', () =>
@@ -177,57 +174,118 @@ test('with heat, at the wheel, the arrow points to the paint shop as ever, with 
     assert.ok(a && a.sign && a.colour === K.CYAN, 'to the shop');
   }));
 
-// ---------- SKATE OR DIE ----------
+// ---------- SKATE OR DIE and GNARLY AUDIT ----------
+
+/** The job started just now says `words`, and then the panel's second row `row`. */
+async function assertSaid(vice, w, words, row) {
+  assert.ok((await message(vice)).startsWith(words), words);
+  await hold(vice, w, 0, 2, 'started');
+  assert.equal(await row2(vice), row);
+}
+
+/** `goal` skaters stabbed, each counted on the row that starts with `title`; the job is on until the last. */
+async function stabSkaters(vice, w, goal, title) {
+  for (let n = 1; n <= goal; n++) {
+    assert.equal(w.pickups.job.on, 1, 'not done yet');
+    await stabOne(vice, w, P.SKATER, `skater ${n}`);
+    if (n < goal) assert.ok((await row2(vice)).startsWith(`${title.padEnd(K.COUNT_AT)}${n}/${goal} `), `${n} counted`);
+  }
+}
+
+/**
+ * The jobs with no marker, by number: the odds of a rider among the passers-by who come while it runs (half with a kill
+ * job), what is said as it starts, and the panel's second row then.
+ */
+const UNMARKED = {
+  1: [K.KILL_ODDS, 'FLATTEN 3 SKATER DUDES. THE PAVEMENT THANKS YOU.', 'SKATE OR DIE        0/3            1:50'],
+  4: [K.RIDER_ODDS, 'A STREAMER WANTS CONTENT: HOLD HEAT 2+ FOR 30 SECONDS.', 'GOING VIRAL          0/30S         2:40'],
+  5: [K.KILL_ODDS, '5 MORE SKATER DUDES. THEY RESPAWN FASTER THAN POTHOLES.', 'GNARLY AUDIT        0/5            2:20'],
+};
+/** Job n of them started at the first J. */
+async function startUnmarked(vice, w, n) {
+  const [odds, words, row] = UNMARKED[n];
+  await putNext(vice, w, n);
+  await startJob(vice, w);
+  assert.equal(w.pickups.items[K.DROP].kind, K.AWAY, 'no X');
+  assert.equal(w.pickups.job.odds, odds, 'how many of the passers-by who come are skaters');
+  await assertSaid(vice, w, words, row);
+}
+
+/** The job done just now: the money is `dollars`, job `next` is next, and all is as with no job. */
+async function assertDone(vice, w, dollars, next) {
+  assert.equal(w.pickups.said.at(-1), 'done');
+  assert.equal(await money(vice), dollars, 'paid');
+  assert.equal(w.pickups.job.next, next, 'the next job');
+  assert.equal(w.pickups.job.odds, K.RIDER_ODDS, 'the skaters as few as ever');
+  for (let j = 0; j < 5; j++) assert.equal(w.pickups.items[K.J_FIRST + j].kind, K.KIND_J, `J ${j} back`);
+  assert.equal(await row2(vice), 'NO JOB. FOLLOW THE ARROW TO A "J".');
+}
+
+/** Someone in `col` put in front of them, and stabbed. */
+async function stabOne(vice, w, col, what) {
+  const p = await putPerson(vice, L, w.people, 3, { x: 40, y: 150 - P.STAB_REACH, way: 1, spd: 0, col, wait: 255 });
+  await pass(vice, L, w, JOY.FIRE, what);
+  assert.equal(p.down, P.DOWN_TIME - 1, `${what}: killed`);
+  await pass(vice, L, w, 0, `${what}: let go`);
+  await hold(vice, w, 0, P.STAB_WAIT, `${what}: ready again`);
+}
 
 test('SKATE OR DIE: no X and no arrow, half the passers-by who come are skaters, each skater the player kills counts on row 2, and the third pays $2000', () =>
   run(async (vice, w) => {
-    await putNext(vice, w, 1);
-    await startJob(vice, w);
+    await startUnmarked(vice, w, 1);
     for (let j = 0; j < 5; j++) assert.equal(w.pickups.items[K.J_FIRST + j].kind, K.AWAY, `J ${j} gone`);
-    assert.equal(w.pickups.items[K.DROP].kind, K.AWAY, 'no X');
-    assert.equal(w.pickups.job.odds, K.KILL_ODDS, 'half the passers-by who come are skaters');
     assert.equal(w.pickups.said.at(-1), 'job');
-    assert.match(await message(vice), /^FLATTEN 3 SKATER DUDES\. THE PAVEMENT THANKS YOU\./);
-    await hold(vice, w, 0, 2, 'started');
-    assert.equal(await row2(vice), 'SKATE OR DIE   0/3                 1:50');
     await hold(vice, w, 0, 18, 'a round');
     assert.equal(w.pickups.arrow, null, 'no arrow');
     assert.ok(!w.list.some((s) => s.pointer === ARROW_SPRITE));
-    // With a knife, on the pavement facing north: someone else stabbed is not counted, a skater is.
-    await vice.write(L['status.knife'], [1]);
-    w.pickups.knife = 1;
-    await putOnFoot(vice, L, w, 40, 150, 6);
-    await hold(vice, w, 0, P.STAB_WAIT, 'put on the pavement');
-    const stab = async (col, what) => {
-      const p = await putPerson(vice, L, w.people, 3, { x: 40, y: 150 - P.STAB_REACH, way: 1, spd: 0, col, wait: 255 });
-      await pass(vice, L, w, JOY.FIRE, what);
-      assert.equal(p.down, P.DOWN_TIME - 1, `${what}: killed`);
-      await pass(vice, L, w, 0, `${what}: let go`);
-      await hold(vice, w, 0, P.STAB_WAIT, `${what}: ready again`);
-    };
-    await stab(3, 'a passer-by');
-    assert.equal(await row2(vice), 'SKATE OR DIE   0/3                 1:49', 'not counted');
+    // Someone else stabbed is not counted, a skater is.
+    await withKnife(vice, L, w);
+    await stabOne(vice, w, 3, 'a passer-by');
+    assert.equal(await row2(vice), 'SKATE OR DIE        0/3            1:49', 'not counted');
     const before = await money(vice); // (after what the passer-by may have dropped)
-    await stab(P.SKATER, 'a skater');
-    assert.match(await row2(vice), /^SKATE OR DIE   1\/3 /);
-    await stab(P.SKATER, 'a second');
-    assert.match(await row2(vice), /^SKATE OR DIE   2\/3 /);
-    assert.equal(w.pickups.job.on, 1, 'not done yet');
-    await stab(P.SKATER, 'the third');
-    assert.equal(w.pickups.said.at(-1), 'done');
-    assert.equal(await money(vice), before + 2000, 'paid $2000');
+    await stabSkaters(vice, w, 3, 'SKATE OR DIE');
     assert.match(await message(vice), /^JOB DONE\. \+\$2000 \(UNDECLARED\)/);
-    assert.equal(w.pickups.job.next, 2, 'EXECUTIVE TRANSPORT next');
-    assert.equal(w.pickups.job.odds, K.RIDER_ODDS, 'the skaters as few as ever');
-    for (let j = 0; j < 5; j++) assert.equal(w.pickups.items[K.J_FIRST + j].kind, K.KIND_J, `J ${j} back`);
-    assert.equal(await row2(vice), 'NO JOB. FOLLOW THE ARROW TO A "J".');
+    await assertDone(vice, w, before + 2000, 2);
   }));
 
-// ---------- EXECUTIVE TRANSPORT ----------
+test('GNARLY AUDIT: five skaters, 2:20, $3500', () =>
+  run(async (vice, w) => {
+    await startUnmarked(vice, w, 5);
+    await withKnife(vice, L, w);
+    const before = await money(vice);
+    await stabSkaters(vice, w, 5, 'GNARLY AUDIT');
+    await assertDone(vice, w, before + 3500, 6);
+  }));
 
-/** EXECUTIVE TRANSPORT started at the first J: the limo, where it is in the traffic's tables. */
-async function startLimo(vice, w) {
-  await putNext(vice, w, 2);
+// ---------- GOING VIRAL ----------
+
+test('GOING VIRAL: no X and no arrow; each second with heat 2 or more counts, below it none does, and the thirtieth pays $3500', () =>
+  run(async (vice, w) => {
+    await startUnmarked(vice, w, 4);
+    const before = await money(vice), [x, y] = middle(K.J_FIRST, w);
+    await putOnFoot(vice, L, w, x, y + 40, 6); // (off the J: there, a J that comes back is reached again)
+    // A heat, set again each time so that it has not cooled by then, for how long, and what the row says after it.
+    // Below 2 the count waits.
+    const stretches = [[0, 2, ' 0', '2:38'], [1, 2, ' 0', '2:36'], [2, 2, ' 2', '2:34'], [0, 2, ' 2', '2:32'],
+      [3, 8, '10', '2:24'], [3, 8, '18', '2:16'], [3, 8, '26', '2:08'], [3, 3, '29', '2:05']];
+    const wanted = async (level, seconds) => {
+      await putHeat(vice, L, w.heat, { level, points: [0, 16, 50, 120][level] });
+      await hold(vice, w, 0, 50 * seconds, `heat ${level}, ${seconds} seconds`);
+    };
+    for (const [level, seconds, count, time] of stretches) {
+      await wanted(level, seconds);
+      assert.equal(await row2(vice), `GOING VIRAL         ${count}/30S         ${time}`);
+      assert.equal(w.pickups.arrow, null, 'no arrow');
+    }
+    await wanted(3, 1);
+    await assertDone(vice, w, before + 3500, 5);
+  }));
+
+// ---------- EXECUTIVE TRANSPORT and ASSET RELOCATION ----------
+
+/** EXECUTIVE TRANSPORT, or job n, started at the first J: the limo, where it is in the traffic's tables. */
+async function startLimo(vice, w, n = 2) {
+  await putNext(vice, w, n);
   await startJob(vice, w);
   return w.pickups.job.limo;
 }
@@ -300,6 +358,23 @@ test('EXECUTIVE TRANSPORT: the chop shop reached on foot is nothing; at the whee
     assert.match(await message(vice), /^JOB DONE\. \+\$4000 \(UNDECLARED\)/);
     assert.equal(w.pickups.job.next, 3, 'CONSULTING FEE next');
     await hold(vice, w, 0, 2, 'done');
+  }));
+
+test('ASSET RELOCATION: another limo, 2:30, $4500; the last job, and the first pays half as much again after it', () =>
+  run(async (vice, w) => {
+    const before = await money(vice), slot = await startLimo(vice, w, 6);
+    await assertSaid(vice, w, 'THE MAYOR BOUGHT A NEW LIMO. YOU KNOW WHAT TO DO.', 'ASSET RELOCATION                   2:30');
+    assert.equal(w.pickups.items[K.DROP].kind, K.KIND_LIMO, 'the !');
+    await getIn(vice, w, slot);
+    assert.match(await message(vice), /^NICE LIMO\./);
+    await putCar(vice, L, w, ...middle(K.DROP, w));
+    for (let n = 1; n <= 6 && w.pickups.job.on; n++) await pass(vice, L, w, 0, `at the chop shop, ${n} frames`);
+    assert.equal(await money(vice), before + 4500, 'paid $4500');
+    assert.deepEqual([w.pickups.job.next, w.pickups.job.lap], [0, 1], 'a lap done, PIZZA? SURE. next');
+    await startJob(vice, w, 'a lap on');
+    await reach(vice, w, K.DROP, 'its X');
+    assert.equal(await money(vice), before + 4500 + 2250, 'paid $1500 and half of it');
+    assert.match(await message(vice), /^JOB DONE\. \+\$2250/);
   }));
 
 test('EXECUTIVE TRANSPORT: the limo driven into the canal botches the job, and it is a submarine', () =>

@@ -36,7 +36,7 @@
 ;   update               once a frame, by the main loop
 ;   say                  a message, X = MSG_...
 ;   add_heat, heat_a     a crime: from the main code, and from code under the I/O area
-;   level_at, spaces, row3_colour, fund, aim, unpack    parts of the work that others share
+;   level_at, spaces, row3_colour, fund, aim, unpack_row, unpack    parts of the work that others share
 ;
 ; Whatever changes the money, the health or the weapons (pickups, jobs, gun, police) writes them itself and sets
 ; `changed`, and row 1 is drawn again in the next frame that has the time; car_shown does it for the car's part.
@@ -50,7 +50,7 @@
 ; Start with update. The parts come in this order, much of it that in memory (the code runs from EXTRA_CODE, $e000,
 ; with the values that others share ahead of it):
 ;
-;   A message is said      say, aim, said, unpack
+;   A message is said      say, aim, said, unpack_row, unpack
 ;   Once a frame           update, row3_work, draw_row3
 ;   Row 1                  draw_row1, digits, draw_car
 ;   Heat                   add_heat, boost (Sleazeburg128), cooling, level_at
@@ -117,20 +117,9 @@ lead            = sum                   ; fund: 0 while the money's digits are l
 ; Show message X (MSG_...) in row 3, from the next frame that has the time, in place of any there. From the main code
 ; or from under the I/O area. A = 1 after it (foot.asm and others count on it).
 ;
-; The messages are packed, six bits a character, and most wait under the I/O area, so the one to be shown is unpacked
-; to msg_buf, which draw_row3 reads.
-                .section say_more       ; (where there is room: waiting.asm)
-say             lda #' '                ; the row blank first: the texts are not padded to its width
-                ldy #39
--               sta msg_buf,y
-                dey
-                bpl -
-.if C128 != 0
-                jmp said128
-.else
-                jmp said
-.endif
-                .send
+; The messages are packed, six bits for a character or a run of them (PAIRS), and most wait under the I/O area, so
+; the one to be shown is unpacked to msg_buf, which draw_row3 reads.
+say             = C128 != 0 ? said128 : said    ; (said128 goes on to said)
 ; Message X (msg_lo, msg_hi) to be unpacked: where it waits, for unpack. X kept.
 aim             lda msg_lo,x
                 sta get0 + 1
@@ -152,20 +141,20 @@ said            jsr aim                 ; its text, unpacked from under the I/O 
                 sta most
                 clc
                 adc #40                 ; its length
-                sta length + 1
+                sta up_to
                 lda #0                  ; how long it stays: frames_of, which for every message is 7 * its
                 sta left + 1            ; length + 76 (a .cerror below)
                 ldx #7
                 lda #76
 -               clc
-                adc length + 1
+                adc up_to
                 bcc +
                 inc left + 1
 +               dex
                 bne -
                 sta left
                 ldy #0                  ; (X = 0)
-                jsr unpack
+                jsr unpack_row
                 lda #0                  ; and the message to be drawn
                 sta offset
                 lda #SCROLL_START + 1   ; (the same)
@@ -173,9 +162,20 @@ said            jsr aim                 ; its text, unpacked from under the I/O 
                 lda #1
                 sta redraw3
                 rts
-; Unpack what aim aimed at, from its byte X, three bytes in to four characters out, to (to) + Y onwards, up to
-; (to) + length + 1 (Y below it). X: the byte after the last read. The port kept as it was (as the gate does, but
-; keeping it: say is called from under the I/O area too).
+                .section say_more       ; (where there is room: waiting.asm)
+; unpack, and the row blank after the text (Y = 0): the texts are not padded to its width.
+unpack_row      jsr unpack
+                lda #' '
+                bne +
+-               sta (to),y
+                iny
++               cpy #40
+                bcc -
+                rts
+                .send
+; Unpack what aim aimed at, from its byte X, three bytes in to four codes, each a character or more, out to (to) + Y
+; onwards, up to (to) + up_to (Y starts below it). X: the byte after the last read. The port kept
+; as it was (as the gate does, but keeping it: say is called from under the I/O area too).
 unpack          php
                 sei
                 lda MEMORY
@@ -212,13 +212,8 @@ get2            lda $ffff,x
                 and #63
                 jsr one_more
                 jmp quad
-; A character more, or the end: then the port as it was.
-one_more        sta (to),y
-                iny
-length          cpy #0                  ; (written above)
-                bcs +
-                rts
-+               pla                     ; (not back to quad)
+; The end (one_more): the port as it was.
+unpacked        pla                     ; (not back to quad)
                 pla
                 pla
                 sta MEMORY
@@ -228,6 +223,7 @@ to              = video.mp_loop         ; (unpack's: a zero page word only start
                                         ; police.make_banner's)
 first           .byte 0                 ; (unpack's working)
 second          .byte 0
+up_to           .byte 0                 ; where the text ends (said, make_banner, jobs.row2: Y at its end)
 
 ; ---------- once a frame ----------
 ; Once a frame, after the window has moved: count the message's time and scrolling, and the
@@ -686,8 +682,8 @@ goal_text       .text " / $25000"
                 .send
 
 ; ---------- the messages ----------
-; MSG_... is a message's place in MESSAGES. A new one goes at the end, but before Sleazeburg128's own, and its text,
-; packed, wherever there is room (the sections below), then into MSG_AT in the same place.
+; MSG_... is a message's place in MESSAGES. A new one goes at the end, but before Sleazeburg128's own, and its
+; number in the list of a place that has room for its text, packed (IO_TEXTS and on, below).
 MSG_CAR         = 0
 MSG_FOOT        = 1
 MSG_SUNK        = 2
@@ -713,72 +709,156 @@ MSG_JOB_2       = 28                    ; SKATE OR DIE's words ...
 MSG_JOB_4       = 29                    ; EXECUTIVE TRANSPORT's words ...
 MSG_LIMO        = 30                    ; ... the limo got into ...
 MSG_SUBMARINE   = 31                    ; ... and sunk
-MSG_JOB_3       = 32                    ; on Sleazeburg128's modern, SCOOTER SEASON's words (title-page.asm)
-MESSAGES        = ("fire: handbrake. standing still: get out", "stand by a car and press fire to get in", "the car is gone. swim for it. the warranty does not cover this.", "a stern letter is being drafted", "police dispatched. eventually.", "shoot first, paperwork never", "overtime has been approved", "the homeowners association has been notified", 'busted. your weapons are now evidence', "the cops know that cruiser. they do not know you.", "st. invoice hospital: ambulance ride (out of network)", "ambulance ride billed. the police kept your weapons", "officer: that is a sidewalk, not a shortcut.", "police: sidewalks are for pedestrians and parking tickets.", "the cops saw that. the pavement is not a lane.", "driving on the sidewalk. in front of the police. bold.", "paint & pray: new colour, same sins. -$200", "paint & pray: no cash, no absolution.", "radio: officer down. all units, all of them.", "siren on. traffic laws are now more of a suggestion.", "siren off. back to being a regular criminal.", "radio: foot pursuit. requesting backup.", "police helicopter overhead. smile, you are on the evening news.", "you wake up outside st. invoice hospital", 'deliver the "pizza". do not open the "pizza".', "bring the envelope to the drop. no, the other envelope.", "job done. +$0000 (undeclared)", "job botched. time is money and you have neither.", "flatten 3 skater dudes. the pavement thanks you.", "borrow the mayor's limo. bring it to the chop shop.", "nice limo. now the chop shop, before he notices.", "job botched. the limo is now a submarine.") .. (C128 != 0 ? ("flatten 3 e-scooter bros. the pavement thanks you.",) : ())
+MSG_JOB_5       = 32                    ; GOING VIRAL's words ...
+MSG_JOB_6       = 33                    ; ... GNARLY AUDIT's ...
+MSG_JOB_7       = 34                    ; ... and ASSET RELOCATION's
+MSG_JOB_3       = 35                    ; on Sleazeburg128's modern, SCOOTER SEASON's words (title-page.asm) ...
+MSG_JOB_8       = 36                    ; ... and MICROMOBILITY AUDIT's
+MESSAGES        = ("fire: handbrake. standing still: get out", "stand by a car and press fire to get in", "the car is gone. swim for it. the warranty does not cover this.", "a stern letter is being drafted", "police dispatched. eventually.", "shoot first, paperwork never", "overtime has been approved", "the homeowners association has been notified", 'busted. your weapons are now evidence', "the cops know that cruiser. they do not know you.", "st. invoice hospital: ambulance ride (out of network)", "ambulance ride billed. the police kept your weapons", "officer: that is a sidewalk, not a shortcut.", "police: sidewalks are for pedestrians and parking tickets.", "the cops saw that. the pavement is not a lane.", "driving on the sidewalk. in front of the police. bold.", "paint & pray: new colour, same sins. -$200", "paint & pray: no cash, no absolution.", "radio: officer down. all units, all of them.", "siren on. traffic laws are now more of a suggestion.", "siren off. back to being a regular criminal.", "radio: foot pursuit. requesting backup.", "police helicopter overhead. smile, you are on the evening news.", "you wake up outside st. invoice hospital", 'deliver the "pizza". do not open the "pizza".', "bring the envelope to the drop. no, the other envelope.", "job done. +$0000 (undeclared)", "job botched. time is money and you have neither.", "flatten 3 skater dudes. the pavement thanks you.", "borrow the mayor's limo. bring it to the chop shop.", "nice limo. now the chop shop, before he notices.", "job botched. the limo is now a submarine.", "a streamer wants content: hold heat 2+ for 30 seconds.", "5 more skater dudes. they respawn faster than potholes.", "the mayor bought a new limo. you know what to do.") .. (C128 != 0 ? ("flatten 3 e-scooter bros. the pavement thanks you.", "5 more scooter bros. they respawn faster than potholes.") : ())
                 .send                   ; (the messages: in the room the tables by tile leave, main.asm)
-; Each message packed six bits a character (its screen code, 0-63), four in three bytes (said unpacks them).
-pk6             .function m, i
-                .endf i < len(m) ? m[i] & 63 : 0
-packed          .macro m
-                .for i = 0, i < len(\m), i += 4
-                .byte status.pk6(\m, i) << 2 | status.pk6(\m, i + 1) >> 4
-                .if i + 1 < len(\m)
-                .byte (status.pk6(\m, i + 1) & 15) << 4 | status.pk6(\m, i + 2) >> 2
+; Each message packed: six bits a code, four codes in three bytes (said unpacks them). 0-42 are characters, letters
+; and then the space and punctuation, by their screen codes with the five unused between them left out. 43-63 are the
+; entries of PAIRS: six characters more, then runs, each a character and a character or run after it, so that " the "
+; is two codes. It takes a fifth off the texts. The runs are those that saved most, found by trying them on the
+; texts there are; one with no use left can make way for another.
+PAIRS           = (("0", ""), ("2", ""), ("3", ""), ("5", ""), (":", ""), ("?", ""), ("e", " "), ("t", "h"), (".", " "), ("t", " "), ("i", "n"), ("n", "o"), ("s", " "), ("s", "t"), ("a", "n"), ("o", "n"), ("r", "e"), (" ", "th"), ("o", "u"), ("e", "r"), ("o", "r"))
+                .cerror len(PAIRS) != 21, "an entry for each code that is not a character's"
+PAIR_CODE       = 43                    ; the first's code
+code_of         .function chars         ; the code of a character, or of a run that PAIRS has ($100, neither: packed)
+c               := $100
+                .if len(chars) == 1 && (chars & 63) < 27
+c               := chars & 63
+                .elsif len(chars) == 1 && (chars & 63) >= 32 && (chars & 63) < 48
+c               := (chars & 63) - 5
                 .endif
-                .if i + 2 < len(\m)
-                .byte (status.pk6(\m, i + 2) & 3) << 6 | status.pk6(\m, i + 3)
+                .for j = 0, j < len(PAIRS), j += 1
+                .if PAIRS[j][0] .. PAIRS[j][1] == chars
+c               := PAIR_CODE + j
+                .endif
+                .next
+                .endf c
+codes_of        .function m             ; the codes of text m: from its start, the longest run each time
+codes           := ()
+i               := 0
+                .while i < len(m)
+n               := 1
+                .for a_pair in PAIRS
+run             := a_pair[0] .. a_pair[1]
+                .if len(run) > n && m[i:i + len(run)] == run
+n               := len(run)
+                .endif
+                .next
+codes           ..= (code_of(m[i:i + n]),)
+i               += n
+                .endwhile
+                .endf codes
+packed_len      .function m             ; the bytes a text takes
+                .endf (len(codes_of(m)) * 3 + 3) / 4
+packed          .macro m
+codes           = status.codes_of(\m) .. (0, 0, 0)
+                .cerror $100 in codes, "a character with no code: give it an entry in PAIRS"
+                .for i = 0, i < len(codes) - 3, i += 4
+                .byte codes[i] << 2 | codes[i + 1] >> 4
+                .if i + 1 < len(codes) - 3
+                .byte (codes[i + 1] & 15) << 4 | codes[i + 2] >> 2
+                .endif
+                .if i + 2 < len(codes) - 3
+                .byte (codes[i + 2] & 3) << 6 | codes[i + 3]
                 .endif
                 .next
                 .endm
                 .section io_text        ; (under the I/O area: say unpacks one to msg_buf; main.asm)
-m0              #packed MESSAGES[0]
-m1              #packed MESSAGES[1]
-m2              #packed MESSAGES[2]
-m3              #packed MESSAGES[3]
-m5              #packed MESSAGES[5]
-m6              #packed MESSAGES[6]
-m7              #packed MESSAGES[7]
-m8              #packed MESSAGES[8]
-m9              #packed MESSAGES[9]
-m10             #packed MESSAGES[10]
-m11             #packed MESSAGES[11]
-m12             #packed MESSAGES[12]
-m13             #packed MESSAGES[13]
-m14             #packed MESSAGES[14]
-m15             #packed MESSAGES[15]
-m16             #packed MESSAGES[16]
-m17             #packed MESSAGES[17]
-m18             #packed MESSAGES[18]
-m19             #packed MESSAGES[19]
-m20             #packed MESSAGES[20]
-m21             #packed MESSAGES[21]
-m22             #packed MESSAGES[22]
-m23             #packed MESSAGES[23]
-m28             #packed MESSAGES[28]
+; A code more, in A: the character it is, or its entry in PAIRS, the first of it and then the second as this does a
+; code. It is here, not with unpack, for the room (keep_at can be written here only as unpack has all RAM in; up_to,
+; which others write, cannot be). It is made for the time, as the frame a message comes in has little: X is kept only
+; round an entry, and nothing calls itself. The longest message takes about 60 raster lines, as it did unpaired.
+one_more        cmp #PAIR_CODE
+                bcs entry
+                cmp #27
+                bcc +
+                adc #5 - 1              ; (the carry is set) 27-42: the space and on
++               sta (to),y
+                iny
+count_out       cpy up_to
+                bcs +
+                rts
++               jmp unpacked
+entry           stx keep_at + 1
+                tax
+                lda pair_first - PAIR_CODE,x
+                sta (to),y
+                iny
+                lda pair_then - PAIR_CODE,x
+keep_at         ldx #0
+                cmp #1
+                bcs one_more
+                bcc count_out           ; (0, none)
+pair_first      .for pair in PAIRS
+                .byte pair[0] & 63
+                .next
+pair_then       .for pair in PAIRS
+                .byte len(pair[1]) == 0 ? 0 : code_of(pair[1])
+                .next
+; Then the messages, by their numbers, in each place that has room for some.
+texts_io        .bfor n in IO_TEXTS
+at              #packed MESSAGES[n]
+                .next
                 .send
-                .section heli_font      ; (one more, in the font's blank characters 27-31: main.asm)
-m4              #packed MESSAGES[4]
+                .section heli_font      ; (in the font's blank characters 27-31: main.asm)
+texts_font      .bfor n in FONT_TEXTS
+at              #packed MESSAGES[n]
+                .next
                 .send
-                .section io_more        ; (the jobs', where there is room under the I/O area: main.asm)
-m24             #packed MESSAGES[24]
-m25             #packed MESSAGES[25]
-m26             #packed MESSAGES[26]
-m27             #packed MESSAGES[27]
-m29             #packed MESSAGES[29]
-.if C128 != 0
-m32             #packed MESSAGES[32]
-.endif
+                .section io_more        ; (where there is room under the I/O area: main.asm)
+texts_more      .bfor n in MORE_TEXTS
+at              #packed MESSAGES[n]
+                .next
                 .send
-                .section say_more       ; (more of the jobs', where there is room: waiting.asm)
-m30             #packed MESSAGES[30]
-m31             #packed MESSAGES[31]
+                .section low_code       ; (where there is room in the main code: main.asm)
+texts_low       .bfor n in LOW_TEXTS
+at              #packed MESSAGES[n]
+                .next
                 .send
+                .section extra_late     ; (and in these: waiting.asm)
+texts_late      .bfor n in LATE_TEXTS
+at              #packed MESSAGES[n]
+                .next
+                .send
+                .section say_more
+texts_say       .bfor n in SAY_TEXTS
+at              #packed MESSAGES[n]
+                .next
+                .send
+IO_TEXTS        = (0, 1, 2, 3, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 28, 32, 33) .. (C128 != 0 ? (36,) : ())
+FONT_TEXTS      = (4,)
+MORE_TEXTS      = (24, 25, 26, 27, 29, 34)
+LOW_TEXTS       = C128 != 0 ? (35,) : ()
+LATE_TEXTS      = (6,)
+SAY_TEXTS       = (30, 31)
+PLACES          = ((IO_TEXTS, texts_io), (FONT_TEXTS, texts_font), (MORE_TEXTS, texts_more), (LOW_TEXTS, texts_low), (LATE_TEXTS, texts_late), (SAY_TEXTS, texts_say))
+text_of         .function n             ; where message n is (0: nowhere)
+found           := 0
+                .for place in PLACES
+                .for k = 0, k < len(place[0]), k += 1
+                .if place[0][k] == n
+found           := place[1][k].at
+                .endif
+                .next
+                .next
+                .endf found
                 .section status
-MSG_AT          = (m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31) .. (C128 != 0 ? (m32,) : ()) .. (police.reasons,)
+msg_lo          .for i = 0, i < len(MESSAGES), i += 1
+                .cerror text_of(i) == 0, "a message with no place: put its number in one of the lists above"
+                .byte <text_of(i)
+                .next
+                .byte <police.reasons, <jobs.words
+msg_hi          .for i = 0, i < len(MESSAGES), i += 1
+                .byte >text_of(i)
+                .next
+                .byte >police.reasons, >jobs.words
 MSG_LINES       = len(MESSAGES)         ; (and after the messages: the banner's lines, which police.make_banner
-                                        ; unpacks with aim and unpack, a line at a time)
-msg_lo          .byte <MSG_AT
-msg_hi          .byte >MSG_AT
+                                        ; unpacks with aim and unpack, a line at a time) ...
+MSG_WORDS       = MSG_LINES + 1         ; ... and row 2's texts (jobs.row2, the same)
 msg_most                                ; how far each can scroll (said works out how long it stays from it)
                 .for i = 0, i < len(MESSAGES), i += 1
                 .byte most_of(MESSAGES[i])

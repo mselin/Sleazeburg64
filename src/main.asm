@@ -1091,7 +1091,7 @@ title_end
 ; file after the title picture; in the build that is not, it is only where it would be, and that build's title page
 ; is never shown. It is done before start moves the packed copy up over it (PACK_HOME). It does not go at the end
 ; of what is unpacked, which a smaller program would move down a page while the packed title's end hardly moves.
-TITLE_ROOM      = C128 != 0 ? $6a0 : $460 ; (what its code takes, rounded up to 16: the title_end check holds it)
+TITLE_ROOM      = C128 != 0 ? $6c0 : $460 ; (what its code takes, rounded up to 16: the title_end check holds it)
 TITLE_HOME      = $be00 - TITLE_ROOM    ; (under the loader, src/loader.asm, at $be00-$bfff)
 .if PACKED == 0
                 .virtual TITLE_HOME
