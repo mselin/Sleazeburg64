@@ -70,6 +70,19 @@ async function putNext(vice, w, n) {
   w.pickups.job.next = n;
 }
 
+/** `secs` seconds (in decimal, as BCD) left of the job, in the program and the model. */
+async function putTime(vice, w, secs) {
+  await vice.write(K.JOB_VARS + 3 * 64, [0]);
+  await vice.write(K.JOB_VARS + 4 * 64, [secs]);
+  Object.assign(w.pickups.job, { mins: 0, secs });
+}
+
+/** The job's last seconds run out, eleven at most: botched. */
+async function runOut(vice, w) {
+  for (let i = 1; i <= 11 * 50 && w.pickups.job.on; i++) await pass(vice, L, w, 0, `running out, ${i} frames`);
+  assert.equal(w.pickups.said.at(-1), 'botched');
+}
+
 // ---------- deliveries ----------
 
 test('at the start: five J\'s where the browser game has them, no X, the panel says there is no job, the arrow points to the nearest J', () =>
@@ -150,16 +163,12 @@ test('out of time, the job is botched: the J\'s come back, the same job next; th
     await startJob(vice, w);
     const [x, y] = middle(K.J_FIRST, w);
     await putOnFoot(vice, L, w, x, y + 40, 6); // (off the J: there, a J that comes back is reached again)
-    // Ten seconds left, in the program and the model.
-    await vice.write(K.JOB_VARS + 3 * 64, [0]);
-    await vice.write(K.JOB_VARS + 4 * 64, [0x10]);
-    Object.assign(w.pickups.job, { mins: 0, secs: 0x10 });
+    await putTime(vice, w, 0x10);
     await hold(vice, w, 0, 60, 'running out');
     const ink = await vice.read(0xd800 + 21 * 40 + 40 + 35, 4);
     const [half] = await vice.read(K.JOB_VARS + 6 * 64, 1);
     assert.deepEqual([...ink].map((c) => c & 15), Array(4).fill(half ? 2 : 7), 'red every other half second');
-    for (let i = 1; i <= 11 * 50 && w.pickups.job.on; i++) await pass(vice, L, w, 0, `running out, ${i} frames`);
-    assert.equal(w.pickups.said.at(-1), 'botched');
+    await runOut(vice, w);
     assert.match(await message(vice), /^JOB BOTCHED\. TIME IS MONEY AND YOU HAVE NEITHER\./);
     for (let j = 0; j < 5; j++) assert.equal(w.pickups.items[K.J_FIRST + j].kind, K.KIND_J, `J ${j} back`);
     assert.equal(w.pickups.job.next, 0, 'the same job next');
@@ -397,7 +406,7 @@ test('EXECUTIVE TRANSPORT: the limo driven into the canal botches the job, and i
 
 const CULT_JOB = 3;
 const [CULT_X, CULT_Y] = K.CULT.map((v) => v * 16 + 8);
-const members = (w) => w.people.people.filter((p) => p.on && !p.spd);
+const members = (w) => w.people.people.filter((p) => p.on && p.spd === P.CULTIST);
 
 /** The job done: the welcome, with `pay` in it, the money and the next job. */
 async function assertWelcome(vice, w, before, pay) {
@@ -441,7 +450,7 @@ test('THE CULT OF 6-7: no arrow, the crossing the player is at on row 2; its mem
     assert.ok(left <= K.CULT_REACH && left > K.CULT_REACH - 4, `found from ${left} pixels`);
     await pass(vice, L, w, 0, 'found');
     await assertWelcome(vice, w, before, 6700);
-    assert.ok(ring.every((p) => p.on && p.spd === K.BREAK_UP.spd && p.flee > 0), 'the meeting breaks up, running');
+    assert.ok(ring.every((p) => p.on && p.spd === P.BREAK_UP.spd && p.flee > 0), 'the meeting breaks up, running');
     const were = ring.map((p) => [p.px, p.py].join());
     await hold(vice, w, 0, 100, 'off');
     assert.ok(ring.every((p, i) => [p.px, p.py].join() !== were[i]), 'gone from their places');
@@ -476,18 +485,15 @@ test('THE CULT OF 6-7: a member takes the place of a passer-by out of sight, not
     await put(1, 250); // (not)
     await put(2, 250, { officer: 1 });
     await hold(vice, w, 0, 30, 'out of sight');
-    assert.deepEqual(w.people.people.map((p) => !p.spd), [false, true, false, true]);
+    assert.deepEqual(w.people.people.map((p) => p.spd === P.CULTIST), [false, true, false, true]);
     const p = w.people.people[1], at = [p.x, p.y];
     await vice.write(L['people.down'] + 1, [3]); // (as a punch leaves them, nearly up)
     await vice.write(L['people.ko'] + 1, [1]);
     Object.assign(p, { down: 3, ko: 1 });
     await hold(vice, w, 0, 20, 'up again');
-    assert.deepEqual([p.down, p.spd, p.x, p.y], [0, 0, ...at], 'back at the meeting');
-    await vice.write(K.JOB_VARS + 3 * 64, [0]); // (a second left)
-    await vice.write(K.JOB_VARS + 4 * 64, [1]);
-    Object.assign(w.pickups.job, { mins: 0, secs: 1 });
-    for (let i = 1; i <= 150 && w.pickups.job.on; i++) await pass(vice, L, w, 0, `running out, ${i} frames`);
-    assert.equal(w.pickups.said.at(-1), 'botched');
+    assert.deepEqual([p.down, p.spd, p.x, p.y], [0, P.CULTIST, ...at], 'back at the meeting');
+    await putTime(vice, w, 1);
+    await runOut(vice, w);
     assert.equal(w.pickups.job.next, CULT_JOB, 'the same job next');
     assert.equal(members(w).length, 0, 'the meeting broken up');
   }));

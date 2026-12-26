@@ -684,8 +684,8 @@ paid            #io_gate done
 
 ; ---------- the cult ----------
 ; THE CULT OF 6-7 meets in a car park that nothing points to: the job's words say which crossing it is by, and row 2
-; which one the player is at. The members are passers-by who stand still, with no speed (people.gather): the marker
-; in the middle of them is a pickup like the others.
+; which one the player is at. The members are passers-by who stand still (people.gather), and the marker in
+; the middle of them is a pickup like the others.
                 .section top_low
 ; The clock starts (marker_reached, X the job), and the cult's sign is put in the middle of its meeting. X kept.
 clock_on        lda #1
@@ -704,6 +704,7 @@ clock_on        lda #1
 ; Any job's end (ended): whoever has been standing at the meeting walks on as a passer-by, running at first.
 break_up        ldx #CROWD - 1
 -               lda people.spd,x
+                cmp #people.CULTIST
                 bne +
                 lda #BREAK_UP_SPEED
                 sta people.spd,x

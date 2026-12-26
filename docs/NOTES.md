@@ -398,16 +398,16 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     - Columns repeat too, and a tile's number needs 7 of its 8 bits: neither is used, as each would cost time.
   - THE CULT OF 6-7 (26 December 2026, #9), after the third size pass. The sign in the middle of the meeting is the
     jobs' marker with a kind of its own (`KIND_CULT`), which `jobs.clock_on` puts down; `jobs.target` gives no arrow
-    to it. A member is a passer-by with `spd` 0, and nothing else marks them: `people.walk` leaves such a one alone,
+    to it. A member is a passer-by with `spd` 1 (`CULTIST`), and nothing else marks them: `people.walk` leaves such a one alone,
     `people.gather` puts them there and `jobs.break_up`, from `jobs.ended`, gives them a speed again. So no one else
-    may have `spd` 0. `gather` runs only in quiet frames, one member a frame, and only while their place is out of
+    may have that speed. `gather` runs only in quiet frames, one member a frame, and only while their place is out of
     sight, so it needs a moment on the way there: the window put straight on the meeting would show it empty.
     Found: `jobs.cult_sign`, as the sign is listed (in sight, not in a frame of colour memory), since a pickup's own
     11 pixels are too few; `x_reached` has it too, for a player put right on it. The pay is capped at $9999
     (`jobs.settle`): a few laps on, it would have wrapped round before. The
     digits 6, 7, 1 and = took the places of
     four runs in `status.PAIRS`. The jobs' tables, the letters, the pay and the texts that no longer fitted are in
-    `gap_code`, with 746 bytes left there on the C64 and 203 on the C128. Not `j_msg`: Sleazeburg128's title page
+    `gap_code`, with 744 bytes left there on the C64 and 201 on the C128. Not `j_msg`: Sleazeburg128's title page
     writes it, before `gap_code` is unpacked, and in there that broke the packed program and hung the start on modern.
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area

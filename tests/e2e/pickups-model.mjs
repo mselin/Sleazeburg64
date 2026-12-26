@@ -79,8 +79,8 @@ export const K = {
   HALL: [31, 62], CHOP: [79, 74], // city hall, where a marker goes if no place is found, and the chop shop, in tiles
   // The cult's meeting: the middle of the block south-east of avenue 6 and street 7, in tiles; found within so many
   // pixels of it; its members, on the tiles east, south, west and north of it, come while the player is within
-  // CULT_NEAR tiles. As it breaks up they get this speed, and run for so many turns.
-  CULT: [67, 79], CULT_REACH: 44, CULT_NEAR: 22, BREAK_UP: { spd: 92, flee: 37 },
+  // CULT_NEAR tiles.
+  CULT: [67, 79], CULT_REACH: 44, CULT_NEAR: 22,
   LIMO_HEAT: 20, // getting into the limo: a crime of 10 (heat_a's halves)
   FLASH_J: [4 | 0x80, 2 | 0x80, 0 | 0x80, 7 | 0x80], YELLOW: 7, WHITE: 1, // the markers flash yellow and these, by kind
   HALF: 25, // the clock's half second, in frames
@@ -426,9 +426,9 @@ export class Pickups {
     this.ended();
   }
   /** jobs.ended: no job, however the last one ended: the J's back, the marker gone, the riders as many as ever, and
-   * the cult, who stand with no speed, off running. */
+   * the cult off, running. */
   ended() {
-    for (const p of this.people?.people ?? []) if (!p.spd) Object.assign(p, K.BREAK_UP);
+    this.people?.breakUp();
     Object.assign(this.job, { on: 0, odds: K.RIDER_ODDS, limo: 0xff, steal: 0, inLimo: 0, endAs: 0, got: 0 });
     if (this.traffic) this.traffic.limo = 0xff;
     this.items[K.DROP].kind = K.AWAY;
@@ -482,12 +482,11 @@ export class Pickups {
     const near = [this.pCol, this.pRow].map((v) => Math.round((v - 0.5) / 12) + 1).join('-');
     this.row2 = { ...this.row2, text: this.row2.text.slice(0, K.COUNT_AT) + near };
   }
-  /** jobs.gather's: whether the cult is meeting, and the player is near enough for its members to come. */
-  get cultMeets() {
-    return this.items[K.DROP].kind === K.KIND_CULT;
-  }
-  get cultNear() {
-    return this.apart(K.CULT[0], 0) <= K.CULT_NEAR && this.apart(K.CULT[1], 1) <= K.CULT_NEAR;
+  /** For people.gather: null, or while the cult meets, where, and whether the player is near enough for them to come. */
+  get cult() {
+    if (this.items[K.DROP].kind !== K.KIND_CULT) return null;
+    const [x, y] = Pickups.middle(this.items[K.DROP]);
+    return { x, y, near: this.apart(K.CULT[0], 0) <= K.CULT_NEAR && this.apart(K.CULT[1], 1) <= K.CULT_NEAR };
   }
 
   // ---------- its end ----------

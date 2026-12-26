@@ -89,6 +89,7 @@ CAR_LONG        = 13                    ; a traffic car's body, as traffic.bump 
 CAR_SHORT       = 8                     ; its way, and across
 CAR_SQUARE      = 10                    ; the player's car, which turns any way: this far either way
 ROADWAY         = 0                     ; a tile's kind: a road or a car park (tools/assets.mjs)
+CULTIST         = 1                     ; the speed that marks a member of the cult, who stands still (gather)
 COP_PACE        = 241                   ; a police officer's: 47 pixels a second
 
 ; ---------- once a frame ----------
@@ -311,8 +312,8 @@ rider_spd       .byte SKATE_SPEED       ; the riders' speed (SCOOT_SPEED on mode
 ; While the job THE CULT OF 6-7 runs (jobs.asm) and the player is within CULT_NEAR tiles of its meeting, the crowd is
 ; the cult: person k is member k, on the tile east, south, west or north of the middle, facing in. One is looked at in
 ; each frame with time to spare, by turns. They take the place of a passer-by who is out of sight, or a free one, and
-; only while their own place is out of sight too, so nobody is seen to come or go. A member is someone with no
-; speed, which is what keeps them there (walk); as the job ends they get one (jobs.break_up).
+; only while their own place is out of sight too, so nobody is seen to come or go. A member is someone whose
+; speed is CULTIST, which walk takes as standing still; as the job ends they get a real one (jobs.break_up).
                 .section gap_code       ; (after the map: waiting.asm)
 CULT_NEAR       = 22                    ; (so that a member is never further off than FAR)
                 .cerror CULT_NEAR * 16 + 15 + 16 >= FAR, "the cult's members would be too far off to stay"
@@ -327,6 +328,7 @@ gather          lda pickups.kind + jobs.DROP
                 lda on,x
                 beq free_place
                 lda spd,x               ; there already
+                cmp #CULTIST
                 beq +
                 lda officer,x
                 bne +
@@ -364,7 +366,7 @@ free_place      lda #jobs.CULT_COL
                 jsr set_up              ; (standing: the first pose of the walk)
                 lda #PURPLE
                 sta col,x
-                lda #0
+                lda #CULTIST
                 sta spd,x
                 txa
                 eor #2
@@ -392,6 +394,7 @@ walk            lda down,x              ; lying: no more walking
                 jsr far_off
                 bcs gone
                 lda spd,x               ; at the cult's meeting: nothing moves them (gather)
+                cmp #CULTIST
                 beq idle
                 lda officer,x           ; a police officer, with heat: at the player (chase_way)
                 beq +
