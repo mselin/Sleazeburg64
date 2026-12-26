@@ -104,8 +104,11 @@ test('ramming: a car with a driver adds 2 heat, an empty one 0.5, a police car w
     for (let i = 1; i <= 120 && !c.wreck; i++) await pass(vice, L, w, JOY.UP, `driving at it, ${i} frames`);
     assert.equal(c.wreck, 1, 'rammed hard: a wreck');
     assert.equal((await heat(vice)).points, 2, 'it had a driver: 2');
-    // Pressing on against it, too slowly to be ramming: none.
-    await hold(vice, w, JOY.UP, 20, 'pushing on');
+    // Both rolled to a stop, a few pixels apart; then pressing on against it, too slowly to be ramming: none.
+    await hold(vice, w, 0, 60, 'rolling out after it');
+    assert.deepEqual([c.sp, w.car.vx], [0, 0], 'both standing');
+    for (let i = 1; i <= 40 && w.car.vx >= 0; i++) await pass(vice, L, w, JOY.UP, `pushing on, ${i} frames`);
+    assert.ok(w.car.vx < 0, 'against it');
     assert.equal((await heat(vice)).points, 2, 'a nudge is no crime');
     // Back off and ram the wreck, which has nobody in it: 0.5.
     await hold(vice, w, JOY.DOWN, 40, 'backing off');

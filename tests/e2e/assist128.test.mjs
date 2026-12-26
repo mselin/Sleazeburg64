@@ -272,14 +272,15 @@ test('the traffic on modern: every police car has anti-theft, and about one car 
     const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) >>> 16;
     // Late frames counted pass by pass: none, getting out straight after the screen swapped too (#205: in time
     // since the main loop goes on at 2 MHz in the border, #207; and fire pressed in a frame of colour memory
-    // now gets out in the next).
+    // now gets out in the next). But for being busted, which the drive runs into: the pass that is, and the one its
+    // pause ends in, at the station, which draws the screen afresh (police.test.mjs).
     const late = [];
     for (let frame = 1; frame <= 3000; frame++) {
       if (frame % 12 === 1) bits = [JOY.UP, JOY.UP, JOY.UP | JOY.LEFT, JOY.UP | JOY.RIGHT, JOY.DOWN, 0, JOY.UP, JOY.UP | JOY.FIRE][random() & 7];
-      const was = w.traffic.cars.map((c) => c.on && c), wasOn = w.player.on, before = await missed(vice, L);
+      const was = w.traffic.cars.map((c) => c.on && c), wasOn = w.player.on, down = w.paused, before = await missed(vice, L);
       await pass(vice, L, w, bits, `after ${frame} frames`);
       w.traffic.cars.forEach((c, i) => c.on && c !== was[i] && !c.wreck && seen.set(`${frame}:${i}`, { police: c.patrol || c.cop, assist: w.traffic.assist[i] }));
-      if (await missed(vice, L) !== before) late.push(`${frame}${!wasOn && w.player.on ? ' (getting out)' : ''}`);
+      if (await missed(vice, L) !== before && !down === !w.paused) late.push(`${frame}${!wasOn && w.player.on ? ' (getting out)' : ''}`);
     }
     const cars = [...seen.values()];
     const armed = cars.filter((c) => c.assist & 0x3f), police = cars.filter((c) => c.police), others = cars.filter((c) => !c.police);

@@ -15,15 +15,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
 import { C, Car, direction16 } from './car-model.mjs';
-import { ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, assemble, assets, camera, pictureMismatches, planned, withProgram } from './game.mjs';
-import { LOWEST, T, Traffic, TrafficCar, plan } from './traffic-model.mjs';
+import { ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAP_SIZE, assemble, assets, camera, pictureMismatches, planned, withProgram } from './game.mjs';
+import { LOWEST, PUSH, T, Traffic, TrafficCar, plan } from './traffic-model.mjs';
 import { Honk, readHonk } from './honk-model.mjs';
 import { modelTraffic, readTraffic } from './play.mjs';
 import { Heat } from './heat-model.mjs';
 import { Player } from './foot-model.mjs';
 import { waterStep } from './water-model.mjs';
 import { P as PEOPLE, People, ROADWAY, putPerson, readPeople } from './people-model.mjs';
-import { Pickups, readPickups } from './pickups-model.mjs';
+import { K, Pickups, readPickups } from './pickups-model.mjs';
 
 // ---------- the models, stepped together ----------
 
@@ -179,7 +179,7 @@ async function putTraffic(vice, m, cars, L = P) {
       m.traffic.cars[i] = new TrafficCar({ on: 0 });
       continue;
     }
-    const car = new TrafficCar({ x: c.x << 8, y: c.y << 8, dir: c.dir, sp: c.sp ?? c.cruise, cruise: c.cruise, face: c.dir * 4, col: c.col ?? 5 });
+    const car = new TrafficCar({ x: c.x << 8, y: c.y << 8, dir: c.dir, sp: c.sp ?? c.cruise, cruise: c.cruise, face: c.dir * 4, col: c.col ?? 5, patrol: c.patrol ?? 0 });
     m.traffic.cars[i] = car;
     await write('on', i, [1]);
     await write('pf', i, [0]);
@@ -293,18 +293,31 @@ test('someone ready to cross a road walks over it, as the model says', () =>
 
 // ---------- the player's car running into traffic ----------
 
-test('running into a car hard: the player\'s car bounces off, and the car is a wreck that rolls to a stop', () =>
-  withProgram(placed.prg, async (vice) => {
-    await vice.runTo(P.ready);
-    const m = models(new Traffic({ spawn: false }));
-    await pass(vice, P, m, 0, 'first');
+/** The game with no traffic but what `body` puts there, a pass in: for the crashes below. */
+const crash = (body) => withProgram(placed.prg, async (vice) => {
+  const m = models(new Traffic({ spawn: false }));
+  await vice.runTo(P.ready);
+  await pass(vice, P, m, 0, 'first');
+  await body(vice, m);
+});
+
+/** A car in the lane beside the player's car, `x` pixels ahead of it (or behind), facing east like it. */
+async function carAhead(vice, m, x, cruise = 0) {
+  await putTraffic(vice, m, [{ x: m.car.px + x, y: 192 + LANE[0], dir: 0, cruise }]);
+  return m.traffic.cars[0];
+}
+
+test('running into a car hard: the car is a wreck, knocked on ahead, and the player\'s car goes on slower', () =>
+  crash(async (vice, m) => {
     // A car driving east 40 pixels ahead in the next lane over, close enough to hit, slower than the player.
-    await putTraffic(vice, m, [{ x: m.car.px + 40, y: 192 + LANE[0], dir: 0, cruise: 120 }]);
-    const c = m.traffic.cars[0];
-    let frame = 0;
-    while (!c.wreck && frame < 200) await pass(vice, P, m, JOY.UP, `after ${++frame} frames`);
+    const c = await carAhead(vice, m, 40, 120);
+    let frame = 0, before = 0;
+    while (!c.wreck && frame < 200) {
+      before = m.car.vx;
+      await pass(vice, P, m, JOY.UP, `after ${++frame} frames`);
+    }
     assert.equal(c.wreck, 1, 'hit hard, it is a wreck');
-    assert.ok(m.car.vx < 0, 'and the player\'s car bounced back');
+    assert.ok(m.car.vx > 0.2 * before && m.car.vx < 0.3 * before, 'and the player\'s car goes on, at about a quarter');
     assert.equal(m.car.spin, 0, 'square on: it does not spin');
     for (let k = 1; k <= 20; k++) await pass(vice, P, m, 0, `${k} frames after the crash`);
     assert.equal(c.sp, 0, 'the wreck has rolled to a stop');
@@ -319,7 +332,7 @@ test('running into a car off square: the player\'s car spins the way the push tu
     m.car.angle = 0x1000;
     await vice.write(P['car.angle'], [0x00, 0x10]);
     await pass(vice, P, m, 0, 'first');
-    await putTraffic(vice, m, [{ x: m.car.px + 40, y: 192 + LANE[0], dir: 0, cruise: 0 }]);
+    await carAhead(vice, m, 40);
     let frame = 0;
     while (!m.car.spin && frame < 60) await pass(vice, P, m, JOY.UP, `after ${++frame} frames`);
     assert.ok(m.car.spin > 20, `it spins after the crash (${m.car.spin})`);
@@ -337,12 +350,72 @@ test('running into a car off square: the player\'s car spins the way the push tu
     await assertPicture(vice, P, m, 'after the spin');
   }));
 
+/**
+ * A car standing at `at` (dir, and more of putTraffic's), hit by the player's car, which is put to moving at v (1/256
+ * pixel a frame) that way, east or if `down` south, and pointing so. Gives back the car, once it is a wreck.
+ */
+async function struck(vice, m, at, v, down = false) {
+  await putTraffic(vice, m, [{ cruise: 0, ...at }]);
+  Object.assign(m.car, { angle: down ? 0x4000 : 0, vx: down ? 0 : v, vy: down ? v : 0 });
+  await vice.write(P['car.angle'], [0, down ? 0x40 : 0]);
+  await vice.write(P[down ? 'car.vel_y' : 'car.vel_x'], [v & 255, v >> 8]);
+  const [c] = m.traffic.cars;
+  for (let k = 1; k <= 30 && !c.wreck; k++) await pass(vice, P, m, 0, `${k} frames on the way to it`);
+  assert.equal(c.wreck, 1, 'hit hard');
+  return c;
+}
+
+test('a car hit in its side slides sideways as it lies, and rolls to a stop', () =>
+  crash(async (vice, m) => {
+    const x = m.car.px + 30, c = await struck(vice, m, { x, y: m.car.py, dir: 1 }, 700);
+    for (let k = 1; k <= 40; k++) await pass(vice, P, m, 0, `${k} frames after the crash`);
+    assert.deepEqual([c.sp, c.face], [0, 4], 'standing, and still facing south');
+    assert.ok(c.px > x + 8, `pushed east (${c.px - x} pixels)`);
+    assert.ok(m.car.px < c.px - T.BOX_SHORT, 'the player\'s car behind it');
+    await assertPicture(vice, P, m, 'the car lying across the street');
+  }));
+
+test('a car knocked at a building stops on the pavement, short of the wall, however often it is hit', () =>
+  crash(async (vice, m) => {
+    const wallAt = (x, y) => assets.tiles[5 * 256 + assets.map[(y >> 4) * MAP_SIZE + (x >> 4)]] === C.WALL;
+    let wall = m.car.py;
+    while (!wallAt(m.car.px, wall)) wall++;
+    const at = { x: m.car.px, y: m.car.py + 24, dir: 0 };
+    for (let hit = 1; hit <= 3; hit++) {
+      const c = await struck(vice, m, at, 1000, true);
+      for (let k = 1; k <= 30; k++) await pass(vice, P, m, 0, `${k} frames after hit ${hit}`);
+      assert.equal(c.sp, 0, 'it has stopped');
+      assert.ok(c.py + T.BOX_SHORT < wall, `hit ${hit}: clear of the wall (at ${c.py}, the wall from ${wall})`);
+      at.y = c.py;
+      // The player's car back to where it was, for another go at it.
+      m.car.y = (c.py - 26) << 8;
+      await vice.write(P['car.pos_y'], [0, m.car.py & 255, m.car.py >> 8]);
+    }
+  }));
+
+test('the heavier the car hit, the less it is pushed: a police car less than another, the limo least', () =>
+  crash(async (vice, m) => {
+    // The shifts against the design's shares, 1.3 * 0.85 / (0.85 + m) of the speed.
+    for (const [name, { by, half }] of Object.entries(PUSH))
+      assert.ok(Math.abs(by(200) / 800 / half - 1) < 0.07, `${name}: ${by(200) / 800}, the design's ${half}`);
+    const start = m.car.x, pushed = [];
+    for (const kind of ['car', 'police', 'limo']) {
+      m.car.x = start;
+      await vice.write(P['car.pos_x'], [start & 255, (start >> 8) & 255, start >> 16]);
+      m.traffic.limo = m.pickups.job.limo = kind === 'limo' ? 0 : 0xff;
+      await vice.write(K.LIMO_VARS, [m.traffic.limo]);
+      const police = kind === 'police' ? 1 : 0;
+      await vice.write(P['police.patrol'], [police]);
+      const c = await struck(vice, m, { x: m.car.px + 24, y: m.car.py, dir: 0, patrol: police }, 700);
+      pushed.push(c.sp);
+      for (let k = 1; k <= 25; k++) await pass(vice, P, m, 0, `${k} frames after hitting the ${kind}`);
+    }
+    assert.ok(pushed[0] > pushed[1] && pushed[1] > pushed[2], `pushed off at ${pushed}`);
+  }));
+
 test('nudging a car slowly: the player\'s car bounces off, and the car is no wreck', () =>
-  withProgram(placed.prg, async (vice) => {
-    await vice.runTo(P.ready);
-    const m = models(new Traffic({ spawn: false }));
-    await pass(vice, P, m, 0, 'first');
-    await putTraffic(vice, m, [{ x: m.car.px + 22, y: 192 + LANE[0], dir: 0, cruise: 0 }]); // standing
+  crash(async (vice, m) => {
+    await carAhead(vice, m, 22); // standing
     let frame = 0;
     while (m.car.vx >= 0 && frame < 60) await pass(vice, P, m, JOY.UP, `after ${++frame} frames`);
     assert.ok(m.car.vx < 0, 'it bounced');
@@ -352,12 +425,9 @@ test('nudging a car slowly: the player\'s car bounces off, and the car is no wre
   }));
 
 test('a car that has driven into the player\'s car does not hold it: it drives out', () =>
-  withProgram(placed.prg, async (vice) => {
-    await vice.runTo(P.ready);
-    const m = models(new Traffic({ spawn: false }));
-    await pass(vice, P, m, 0, 'first');
+  crash(async (vice, m) => {
     // Standing right behind and against the player's car, as if it had driven into it.
-    await putTraffic(vice, m, [{ x: m.car.px - 3, y: 192 + LANE[0], dir: 0, cruise: 0 }]);
+    await carAhead(vice, m, -3);
     const x0 = m.car.px;
     for (let frame = 1; frame <= 30; frame++) await pass(vice, P, m, JOY.UP, `after ${frame} frames`);
     assert.ok(m.car.px > x0 + 20, `it drove out (${m.car.px - x0} pixels)`);

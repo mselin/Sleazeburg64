@@ -75,13 +75,21 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     [Cars](https://github.com/mselin/gta-c64/blob/main/specs/design.md#cars).
 - Traffic: a few cars following the lanes, drawn with a sprite multiplexer (done, not yet tried on real
   hardware: five cars, which is what the frame time allows beside the passers-by (six before them, the owner's
-  choice); the multiplexer shares sprites 1-7 and the tests try it with sixteen). The player's car bounces off traffic, and wrecks a car it hits hard. By the design's
-  [Car against car](https://github.com/mselin/gta-c64/blob/main/specs/design.md#car-against-car), crashes now go
-  by each kind's weight (a table of shares for each pair of kinds: still to do here, #46), and a knock off a car's
-  middle spins it. The spin is in since 29 November 2026: the player's car running into a car with its front or
+  choice); the multiplexer shares sprites 1-7 and the tests try it with sixteen). The player's car bounces off traffic, and wrecks a car it hits hard.
+  By the design's [Car against car](https://github.com/mselin/gta-c64/blob/main/specs/design.md#car-against-car),
+  crashes go by each car's weight, and a knock off a car's middle spins it (#46, done; not yet tried on real hardware).
+  Weight (26 December 2026): a car hit at 0.7 pixels a frame or more is knocked off its lane, the way it was hit and as
+  it lies, sideways if it was hit in its side. It takes its share of the push by its mass, in shifts rather than a
+  table: about 0.62 of the speed for an ordinary car, 0.56 for a police car and 0.5 for the limo (the design's 0.60,
+  0.57 and 0.47 for a sports car hitting them), up to 2 pixels a frame. It slides to a stop, or stops on the pavement
+  before a wall or water. The player's car, a sports car whatever it is, goes on at a quarter of its speed (the
+  design's 0.30, 0.27 and 0.17). What differs from the design: the C64 has no vans, sports cars or taxis in its traffic,
+  only colours; how hard a hit is goes by the player's own speed, not by the two cars'; and the ! over the job's limo
+  stays where the limo was parked if the limo is knocked away.
+  The spin is in since 29 November 2026: the player's car running into a car with its front or
   its back (two of the three points it is tested at) spins by the design's "Spin", the push times its lever, which
-  here is |v × the sideways part of the car's direction| / 2 with the velocity before the bounce: one
-  multiplication a crash (`car.spin_hit`), up to 255. It turns the car 4 × spin angle units a frame, the way the
+  here is |v × the sideways part of the car's direction| / 2 with the velocity before the bounce (/ 4 after a hard
+  hit, which takes less off the car's speed than a bounce): one multiplication a crash (`car.spin_hit`), up to 255. It turns the car 4 × spin angle units a frame, the way the
   push swings it, and the tyres take (grip + 4) / 8 off it a frame (6 at full grip: a hard knock stops in about a
   quarter of a second). Hit with its middle, it does not spin. A spin that would swing it into a wall stops, it
   does not settle onto a street's line while it spins, and getting into a car starts it still. Traffic cars
@@ -723,7 +731,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   comes back before any car is shown keeps its mark (no room for clearing them in every frame with no heat).
 - **Ramming** (#143, the design's crime table). The player's car hitting a traffic car at `RAM` (205/256 pixels a
   frame, the design's 40 a second) or faster is 9 heat for a police car with an officer in it, 2 for a car with a
-  driver, 0.5 for one with none (`traffic.hit`, `who`, `rammed`). Where the C64 differs: the speed is the
+  driver, 0.5 for one with none (`traffic.hit`). Where the C64 differs: the speed is the
   player's own on the axis of the hit, not the closing speed, traffic here never driving into the player; and
   the design's exception for a police car that rammed the player came with the police's ramming (#149, above).
 - **A shot that hits a police car is 5 heat** (#145, the design's crime table): any car in `police.cop`, empty or
@@ -735,9 +743,9 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   (`people.COP_PACE`) and arrest a player on foot within 7 pixels (`police.ARREST`), at scale 1.
 - **Drivers leave a flooding car** (#8, the browser game's mselin/gta-c64#128): nothing to do yet. Here only the
   player's car wades and floods (`water.asm`). Traffic keeps to its lanes, does not collide with other traffic,
-  and is never pushed: the player's car bounces off it (`traffic.bump`). So a car with a driver never reaches
-  the water, and the player's is the only car that floods. Passers-by do not swim either. If traffic is ever
-  pushed or wades, its driver gets out into the water and swims for land: an officer from a police car, and a
+  and is pushed only as a wreck, with nobody in it, which stops short of the water (`traffic.slide`). So a car with a
+  driver never reaches the water, and the player's is the only car that floods. Passers-by do not swim either. If
+  traffic with a driver is ever pushed or wades, the driver gets out into the water and swims for land: an officer from a police car, and a
   passer-by from any other.
 - **The police car's own picture** (#171, the owner, 29 November 2026: "police cars didn't look like police
   cars yet, and sirens weren't blaring, nor red/blue lights blinking"): done. A check of a chase in VICE found

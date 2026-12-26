@@ -37,36 +37,49 @@ export function packProgram(name, { packer, unpacker }, [prgPath, labelPath, out
 }
 
 // ---------- packing ----------
-// At each place, the longest stretch that was there before becomes a copy, if it is MIN bytes or more, as a copy's
-// token takes three itself; else the byte goes as it is.
+// Taking the longest copy at each place is not the best: a copy of three bytes, in the middle of bytes as they are,
+// costs more than leaving it. So this works out the fewest bytes from each place to the end, from the end back: a
+// copy's token costs three, and a run of bytes as they are one more than its length.
 
-const MIN = 3, MAX = 129, FAR = 0xffff;
+const MIN = 3, MAX = 129, FAR = 0xffff, RUN = 128;
 const TRIES = 256; // how many places are looked at for the longest copy, the nearest first
 
 /** Pack bytes into the token stream described above. */
 export function pack(bytes) {
-  const out = [], places = placesIn(bytes);
-  let literal = [];
-  const flush = () => {
-    for (let i = 0; i < literal.length; i += 128) {
-      const run = literal.slice(i, i + 128);
-      out.push(run.length - 1, ...run);
-    }
-    literal = [];
-  };
-  let i = 0;
-  while (i < bytes.length) {
-    const { length, from } = places.longest(i);
-    if (length >= MIN) {
-      flush();
-      const back = i - from;
-      out.push(0x80 + length - MIN, back & 255, back >> 8);
-    } else literal.push(bytes[i]);
-    for (const next = i + Math.max(length, 1); i < next; i++) places.remember(i);
+  const copies = longestCopies(bytes), steps = cheapest(copies), out = [];
+  for (let i = 0; i < bytes.length; i += Math.abs(steps[i])) {
+    const n = steps[i], back = i - copies[i].from;
+    if (n < 0) out.push(0x80 - n - MIN, back & 255, back >> 8);
+    else out.push(n - 1, ...bytes.subarray(i, i + n));
   }
-  flush();
   out.push(0xff);
   return Uint8Array.from(out);
+}
+
+/** The longest copy there is from each place, { length, from }. */
+function longestCopies(bytes) {
+  const places = placesIn(bytes);
+  return Array.from(bytes, (_, i) => {
+    const longest = places.longest(i);
+    places.remember(i);
+    return longest;
+  });
+}
+
+/** The token each place starts in the shortest packing: n bytes as they are, or -n a copy of n. */
+function cheapest(copies) {
+  const size = copies.length, steps = new Int16Array(size), cost = new Int32Array(size + 1);
+  for (let i = size - 1; i >= 0; i--) {
+    let best = Infinity;
+    const token = (step, c) => {
+      if (c < best) [best, steps[i]] = [c, step];
+    };
+    // (A copy can be shorter than the longest there is; the longest of those that cost the same.)
+    for (let n = copies[i].length; n >= MIN; n--) token(-n, 3 + cost[i + n]);
+    for (let n = Math.min(RUN, size - i); n > 0; n--) token(n, 1 + n + cost[i + n]);
+    cost[i] = best;
+  }
+  return steps;
 }
 
 /**

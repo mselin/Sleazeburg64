@@ -13,7 +13,7 @@ multicolour character mode, and you drive a car around it with a joystick in por
 smoothly to follow. The car handles like the browser game's: it speeds up, brakes, reverses, slides when you
 turn fast, takes a wider line flat out, turns tighter on the handbrake, slides and slows on grass, and bounces off buildings and trees. A
 handful of other cars drive the streets on their lanes, turn at crossings and stop behind whatever is in front
-of them, you included; your car bounces off them, and a car you hit hard is wrecked. You can get out and walk,
+of them, you included; your car bounces off them, and a car you hit hard is wrecked and knocked away. You can get out and walk,
 swim across the canal, and get into any car, a passing one included. Drive into the canal or a fountain and
 the car wades, slower the deeper it goes, until it floods and sinks, leaving you swimming. Big Honk, the goose who runs Sleazeburg,
 wanders The Moat, the canal down the middle of the city; nothing hurts him, and a car that runs into him only
@@ -212,9 +212,11 @@ it can, otherwise any way it can, never back and never off the city, and turns a
 its new lane. Cars slow down and stop for a car in front of them in their lane, and one held up for 3.5
 seconds stops looking for a while so that cars cannot wait for each other forever. New cars appear on the
 streets out of sight a little way from you, and go when they are far away. Every car moves every frame; the
-rest is done in the frames that do not work out colour memory. As in the browser game a traffic car does not
-give way: your car bounces off it as off a wall, and one you hit hard (0.7 pixels a frame or more) loses its
-driver, rolls to a stop and stays as a wreck. Where a car has driven into yours, you can always drive out.
+rest is done in the frames that do not work out colour memory. As in the browser game a soft touch does not
+move a traffic car: your car bounces off it as off a wall. One you hit hard (0.7 pixels a frame or more) loses its
+driver and is knocked the way you hit it, sideways if you hit its side, a police car less far than others and the limo
+least; it slides to a stop, or up to a wall, and stays as a wreck, and your car goes on at a quarter of its
+speed. Where a car has driven into yours, you can always drive out.
 
 **Sprite multiplexer.** The video chip has eight sprites. Sprite 0 is your car, or you on foot; sprites 1-7 are shared. Each
 frame the cars on screen are sorted from the top down, the first seven get sprites 1-7, and each one after

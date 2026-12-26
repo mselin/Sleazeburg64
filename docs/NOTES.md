@@ -27,7 +27,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
 - State: milestone 2 under way: traffic, the player on foot, Big Honk. The city in multicolour characters,
   scrolled smoothly to follow a car driven with a joystick in port 2, with the browser game's handling and
   collisions with buildings and trees. Up to six traffic cars follow the lanes and stop for what is in front
-  of them, shown with a sprite multiplexer; the player's car bounces off them and wrecks one it hits hard.
+  of them, shown with a sprite multiplexer; the player's car bounces off them, and wrecks and knocks away one it hits hard.
   The player can get out, walk and swim, and get into any car, a passing one included. A raster split keeps
   the panel still on black. Big Honk, the goose crime boss from the new logos, wanders The Moat as a
   multicolour sprite, and a car that runs into him only makes him flap and run off. There are no other
@@ -458,6 +458,16 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     against the wall). Left, measured in the game build: the main code below `$2000` 15 (the autopilot build 5),
     `low_more` 7, `late` 6, `HIGH_CODE` 4 (the sixteen-car build 18), `io_text` 12, `TOP` 2, `more` 1,
     `io_code` none, `io_more` 7, `gap_code` 3, `stack_code` 4, and the tile rooms 1 5, 2 1, 3-6 none.
+  - Weight in crashes (26 December 2026, #46): `traffic.hit` gives a car hit hard a `dir` and `sp` the way it was hit
+    (`push`), and the code that rolls a wreck to a stop does the rest. So a wreck's `dir` is the way it slides, and
+    how it lies is its `face`, which is what `bump`, the passers-by and emergency braking go by. `slide` stops one
+    before a wall or water: at the hit, and each time it is in another tile. Nothing runs in a frame without a wreck
+    sliding into one: over 30,000 passes of random drives on Sleazeburg128 its late frames were 3 and before 5, and
+    getting out 1,413 times was never late. To make room, the look ahead for passers-by, which was written out for each of the four ways,
+    is one loop (`look_people`), and tiles are worked out by `car.tile_of`. That is less code but packed worse, and
+    Sleazeburg128's file ran 61 bytes into the loader's place: `tools/pack.mjs` now works out the shortest
+    packing of its format instead of taking the longest copy at each place, which made the packed part of each
+    program about 800 bytes smaller. The 6502's unpacker did not change.
   - The tables by tile (`$4000`-`$46ff`) have room for 96 tiles (`TILE_ROOM`; the city has 78, and
     `tools/assets.mjs` refuses more than 96): the rest of six of the seven pages is `.section tile_room1`-`6`,
     160 bytes each (128 from 26 November 2026, measured as the one room with no cost left; 160 on 28 November

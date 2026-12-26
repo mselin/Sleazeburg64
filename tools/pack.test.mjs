@@ -26,3 +26,10 @@ test('the token stream: 128 bytes as they are at most, 3 to 129 copied, two byte
   assert.deepEqual([...runs.subarray(0, 8)], [0, 9, 0xfe, 1, 0, 0xfe, 1, 0]);
   assert.ok(pack(new Uint8Array(20000)).length < 500, 'nothing but zeroes packs small');
 });
+
+test('the shortest packing: no copy that costs more than the bytes as they are', () => {
+  // Three bytes seen before, between bytes that are new: as a copy they would take three bytes, and a second run's
+  // count another.
+  const bytes = Uint8Array.of(1, 2, 3, 10, 11, 1, 2, 3, 12, 13);
+  assert.deepEqual([...pack(bytes)], [bytes.length - 1, ...bytes, 0xff]);
+});

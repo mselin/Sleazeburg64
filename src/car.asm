@@ -872,7 +872,9 @@ zero_nl         lda #0
 
 ; ---------- moving ----------
 ; Move across by vel_x, or down by vel_y; into a wall or a traffic car the car bounces back instead, at a quarter of
-; the speed. One axis at a time, so a car that meets a wall at a slant goes on along it.
+; the speed. A traffic car hit hard goes off ahead of it (traffic.hit), and it goes on at a quarter of the speed: the
+; design's share of the push, for a sports car, leaves it 0.30 of its speed after an ordinary car, 0.27 after a police
+; car and 0.17 after the limo. One axis at a time, so a car that meets a wall at a slant goes on along it.
 move_x          ldx #0                  ; X: the position's offset from pos_x
                 ldy #0                  ; Y: the velocity's offset from vel_x
                 beq axis_move           ; (always)
@@ -907,7 +909,10 @@ look            jsr lead
                 jsr traffic.bump        ; no wall: a traffic car?
                 bcc go
                 jsr spin_hit            ; a wreck, if that was hard, and a spin
-bounce          ldx vel_off             ; bounce: v = -(v >> 2)
+                jmp quarter
+bounce          lda #0                  ; (off a wall)
+                sta traffic.knocked
+quarter         ldx vel_off             ; bounce: v = -(v >> 2), or on after a car hit hard: v >> 2
                 ldy #2
 -               lda vel_x + 1,x
                 cmp #$80
@@ -915,6 +920,8 @@ bounce          ldx vel_off             ; bounce: v = -(v >> 2)
                 ror vel_x,x
                 dey
                 bne -
+                lda traffic.knocked
+                bne kept
                 sec
                 lda #0
                 sbc vel_x,x
@@ -922,7 +929,7 @@ bounce          ldx vel_off             ; bounce: v = -(v >> 2)
                 lda #0
                 sbc vel_x + 1,x
                 sta vel_x + 1,x
-                rts
+kept            rts
 go              ldx pos_off             ; and no nearer the edge than EDGE, or FAR_EDGE
                 lda nx
                 sta pos_x,x
@@ -961,7 +968,8 @@ at_edge         sta pos_x + 1,x
 ;
 ; The turn the push gives it is r x dv over 3.5 (L^2 + W^2) / 12, the sedan's 20 by 11 pixels. With r 6 pixels along
 ; it (axis_x) and dv the bounce's 5/4 of v, that is twice v sin (moving across) or v cos (down) angle units a
-; frame (mr = v * s / 256), so spin = |mr| / 2, no more than 255. Hit in the middle, it hardly turns: none.
+; frame (mr = v * s / 256), so spin = |mr| / 2, no more than 255. After a hard knock dv is 3/4 of v, as the car goes on
+; at a quarter: |mr| / 4 (0.3 by the sum). Hit in the middle, it hardly turns: none.
 spin_hit        tya
                 pha
                 jsr traffic.hit         ; (and mv = v)
@@ -981,12 +989,15 @@ spin_hit        tya
                 ror
                 eor mr + 1
                 sta spin_way
-                lda mr + 1              ; |mr| / 2: mr >> 1 (the sign kept), and not that if negative
+                ldx traffic.knocked     ; |mr| / 2, or / 4 after a hard knock: mr shifted (the sign kept), and not
+-               lda mr + 1              ; that if negative
                 cmp #$80
-                ror
-                tax
+                ror mr + 1
+                ror mr
+                dex
+                bpl -
+                ldx mr + 1
                 lda mr
-                ror
                 inx
                 beq spin_less
                 dex

@@ -179,7 +179,7 @@ export class Brakes {
       if (!c.on || c.sink) return [];
       const cx = within(s16(c.px - x), 110), cy = within(s16(c.py - y), 110);
       if (cx === null || cy === null) return [];
-      const [hx, hy] = c.dir & 1 ? [6, 11] : [11, 6];
+      const [hx, hy] = c.lies ? [6, 11] : [11, 6];
       const mov = (c.d ?? c.sp * 2) >= MOVES ? 1 : 0;
       return [{ xl: cx - hx, xh: cx + hx, yl: cy - hy, yh: cy + hy, what: slot | CAR, mov }];
     });
