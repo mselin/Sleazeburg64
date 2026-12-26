@@ -552,7 +552,6 @@ boot            cld
                 #lay_down top_image + MMU_END - TOP_CODE, MMU_END, top_end - MMU_END
 .endif
                 #lay_down stack_image, $0100, stack_end - $0100      ; (last: what waits after the map is all up now)
-                #lay_down gap_image, map_end, gap_end - map_end
                 jsr police.init         ; (its variables are with its code, up there now)
 .endif
                 lda #<ignore            ; RESTORE does nothing (after the copy, which can run over the vectors)
@@ -780,6 +779,7 @@ to              sta $ffff,y
 .if VIEWER != 0
                 .include "video.asm"    ; (in the game, it runs from EXTRA_CODE)
                 .dsection video_more
+                .dsection gap_code      ; (in the game, after the map)
                 .dsection once_sq       ; (in the game, it runs once from SQUARES_START)
 .endif
 .if VIEWER != 0

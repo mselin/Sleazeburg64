@@ -98,7 +98,13 @@ test('the character set, tiles and map are in memory where the program expects t
   run(async (vice) => {
     assert.ok((await vice.read(L.charset, 2048)).equals(assets.chars), 'character set');
     assert.ok((await vice.read(L.tile_tl, assets.tiles.length)).equals(assets.tiles), 'tile definitions, character colours, tile kinds and colours');
-    assert.ok((await vice.read(L.city_map, assets.map.length)).equals(assets.map), 'map');
+    // The map a row at a time, where the program's own table says each is: rows that are the same are there once.
+    const { MAP_SIZE } = L;
+    const lo = await vice.read(L['video.row_lo'], MAP_SIZE), hi = await vice.read(L['video.row_hi'], MAP_SIZE);
+    for (let row = 0; row < MAP_SIZE; row++) {
+      const wanted = assets.map.subarray(row * MAP_SIZE, (row + 1) * MAP_SIZE);
+      assert.ok((await vice.read(lo[row] | hi[row] << 8, MAP_SIZE)).equals(wanted), `map row ${row}`);
+    }
   }));
 
 // ---------- moving ----------

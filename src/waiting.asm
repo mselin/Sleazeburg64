@@ -18,20 +18,48 @@
 ;
 ; In the order they wait:
 ;
-;   the map, and in a music build the tune
+;   the map, and after it the code that stays there (gap_code); in a music build the tune
 ;   high_image     HIGH_CODE, above the colour routines: Big Honk, the player on foot, pieces of others
 ;   more_image     MORE_CODE, after the screen copies: the water, pieces of others
 ;   top_image      TOP_CODE, the top of memory: the traffic, pieces of others
 ;   extra_image    EXTRA_CODE, under the KERNAL: video, the status panel, the passers-by
 ;   people_image   the passers-by's frames, then pairs_image, the table of turned bytes
-;   panel_image    a page in the panel's screen, then stack_image and gap_image, two smaller places
+;   panel_image    a page in the panel's screen, then stack_image, a smaller place
 ;   once_sq_image  what start runs once
 ;   more_io_image  under the I/O area, then late_image, the end of EXTRA_CODE's
 ;   heli_frames    the helicopter's frames, then rows_image, code for screen A's hidden rows
 
 ; ---------- the map ----------
-city_map        .binary CITY_MAP_FILE           ; one tile number per tile, row by row
+; One tile number per tile, row by row, but each row only once: most streets have the same row of tiles as others, and
+; the rows are found through video.row_lo and row_hi, which video.asm makes from MAP_ROWS. So a row is not
+; MAP_SIZE after the one above it: whoever goes down the map looks each row up.
+MAP_BYTES       = binary(CITY_MAP_FILE)
+first_like      .function r             ; the first row that is the same as row r
+row             := 0
+                .while MAP_BYTES[row * MAP_SIZE:(row + 1) * MAP_SIZE] != MAP_BYTES[r * MAP_SIZE:(r + 1) * MAP_SIZE]
+row             += 1
+                .endwhile
+                .endf row
+rows_at         := []
+city_map
+                .for map_row := 0, map_row < MAP_SIZE, map_row += 1
+                .if first_like(map_row) == map_row
+rows_at         ..= [*]
+                .text MAP_BYTES[map_row * MAP_SIZE:(map_row + 1) * MAP_SIZE]
+                .else
+rows_at         ..= [rows_at[first_like(map_row)]]
+                .endif
+                .next
+MAP_ROWS        = rows_at               ; where each row is
 map_end
+; ---------- the code after the map ----------
+; Up to the first colour routine, where it is in the program file already: nothing copies it. (The colour routines,
+; which video.init writes, take the rest of the room, up to HIGH_CODE.)
+.if VIEWER == 0
+                .dsection gap_code
+gap_end
+                .cerror gap_end > video.COLOUR_11, format("%d over: ", gap_end - video.COLOUR_11) .. "the code after the map runs into the first colour routine"
+.endif
 .if MUSIC != 0
 ; ---------- a music build: the tune ----------
 ; The tune waits here and is copied to the address it was written for when the program starts. Padded with
@@ -106,10 +134,9 @@ panel_end
                 .cerror panel_end > PANEL_CLEAR, "the code in the panel's screen is more than a page"
                 .cerror PANEL_CLEAR > PANEL_SCREEN + ROWS * 40, "video.init would not clear all the panel's rows"
                 .cerror PANEL_CLEAR + PANEL_CLEARED > $0800, "video.init would clear where the BASIC line was"
-; Two more places for code, each copied there at start, as the panel's is (main.asm, lay_down), by the byte:
-; - the stack page but its top STACK_KEPT bytes (the stack goes 16 deep at most, measured 27 November 2026);
-; - from the end of the map to the first colour routine (once what waits from there has been copied up).
-; Where the BASIC line was, up to the car's frames, is not a third: a lit police car's frame is made there.
+; One more place for code, copied there at start, as the panel's is (main.asm, lay_down), by the byte: the stack
+; page but its top STACK_KEPT bytes (the stack goes 16 deep at most, measured 27 November 2026).
+; Where the BASIC line was, up to the car's frames, is not another: a lit police car's frame is made there.
 STACK_KEPT      = 64
 stack_image
                 .logical $0100
@@ -117,13 +144,6 @@ stack_image
 stack_end
                 .endlogical
                 .cerror stack_end > $0200 - STACK_KEPT, "the code in the stack page reaches the stack"
-gap_image
-                .logical map_end
-                .dsection gap_code
-gap_end
-                .endlogical
-                .cerror gap_end > video.COLOUR_11, "the code after the map runs into the first colour routine"
-                .cerror stack_image < video.COLOUR_11, "what is copied after the map would be written over"
 ; How many pages start copies of each, and that each fits where it goes.
 HIGH_PAGES      = (high_end - HIGH_CODE + 255) / 256
 MORE_PAGES      = (more_end - MORE_CODE + 255) / 256

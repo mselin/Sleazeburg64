@@ -68,12 +68,15 @@ ptr             .word ?
 map_ptr         .word ?
 src             .word ?
 dst             .word ?
-city_row        .byte ?         ; the row of characters in the city that is being drawn
+city_row        .byte ?         ; the row of characters in the city that is being drawn (draw_col: of tiles)
 rows_left       .byte ?
+last_row        = rows_left     ; (draw_col: the row of tiles to stop at)
 k               .byte ?         ; tile in the map row
 j               .byte ?         ; screen column
 mp_loop         .word ?
-cmap            .word ?         ; colour: the map at the window's top left tile
+cmap            .word ?         ; colour: the row of the map it is on ...
+tcol            = k             ; ... and the window's top left tile: its column ...
+trow            = j             ; ... and its row
 gx              .byte ?         ; write_colour: the window starts on a tile's second column (1) or first (0)
 gy              .byte ?         ; ... and row
 across          .byte ?         ; tiles across: 20, or 21 when the window cuts the first and last in half
@@ -86,12 +89,37 @@ nc              .byte ?
 ; Add an 8-bit constant to a 16-bit zero page pointer.
 advance         .macro pointer, amount
                 clc
+                #advance_clear \pointer, \amount
+                .endm
+; The same, with the carry known to be clear.
+advance_clear   .macro pointer, amount
                 lda \pointer
                 adc #\amount
                 sta \pointer
                 bcc +
                 inc \pointer + 1
 +
+                .endm
+; X = the tile of the map in row X + down, column k. The carry is kept.
+tile_at         .macro down
+                lda row_lo + \down,x
+                sta map_ptr
+                lda row_hi + \down,x
+                sta map_ptr + 1
+                ldy k
+                lda (map_ptr),y
+                tax
+                .endm
+; draw_col's whole tile in row X + down of the map: two characters, one under the other, 80 * down on from ptr. The
+; pages of the two loads are written by draw_col.
+tile_down       .macro down
+                #tile_at \down
+                ldy #80 * \down
+upper           lda tile_tl,x
+                sta (ptr),y
+                ldy #80 * \down + 40
+lower           lda tile_bl,x
+                sta (ptr),y
                 .endm
 
 ; ---------- the next frame ----------
@@ -188,25 +216,18 @@ after_swap      lda swapped
                 jsr draw_edges
 
 ; Colour memory for the window at cell: the routine for whether it starts on a tile's first or second column
-; and row, with the map from its top left tile.
+; and row. trow and tcol are that tile, for it to find the rows of the map by.
 colour          lda cell + 1
                 lsr
-                tax
+                sta trow
+                lda #0
+                rol
+                tay
                 lda cell
                 lsr
-                clc
-                adc row_lo,x
-                sta cmap
-                lda row_hi,x
-                adc #0
-                sta cmap + 1
-                lda cell + 1
-                and #1
-                asl
-                sta k
-                lda cell
-                and #1
-                ora k
+                sta tcol
+                tya
+                rol                     ; 2 for a second row, and 1 for a second column
                 tax
                 lda colour_lo,x
                 sta colour_jump + 1
@@ -802,6 +823,7 @@ first_row       .byte 1, 1, 1, 0, 0, 0, 0, 0, 0                 ; moved up: row 
                 .send
 
 ; ---------- drawing from the map ----------
+                .section gap_code       ; (where there is room: waiting.asm)
 ; Draw every row of the screen at target from the map.
 draw_all        lda #$ff                ; (no copy made ahead is any good after this)
                 sta pre_way
@@ -871,8 +893,6 @@ pairs           sty j
 left            lda tile_tl,x           ; tile_tl or tile_bl
                 sta (ptr),y
                 iny
-                cpy #40
-                beq +
 right           lda tile_tr,x           ; tile_tr or tile_br
                 sta (ptr),y
                 iny
@@ -897,60 +917,55 @@ draw_col        sta ptr
                 sta k
                 lda #>tile_tl
                 adc #0
-                sta upper + 2           ; tile_tl or tile_tr ...
+                sta first.upper + 2     ; tile_tl or tile_tr ...
+                sta second.upper + 2
                 sta last_upper + 2
                 adc #2
-                sta lower + 2           ; ... and two pages on, tile_bl or tile_br
+                sta first.lower + 2     ; ... and two pages on, tile_bl or tile_br
+                sta second.lower + 2
                 sta first_lower + 2
                 lda target
                 sta ptr + 1
-                lda cell + 1            ; the tile row of the first character, and where it is on the map
+                lda cell + 1            ; the tile row of the first character
                 lsr
-                tax
-                php                     ; carry: the column starts on a lower half
-                lda row_lo,x
-                clc
-                adc k
-                sta map_ptr
-                lda row_hi,x
-                adc #0
-                sta map_ptr + 1
-                lda #ROWS
-                sta rows_left
-                ldy #0
-                plp
-                bcc col_pairs
-                lda (map_ptr),y         ; a lower half on its own first
-                tax
+                sta city_row
+                bcc whole               ; (C set: the column starts on a lower half)
+                jsr map_tile            ; a lower half on its own first
 first_lower     lda tile_bl,x
+                ldy #0
                 sta (ptr),y
                 #advance ptr, 40
-                #advance map_ptr, MAP_SIZE
-                dec rows_left
-col_pairs       lda rows_left
-                cmp #2
-                bcc col_end
-                ldy #0
-                lda (map_ptr),y         ; a whole tile: two characters, one under the other
-                tax
-upper           lda tile_tl,x
-                sta (ptr),y
-                ldy #40
-lower           lda tile_bl,x
-                sta (ptr),y
-                #advance ptr, 80
-                #advance map_ptr, MAP_SIZE
-                dec rows_left
-                dec rows_left
-                bne col_pairs           ; (none left: col_end does nothing)
-col_end         lda rows_left               ; one row left: the upper half of one more tile
-                beq +
-                ldy #0
-                lda (map_ptr),y
-                tax
+                inc city_row
+                lda city_row
+                clc
+; Then ten whole tiles, two at a time, as ROWS is odd: 21 characters are ten tiles and a half, whichever comes first.
+whole           adc #10                 ; (C clear)
+                sta last_row
+                lda city_row
+-               tax                     ; (C clear, here and to the end: city_row is less than last_row)
+first           #tile_down 0
+                ldx city_row
+second          #tile_down 1
+                #advance_clear ptr, 160
+                lda city_row
+                clc
+                adc #2
+                sta city_row
+                cmp last_row
+                bne -
+                lda cell + 1            ; one row left, if it started on an upper half: that of one more tile
+                lsr
+                bcs +
+                jsr map_tile
 last_upper      lda tile_tl,x
+                ldy #0
                 sta (ptr),y
 +               rts
+; X = the tile at row city_row, column k of the map.
+map_tile        ldx city_row
+                #tile_at 0
+                rts
+                .send
 
 ; ---------- the colour routines, written at the start ----------
 ; Colour memory for the city rows, from the map: each tile's colour (tile_colour) in all of its characters on
@@ -958,20 +973,22 @@ last_upper      lda tile_tl,x
 ; pixels of value 3, and a tile's characters that have any are drawn in its colour (tools/assets.mjs), so
 ; this gives every character its own colour. It is the busiest work there is, so it is a straight run of,
 ; for each tile on screen,
-;       iny                     2 cycles (ldy #0 for the first tile in a row)
+;       iny                     2 cycles (none for the first tile in a row)
 ;       lda (cmap),y            5 or 6
 ;       tax                     2
 ;       lda tile_colour,x       4
 ;       sta COLOUR_RAM + n      4, for each of the tile's characters on screen: up to four
-; and cmap moved on by a row of the map between rows of tiles: some 6800 cycles, against 10,500 for working
+; and cmap set to a row of the map before each row of tiles: some 6800 cycles, against 10,500 for working
 ; it out a character at a time. Which characters each tile covers depends on whether the window starts on a
 ; tile's first or second column and row, so there are four routines. At 4.2K each they are too much to load,
 ; so init writes them, into memory the video chip does not need: end to end after the map, where what waits
 ; in the program file (and a music build's tune) has been copied away by then. Starting on a tile's second
 ; column, a routine has 21 tiles across, else 20.
-COLOUR_SIZE     = 11 * 2 + 10 * 11 + 21 * 11 * 7 - 11 + ROWS * 40 * 3 + 1      ; 21 tiles across
-COLOUR_SIZE_20  = 11 * 2 + 10 * 11 + 20 * 11 * 7 - 11 + ROWS * 40 * 3 + 1      ; 20
-COLOUR_11       = $6d00                 ; second column, second row
+ROW_BYTES       = 14                    ; next_row's
+COLOUR_SIZE     = 11 * ROW_BYTES + 21 * 11 * 7 - 11 + ROWS * 40 * 3 + 1      ; 21 tiles across
+COLOUR_SIZE_20  = 11 * ROW_BYTES + 20 * 11 * 7 - 11 + ROWS * 40 * 3 + 1      ; 20
+COLOUR_11       = $6ca8                 ; second column, second row (the higher, the more room for gap_code
+                                        ; under them, and the less for HIGH_CODE over them)
 COLOUR_00       = COLOUR_11 + COLOUR_SIZE       ; the window starts on a tile's first column and row
 COLOUR_10       = COLOUR_00 + COLOUR_SIZE_20    ; second column, first row
 COLOUR_01       = COLOUR_10 + COLOUR_SIZE       ; first column, second row
@@ -990,20 +1007,21 @@ write_colour    ldy #0
                 clc
                 adc #20
                 sta across
+                lda #<row_lo
+                sta next_row + 3
+                lda #<row_hi
+                sta next_row + 8
                 lda #0
                 sta j                   ; row of tiles
-tile_row        lda j
-                beq +
-                ldx #0                  ; after the first: on to the next row of the map
+tile_row        ldx #0                  ; the row of the map
 -               lda next_row,x
                 jsr emit
                 inx
-                cpx #size(next_row)
+                cpx #ROW_BYTES
                 bne -
-+               lda #$a0                ; ldy #0
-                jsr emit
+                inc next_row + 3        ; (the one after it, for the next)
+                inc next_row + 8
                 tya
-                jsr emit
                 sta k                   ; tile in the row
 tile_col        lda k
                 beq +
@@ -1062,7 +1080,10 @@ no_row          inc r
                 jmp tile_row
 +               lda #$60                ; rts
                 jmp emit
-next_row        .byte $18, $a5, <cmap, $69, MAP_SIZE, $85, <cmap, $90, $02, $e6, <cmap + 1  ; cmap += MAP_SIZE
+next_row        .byte $a6, <trow, $bd, <row_lo, >row_lo, $85, <cmap    ; ldx trow : cmap = row_lo + j,x ...
+                .byte $bd, <row_hi, >row_hi, $85, <cmap + 1, $a4, <tcol ; ... and row_hi + j,x : ldy tcol
+                .cerror * - next_row != ROW_BYTES, "next_row is not ROW_BYTES"
+                .cerror (row_lo & $ff) + 2 * MAP_SIZE > 256, "write_colour expects row_lo and row_hi in one page"
 read_tile       .byte $b1, <cmap, $aa, $bd, <tile_colour, >tile_colour  ; lda (cmap),y : tax : lda tile_colour,x
                 .cerror (<COLOUR_RAM) != 0, "write_colour expects colour memory to start a page"
 
@@ -1077,8 +1098,13 @@ emit            sta (ptr),y
 ; Where each row of a screen starts, from its start.
 row40_lo        .byte <(range(ROWS) * 40)
 row40_hi        .byte >(range(ROWS) * 40)
-; Where each row of the map starts.
-row_lo          .byte <(city_map + range(MAP_SIZE) * MAP_SIZE)
-row_hi          .byte >(city_map + range(MAP_SIZE) * MAP_SIZE)
+; Where each row of the map starts. In one page, as the colour routines read them (write_colour).
+                .section gap_code
+.if (* & $ff) + 2 * MAP_SIZE > 256
+                .align $100
+.endif
+row_lo          .byte <MAP_ROWS
+row_hi          .byte >MAP_ROWS
+                .send
 
                 .bend
