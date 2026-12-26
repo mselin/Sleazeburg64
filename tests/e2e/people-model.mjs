@@ -58,8 +58,10 @@ export const P = {
   riders: (on) => (on ? [P.SCOOTER, P.SCOOT_SPEED] : [P.SKATER, P.SKATE_SPEED]),
   // Police officers on foot (police.get_out): light blue, at 47 pixels a second.
   OFFICER: 14, COP_PACE: 241,
+  // The speed that marks a member of the cult, who stands still; and what they get as it breaks up.
+  CULTIST: 1, BREAK_UP: { spd: 92, flee: 37 },
 };
-const GRASS = 2;
+const GRASS = 2, PURPLE = 4;
 export const ROADWAY = 0, WALL = 1, PAVEMENT = 4; // a tile's kind (tools/assets.mjs)
 /** The gun (src/gun.asm). */
 export const G = {
@@ -130,8 +132,8 @@ export class People {
     this.arrive = arrive;
     this.people = Array.from({ length: crowd }, () => new Person());
     // The random numbers, the frames to the next try at someone new, which half walks, whose turn it is to go if far
-    // off, and how many are on a road.
-    Object.assign(this, { seed: 0x5d, lull: 1, half: 0, byTurns: 0, crossing: 0 });
+    // off, how many are on a road, and whose turn of the cult's it is (gather).
+    Object.assign(this, { seed: 0x5d, lull: 1, half: 0, byTurns: 0, crossing: 0, member: 0 });
     // The frames before another punch, stab or shot; knife: 1 when the player has one (pickups-model.mjs's).
     Object.assign(this, { punchLeft: 0, knife: 0 });
     // The gun's bullets (ticks: frames left, 0 none; positions and speeds in 1/256 pixel; own: 1 an officer's), and
@@ -161,6 +163,7 @@ export class People {
       this.lull = P.ARRIVE_GAP;
       this.arriveOne(at, cam);
     }
+    this.gather(cam);
     // Half of them in each such frame, by turns, two frames' worth at once.
     this.half ^= 1;
     for (let i = this.people.length - 1; i >= 0; i--) {
@@ -169,6 +172,26 @@ export class People {
     // How many are on a road as of their last step, for the traffic (traffic-model.mjs), which looks for them only
     // then.
     this.crossing = this.people.filter((p) => p.on && p.road).length;
+  }
+  /**
+   * people.gather: while the cult meets (pickups-model.mjs's cult), one of its members by turns comes, if the player is
+   * near enough, in place of nobody or of a passer-by out of sight, no officer; their own place out of sight too. They
+   * stand (CULTIST) on the tile east, south, west or north of the middle, facing in, in purple.
+   */
+  gather(cam) {
+    const cult = this.items?.cult;
+    if (!cult) return;
+    this.member = (this.member + 3) & 3;
+    const k = this.member, p = this.people[k];
+    const seen = (x, y) => inSight(w16(x - cam.x), false) && inSight(w16(y - cam.y), true);
+    if (p.on && (p.spd === P.CULTIST || p.officer || seen(p.px, p.py))) return;
+    const x = cult.x + 16 * DX[k], y = cult.y + 16 * DY[k];
+    if (!cult.near || seen(x, y)) return;
+    Object.assign(this.setUp(k, x, y), { spd: P.CULTIST, col: PURPLE, way: k ^ 2 });
+  }
+  /** jobs.break_up: the job over, its members are passers-by, running at first. */
+  breakUp() {
+    for (const p of this.people) if (p.spd === P.CULTIST) Object.assign(p, P.BREAK_UP);
   }
   /** people.arrive: someone new in the highest free place, if the point picked is out of sight on a pavement. */
   arriveOne(at, cam) {
@@ -199,6 +222,7 @@ export class People {
       p.on = 0;
       return;
     }
+    if (p.spd === P.CULTIST) return; // at the cult's meeting: nothing moves them
     if (p.officer && this.heat?.level) People.chaseWay(p, at);
     else if (p.flee) People.fleeWay(p, at);
     else {

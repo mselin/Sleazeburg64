@@ -479,12 +479,12 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     job (the same one after a failure). With no job the arrow points to the nearest J, white; with one, to the X,
     flashing white and yellow; with heat, at the wheel, to the paint shop as before, cyan with its S. The two
     jobs so far: PIZZA? SURE. (1:10, $1500) and CONSULTING FEE (1:00, $2500).
-    Where the C64 differs: the jobs take turns (the seven so far, below), so a lap is once round them; the X's
+    Where the C64 differs: the jobs take turns (the eight so far, below), so a lap is once round them; the X's
     distance is big + small / 2 in tiles (41 to 81, within about 6 %), and it is never put in sight of the paint
     shop, as the P, J and X share one sprite frame whose letter is written in when another is wanted; city hall
     if no tile is found in 255 tries; the markers are at a tile's middle (a J 8 pixels east of the browser's);
-    JOB DONE and JOB BOTCHED are messages, not banners (#187); no sounds yet. The other two of the nine jobs are
-    still to come, under #9: PARKING DISPUTE, which needs cars that blow up, and the cult of 6-7.
+    JOB DONE and JOB BOTCHED are messages, not banners (#187); no sounds yet. One of the nine jobs is
+    still to come, under #9: PARKING DISPUTE, which needs cars that blow up.
   - **SKATE OR DIE, the first rider job** (#9, `src/jobs.asm`): the design's job 2, now between the two
     deliveries, so the order is PIZZA? SURE., SKATE OR DIE, CONSULTING FEE, and a lap is once round the three.
     1:50 to flatten 3 skaters, for $2000 ($1000 more each lap); its words "FLATTEN 3 SKATER DUDES. THE PAVEMENT
@@ -520,6 +520,20 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     - ASSET RELOCATION, 2:30, $4500: EXECUTIVE TRANSPORT again. "THE MAYOR BOUGHT A NEW LIMO. YOU KNOW WHAT TO DO."
 
     Where the C64 differs: GOING VIRAL counts whole seconds, each at whose end the heat is 2 or more, not frames.
+  - **THE CULT OF 6-7** (#9, `src/jobs.asm`, `src/people.asm`): the design's job 5, between EXECUTIVE TRANSPORT and
+    CONSULTING FEE, so a lap is once round the eight. 2:47, $6700; its words "FIND THE NUMEROLOGY CULT. NO ARROW:
+    AVENUE 6 CROSSES STREET 7." There is no X and no arrow: the panel's row 2 shows the crossing the player is
+    nearest to (`6-7`), and the cult meets in the middle of the block south-east of that one, a car park. Its
+    members stand facing in, in purple, and nothing moves them, though they can be knocked down or killed. Within
+    44 pixels, on foot or in any car, it is done: "6+7 = 13. +$6700. THE CULT OF 6-7 WELCOMES YOU." When the job
+    ends, however it does, they become passers-by, running for the first 1.5 seconds.
+    Where the C64 differs: four members, not seven, as there are four people about at most, with the passers-by's
+    figure and no robe; they take the places of passers-by out of sight as the player comes near, and one killed
+    is replaced once out of sight. With police officers on foot about there are fewer. The 6 and the 7 are on a
+    sign in the middle of them, half a second each, not chanted above their heads. The middle is a tile's, 8 pixels
+    south-east of the browser's. They run from the player, not from the middle. The words are shorter, as a message
+    has 63 characters at most, and so is the pay: any job pays $9999 at most, which the cult would pass on its
+    second lap.
 - Pickups, money, getting arrested, the hospital. Pickups include the knife (a **K**, also dropped now and then
   by someone the player kills), and ammo stops at 99 so the panel always shows two digits.
   - **Pickups on the C64** (started, `src/pickups.asm`): twelve at once rather than the design's 34, the

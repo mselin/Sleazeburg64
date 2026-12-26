@@ -141,7 +141,7 @@ export class World {
       // (Killed, a rider drops nothing, but may be one for a kill job. people.odds: jobs.asm writes it.)
       people.onKill = (p) => (p.rider ? pickups.rider() : pickups.drop(p.px, p.py));
       people.odds = () => pickups.job.odds;
-      Object.assign(pickups, { heat: this.heat, traffic, player });
+      Object.assign(pickups, { heat: this.heat, traffic, player, people });
       player.jobs = pickups; // (the limo job's)
     }
     people.items = pickups; // (the ammo, for the gun)

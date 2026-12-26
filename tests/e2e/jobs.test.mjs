@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // End-to-end tests of the jobs (src/jobs.asm): the deliveries, SKATE OR DIE and GNARLY AUDIT, EXECUTIVE TRANSPORT and
-// ASSET RELOCATION, and GOING VIRAL.
+// ASSET RELOCATION, GOING VIRAL, and THE CULT OF 6-7.
 //
 // The real program runs in VICE, held frame by frame to the model (pickups-model.mjs, whose slots after the pickups
 // are the J's and the X), with what the panel's second row says, what the message says, and the money.
@@ -8,6 +8,7 @@
 // The deliveries come first, with what every job has: a J starts it, the panel's second row counts it down, it is
 // paid or botched, and the J's come back. SKATE OR DIE has no X but skaters to kill, and EXECUTIVE TRANSPORT a limo to
 // steal first; the later job of each kind is held only to what differs. GOING VIRAL has neither: only the heat counts.
+// THE CULT OF 6-7 has a place to find, which nothing points to.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -67,6 +68,19 @@ const startJob = (vice, w, what = 'at a J') => reach(vice, w, K.J_FIRST, what);
 async function putNext(vice, w, n) {
   await vice.write(K.JOB_VARS + 64, [n]);
   w.pickups.job.next = n;
+}
+
+/** `secs` seconds (in decimal, as BCD) left of the job, in the program and the model. */
+async function putTime(vice, w, secs) {
+  await vice.write(K.JOB_VARS + 3 * 64, [0]);
+  await vice.write(K.JOB_VARS + 4 * 64, [secs]);
+  Object.assign(w.pickups.job, { mins: 0, secs });
+}
+
+/** The job's last seconds run out, eleven at most: botched. */
+async function runOut(vice, w) {
+  for (let i = 1; i <= 11 * 50 && w.pickups.job.on; i++) await pass(vice, L, w, 0, `running out, ${i} frames`);
+  assert.equal(w.pickups.said.at(-1), 'botched');
 }
 
 // ---------- deliveries ----------
@@ -134,8 +148,8 @@ test('the X reached in time pays the job, says so, and the J\'s come back with t
     assert.equal(await row2(vice), 'NO JOB. FOLLOW THE ARROW TO A "J".');
     assert.equal(w.pickups.job.next, 1, 'SKATE OR DIE next (its own test, below)');
     // Past it, consulting, $2500.
-    await putNext(vice, w, 3);
-    await startJob(vice, w, 'the fourth');
+    await putNext(vice, w, 4);
+    await startJob(vice, w, 'the fifth');
     assert.match(await message(vice), /^BRING THE ENVELOPE TO THE DROP\./);
     await hold(vice, w, 0, 2, 'started');
     assert.equal(await row2(vice), 'CONSULTING FEE                     1:00');
@@ -149,16 +163,12 @@ test('out of time, the job is botched: the J\'s come back, the same job next; th
     await startJob(vice, w);
     const [x, y] = middle(K.J_FIRST, w);
     await putOnFoot(vice, L, w, x, y + 40, 6); // (off the J: there, a J that comes back is reached again)
-    // Ten seconds left, in the program and the model.
-    await vice.write(K.JOB_VARS + 3 * 64, [0]);
-    await vice.write(K.JOB_VARS + 4 * 64, [0x10]);
-    Object.assign(w.pickups.job, { mins: 0, secs: 0x10 });
+    await putTime(vice, w, 0x10);
     await hold(vice, w, 0, 60, 'running out');
     const ink = await vice.read(0xd800 + 21 * 40 + 40 + 35, 4);
     const [half] = await vice.read(K.JOB_VARS + 6 * 64, 1);
     assert.deepEqual([...ink].map((c) => c & 15), Array(4).fill(half ? 2 : 7), 'red every other half second');
-    for (let i = 1; i <= 11 * 50 && w.pickups.job.on; i++) await pass(vice, L, w, 0, `running out, ${i} frames`);
-    assert.equal(w.pickups.said.at(-1), 'botched');
+    await runOut(vice, w);
     assert.match(await message(vice), /^JOB BOTCHED\. TIME IS MONEY AND YOU HAVE NEITHER\./);
     for (let j = 0; j < 5; j++) assert.equal(w.pickups.items[K.J_FIRST + j].kind, K.KIND_J, `J ${j} back`);
     assert.equal(w.pickups.job.next, 0, 'the same job next');
@@ -198,8 +208,8 @@ async function stabSkaters(vice, w, goal, title) {
  */
 const UNMARKED = {
   1: [K.KILL_ODDS, 'FLATTEN 3 SKATER DUDES. THE PAVEMENT THANKS YOU.', 'SKATE OR DIE        0/3            1:50'],
-  4: [K.RIDER_ODDS, 'A STREAMER WANTS CONTENT: HOLD HEAT 2+ FOR 30 SECONDS.', 'GOING VIRAL          0/30S         2:40'],
-  5: [K.KILL_ODDS, '5 MORE SKATER DUDES. THEY RESPAWN FASTER THAN POTHOLES.', 'GNARLY AUDIT        0/5            2:20'],
+  5: [K.RIDER_ODDS, 'A STREAMER WANTS CONTENT: HOLD HEAT 2+ FOR 30 SECONDS.', 'GOING VIRAL          0/30S         2:40'],
+  6: [K.KILL_ODDS, '5 MORE SKATER DUDES. THEY RESPAWN FASTER THAN POTHOLES.', 'GNARLY AUDIT        0/5            2:20'],
 };
 /** Job n of them started at the first J. */
 async function startUnmarked(vice, w, n) {
@@ -250,18 +260,18 @@ test('SKATE OR DIE: no X and no arrow, half the passers-by who come are skaters,
 
 test('GNARLY AUDIT: five skaters, 2:20, $3500', () =>
   run(async (vice, w) => {
-    await startUnmarked(vice, w, 5);
+    await startUnmarked(vice, w, 6);
     await withKnife(vice, L, w);
     const before = await money(vice);
     await stabSkaters(vice, w, 5, 'GNARLY AUDIT');
-    await assertDone(vice, w, before + 3500, 6);
+    await assertDone(vice, w, before + 3500, 7);
   }));
 
 // ---------- GOING VIRAL ----------
 
 test('GOING VIRAL: no X and no arrow; each second with heat 2 or more counts, below it none does, and the thirtieth pays $3500', () =>
   run(async (vice, w) => {
-    await startUnmarked(vice, w, 4);
+    await startUnmarked(vice, w, 5);
     const before = await money(vice), [x, y] = middle(K.J_FIRST, w);
     await putOnFoot(vice, L, w, x, y + 40, 6); // (off the J: there, a J that comes back is reached again)
     // A heat, set again each time so that it has not cooled by then, for how long, and what the row says after it.
@@ -278,7 +288,7 @@ test('GOING VIRAL: no X and no arrow; each second with heat 2 or more counts, be
       assert.equal(w.pickups.arrow, null, 'no arrow');
     }
     await wanted(3, 1);
-    await assertDone(vice, w, before + 3500, 5);
+    await assertDone(vice, w, before + 3500, 6);
   }));
 
 // ---------- EXECUTIVE TRANSPORT and ASSET RELOCATION ----------
@@ -356,13 +366,13 @@ test('EXECUTIVE TRANSPORT: the chop shop reached on foot is nothing; at the whee
     assert.equal(w.traffic.mine, 0xff);
     assert.equal(await money(vice), before + 4000, 'paid $4000');
     assert.match(await message(vice), /^JOB DONE\. \+\$4000 \(UNDECLARED\)/);
-    assert.equal(w.pickups.job.next, 3, 'CONSULTING FEE next');
+    assert.equal(w.pickups.job.next, 3, 'THE CULT OF 6-7 next');
     await hold(vice, w, 0, 2, 'done');
   }));
 
 test('ASSET RELOCATION: another limo, 2:30, $4500; the last job, and the first pays half as much again after it', () =>
   run(async (vice, w) => {
-    const before = await money(vice), slot = await startLimo(vice, w, 6);
+    const before = await money(vice), slot = await startLimo(vice, w, 7);
     await assertSaid(vice, w, 'THE MAYOR BOUGHT A NEW LIMO. YOU KNOW WHAT TO DO.', 'ASSET RELOCATION                   2:30');
     assert.equal(w.pickups.items[K.DROP].kind, K.KIND_LIMO, 'the !');
     await getIn(vice, w, slot);
@@ -390,6 +400,102 @@ test('EXECUTIVE TRANSPORT: the limo driven into the canal botches the job, and i
     for (let j = 0; j < 5; j++) assert.equal(w.pickups.items[K.J_FIRST + j].kind, K.KIND_J, `J ${j} back`);
     assert.equal(w.pickups.job.next, 2, 'the same job next');
     await hold(vice, w, 0, 2, 'botched');
+  }));
+
+// ---------- THE CULT OF 6-7 ----------
+
+const CULT_JOB = 3;
+const [CULT_X, CULT_Y] = K.CULT.map((v) => v * 16 + 8);
+const members = (w) => w.people.people.filter((p) => p.on && p.spd === P.CULTIST);
+
+/** The job done: the welcome, with `pay` in it, the money and the next job. */
+async function assertWelcome(vice, w, before, pay) {
+  await assertDone(vice, w, before + pay, CULT_JOB + 1);
+  assert.ok((await message(vice)).startsWith(`6+7 = 13. +$${pay}. THE CULT OF 6-7 WELCOMES YOU.`));
+}
+
+test('THE CULT OF 6-7: no arrow, the crossing the player is at on row 2; its members come out of sight and stand still, and walking up to them pays $6700', () =>
+  run(async (vice, w) => {
+    const before = await money(vice);
+    await putNext(vice, w, CULT_JOB);
+    await startJob(vice, w);
+    await assertSaid(vice, w, 'FIND THE NUMEROLOGY CULT. NO ARROW: AVENUE 6 CROSSES STREET 7.', 'THE CULT OF 6-7     4-3            2:47');
+    await hold(vice, w, 0, 18, 'a round');
+    assert.equal(w.pickups.arrow, null, 'no arrow');
+    assert.equal(members(w).length, 0, 'nobody yet, from so far off');
+    // At the crossing itself: the crossings' middles are 192 pixels apart, from 16, and counted from 1.
+    await putOnFoot(vice, L, w, 5 * 192 + 16, 6 * 192 + 16, 0);
+    await hold(vice, w, 0, 30, 'at the crossing');
+    assert.match(await row2(vice), /^THE CULT OF 6-7     6-7 /);
+    // Not in sight yet, and near enough.
+    await putOnFoot(vice, L, w, CULT_X - 300, CULT_Y, 0);
+    await hold(vice, w, 0, 30, 'out of sight');
+    const ring = members(w);
+    assert.deepEqual(ring.map((p) => [p.px - CULT_X, p.py - CULT_Y, p.way, p.col]),
+      [[16, 0, 2, 4], [0, 16, 3, 4], [-16, 0, 0, 4], [0, -16, 1, 4]], 'round the middle, facing in, in purple');
+    // In sight: they stay, and the sign in the middle says 6 and 7 by turns.
+    await putOnFoot(vice, L, w, CULT_X - 100, CULT_Y, 0);
+    const signs = new Set();
+    for (let i = 1; i <= 60; i++) {
+      await pass(vice, L, w, 0, `in sight, ${i} frames`);
+      const sign = w.list.find((s) => s.pointer === K.MARKER);
+      if (sign) signs.add(Buffer.from(sign.bitmap).toString('hex'));
+    }
+    assert.equal(signs.size, 2, 'a 6 and a 7');
+    assert.deepEqual(members(w), ring, 'nothing moves them');
+    await assertPicture(vice, L, w, 'the meeting');
+    await pass(vice, L, w, 0, 'after the picture');
+    for (let i = 1; i <= 120 && w.pickups.job.on; i++) await pass(vice, L, w, JOY.RIGHT, `walking up, ${i} frames`);
+    const left = CULT_X - w.player.px;
+    assert.ok(left <= K.CULT_REACH && left > K.CULT_REACH - 4, `found from ${left} pixels`);
+    await pass(vice, L, w, 0, 'found');
+    await assertWelcome(vice, w, before, 6700);
+    assert.ok(ring.every((p) => p.on && p.spd === P.BREAK_UP.spd && p.flee > 0), 'the meeting breaks up, running');
+    const were = ring.map((p) => [p.px, p.py].join());
+    await hold(vice, w, 0, 100, 'off');
+    assert.ok(ring.every((p, i) => [p.px, p.py].join() !== were[i]), 'gone from their places');
+  }));
+
+test('THE CULT OF 6-7 in a car, a lap on: half as much again, but never more than $9999', () =>
+  run(async (vice, w) => {
+    const before = await money(vice);
+    await putNext(vice, w, CULT_JOB);
+    await vice.write(K.JOB_VARS + 2 * 64, [1]);
+    w.pickups.job.lap = 1;
+    await putCar(vice, L, w, ...middle(K.J_FIRST, w));
+    for (let i = 1; i <= 6 && !w.pickups.job.on; i++) await pass(vice, L, w, 0, `at a J, ${i} frames`);
+    await putCar(vice, L, w, CULT_X + 112, CULT_Y + 300); // (the avenue east of the car park)
+    await hold(vice, w, 0, 30, 'out of sight');
+    assert.equal(members(w).length, 4, 'they meet');
+    await putCar(vice, L, w, CULT_X + 112, CULT_Y, 0x8000);
+    for (let i = 1; i <= 200 && w.pickups.job.on; i++) await pass(vice, L, w, JOY.UP, `driving up, ${i} frames`);
+    assert.equal(w.player.on, 0, 'still at the wheel');
+    await pass(vice, L, w, 0, 'found');
+    await assertWelcome(vice, w, before, 9999);
+  }));
+
+test('THE CULT OF 6-7: a member takes the place of a passer-by out of sight, not of one in sight nor of an officer; one punched gets up where they stood; out of time they go', () =>
+  run(async (vice, w) => {
+    await putNext(vice, w, CULT_JOB);
+    await startJob(vice, w);
+    await putOnFoot(vice, L, w, CULT_X - 300, CULT_Y, 0);
+    const put = (i, west, more) =>
+      putPerson(vice, L, w.people, i, { x: CULT_X - 300 - west, y: CULT_Y, spd: 90, wait: 200, ...more });
+    await put(0, 60); // (in sight)
+    await put(1, 250); // (not)
+    await put(2, 250, { officer: 1 });
+    await hold(vice, w, 0, 30, 'out of sight');
+    assert.deepEqual(w.people.people.map((p) => p.spd === P.CULTIST), [false, true, false, true]);
+    const p = w.people.people[1], at = [p.x, p.y];
+    await vice.write(L['people.down'] + 1, [3]); // (as a punch leaves them, nearly up)
+    await vice.write(L['people.ko'] + 1, [1]);
+    Object.assign(p, { down: 3, ko: 1 });
+    await hold(vice, w, 0, 20, 'up again');
+    assert.deepEqual([p.down, p.spd, p.x, p.y], [0, P.CULTIST, ...at], 'back at the meeting');
+    await putTime(vice, w, 1);
+    await runOut(vice, w);
+    assert.equal(w.pickups.job.next, CULT_JOB, 'the same job next');
+    assert.equal(members(w).length, 0, 'the meeting broken up');
   }));
 
 // The clock counts in decimal once a second, with the interrupts on, and the 6510 leaves that on for them.
