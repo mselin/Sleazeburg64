@@ -114,7 +114,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     - the two screens' swap (`video.swap_pair`) patches its `adc`/`sbc #3` with the carry, about 930 cycles;
     - the helicopter (`heli.lit`) asks whether it is in view once, for its body, and lists the rotor (and the
       ring at heat 5) from that;
-    - `car.survey` reads a new tile's 3 by 3 from one pointer (the map's rows are `MAP_SIZE` apart) and marks
+    - `car.survey` reads a new tile's 3 by 3 from one pointer (since the third size pass, one for each row) and marks
       each one's kind in `kinds` (on `car.qx` to `car.t16`, which no caller of it keeps anything in across it):
       about 450 cycles where it was about 580, and a new tile comes every 4 frames flat out east.
     The police test holds every frame of that drive to time again. The margin is small (the busiest colour
@@ -379,6 +379,23 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     HIGH_CODE 12, MORE_CODE 1, TOP 3, what waits 191; on Sleazeburg128 low_code 1, io_code 6, io_more 3, the texts
     5, extra_late 3, HIGH_CODE 11, MORE_CODE 1, TOP 1 (+0 below the MMU), what waits 170. The cult and PARKING
     DISPUTE need another size pass, or Sleazeburg128's texts in bank 1.
+  - The third size pass (26 December 2026, room for the cult, #9) is the map: 23 of its 98 rows of tiles on the C64
+    and 17 on Sleazeburg128 (whose cameras make some differ) are the same as an earlier one, so each different row is
+    in the program once (`src/waiting.asm`) and `video.row_lo` and `row_hi` point every row at it. That is 2254 bytes
+    on the C64 and 1666 on Sleazeburg128, and the rest of the game is as it was. What a later change has to know:
+    - A row of the map is no longer `MAP_SIZE` after the one above it. The three places that went down the map by
+      adding look each row up now: the colour routines (`write_colour`), `draw_col` and `car.survey`. In the colour
+      routines that costs about 35 cycles a frame of colour memory, which `draw_col` (two tiles a turn) and
+      `draw_row` (a test that was never true left out) more than give back: on random drives the late frames are the
+      same ones as before.
+    - `row_lo` and `row_hi` have to be in one page (a check says so), for the colour routines' time; on the C64 74
+      bytes are left empty before them for it.
+    - The room is `gap_code`, from the map's end to the first colour routine. It is in the program file where it
+      runs, so nothing copies it, and it is always in sight of the processor: the first place to put new code. What
+      goes there takes as much from what waits after the map. Left on the C64: 1252 bytes there,
+      527 in `EXTRA_CODE` and 176 in `MORE_CODE`, and what waits has 2218 for all of them; on Sleazeburg128 740,
+      525, 176 and 1685. The other places have what they had.
+    - Columns repeat too, and a tile's number needs 7 of its 8 bits: neither is used, as each would cost time.
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area
     through a gate (`status.heat_io`, in `io_late`; code already under the I/O area calls `status.heat_a`
@@ -501,12 +518,12 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     the sixteen-car build). The main code below `$2000` gained 6 bytes (39 are left in the game build), and `io_text`
     has 55 left. Zero page is full (to `$df`). The sixteen-car build had no room for the table in bss. Room 3 also holds the passers-by's shirts (moved from `people_high`, which the sixteen-car test build ran a byte
     past on 28 November 2026; `gap_code` and `basic_code` had no room left for them then). Any code or data can go there:
-    it is in the program file where it runs, and nothing is copied. Three more places for code since 27 November 2026, each copied in by the byte at the end of start's
+    it is in the program file where it runs, and nothing is copied. Two more places for code since 27 November 2026, the first copied in by the byte at the end of start's
     copying (`lay_down` in `src/main.asm`; `src/waiting.asm` has them): the stack page but its top 64 bytes
     (`.section stack_code`, `$0100`-`$01bf`: the stack went 16 bytes deep at most in 6000 frames of random
     play with heat, officers and arrests, measured then; the officers' check `police.on_foot` is there, 2 bytes
     left since #126, and a test checks the stack never reaches it); from the end of the map to the first colour
-    routine (`.section gap_code`, `$6c84`-`$6cff`, 124 bytes; 3 left). Where the BASIC line was (`$0800`-`$083f`:
+    routine (`.section gap_code`, much bigger since the third size pass, and no longer copied). Where the BASIC line was (`$0800`-`$083f`:
     `video.init` clears the panel's screen only up to `$07ff`) is a lit police car's frame since 28 November
     2026; the code that was there (`basic_code`) moved to the tile rooms. Mind that a store to `$00ff,x` is a zero-page store that wraps round in page 0: copying
     into the stack page needs a full address (`sta @w`). Code under the I/O area since 27 November 2026 (the owner's choice): `.section io_code`, at `IO_CODE`

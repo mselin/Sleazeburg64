@@ -1207,10 +1207,11 @@ one_tile        lda video.row_lo,x
                 clc
                 rts
 
+                .section gap_code       ; (where there is room: waiting.asm)
 ; What the 3 by 3 tiles round the tile (px, py) is in hold. Out: A bit 0 set if any is a wall, bit 1 if any is
 ; water, both if they are not all in the city. The answer is kept for the last two tiles asked about (open_col,
-; open_row, and other_col, other_row), which are usually the same ones. A new tile reads its 9 from one pointer,
-; marking each one's kind in kinds.
+; open_row, and other_col, other_row), which are usually the same ones. A new tile reads its 9 and
+; marks each one's kind in kinds, in a straight run, as it comes every few frames at speed.
 city_edge       lda #3                  ; (up here, in reach of the branches below)
                 rts
 survey          lda px + 1              ; (well inside the city: a high byte of 6 or less)
@@ -1264,47 +1265,32 @@ survey          lda px + 1              ; (well inside the city: a high byte of 
                 lda #0                  ; kinds: whether any of the 9 is a wall, and whether any is water
                 sta kinds + WALL
                 sta kinds + WATER_KIND
-                ldx ty0                 ; mp: the tile above it and to the left (the map's rows are MAP_SIZE
-                ldy tx0                 ; apart, so the 9 are all within 2 * MAP_SIZE + 2 of it)
-                dey
-                tya
-                clc
-                adc video.row_lo - 1,x
+                .for beside := -1, beside <= 1, beside += 1 ; its row and the ones above and below, three tiles of each: each
+                ldx ty0                 ; tile marks its kind
+                lda video.row_lo + beside,x
                 sta mp
-                lda video.row_hi - 1,x
-                adc #0
-                sta mp + 1              ; (C clear)
-                ldy #0
--               lda (mp),y              ; a row's three: each marks its kind
+                lda video.row_hi + beside,x
+                sta mp + 1
+                ldy tx0
+                dey
+                .for third := 0, third < 3, third += 1
+                lda (mp),y
                 tax
                 lda tile_kind,x
                 tax
                 sta kinds,x             ; (the kind's own number: not 0 for a wall or water)
+                .if third < 2
                 iny
-                lda (mp),y
-                tax
-                lda tile_kind,x
-                tax
-                sta kinds,x
-                iny
-                lda (mp),y
-                tax
-                lda tile_kind,x
-                tax
-                sta kinds,x
-                iny
-                cpy #2 * MAP_SIZE + 3
-                bcs +
-                tya                     ; (C clear) the next row
-                adc #MAP_SIZE - 3
-                tay
-                bcc -                   ; (always)
-+               lda kinds + WATER_KIND
+                .endif
+                .next
+                .next
+                lda kinds + WATER_KIND
                 and #2
                 ora kinds + WALL
                 sta open_walled
                 rts
-                .cerror WALL != 1 || WATER_KIND != 3 || 2 * MAP_SIZE + 2 > 255, "survey expects these"
+                .cerror WALL != 1 || WATER_KIND != 3, "survey expects these"
+                .send
 
 ; C set if the car, centred at (px, py) and facing dir, touches a wall or the edge of the city: three points
 ; along it (the middle, and 6 pixels to the front and back), each with a 9 by 9 box, as the browser game does.
