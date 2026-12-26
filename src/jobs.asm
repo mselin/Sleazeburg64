@@ -1,17 +1,18 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; The jobs: what there is to do in the city for money, by the browser game's design (specs/design.md there,
-; "Jobs"). Seven of its nine so far, and they come in turn:
+; "Jobs"). Eight of its nine so far, and they come in turn:
 ;
 ;   PIZZA? SURE.          a delivery: reach the X, a pavement tile across town, in time
 ;   SKATE OR DIE          a kill job: kill 3 skaters in time
 ;   EXECUTIVE TRANSPORT   take the limo that is parked somewhere, and bring it to the chop shop
+;   THE CULT OF 6-7       find where a cult meets, by counting streets
 ;   CONSULTING FEE        another delivery
 ;   GOING VIRAL           have heat 2 or more for 30 seconds in all
 ;   GNARLY AUDIT          another kill job, 5 skaters
 ;   ASSET RELOCATION      another limo
 ;
 ; With no job on, five J markers stand in the city, and any of them starts the next one. Doing it pays, more on
-; every lap of the seven; running out of time, or being busted or wasted, loses the job, and it is next again.
+; every lap of the eight; running out of time, or being busted or wasted, loses the job, and it is next again.
 ;
 ; The idea is that a job is mostly made of what the game has already. Its markers are pickups (pickups.asm): the
 ; J's are the slots from J_FIRST and the job's own marker is the slot after them, DROP, so the pickups' code finds
@@ -30,6 +31,8 @@
 ;   Its marker         pick_drop, show_drop
 ;   What is seen       show_marker, target
 ;   The limo           car_taken, limo_put, said_got, car_left, chop
+;   The cult           clock_on, break_up, crossing, cult_sign; people.gather brings the members
+;   What it pays       settle
 ;   The tables
 ;
 ; Memory decided some of it: code runs on from one routine into the next, and a .section goes where there is
@@ -38,7 +41,15 @@
 ; so it is only noted there (end_next_tick), and tick does it.
 ;
 ; Where the C64 differs from the browser game:
-;   - the jobs still to come are skipped, so a lap is seven jobs;
+;   - PARKING DISPUTE, which needs car damage, is skipped, so a lap is eight jobs;
+;   - a job pays at most $9999, as the message has four digits for it (the cult's $6700 would pass it on lap 2);
+;   - the cult has four members (people.CROWD), not seven, in passers-by's figures in purple, on the four tiles round
+;     the middle of the meeting; a member killed is replaced once out of sight;
+;   - their 6 and 7 are not chanted above their heads: a sign in the middle of them shows one and then the other, a
+;     half second each;
+;   - the middle is that of a tile, 8 pixels south-east of the browser's, and 44 pixels from it are by big + small / 2;
+;   - when the meeting breaks up they run from the player, not from the middle;
+;   - the player's own crossing on row 2 is looked at every half second;
 ;   - the skaters killed are counted on row 2 (0/3, 1/3 ...), 7 characters left of the browser's place, and not above
 ;     where each fell;
 ;   - GOING VIRAL counts whole seconds: each at whose end the heat is 2 or more;
@@ -54,13 +65,17 @@ DROP            = J_FIRST + 5           ; ... and the X's
 KIND_J          = 5                     ; (pickups' kinds 0-4 are what can be picked up)
 KIND_X          = 6
 KIND_LIMO       = 7                     ; the ! over the limo, which is not reached: the limo is got into
-JOB_COUNT       = 7
+KIND_CULT       = 8                     ; the sign in the middle of the cult's meeting, a 6 or a 7
+JOB_COUNT       = 8
 KILL_ODDS       = 128                   ; a kill job: a random byte below this, someone new is a skater (half)
 COUNT_AT        = 20                    ; row 2: the skaters counted, after the title (0/3), or the seconds of
-                                        ; GOING VIRAL (" 0/30s")
+                                        ; GOING VIRAL (" 0/30s"), or the player's own
+                                        ; crossing, for the cult ("6-7")
 KILL_JOB        = 1                     ; SKATE OR DIE and GNARLY AUDIT: their words and titles are swapped for the
-AUDIT_JOB       = 5                     ; scooter riders' on Sleazeburg128's modern (title-page.asm)
-VIRAL_JOB       = 4                     ; GOING VIRAL: heat 2 or more, for 30 seconds in all
+AUDIT_JOB       = 6                     ; scooter riders' on Sleazeburg128's modern (title-page.asm)
+CULT_JOB        = 3                     ; THE CULT OF 6-7: found within CULT_REACH pixels of the middle of the meeting
+CULT_REACH      = 44
+VIRAL_JOB       = 5                     ; GOING VIRAL: heat 2 or more, for 30 seconds in all
 VIRAL_HEAT      = 2
 
 ; ---------- what is remembered ----------
@@ -96,11 +111,13 @@ NEAR_LIMO       = 31                    ; the limo's: 500 / 16 ...
 FAR_LIMO        = 69                    ; ... to 1100 / 16
 CHOP_COL        = 6 * 12 + 7            ; the chop shop (the browser's CHOP, 1264, 1192), in tiles
 CHOP_ROW        = 6 * 12 + 2
+CULT_COL        = 5 * 12 + 7            ; the meeting: the middle of the block south-east of where avenue 6 crosses
+CULT_ROW        = 6 * 12 + 7            ; street 7 (the browser's CULT_SPOT), a car park
 LIMO_HEAT       = 2 * 10                ; getting into the limo: a crime of 10 (heat_a counts halves)
 TIME_COL        = 35                    ; row 2: the time m:ss
 J_COL           = (2 * 12 + 7, 5 * 12 + 7, 3 * 12 + 7, 7 * 12 + 7, 0 * 12 + 7) ; the five J's: the browser
 J_ROW           = (2 * 12 + 2, 4 * 12 + 2, 7 * 12 + 2, 0 * 12 + 2, 4 * 12 + 2) ; game's JOBPTS, in tiles
-DONE_AT         = 12                    ; where the pay's digits go in MSG_DONE
+DONE_AT         = 12                    ; where the pay's digits go in MSG_DONE and MSG_WELCOME
 
 ; ---------- no job ----------
 ; The city with no job on: the J's are out, row 2 says so in grey, and nothing counts down.
@@ -110,7 +127,8 @@ reset           lda #0
                 sta next
                 sta lap
 ; No job, however the last one ended. All that a job changed is put back here, so no end can forget some of it.
-ended           lda #0
+ended           jsr break_up
+                lda #0
                 sta on
                 sta steal
                 sta in_limo
@@ -162,7 +180,8 @@ j_kinds         ldx #4
 ; ---------- a job starts ----------
                 .section io_code        ; under the I/O area, where there is room: main.asm
 ; A marker of the jobs' is reached (pickups.take_io): kind A. The job's own is x_reached's. A J starts the next
-; job: the J's go, a kill job brings out the skaters, any other puts its marker down, and the clock starts.
+; job: the J's go, a kill job brings out the skaters, any other but GOING VIRAL puts its marker down, and the clock
+; starts.
 marker_reached  cmp #KIND_X
                 bcc +
                 jmp x_reached
@@ -226,7 +245,8 @@ tick            lda ink
                 lda #$59
 +               sta secs
                 cld
-show_time       lda mins
+show_time       jsr crossing
+                lda mins
                 ora #'0'
                 sta status.PANEL + status.ROW2 + TIME_COL
                 lda #':'
@@ -259,19 +279,6 @@ out             rts
 botched         ldx #status.MSG_BOTCHED
 said_end        jsr status.say
                 jmp ended
-; The pay's two digits in A go into the message JOB DONE, at DONE_AT + X (done). X on to the next.
-digits          pha
-                lsr
-                lsr
-                lsr
-                lsr
-                jsr digit
-                pla
-                and #15
-digit           ora #'0'
-                sta msg_buf + DONE_AT,x
-                inx
-                rts
                 .send
 
 ; ---------- its end ----------
@@ -309,15 +316,14 @@ each_second     ldx end_as
 time_left       lda secs
                 ora mins
                 rts
-clock_on        lda #1                  ; (marker_reached: a job runs)
-                sta on
-                sta ticks
-                rts
 SECONDS         = status.PANEL + status.ROW2 + COUNT_AT ; (two digits)
-; The job's own marker is reached (marker_reached, with kind A just compared with KIND_X). A delivery's X: done.
+; The job's own marker is reached (marker_reached), of kind A. A delivery's X, or the cult's sign: done.
 ; The chop shop's X, at the wheel of the limo: done too, but in the next tick. On foot or in another car it is
 ; nothing, and so is the ! over the limo, which only shows where to go.
-x_reached       bne nothing
+x_reached       cmp #KIND_CULT
+                beq done
+                cmp #KIND_X
+                bne nothing
                 lda steal
                 beq done
                 lda in_limo
@@ -329,38 +335,9 @@ end_next_tick   sta end_as
                 sta ticks
                 sta half
 nothing         rts
-; Done: from x_reached, pickups.rider (the last skater) and chop. It pays the job's pay and half of that again for
-; each lap, up to about $9999, says so, and the next job is next. All in decimal, as the money is.
-done            ldx next
-                lda #0                  ; (every job pays whole hundreds)
-                sta pay_lo
-                lda j_pay_hi,x
-                sta pay_hi
-                ldy lap
-                sed
--               dey
-                bmi +
-                clc
-                lda pay_lo
-                adc j_half_lo,x
-                sta pay_lo
-                lda pay_hi
-                adc j_half_hi,x
-                sta pay_hi
-                bcc -                   ; (to $9999: a lap or two past the goal)
-+               cld
-                lda pay_lo
-                ldy pay_hi
-                jsr pickups.pay
-                lda #1
-                sta status.changed
-                ldx #status.MSG_DONE
-                jsr status.say
-                lda pay_hi              ; its digits into the message: "+$1500"
-                ldx #0
-                jsr digits
-                lda pay_lo
-                jsr digits
+; Done: from x_reached, pickups.rider (the last skater), chop and cult_sign. The player is paid (settle), and the next
+; job is next.
+done            jsr settle
                 inc next
                 lda next
                 cmp #JOB_COUNT
@@ -445,9 +422,12 @@ show_drop       lda #KIND_X
 ; ---------- what is seen: the markers and the arrow ----------
                 .section low_code       ; in the main code, which is not packed: main.asm
 ; A marker of the jobs' is in sight (pickups.sight, Y = A = its kind): the one picture gets its letter, and it
-; flashes, yellow and the colour of its kind.
+; flashes, yellow and the colour of its kind. (The cult's sign is all yellow.)
 show_marker     sbc #KIND_J - 1         ; (the carry is set) 1 J, 2 X, 3 !
-                jsr show_letter
+                cpy #KIND_CULT
+                bne +
+                jsr cult_sign           ; (4 or 5: a 6 or a 7)
++               jsr show_letter
                 lda #MARKER_FRAMES / 64
                 sta sprites.sp
                 lda pickups.clock
@@ -459,16 +439,11 @@ show_marker     sbc #KIND_J - 1         ; (the carry is set) 1 J, 2 X, 3 !
                 sta sprites.sc
                 lda #0
                 jmp pickups.in_view
-flash           .byte PURPLE | $80, RED | $80, BLACK | $80
-; The letters, eight lines of four pixel pairs: 10 is the sprite's own colour, and 01 is black.
-glyphs          .byte $a9, $96, $96, $a9, $95, $95, $95, $55    ; P
-                .byte $6a, $56, $56, $56, $56, $96, $69, $55    ; J
-                .byte $96, $96, $69, $69, $69, $96, $96, $55    ; X
-                .byte $69, $69, $69, $69, $69, $55, $69, $55    ; !
+flash           .byte PURPLE | $80, RED | $80, BLACK | $80, YELLOW | $80
                 .send
 
                 .section police_high
-; The marker's picture gets letter A (0 P, 1 J, 2 X, 3 !), unless it has it: there is one picture for them all, as
+; The marker's picture gets letter A (their order in glyphs), unless it has it: there is one picture for them all, as
 ; no two kinds are ever in sight together. X, Y kept.
 show_letter     cmp shown
                 beq +
@@ -493,14 +468,16 @@ show_letter     cmp shown
 +               rts
 
 ; Where the arrow points when it is not to the paint shop (pickups.arrow_round). With a job, its marker, white and
-; yellow by turns; with none, the nearest J, white; on a kill job there is none, and this returns past its caller.
+; yellow by turns; with none, the nearest J, white; on a job with no marker, or the cult's, there is none, and this returns past its caller.
 ; C clear, A the arrow's colour, and pickups.t_lo + 2 on the place.
 target          lda on
                 beq nearest
                 ldx #DROP
                 lda pickups.kind + DROP ; no marker, a kill job or GOING VIRAL: no arrow
-                bpl +
-                pla
+                bmi no_arrow
+                cmp #KIND_CULT          ; (nor to the cult: that is the job)
+                bne +
+no_arrow        pla
                 pla
                 jmp pickups.arrow_off
 +
@@ -705,34 +682,197 @@ apart           sec
 paid            #io_gate done
                 .send
 
+; ---------- the cult ----------
+; THE CULT OF 6-7 meets in a car park that nothing points to: the job's words say which crossing it is by, and row 2
+; which one the player is at. The members are passers-by who stand still, with no speed (people.gather): the marker
+; in the middle of them is a pickup like the others.
+                .section top_low
+; The clock starts (marker_reached, X the job), and the cult's sign is put in the middle of its meeting. X kept.
+clock_on        lda #1
+                sta on
+                sta ticks
+                cpx #CULT_JOB
+                bne +
+                lda #CULT_COL
+                sta pickups.col + DROP
+                lda #CULT_ROW
+                sta pickups.row + DROP
+                lda #KIND_CULT
+                sta pickups.kind + DROP
++               rts
+
+; Any job's end (ended): whoever has been standing at the meeting walks on as a passer-by, running at first.
+break_up        ldx #CROWD - 1
+-               lda people.spd,x
+                bne +
+                lda #BREAK_UP_SPEED
+                sta people.spd,x
+                lda #BREAK_UP_TURNS
+                sta people.flee,x
++               dex
+                bpl -
+                rts
+BREAK_UP_SPEED  = 92                    ; 18 pixels a second
+BREAK_UP_TURNS  = 37                    ; 1.5 seconds, in their turns, every other frame
+                .send
+
+                .section gap_code       ; after the map: waiting.asm
+; Every half second of a job (tick): on the cult's, the crossing nearest the player goes on row 2, avenue-street.
+crossing        lda next
+                cmp #CULT_JOB
+                bne +
+                lda pickups.p_col
+                jsr streets
+                sta status.PANEL + status.ROW2 + COUNT_AT
+                lda pickups.p_row
+                jsr streets
+                sta status.PANEL + status.ROW2 + COUNT_AT + 2
++               rts
+; The digit of the avenue or street nearest tile A, from 1: they are 12 tiles apart, each 2 wide.
+streets         clc
+                adc #5
+                jsr traffic.div12       ; (the carry is clear after it)
+                adc #'1'
+                rts
+
+; The cult's sign is in sight (show_marker, its middle at pickups.mid_x, mid_y). If the player is within CULT_REACH
+; of it, they have found the cult: paid, and back to show_marker's caller, with no sign. Else A = its letter, a 6 or
+; a 7, and Y = KIND_CULT.
+cult_sign       lda busy                ; (not in a frame of colour memory: the next does it)
+                bne not_found
+                ldy #2                  ; how far off, down and then across
+-               sec
+                lda pickups.mid_x,y
+                sbc player_at,y
+                sta off,y
+                lda pickups.mid_x + 1,y
+                sbc player_at + 1,y
+                beq +
+                cmp #$ff
+                bne not_found
+                lda off,y               ; -1 to -256: one less, near enough
+                eor #$ff
+                sta off,y
++               dey
+                dey
+                bpl -
+                lda off                 ; the bigger and half the smaller: both ways round, as that is the
+                ldy off + 2             ; bigger sum
+                jsr within_reach
+                bcs not_found
+                lda off + 2
+                ldy off
+                jsr within_reach
+                bcs not_found
+                pla
+                pla
+                jmp paid
+not_found       ldy #KIND_CULT
+                lda half
+                clc
+                adc #KIND_CULT - KIND_J + 1
+                rts
+; C clear if A / 2 + Y is CULT_REACH or less.
+within_reach    sty off + 1
+                lsr
+                clc
+                adc off + 1
+                bcs +
+                cmp #CULT_REACH + 1
++               rts
+off             .fill 3, 0              ; across, (spare), and down
+
+                .send
+
+; ---------- what it pays ----------
+                .section gap_code
+; The job is done: it pays its pay and half of that again for each lap, to at most $9999, and says so. All in decimal,
+; as the money is.
+settle          ldx next
+                lda #0                  ; (every job pays whole hundreds)
+                sta pay_lo
+                lda j_pay_hi,x
+                sta pay_hi
+                ldy lap
+                sed
+-               dey
+                bmi +
+                clc
+                lda pay_lo
+                adc j_half_lo,x
+                sta pay_lo
+                lda pay_hi
+                adc j_half_hi,x
+                sta pay_hi
+                bcc -
+                lda #$99
+                sta pay_lo
+                sta pay_hi
++               cld
+                lda pay_lo
+                ldy pay_hi
+                jsr pickups.pay
+                lda #1
+                sta status.changed
+                ldx #status.MSG_DONE
+                lda next
+                cmp #CULT_JOB
+                bne +
+                ldx #status.MSG_WELCOME ; (the pay's digits are at the same place in it)
++               jsr status.say
+                lda pay_hi              ; its digits into the message: "+$1500"
+                ldx #0
+                jsr digits
+                lda pay_lo
+; The pay's two digits in A go into the message JOB DONE, at DONE_AT + X (settle). X on to the next.
+digits          pha
+                lsr
+                lsr
+                lsr
+                lsr
+                jsr digit
+                pla
+                and #15
+digit           ora #'0'
+                sta msg_buf + DONE_AT,x
+                inx
+                rts
+
+; The letters, eight lines of four pixel pairs: 10 is the sprite's own colour, and 01 is black.
+glyphs          .byte $a9, $96, $96, $a9, $95, $95, $95, $55    ; P
+                .byte $6a, $56, $56, $56, $56, $96, $69, $55    ; J
+                .byte $96, $96, $69, $69, $69, $96, $96, $55    ; X
+                .byte $69, $69, $69, $69, $69, $55, $69, $55    ; !
+                .byte $69, $95, $95, $a9, $96, $96, $69, $55    ; 6
+                .byte $aa, $56, $56, $59, $59, $65, $65, $55    ; 7
+                .send
+
 ; ---------- the tables ----------
-; A job in each column: PIZZA? SURE., SKATE OR DIE, EXECUTIVE TRANSPORT, CONSULTING FEE, GOING VIRAL, GNARLY AUDIT,
-; ASSET RELOCATION.
-                .section io_more        ; (read only under the I/O area)
-j_mins          .byte 1, 1, 2, 1, 2, 2, 2               ; the time: minutes ...
-j_secs          .byte $10, $50, $40, $00, $40, $20, $30 ; ... and seconds, in decimal
-j_pay_hi        .byte $15, $20, $40, $25, $35, $35, $45 ; the pay, in whole hundreds: $1500 is $15 ...
-j_half_lo       .byte $50, $00, $00, $50, $50, $50, $50 ; ... and half of it, for each lap ...
-j_half_hi       .byte $07, $10, $20, $12, $17, $17, $22
+; A job in each column: PIZZA? SURE., SKATE OR DIE, EXECUTIVE TRANSPORT, THE CULT OF 6-7, CONSULTING FEE, GOING VIRAL,
+; GNARLY AUDIT, ASSET RELOCATION.
+                .section gap_code
+j_mins          .byte 1, 1, 2, 2, 1, 2, 2, 2            ; the time: minutes ...
+j_secs          .byte $10, $50, $40, $47, $00, $40, $20, $30 ; ... and seconds, in decimal
+j_pay_hi        .byte $15, $20, $40, $67, $25, $35, $35, $45 ; the pay, in whole hundreds: $1500 is $15 ...
+j_half_lo       .byte $50, $00, $00, $50, $50, $50, $50, $50 ; ... and half of it, for each lap ...
+j_half_hi       .byte $07, $10, $20, $33, $12, $17, $17, $22
 ; What row 2 says while it runs.
-j_title         .byte title_0 - words, title_2 - words, title_3 - words, title_1 - words
+j_title         .byte title_0 - words, title_2 - words, title_3 - words, title_7 - words, title_1 - words
                 .byte title_4 - words, title_5 - words, title_6 - words
-; Its marker: 0 a delivery's X, 1 the limo's !, $ff none.
-j_steal         .byte 0, $ff, 1, 0, $ff, $ff, 1
+; Its marker: 0 a delivery's X, 1 the limo's !, $ff none (or the cult's, which clock_on puts down).
+j_steal         .byte 0, $ff, 1, $ff, 0, $ff, $ff, 1
+; Who comes as a skater: a random byte below this. Bit 7 set makes it a kill job.
+j_odds          .byte people.RIDER_ODDS, KILL_ODDS, people.RIDER_ODDS, people.RIDER_ODDS, people.RIDER_ODDS
+                .byte people.RIDER_ODDS, KILL_ODDS, people.RIDER_ODDS
                 .send
                 .section car_more
 ; How far off each marker is (by j_steal), from and to (the byte after), in tiles.
 near_by         .byte NEAR, NEAR_LIMO
 far_by          .byte FAR + 1, FAR_LIMO + 1
                 .send
-                .section top_low
-; Who comes as a skater: a random byte below this. Bit 7 set makes it a kill job.
-j_odds          .byte people.RIDER_ODDS, KILL_ODDS, people.RIDER_ODDS, people.RIDER_ODDS
-                .byte people.RIDER_ODDS, KILL_ODDS, people.RIDER_ODDS
-                .send
                 .section low_code       ; in the main code, which is not packed: the title page changes these
 ; The message it starts with.
-j_msg           .byte status.MSG_JOB_0, status.MSG_JOB_2, status.MSG_JOB_4, status.MSG_JOB_1
+j_msg           .byte status.MSG_JOB_0, status.MSG_JOB_2, status.MSG_JOB_4, status.MSG_JOB_9, status.MSG_JOB_1
                 .byte status.MSG_JOB_5, status.MSG_JOB_6, status.MSG_JOB_7
                 .cerror * - j_msg != JOB_COUNT, "a message for each job"
                 .enc "screen"
@@ -762,6 +902,7 @@ KILL_SIZE       = * - kill_titles
 title_3         #row_text "executive transport"
 title_4         #row_text "going viral          0/30s"
 title_6         #row_text "asset relocation"
+title_7         #row_text "the cult of 6-7      -"
                 .cerror * - words > 256, "words is read by X"
                 .enc "none"
                 .send

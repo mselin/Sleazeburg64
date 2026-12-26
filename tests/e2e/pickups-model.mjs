@@ -8,7 +8,7 @@
 //
 // A job's markers are pickups too: five J's, any of which starts the next job, and then the job's own marker. They
 // have the places after the pickups' in the same tables, so the same code finds them, shows them and says when one
-// is reached. The rest of a job is which it is, its clock and its pay. Seven jobs come in turn: two deliveries, two
+// is reached. The rest of a job is which it is, its clock and its pay. Eight jobs come in turn: two deliveries, two
 // kill jobs (SKATE OR DIE and GNARLY AUDIT), two for a limo (EXECUTIVE TRANSPORT and ASSET RELOCATION) and one for
 // staying wanted (GOING VIRAL).
 //
@@ -52,17 +52,19 @@ export const K = {
   // ---- the jobs (jobs.asm) ----
   // The five J's after the pickups, then the job's own marker, all looked at as pickups; their kinds (the ! over the
   // limo only shows where to go); and where the J's are.
-  ALL: 18, J_FIRST: 12, DROP: 17, KIND_J: 5, KIND_X: 6, KIND_LIMO: 7,
+  ALL: 18, J_FIRST: 12, DROP: 17, KIND_J: 5, KIND_X: 6, KIND_LIMO: 7, KIND_CULT: 8,
   J_COL: [31, 67, 43, 91, 7], J_ROW: [26, 50, 86, 2, 50],
   // Each job: its time (minutes, and seconds in BCD), its pay and half of it (BCD), its title, the odds of a rider
   // among the passers-by who come while it runs (a kill job's half), and how far off its marker or the limo is, in
   // tiles (big + small / 2). steal: the limo is parked there, its ! a tile north of it, and then the X at the chop
-  // shop. survive: how many seconds of heat 2 or more it takes. A job without a distance has no marker and no arrow.
+  // shop. find: the cult, its sign at CULT. survive: how many seconds of heat 2 or more it takes. A job without a distance has no arrow, and
+  // no marker but the cult's sign.
   JOBS: [
     { mins: 1, secs: 0x10, pay: 0x1500, half: 0x750, title: 'PIZZA? SURE.', odds: 36, near: 41, far: 81 },
     { mins: 1, secs: 0x50, pay: 0x2000, half: 0x1000, title: 'SKATE OR DIE        0/3', odds: 128 },
     { mins: 2, secs: 0x40, pay: 0x4000, half: 0x2000, title: 'EXECUTIVE TRANSPORT', odds: 36, near: 31, far: 69,
       steal: 1 },
+    { mins: 2, secs: 0x47, pay: 0x6700, half: 0x3350, title: 'THE CULT OF 6-7      -', odds: 36, find: 1 },
     { mins: 1, secs: 0x00, pay: 0x2500, half: 0x1250, title: 'CONSULTING FEE', odds: 36, near: 41, far: 81 },
     { mins: 2, secs: 0x40, pay: 0x3500, half: 0x1750, title: 'GOING VIRAL          0/30S', odds: 36, survive: 30 },
     { mins: 2, secs: 0x20, pay: 0x3500, half: 0x1750, title: 'GNARLY AUDIT        0/5', odds: 128 },
@@ -70,12 +72,17 @@ export const K = {
       steal: 1 },
   ],
   RIDER_ODDS: 36, KILL_ODDS: 128, // with no kill job, and with one
-  COUNT_AT: 20, // where row 2 counts a kill job's riders, or the seconds of GOING VIRAL (two digits), in its title
+  COUNT_AT: 20, // where row 2 counts a kill job's riders, or the seconds of GOING VIRAL (two digits), in its title;
+  // or the player's crossing, for the cult
   VIRAL_HEAT: 2, // the heat a second of it counts from
   NEAR: 41, FAR: 81, // a delivery's distance
   HALL: [31, 62], CHOP: [79, 74], // city hall, where a marker goes if no place is found, and the chop shop, in tiles
+  // The cult's meeting: the middle of the block south-east of avenue 6 and street 7, in tiles; found within so many
+  // pixels of it; its members, on the tiles east, south, west and north of it, come while the player is within
+  // CULT_NEAR tiles. As it breaks up they get this speed, and run for so many turns.
+  CULT: [67, 79], CULT_REACH: 44, CULT_NEAR: 22, BREAK_UP: { spd: 92, flee: 37 },
   LIMO_HEAT: 20, // getting into the limo: a crime of 10 (heat_a's halves)
-  FLASH_J: [4 | 0x80, 2 | 0x80, 0 | 0x80], YELLOW: 7, WHITE: 1, // the markers flash yellow and these, by kind
+  FLASH_J: [4 | 0x80, 2 | 0x80, 0 | 0x80, 7 | 0x80], YELLOW: 7, WHITE: 1, // the markers flash yellow and these, by kind
   HALF: 25, // the clock's half second, in frames
   JOB_VARS: 0x0840 + 63, // (jobs.on and the rest: the car's sprite frames' last bytes, 64 apart)
   LIMO_VARS: 0x0c40 + 63, // (jobs.limo, steal, in_limo, end_as, got: the pickups' frames')
@@ -87,6 +94,9 @@ const PAVEMENT = 4, GRASS = 2;
 const SUBMARINE = 0x1f;
 const kindOfTile = (col, row) => assets.tiles[1280 + assets.map[row * MAP_SIZE + col]];
 const w16 = (v) => v & 0xffff;
+/** jobs.cult_sign's distance along an axis (one less the other way), and the two together: big + small / 2. */
+const reach = (d) => (d < 0 ? -d - 1 : d);
+const longer = (a, b) => Math.max(a, b) + (Math.min(a, b) >> 1);
 const bcdAdd = (a, b) => parseInt((parseInt(a.toString(16), 10) + parseInt(b.toString(16), 10)).toString(), 16);
 
 export class Pickups {
@@ -110,6 +120,7 @@ export class Pickups {
     };
     this.traffic = null;
     this.player = null;
+    this.people = null;
     this.pCol = 0; // (pickups.p_col, p_row: the player's tile, as show last had it)
     this.pRow = 0;
     this.said = []; // the jobs' messages, in order: 'job', 'done', 'botched', 'limo' (NICE LIMO), 'submarine'
@@ -231,6 +242,8 @@ export class Pickups {
    * marker and the arrow. `busy`: in a frame that works out colour memory, nothing is picked up.
    */
   show(cam, at, busy = false) {
+    const off = Pickups.middle(this.items[K.DROP]).map((v, i) => reach(v - at[i]));
+    this.atCult = !busy && this.items[K.DROP].kind === K.KIND_CULT && longer(...off) <= K.CULT_REACH;
     [this.pCol, this.pRow] = [(at[0] >> 4) & 255, (at[1] >> 4) & 255];
     const within = (d) => w16(d + K.REACH) <= 2 * K.REACH;
     const reached = (x, y) => !busy && within(x - at[0]) && within(y - at[1]);
@@ -249,7 +262,8 @@ export class Pickups {
         continue;
       }
       const v = Pickups.inView(cam, x, y);
-      if (v) list.push(p.kind >= K.KIND_J ? this.markerSprite(v, p.kind) : this.sprite(v, p.kind));
+      if (v && p.kind === K.KIND_CULT && this.atCult) this.done(); // (jobs.cult_sign)
+      else if (v) list.push(p.kind >= K.KIND_J ? this.markerSprite(v, p.kind) : this.sprite(v, p.kind));
     }
     return list;
   }
@@ -276,10 +290,11 @@ export class Pickups {
     const bob = (this.clock >> 4) & 1;
     return { y: t + 34 + bob, x: u + 8, pointer: K.SPRITE + kind, colour: K.COLOURS[kind] | 0x80 };
   }
-  /** jobs.show_marker: the marker's frame, its letter J or X, flashing. */
+  /** jobs.show_marker: the marker's frame, its letter J, X, or ! flashing; the cult's a 6 or a 7, by half seconds. */
   markerSprite({ t, u }, kind) {
+    const letter = kind - K.KIND_J + 1 + (kind === K.KIND_CULT ? this.job.half : 0);
     const colour = this.clock & 8 ? K.FLASH_J[kind - K.KIND_J] : K.YELLOW | 0x80;
-    return { y: t + 34, x: u + 8, pointer: K.MARKER, colour, bitmap: markerFrame(kind - K.KIND_J + 1) };
+    return { y: t + 34, x: u + 8, pointer: K.MARKER, colour, bitmap: markerFrame(letter) };
   }
   /** The paint shop's marker, a P, always shown, heat or not. */
   showPaint(cam) {
@@ -381,13 +396,13 @@ export class Pickups {
     return [...s, { x: at[0], y: at[2], pointer: ARROW_SPRITE, colour, bitmap: arrowFrame(way) }];
   }
   /**
-   * jobs.target: none with a job that has no marker; the job's marker with another, yellow and white by rounds; else the
+   * jobs.target: none with a job that has no marker, or the cult's; the job's marker with another, yellow and white by rounds; else the
    * nearest J (by the bigger distance), white.
    */
   target() {
     const job = this.job;
     if (job.on) {
-      if (this.items[K.DROP].kind === K.AWAY) return null;
+      if ([K.AWAY, K.KIND_CULT].includes(this.items[K.DROP].kind)) return null;
       job.flip ^= 1;
       return [Pickups.middle(this.items[K.DROP]), job.flip ? K.YELLOW : K.WHITE];
     }
@@ -410,8 +425,10 @@ export class Pickups {
     Object.assign(this.job, { next: 0, lap: 0 });
     this.ended();
   }
-  /** jobs.ended: no job, however the last one ended: the J's back, the marker gone, the riders as many as ever. */
+  /** jobs.ended: no job, however the last one ended: the J's back, the marker gone, the riders as many as ever, and
+   * the cult, who stand with no speed, off running. */
   ended() {
+    for (const p of this.people?.people ?? []) if (!p.spd) Object.assign(p, K.BREAK_UP);
     Object.assign(this.job, { on: 0, odds: K.RIDER_ODDS, limo: 0xff, steal: 0, inLimo: 0, endAs: 0, got: 0 });
     if (this.traffic) this.traffic.limo = 0xff;
     this.items[K.DROP].kind = K.AWAY;
@@ -435,6 +452,7 @@ export class Pickups {
     const job = this.job, j = K.JOBS[job.next];
     job.odds = j.odds;
     if (j.near) this.pickDrop();
+    if (j.find) Object.assign(this.items[K.DROP], { col: K.CULT[0], row: K.CULT[1], kind: K.KIND_CULT });
     Object.assign(job, { mins: j.mins, secs: j.secs, on: 1, ticks: 1, half: 0 });
     this.row2 = { text: j.title, ink: 'yellow' };
     this.said.push('job');
@@ -447,7 +465,7 @@ export class Pickups {
     const job = this.job;
     if (!job.on || (job.ticks = (job.ticks - 1) & 255)) return;
     job.ticks = K.HALF;
-    if ((job.half ^= 1)) return;
+    if ((job.half ^= 1)) return this.crossing();
     if (job.endAs) return this.chop(job.endAs);
     if (this.hold()) return;
     if (!job.secs && !job.mins) {
@@ -456,6 +474,20 @@ export class Pickups {
     }
     if (job.secs) job.secs = (job.secs & 15) ? job.secs - 1 : job.secs - 7; // (BCD)
     else [job.mins, job.secs] = [job.mins - 1, 0x59];
+    this.crossing();
+  }
+  /** jobs.crossing: on the cult's job, the avenue and street nearest the player go on row 2, from 1, 12 tiles apart. */
+  crossing() {
+    if (!K.JOBS[this.job.next].find) return;
+    const near = [this.pCol, this.pRow].map((v) => Math.round((v - 0.5) / 12) + 1).join('-');
+    this.row2 = { ...this.row2, text: this.row2.text.slice(0, K.COUNT_AT) + near };
+  }
+  /** jobs.gather's: whether the cult is meeting, and the player is near enough for its members to come. */
+  get cultMeets() {
+    return this.items[K.DROP].kind === K.KIND_CULT;
+  }
+  get cultNear() {
+    return this.apart(K.CULT[0], 0) <= K.CULT_NEAR && this.apart(K.CULT[1], 1) <= K.CULT_NEAR;
   }
 
   // ---------- its end ----------
@@ -475,6 +507,7 @@ export class Pickups {
    * The ! over the limo is nothing.
    */
   atMarker(kind) {
+    if (kind === K.KIND_CULT) return this.done();
     if (kind !== K.KIND_X) return;
     if (!this.job.steal) this.done();
     else if (this.job.inLimo) this.endNextTick(0xff);
@@ -486,12 +519,11 @@ export class Pickups {
     this.row2 = { ...this.row2, text: t.slice(0, K.COUNT_AT) + String.fromCharCode(n) + t.slice(K.COUNT_AT + 1) };
     if (n === t.charCodeAt(K.COUNT_AT + 2)) this.done();
   }
-  /** jobs.done: paid, by the job and the lap (half as much again each lap), and the next job. */
+  /** jobs.done: paid, by the job and the lap (half as much again each lap, to $9999), and the next job. */
   done() {
     const job = this.job, j = K.JOBS[job.next];
     let pay = j.pay;
-    for (let n = 0; n < job.lap && pay <= 0xffff; n++) pay = bcdAdd(pay, j.half); // (to $9999, then no more)
-    pay &= 0xffff;
+    for (let n = 0; n < job.lap && pay < 0x9999; n++) pay = Math.min(bcdAdd(pay, j.half), 0x9999);
     this.paid.push(pay);
     this.said.push('done');
     if (++job.next === K.JOBS.length) [job.next, job.lap] = [0, (job.lap + 1) & 255];
@@ -619,10 +651,11 @@ export class Pickups {
 
 // ---------- the markers' frame, and the arrow's sums ----------
 
-/** The marker's letters, P, J, X and !: 8 lines of a byte each. */
+/** The marker's letters, P, J, X, !, 6 and 7: 8 lines of a byte each. */
 const GLYPHS = [[0xa9, 0x96, 0x96, 0xa9, 0x95, 0x95, 0x95, 0x55], [0x6a, 0x56, 0x56, 0x56, 0x56, 0x96, 0x69, 0x55],
-  [0x96, 0x96, 0x69, 0x69, 0x69, 0x96, 0x96, 0x55], [0x69, 0x69, 0x69, 0x69, 0x69, 0x55, 0x69, 0x55]];
-/** The marker's frame with letter n (0 P, 1 J, 2 X, 3 !), as jobs.show_letter writes it in. */
+  [0x96, 0x96, 0x69, 0x69, 0x69, 0x96, 0x96, 0x55], [0x69, 0x69, 0x69, 0x69, 0x69, 0x55, 0x69, 0x55],
+  [0x69, 0x95, 0x95, 0xa9, 0x96, 0x96, 0x69, 0x55], [0xaa, 0x56, 0x56, 0x59, 0x59, 0x65, 0x65, 0x55]];
+/** The marker's frame with letter n (0 P, 1 J, 2 X, 3 !, 4 6, 5 7), as jobs.show_letter writes it in. */
 function markerFrame(n) {
   const frame = Uint8Array.from(spriteData(K.MARKER));
   GLYPHS[n].forEach((b, j) => (frame[6 * 3 + 1 + 3 * j] = b));

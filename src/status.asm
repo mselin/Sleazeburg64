@@ -712,16 +712,18 @@ MSG_SUBMARINE   = 31                    ; ... and sunk
 MSG_JOB_5       = 32                    ; GOING VIRAL's words ...
 MSG_JOB_6       = 33                    ; ... GNARLY AUDIT's ...
 MSG_JOB_7       = 34                    ; ... and ASSET RELOCATION's
-MSG_JOB_3       = 35                    ; on Sleazeburg128's modern, SCOOTER SEASON's words (title-page.asm) ...
-MSG_JOB_8       = 36                    ; ... and MICROMOBILITY AUDIT's
-MESSAGES        = ("fire: handbrake. standing still: get out", "stand by a car and press fire to get in", "the car is gone. swim for it. the warranty does not cover this.", "a stern letter is being drafted", "police dispatched. eventually.", "shoot first, paperwork never", "overtime has been approved", "the homeowners association has been notified", 'busted. your weapons are now evidence', "the cops know that cruiser. they do not know you.", "st. invoice hospital: ambulance ride (out of network)", "ambulance ride billed. the police kept your weapons", "officer: that is a sidewalk, not a shortcut.", "police: sidewalks are for pedestrians and parking tickets.", "the cops saw that. the pavement is not a lane.", "driving on the sidewalk. in front of the police. bold.", "paint & pray: new colour, same sins. -$200", "paint & pray: no cash, no absolution.", "radio: officer down. all units, all of them.", "siren on. traffic laws are now more of a suggestion.", "siren off. back to being a regular criminal.", "radio: foot pursuit. requesting backup.", "police helicopter overhead. smile, you are on the evening news.", "you wake up outside st. invoice hospital", 'deliver the "pizza". do not open the "pizza".', "bring the envelope to the drop. no, the other envelope.", "job done. +$0000 (undeclared)", "job botched. time is money and you have neither.", "flatten 3 skater dudes. the pavement thanks you.", "borrow the mayor's limo. bring it to the chop shop.", "nice limo. now the chop shop, before he notices.", "job botched. the limo is now a submarine.", "a streamer wants content: hold heat 2+ for 30 seconds.", "5 more skater dudes. they respawn faster than potholes.", "the mayor bought a new limo. you know what to do.") .. (C128 != 0 ? ("flatten 3 e-scooter bros. the pavement thanks you.", "5 more scooter bros. they respawn faster than potholes.") : ())
+MSG_JOB_9       = 35                    ; THE CULT OF 6-7's words ...
+MSG_WELCOME     = 36                    ; ... and the cult found (its pay written in, as in MSG_DONE)
+MSG_JOB_3       = 37                    ; on Sleazeburg128's modern, SCOOTER SEASON's words (title-page.asm) ...
+MSG_JOB_8       = 38                    ; ... and MICROMOBILITY AUDIT's
+MESSAGES        = ("fire: handbrake. standing still: get out", "stand by a car and press fire to get in", "the car is gone. swim for it. the warranty does not cover this.", "a stern letter is being drafted", "police dispatched. eventually.", "shoot first, paperwork never", "overtime has been approved", "the homeowners association has been notified", 'busted. your weapons are now evidence', "the cops know that cruiser. they do not know you.", "st. invoice hospital: ambulance ride (out of network)", "ambulance ride billed. the police kept your weapons", "officer: that is a sidewalk, not a shortcut.", "police: sidewalks are for pedestrians and parking tickets.", "the cops saw that. the pavement is not a lane.", "driving on the sidewalk. in front of the police. bold.", "paint & pray: new colour, same sins. -$200", "paint & pray: no cash, no absolution.", "radio: officer down. all units, all of them.", "siren on. traffic laws are now more of a suggestion.", "siren off. back to being a regular criminal.", "radio: foot pursuit. requesting backup.", "police helicopter overhead. smile, you are on the evening news.", "you wake up outside st. invoice hospital", 'deliver the "pizza". do not open the "pizza".', "bring the envelope to the drop. no, the other envelope.", "job done. +$0000 (undeclared)", "job botched. time is money and you have neither.", "flatten 3 skater dudes. the pavement thanks you.", "borrow the mayor's limo. bring it to the chop shop.", "nice limo. now the chop shop, before he notices.", "job botched. the limo is now a submarine.", "a streamer wants content: hold heat 2+ for 30 seconds.", "5 more skater dudes. they respawn faster than potholes.", "the mayor bought a new limo. you know what to do.", "find the numerology cult. no arrow: avenue 6 crosses street 7.", "6+7 = 13. +$0000. the cult of 6-7 welcomes you.") .. (C128 != 0 ? ("flatten 3 e-scooter bros. the pavement thanks you.", "5 more scooter bros. they respawn faster than potholes.") : ())
                 .send                   ; (the messages: in the room the tables by tile leave, main.asm)
 ; Each message packed: six bits a code, four codes in three bytes (said unpacks them). 0-42 are characters, letters
 ; and then the space and punctuation, by their screen codes with the five unused between them left out. 43-63 are the
-; entries of PAIRS: six characters more, then runs, each a character and a character or run after it, so that " the "
+; entries of PAIRS: ten characters more, then runs, each a character and a character or run after it, so that " the "
 ; is two codes. It takes a fifth off the texts. The runs are those that saved most, found by trying them on the
 ; texts there are; one with no use left can make way for another.
-PAIRS           = (("0", ""), ("2", ""), ("3", ""), ("5", ""), (":", ""), ("?", ""), ("e", " "), ("t", "h"), (".", " "), ("t", " "), ("i", "n"), ("n", "o"), ("s", " "), ("s", "t"), ("a", "n"), ("o", "n"), ("r", "e"), (" ", "th"), ("o", "u"), ("e", "r"), ("o", "r"))
+PAIRS           = (("0", ""), ("2", ""), ("3", ""), ("5", ""), (":", ""), ("?", ""), ("6", ""), ("7", ""), ("1", ""), ("=", ""), ("e", " "), ("t", "h"), (".", " "), ("t", " "), ("i", "n"), ("n", "o"), ("s", " "), ("a", "n"), ("o", "n"), (" ", "th"), ("e", "r"))
                 .cerror len(PAIRS) != 21, "an entry for each code that is not a character's"
 PAIR_CODE       = 43                    ; the first's code
 code_of         .function chars         ; the code of a character, or of a run that PAIRS has ($100, neither: packed)
@@ -824,18 +826,24 @@ texts_late      .bfor n in LATE_TEXTS
 at              #packed MESSAGES[n]
                 .next
                 .send
+                .section gap_code
+texts_gap       .bfor n in GAP_TEXTS
+at              #packed MESSAGES[n]
+                .next
+                .send
                 .section say_more
 texts_say       .bfor n in SAY_TEXTS
 at              #packed MESSAGES[n]
                 .next
                 .send
-IO_TEXTS        = (0, 1, 2, 3, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 28, 32, 33) .. (C128 != 0 ? (36,) : ())
+IO_TEXTS        = (0, 1, 2, 3, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 28, 32) .. (C128 != 0 ? (38,) : ())
 FONT_TEXTS      = (4,)
 MORE_TEXTS      = (24, 25, 26, 27, 29, 34)
-LOW_TEXTS       = C128 != 0 ? (35,) : ()
+LOW_TEXTS       = C128 != 0 ? (37,) : ()
 LATE_TEXTS      = (6,)
+GAP_TEXTS       = (33, 35, 36)
 SAY_TEXTS       = (30, 31)
-PLACES          = ((IO_TEXTS, texts_io), (FONT_TEXTS, texts_font), (MORE_TEXTS, texts_more), (LOW_TEXTS, texts_low), (LATE_TEXTS, texts_late), (SAY_TEXTS, texts_say))
+PLACES          = ((IO_TEXTS, texts_io), (FONT_TEXTS, texts_font), (MORE_TEXTS, texts_more), (LOW_TEXTS, texts_low), (LATE_TEXTS, texts_late), (SAY_TEXTS, texts_say), (GAP_TEXTS, texts_gap))
 text_of         .function n             ; where message n is (0: nowhere)
 found           := 0
                 .for place in PLACES

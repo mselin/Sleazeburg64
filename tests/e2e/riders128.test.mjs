@@ -138,7 +138,7 @@ test('modern: the rider job is SCOOTER SEASON, its words the scooter riders\', a
 
 test('modern: the second rider job is MICROMOBILITY AUDIT, five scooter riders', () =>
   run(async (vice, w) => {
-    await startRiderJob(vice, w, 5);
+    await startRiderJob(vice, w, 6);
     const said = screenText(await vice.read(L.msg_buf, 64)), [, row2] = await readPanel(vice);
     assert.ok(said.startsWith('5 MORE SCOOTER BROS. THEY RESPAWN FASTER THAN POTHOLES.'), said);
     assert.equal(row2, 'MICROMOBILITY AUDIT 0/5            2:20');

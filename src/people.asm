@@ -14,6 +14,7 @@
 ;
 ;   Once a frame          init, update
 ;   Someone new           arrive, set_up
+;   The cult              gather
 ;   A person's turn       walk, steps
 ;   A car in the way      held_up, car_in_way
 ;   Walking               far_off, stride, pick, likes, ahead
@@ -141,6 +142,7 @@ quiet
                 jsr arrive
 +
 .endif
+                jsr gather
                 lda half                ; half of them in each such frame, by turns, two frames' worth at once
                 eor #1
                 sta half
@@ -200,7 +202,14 @@ arrive          lda status.heat
                 inx
                 cpx #4
                 bne -
-                ldx #1                  ; out of sight: not within 12 pixels of the window down, or across
+                jsr unseen
+                bcc none                ; in sight
+                jsr kind
+                cmp #PAVEMENT
+                beq set_up
+none            rts
+; C set if the point nx, ny is out of sight: not within 12 pixels of the window down, or across.
+unseen          ldx #1
 -               txa
                 asl
                 tay                     ; (ny or nx)
@@ -214,14 +223,10 @@ arrive          lda status.heat
                 pla
                 tay
                 jsr sight_first
-                bcs +                   ; out of sight
+                bcs none
                 dex
                 bpl -
-                rts                     ; in sight
-+               jsr kind
-                cmp #PAVEMENT
-                beq set_up
-none            rts
+                rts                     ; (C clear)
 ; Person who starts in the middle of the tile at nx, ny, walking, as someone new (police.get_out too).
 set_up          ldx who                 ; in the middle of its tile
                 lda #0
@@ -302,6 +307,79 @@ rider_spd       .byte SKATE_SPEED       ; the riders' speed (SCOOT_SPEED on mode
 .endif
                 .send
 
+; ---------- the cult ----------
+; While the job THE CULT OF 6-7 runs (jobs.asm) and the player is within CULT_NEAR tiles of its meeting, the crowd is
+; the cult: person k is member k, on the tile east, south, west or north of the middle, facing in. One is looked at in
+; each frame with time to spare, by turns. They take the place of a passer-by who is out of sight, or a free one, and
+; only while their own place is out of sight too, so nobody is seen to come or go. A member is someone with no
+; speed, which is what keeps them there (walk); as the job ends they get one (jobs.break_up).
+                .section gap_code       ; (after the map: waiting.asm)
+CULT_NEAR       = 22                    ; (so that a member is never further off than FAR)
+                .cerror CULT_NEAR * 16 + 15 + 16 >= FAR, "the cult's members would be too far off to stay"
+gather          lda pickups.kind + jobs.DROP
+                cmp #jobs.KIND_CULT
+                bne +
+                dec member
+                lda member
+                and #CROWD - 1
+                sta who
+                tax
+                lda on,x
+                beq free_place
+                lda spd,x               ; there already
+                beq +
+                lda officer,x
+                bne +
+                lda xl,x
+                sta nx
+                lda xh,x
+                sta nx + 1
+                lda yl,x
+                sta ny
+                lda yh,x
+                sta ny + 1
+                jsr unseen
+                bcc +
+free_place      lda #jobs.CULT_COL
+                ldy #0
+                jsr jobs.apart
+                cmp #CULT_NEAR + 1
+                bcs +
+                lda #jobs.CULT_ROW
+                iny
+                jsr jobs.apart
+                cmp #CULT_NEAR + 1
+                bcs +
+                ldx who
+                lda member_xl,x
+                sta nx
+                lda member_xh,x
+                sta nx + 1
+                lda member_yl,x
+                sta ny
+                lda member_yh,x
+                sta ny + 1
+                jsr unseen
+                bcc +
+                jsr set_up              ; (standing: the first pose of the walk)
+                lda #PURPLE
+                sta col,x
+                lda #0
+                sta spd,x
+                txa
+                eor #2
+                sta way,x
++               rts
+member          .byte 0                 ; whose turn
+MEMBER_X        = jobs.CULT_COL * 16 + 8 + [16, 0, -16, 0]
+MEMBER_Y        = jobs.CULT_ROW * 16 + 8 + [0, 16, 0, -16]
+member_xl       .byte <MEMBER_X
+member_xh       .byte >MEMBER_X
+member_yl       .byte <MEMBER_Y
+member_yh       .byte >MEMBER_Y
+                .cerror len(MEMBER_X) != CROWD || (CROWD & (CROWD - 1)) != 0, "a place for each of the crowd, a power of two"
+                .send
+
 ; ---------- a person's turn ----------
 ; Person X: gone if far off; else pick a way if it is time or what is ahead is not to their liking, a step
 ; if they can, and on through the walk. They step forward only if what is TREAD pixels ahead is not a wall. Running,
@@ -313,6 +391,8 @@ walk            lda down,x              ; lying: no more walking
                 bne idle
                 jsr far_off
                 bcs gone
+                lda spd,x               ; at the cult's meeting: nothing moves them (gather)
+                beq idle
                 lda officer,x           ; a police officer, with heat: at the player (chase_way)
                 beq +
                 lda status.heat
