@@ -341,6 +341,14 @@ test('running into a car off square: the player\'s car spins the way the push tu
     await assertPicture(vice, P, m, 'after the spin');
   }));
 
+/** The game with no traffic but what `body` puts there, a pass in: for the crashes below. */
+const crash = (body) => withProgram(placed.prg, async (vice) => {
+  const m = models(new Traffic({ spawn: false }));
+  await vice.runTo(P.ready);
+  await pass(vice, P, m, 0, 'first');
+  await body(vice, m);
+});
+
 /**
  * A car standing at `at` (dir, and more of putTraffic's), hit by the player's car, which is put to moving at v (1/256
  * pixel a frame) that way, east or if `down` south, and pointing so. Gives back the car, once it is a wreck.
@@ -357,10 +365,7 @@ async function struck(vice, m, at, v, down = false) {
 }
 
 test('a car hit in its side slides sideways as it lies, and rolls to a stop', () =>
-  withProgram(placed.prg, async (vice) => {
-    await vice.runTo(P.ready);
-    const m = models(new Traffic({ spawn: false }));
-    await pass(vice, P, m, 0, 'first');
+  crash(async (vice, m) => {
     const x = m.car.px + 30, c = await struck(vice, m, { x, y: m.car.py, dir: 1 }, 700);
     for (let k = 1; k <= 40; k++) await pass(vice, P, m, 0, `${k} frames after the crash`);
     assert.deepEqual([c.sp, c.face], [0, 4], 'standing, and still facing south');
@@ -370,10 +375,7 @@ test('a car hit in its side slides sideways as it lies, and rolls to a stop', ()
   }));
 
 test('a car knocked at a building stops on the pavement, short of the wall, however often it is hit', () =>
-  withProgram(placed.prg, async (vice) => {
-    await vice.runTo(P.ready);
-    const m = models(new Traffic({ spawn: false }));
-    await pass(vice, P, m, 0, 'first');
+  crash(async (vice, m) => {
     const wallAt = (x, y) => assets.tiles[5 * 256 + assets.map[(y >> 4) * MAP_SIZE + (x >> 4)]] === C.WALL;
     let wall = m.car.py;
     while (!wallAt(m.car.px, wall)) wall++;
@@ -391,13 +393,10 @@ test('a car knocked at a building stops on the pavement, short of the wall, howe
   }));
 
 test('the heavier the car hit, the less it is pushed: a police car less than another, the limo least', () =>
-  withProgram(placed.prg, async (vice) => {
+  crash(async (vice, m) => {
     // The shifts against the design's shares, 1.3 * 0.85 / (0.85 + m) of the speed.
     for (const [name, { by, half }] of Object.entries(PUSH))
       assert.ok(Math.abs(by(200) / 800 / half - 1) < 0.07, `${name}: ${by(200) / 800}, the design's ${half}`);
-    await vice.runTo(P.ready);
-    const m = models(new Traffic({ spawn: false }));
-    await pass(vice, P, m, 0, 'first');
     const start = m.car.x, pushed = [];
     for (const kind of ['car', 'police', 'limo']) {
       m.car.x = start;
