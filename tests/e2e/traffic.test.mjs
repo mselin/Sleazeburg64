@@ -301,13 +301,17 @@ const crash = (body) => withProgram(placed.prg, async (vice) => {
   await body(vice, m);
 });
 
+/** A car in the lane beside the player's car, `x` pixels ahead of it (or behind), facing east like it. */
+async function carAhead(vice, m, x, cruise = 0) {
+  await putTraffic(vice, m, [{ x: m.car.px + x, y: 192 + LANE[0], dir: 0, cruise }]);
+  return m.traffic.cars[0];
+}
+
 test('running into a car hard: the car is a wreck, knocked on ahead, and the player\'s car goes on slower', () =>
   crash(async (vice, m) => {
     // A car driving east 40 pixels ahead in the next lane over, close enough to hit, slower than the player.
-    await putTraffic(vice, m, [{ x: m.car.px + 40, y: 192 + LANE[0], dir: 0, cruise: 120 }]);
-    const c = m.traffic.cars[0];
-    let frame = 0;
-    let before = 0;
+    const c = await carAhead(vice, m, 40, 120);
+    let frame = 0, before = 0;
     while (!c.wreck && frame < 200) {
       before = m.car.vx;
       await pass(vice, P, m, JOY.UP, `after ${++frame} frames`);
@@ -328,7 +332,7 @@ test('running into a car off square: the player\'s car spins the way the push tu
     m.car.angle = 0x1000;
     await vice.write(P['car.angle'], [0x00, 0x10]);
     await pass(vice, P, m, 0, 'first');
-    await putTraffic(vice, m, [{ x: m.car.px + 40, y: 192 + LANE[0], dir: 0, cruise: 0 }]);
+    await carAhead(vice, m, 40);
     let frame = 0;
     while (!m.car.spin && frame < 60) await pass(vice, P, m, JOY.UP, `after ${++frame} frames`);
     assert.ok(m.car.spin > 20, `it spins after the crash (${m.car.spin})`);
@@ -411,7 +415,7 @@ test('the heavier the car hit, the less it is pushed: a police car less than ano
 
 test('nudging a car slowly: the player\'s car bounces off, and the car is no wreck', () =>
   crash(async (vice, m) => {
-    await putTraffic(vice, m, [{ x: m.car.px + 22, y: 192 + LANE[0], dir: 0, cruise: 0 }]); // standing
+    await carAhead(vice, m, 22); // standing
     let frame = 0;
     while (m.car.vx >= 0 && frame < 60) await pass(vice, P, m, JOY.UP, `after ${++frame} frames`);
     assert.ok(m.car.vx < 0, 'it bounced');
@@ -423,7 +427,7 @@ test('nudging a car slowly: the player\'s car bounces off, and the car is no wre
 test('a car that has driven into the player\'s car does not hold it: it drives out', () =>
   crash(async (vice, m) => {
     // Standing right behind and against the player's car, as if it had driven into it.
-    await putTraffic(vice, m, [{ x: m.car.px - 3, y: 192 + LANE[0], dir: 0, cruise: 0 }]);
+    await carAhead(vice, m, -3);
     const x0 = m.car.px;
     for (let frame = 1; frame <= 30; frame++) await pass(vice, P, m, JOY.UP, `after ${frame} frames`);
     assert.ok(m.car.px > x0 + 20, `it drove out (${m.car.px - x0} pixels)`);
