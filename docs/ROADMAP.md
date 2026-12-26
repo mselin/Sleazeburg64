@@ -479,12 +479,12 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     job (the same one after a failure). With no job the arrow points to the nearest J, white; with one, to the X,
     flashing white and yellow; with heat, at the wheel, to the paint shop as before, cyan with its S. The two
     jobs so far: PIZZA? SURE. (1:10, $1500) and CONSULTING FEE (1:00, $2500).
-    Where the C64 differs: the jobs take turns (the four so far, below), so a lap is once round them; the X's
+    Where the C64 differs: the jobs take turns (the seven so far, below), so a lap is once round them; the X's
     distance is big + small / 2 in tiles (41 to 81, within about 6 %), and it is never put in sight of the paint
     shop, as the P, J and X share one sprite frame whose letter is written in when another is wanted; city hall
     if no tile is found in 255 tries; the markers are at a tile's middle (a J 8 pixels east of the browser's);
-    JOB DONE and JOB BOTCHED are messages, not banners (#187); no sounds yet. The rest of the nine jobs are still
-    to come, under #9.
+    JOB DONE and JOB BOTCHED are messages, not banners (#187); no sounds yet. The other two of the nine jobs are
+    still to come, under #9: PARKING DISPUTE, which needs cars that blow up, and the cult of 6-7.
   - **SKATE OR DIE, the first rider job** (#9, `src/jobs.asm`): the design's job 2, now between the two
     deliveries, so the order is PIZZA? SURE., SKATE OR DIE, CONSULTING FEE, and a lap is once round the three.
     1:50 to flatten 3 skaters, for $2000 ($1000 more each lap); its words "FLATTEN 3 SKATER DUDES. THE PAVEMENT
@@ -493,8 +493,8 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     in seven; there is no X and no arrow (with heat, at the wheel, the arrow still points to the paint shop).
     The third pays it, as a delivery's X does. On Sleazeburg128's modern it is SCOOTER SEASON, "FLATTEN 3
     E-SCOOTER BROS. THE PAVEMENT THANKS YOU.", and counts the scooter riders.
-    Where the C64 differs: the count is on the panel's row 2, after the title (`SKATE OR DIE   0/3`, then 1/3
-    and 2/3), not in yellow above where each fell; a rider killed with no rider job running shows nothing (the
+    Where the C64 differs: the count is on the panel's row 2, in columns 20-22 (0/3, then 1/3
+    and 2/3; the design's are at column 27), not in yellow above where each fell; a rider killed with no rider job running shows nothing (the
     browser game's `+$0 (PUBLIC SERVICE)` is still to come).
   - **EXECUTIVE TRANSPORT, the limo** (#9, `src/jobs.asm`): the design's job 3, the first steal job, after SKATE
     OR DIE, so the order is PIZZA? SURE., SKATE OR DIE, EXECUTIVE TRANSPORT, CONSULTING FEE, and a lap is once
@@ -510,6 +510,16 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     its ! is a marker a tile north of it, flashing yellow and black; the X is reached within 11 pixels, as any
     marker, not 18; and with no car damage yet it cannot blow up, so THE LIMO IS NOW ABSTRACT ART is still to
     come.
+  - **GOING VIRAL, GNARLY AUDIT and ASSET RELOCATION** (#9, `src/jobs.asm`): the design's jobs 7, 8 and 9, after
+    CONSULTING FEE in its order, so a lap is once round the seven. Each pays half as much again each lap, as the
+    others do.
+    - GOING VIRAL, 2:40, $3500: "A STREAMER WANTS CONTENT: HOLD HEAT 2+ FOR 30 SECONDS." Time with heat 2 or more
+      adds up, shown on the panel's row 2 (`12/30S`); below it the count waits. At 30 it is done. No X, no arrow.
+    - GNARLY AUDIT, 2:20, $3500: SKATE OR DIE again with 5 skaters. "5 MORE SKATER DUDES. THEY RESPAWN FASTER THAN
+      POTHOLES." On Sleazeburg128's modern it is MICROMOBILITY AUDIT, and counts the scooter riders.
+    - ASSET RELOCATION, 2:30, $4500: EXECUTIVE TRANSPORT again. "THE MAYOR BOUGHT A NEW LIMO. YOU KNOW WHAT TO DO."
+
+    Where the C64 differs: GOING VIRAL counts whole seconds, each at whose end the heat is 2 or more, not frames.
 - Pickups, money, getting arrested, the hospital. Pickups include the knife (a **K**, also dropped now and then
   by someone the player kills), and ammo stops at 99 so the panel always shows two digits.
   - **Pickups on the C64** (started, `src/pickups.asm`): twelve at once rather than the design's 34, the

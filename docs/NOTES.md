@@ -362,6 +362,23 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     low_code 13, io_code 15, the texts 8, MORE_CODE 7, io_more 23, extra_late 17, HIGH_CODE 5, TOP 1 (+8 below
     the MMU), low_more 0, the packed area 73 under `TITLE_HOME`, what waits 177. The next jobs need another size
     pass, or Sleazeburg128's texts in bank 1.
+  - GOING VIRAL, GNARLY AUDIT and ASSET RELOCATION (26 December 2026, #9). The room came from packing the texts
+    tighter, not from a size pass: of the 64 codes six bits have, the texts used 38, so the rest stand for the
+    commonest runs (`PAIRS` in `src/status.asm`): a character, then a character or another run. That took the texts,
+    row 2's included, from 1635 bytes to 1344, with about 75 more for the table and the code (`one_more`). A first
+    version let both halves of a run be runs, by a routine that called itself: 8 bytes less, but 20 raster lines
+    more for a long message, which made frames late in the foot and water tests. This one takes as long as before.
+    Row 2's texts are packed the same way now (`jobs.row2`, index `status.MSG_WORDS`). The runs were chosen by
+    trying every pair on all the texts, C64 and Sleazeburg128, the banner's and row 2's too; a new text packs a
+    little worse than they do. A character with no code stops the build. Huffman codes would save about 80 bytes
+    more, but take them a bit at a time, which was too slow before (above).
+    A job with no marker has `j_steal` $ff, and `jobs.target` gives no arrow when the job's marker is away, not when
+    `j_odds` has bit 7. `jobs.each_second` holds what `tick` does once a second: the limo's end, and GOING VIRAL's
+    count, kept only as row 2's digits. The kill jobs' two titles are one piece, so that Sleazeburg128's title page
+    swaps them with one loop. Room left (C64): low_code 34, io_code 1, io_more 3, the texts 40, extra_late 5,
+    HIGH_CODE 12, MORE_CODE 1, TOP 3, what waits 191; on Sleazeburg128 low_code 1, io_code 6, io_more 3, the texts
+    5, extra_late 3, HIGH_CODE 11, MORE_CODE 1, TOP 1 (+0 below the MMU), what waits 170. The cult and PARKING
+    DISPUTE need another size pass, or Sleazeburg128's texts in bank 1.
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area
     through a gate (`status.heat_io`, in `io_late`; code already under the I/O area calls `status.heat_a`

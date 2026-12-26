@@ -882,6 +882,14 @@ export async function putOnFoot(vice, L, w, x, y, face = 0) {
   await putWindow(vice, L, w, x, y);
 }
 
+/** The player on the pavement at (40, 150) facing north, with a knife and ready to stab: whoever is P.STAB_REACH ahead. */
+export async function withKnife(vice, L, w) {
+  await vice.write(L['status.knife'], [1]);
+  w.pickups.knife = 1;
+  await putOnFoot(vice, L, w, 40, 150, 6);
+  for (let i = 1; i <= P.STAB_WAIT; i++) await pass(vice, L, w, 0, `put on the pavement, frame ${i}`);
+}
+
 /**
  * Put a car into place `i` of the traffic's tables, in the program and the model: { x, y, dir, cruise } in
  * pixels, driving at its cruising speed, with the rest as new. `wreck: 1` and cruise 0 make it a car with no

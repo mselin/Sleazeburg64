@@ -170,8 +170,8 @@ frame_up        ldx #1
 .if C128 != 0
 
 ; ---------- Sleazeburg128: the difficulty ----------
-; D pressed: the other difficulty, its riders (colour, speed and frames) and the job about them (its words and
-; title: jobs.asm), and its line on the top row. There is one copy of the riders' frames and of the job's title in
+; D pressed: the other difficulty, its riders (colour, speed and frames) and the jobs about them (their words and
+; titles: jobs.asm), and its line on the top row. There is one copy of the riders' frames and of the jobs' titles in
 ; use, and one of the other difficulty's here, so turning swaps the two. X, Y kept.
 turn            txa
                 pha
@@ -187,12 +187,14 @@ turn            txa
                 sta people.rider_spd
                 lda job_msgs,x
                 sta jobs.j_msg + jobs.KILL_JOB
-                ldx #len(job_title) - 1
--               lda jobs.title_2,x
-                ldy job_title,x
-                sta job_title,x
+                lda audit_msgs,x
+                sta jobs.j_msg + jobs.AUDIT_JOB
+                ldx #jobs.KILL_SIZE - 1
+-               lda jobs.kill_titles,x
+                ldy job_titles,x
+                sta job_titles,x
                 tya
-                sta jobs.title_2,x
+                sta jobs.kill_titles,x
                 dex
                 bpl -
                 lda #0                  ; the line, first: as next_row, in time to be whole when it is shown
@@ -265,9 +267,12 @@ showing         .byte 0                 ; on the top row: 0 the line, 1 the cred
 row_left        .byte LINE_TIME         ; blinks until the other's turn
 d_was           .byte 0                 ; D's bit when last read (0, held: a D held from before is not a press)
 rider_cols      .byte people.SKATER, people.SCOOTER
-job_msgs        .byte status.MSG_JOB_2, status.MSG_JOB_3 ; the rider job's words, then its title for the other
-                .enc "screen"           ; (swapped with the one in jobs.title_2)
-job_title       .text "scooter season "
+job_msgs        .byte status.MSG_JOB_2, status.MSG_JOB_3 ; the two rider jobs' words ...
+audit_msgs      .byte status.MSG_JOB_6, status.MSG_JOB_8
+                .enc "screen"           ; ... and their titles for the other (swapped with jobs.kill_titles)
+job_titles      #jobs.kill_text 0, 1
+                #jobs.kill_text 1, 1
+                .cerror * - job_titles != jobs.KILL_SIZE, "the titles swapped are not as long as the others"
                 .enc "none"
 rider_spds      .byte people.SKATE_SPEED, people.SCOOT_SPEED
 row_cols        .byte 12 << 4, 7 << 4, 15 << 4 ; classic's grey, modern's yellow, the credit's light grey

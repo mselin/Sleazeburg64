@@ -2132,12 +2132,12 @@ band_at         sta @w BAND * 40,x      ; (on the screen: the high byte is writt
                 ldx reason_at,y
 each_line       ldy reasons,x           ; where in the band it starts ...
                 lda reasons + 1,x       ; ... and ends
-                sta status.length + 1
+                sta status.up_to
                 inx
                 inx
                 jsr status.unpack       ; (X: past its text)
                 lda reasons,x           ; on to the next if it starts past this one's end (the next reason's
-                cmp status.length + 1   ; first starts before it)
+                cmp status.up_to        ; first starts before it)
                 bcs each_line
                 ldx down_kind           ; the title (none in jail)
                 lda title_n,x
@@ -2248,7 +2248,7 @@ o               := 0
                 .for r in BAND_LINES
                 .byte o
                 .for l in r
-o               := o + 2 + (len(l[0]) * 3 + 3) / 4
+o               := o + 2 + status.packed_len(l[0])
                 .next
                 .next
 reasons
