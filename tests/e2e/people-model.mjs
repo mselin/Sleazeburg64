@@ -41,7 +41,7 @@
 // Their frames are at SPRITE, way * 5 + pose, and DOWN_FRAME is the one lying down.
 import { MAP_PIXELS, VIEW_H, VIEW_W, assets, MAP_SIZE } from './game.mjs';
 import { direction16 } from './car-model.mjs';
-import { LOWEST, lies } from './traffic-model.mjs';
+import { LOWEST } from './traffic-model.mjs';
 
 export const P = {
   CROWD: 4, REACH: 9, TREAD: 4, ARRIVE_GAP: 16, FAR: 0x180, BACK_ODDS: 205, SPRITE: 0x2000 / 64, DOWN_FRAME: 20,
@@ -298,7 +298,7 @@ export class People {
     for (let i = (traffic?.cars.length ?? 0) - 1; i >= 0; i--) {
       const c = traffic.cars[i];
       if (!c.on || c.sink) continue;
-      bodies.push([c.px, c.py, ...(lies(c) ? [P.CAR_SHORT, P.CAR_LONG] : [P.CAR_LONG, P.CAR_SHORT])]);
+      bodies.push([c.px, c.py, ...(c.lies ? [P.CAR_SHORT, P.CAR_LONG] : [P.CAR_LONG, P.CAR_SHORT])]);
     }
     if (car) bodies.push([car.px, car.py, P.CAR_SQUARE, P.CAR_SQUARE]);
     for (const [bx, by, lx, ly] of bodies)

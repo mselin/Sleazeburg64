@@ -293,11 +293,16 @@ test('someone ready to cross a road walks over it, as the model says', () =>
 
 // ---------- the player's car running into traffic ----------
 
+/** The game with no traffic but what `body` puts there, a pass in: for the crashes below. */
+const crash = (body) => withProgram(placed.prg, async (vice) => {
+  const m = models(new Traffic({ spawn: false }));
+  await vice.runTo(P.ready);
+  await pass(vice, P, m, 0, 'first');
+  await body(vice, m);
+});
+
 test('running into a car hard: the car is a wreck, knocked on ahead, and the player\'s car goes on slower', () =>
-  withProgram(placed.prg, async (vice) => {
-    await vice.runTo(P.ready);
-    const m = models(new Traffic({ spawn: false }));
-    await pass(vice, P, m, 0, 'first');
+  crash(async (vice, m) => {
     // A car driving east 40 pixels ahead in the next lane over, close enough to hit, slower than the player.
     await putTraffic(vice, m, [{ x: m.car.px + 40, y: 192 + LANE[0], dir: 0, cruise: 120 }]);
     const c = m.traffic.cars[0];
@@ -340,14 +345,6 @@ test('running into a car off square: the player\'s car spins the way the push tu
     assert.notEqual(m.car.angle, before, 'and it turned with the stick let go');
     await assertPicture(vice, P, m, 'after the spin');
   }));
-
-/** The game with no traffic but what `body` puts there, a pass in: for the crashes below. */
-const crash = (body) => withProgram(placed.prg, async (vice) => {
-  const m = models(new Traffic({ spawn: false }));
-  await vice.runTo(P.ready);
-  await pass(vice, P, m, 0, 'first');
-  await body(vice, m);
-});
 
 /**
  * A car standing at `at` (dir, and more of putTraffic's), hit by the player's car, which is put to moving at v (1/256
@@ -413,10 +410,7 @@ test('the heavier the car hit, the less it is pushed: a police car less than ano
   }));
 
 test('nudging a car slowly: the player\'s car bounces off, and the car is no wreck', () =>
-  withProgram(placed.prg, async (vice) => {
-    await vice.runTo(P.ready);
-    const m = models(new Traffic({ spawn: false }));
-    await pass(vice, P, m, 0, 'first');
+  crash(async (vice, m) => {
     await putTraffic(vice, m, [{ x: m.car.px + 22, y: 192 + LANE[0], dir: 0, cruise: 0 }]); // standing
     let frame = 0;
     while (m.car.vx >= 0 && frame < 60) await pass(vice, P, m, JOY.UP, `after ${++frame} frames`);
@@ -427,10 +421,7 @@ test('nudging a car slowly: the player\'s car bounces off, and the car is no wre
   }));
 
 test('a car that has driven into the player\'s car does not hold it: it drives out', () =>
-  withProgram(placed.prg, async (vice) => {
-    await vice.runTo(P.ready);
-    const m = models(new Traffic({ spawn: false }));
-    await pass(vice, P, m, 0, 'first');
+  crash(async (vice, m) => {
     // Standing right behind and against the player's car, as if it had driven into it.
     await putTraffic(vice, m, [{ x: m.car.px - 3, y: 192 + LANE[0], dir: 0, cruise: 0 }]);
     const x0 = m.car.px;

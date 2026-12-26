@@ -27,7 +27,7 @@
 //
 // Whoever steps the models sets `heat` (heat-model.mjs) and `people` (people-model.mjs); play.mjs's World has the
 // rest of the police.
-import { CAR_SPRITE, MAP_PIXELS, MAP_SIZE, assets, barBitmap } from './game.mjs';
+import { CAR_SPRITE, MAP_PIXELS, assets, barBitmap } from './game.mjs';
 
 /**
  * How the cars drive: what they gain and lose a frame (ACCEL, BRAKE), and CRUISE_MIN, the least one cruises at (120
@@ -74,8 +74,6 @@ export const PUSH = {
   police: { by: (q) => q + (q >> 3), half: share(1.1) / 2 },
   limo: { by: (q) => q, half: share(1.5) / 2 },
 };
-/** Whether car `c` lies north to south, nearer than east to west: a wreck may slide sideways. */
-export const lies = (c) => ((c.face + 2) & 4) !== 0;
 
 // ---------- the traffic ----------
 
@@ -97,6 +95,10 @@ export class TrafficCar {
   }
   get py() {
     return this.y >> 8;
+  }
+  /** Whether it lies nearer north to south than east to west, as its picture does: a wreck may slide sideways. */
+  get lies() {
+    return ((this.face + 2) & 4) !== 0;
   }
 }
 
@@ -236,8 +238,8 @@ export class Traffic {
   slide(c) {
     const [dx, dy] = [[1, 0], [0, 1], [-1, 0], [0, -1]][c.dir];
     const tx = (c.px >> 4) + dx, ty = (c.py >> 4) + dy;
-    const off = tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE;
-    if (off || STOPS.includes(assets.tiles[5 * 256 + assets.map[ty * MAP_SIZE + tx]])) c.sp = 0;
+    const size = MAP_PIXELS >> 4, off = tx < 0 || ty < 0 || tx >= size || ty >= size;
+    if (off || STOPS.includes(assets.tiles[5 * 256 + assets.map[ty * size + tx]])) c.sp = 0;
   }
 
   // ---------- at a crossing ----------
@@ -387,7 +389,7 @@ export class Traffic {
   bump(isX, mo, mn, oth, along, across) {
     for (const k of this.near) {
       const c = this.cars[k];
-      const long = lies(c) !== isX; // lying along the axis moving
+      const long = c.lies !== isX; // lying along the axis moving
       const reachA = 4 + (long ? T.BOX_LONG : T.BOX_SHORT), reachC = 4 + (long ? T.BOX_SHORT : T.BOX_LONG);
       const ka = isX ? c.px : c.py, kc = isX ? c.py : c.px;
       const dn = ka - mn, dc = kc - oth;

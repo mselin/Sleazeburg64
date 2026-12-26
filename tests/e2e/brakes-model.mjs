@@ -13,7 +13,6 @@
 // half, which brakes the car as hard as this says and holds the gas after it, is car-model.mjs's engine
 // (src/dial.asm's).
 import { SIN, axisOf, box, hits } from './car-model.mjs';
-import { lies } from './traffic-model.mjs';
 
 /**
  * How it looks, in pixels: AHEAD and BACK, the speeds from which it looks forward and backwards (30 and 10 pixels a
@@ -180,7 +179,7 @@ export class Brakes {
       if (!c.on || c.sink) return [];
       const cx = within(s16(c.px - x), 110), cy = within(s16(c.py - y), 110);
       if (cx === null || cy === null) return [];
-      const [hx, hy] = lies(c) ? [6, 11] : [11, 6];
+      const [hx, hy] = c.lies ? [6, 11] : [11, 6];
       const mov = (c.d ?? c.sp * 2) >= MOVES ? 1 : 0;
       return [{ xl: cx - hx, xh: cx + hx, yl: cy - hy, yh: cy + hy, what: slot | CAR, mov }];
     });
