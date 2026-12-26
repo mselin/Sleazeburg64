@@ -100,6 +100,7 @@ ny              .word ?                 ; (after nx: try_spawn)
 first           .byte ?                 ; show
 turns           .byte ?                 ; frames with time for the rest, counted
 n_close         .byte ?                 ; nearby: how many
+knocked         .byte ?                 ; 1: the player's car has just hit one hard (hit), else 0
 cx              .word ?                 ; show: the window's corner moved by where a sprite can start
 cy              .word ?
                 .send
@@ -267,6 +268,8 @@ set_entered     lda #1                  ; (into another tile: along's)
 moved           lda tick                ; the picture turns towards the way it goes, a step every other frame
                 lsr
                 bcs next_car
+                lda wreck,x             ; (but a wreck slides as it lies)
+                bne next_car
                 ldy dir,x
                 lda aim,y
                 sec
@@ -298,9 +301,7 @@ rest            lda busy                ; colour memory this frame: the rest wai
 upkeep          stx i
                 lda on,x
                 beq up_next
-                lda wreck,x             ; a wreck neither decides nor looks
-                bne +
-                lda entered,x           ; into a new tile: a crossing?
+                lda entered,x           ; into a new tile: a crossing? (Or for a wreck, a wall next?)
                 beq +
                 lda #0
                 sta entered,x
@@ -311,7 +312,7 @@ upkeep          stx i
                 adc turns
                 and #3
                 bne up_next
-                lda wreck,x
+                lda wreck,x             ; (a wreck does not look)
                 ora ghost,x
                 bne +
                 jsr look
@@ -460,7 +461,8 @@ tile            lda pl + \off,x         ; into another tile?
 ;
 ; Look ahead for car X: A = 1 if a car, the player's included, is AHEAD_MIN to AHEAD_MAX pixels in front of it
 ; and at most SIDE to the side, or a passer-by nearer (P_AHEAD, P_SIDE); else 0. The caller puts it in blocked. A
-; loop for each direction, which keeps it short. X not kept.
+; loop for each direction, which keeps it short, for the cars; the passers-by share one, as few are ever on a road.
+; X not kept.
 look            lda pl,x
                 sta ax
                 lda ph,x
@@ -527,96 +529,112 @@ loop            cpy i
                 rts
 next            dey
                 bpl loop
+                jmp look_people
+                .endm
+
 ; And the passers-by on a road, nearer: up to P_AHEAD in front, P_SIDE to the side.
-                lda people.crossing     ; (only if anyone is on a road, which is seldom)
+look_people     lda people.crossing     ; (only if anyone is on a road, which is seldom)
                 beq p_none
                 ldy #CROWD - 1
 p_loop          lda people.on,y
                 beq p_next
-                sec
-.if \oa == 0 && \back == 0
-                lda people.xl,y
-                sbc \ma
-                tax
-                lda people.xh,y
-                sbc \ma + 1
-.elsif \oa == 0
-                lda \ma
-                sbc people.xl,y
-                tax
-                lda \ma + 1
-                sbc people.xh,y
-.elsif \back == 0
+                sec                     ; from the car to them, a byte each way if near: down in dl ...
                 lda people.yl,y
-                sbc \ma
-                tax
+                sbc ay
+                sta t0
                 lda people.yh,y
-                sbc \ma + 1
-.else
-                lda \ma
-                sbc people.yl,y
-                tax
-                lda \ma + 1
-                sbc people.yh,y
-.endif
-                bne p_next
-                cpx #1
-                bcc p_next
-                cpx #P_AHEAD + 1
+                sbc ay + 1
+                jsr within
                 bcs p_next
-                sec
-.if \oa == 0
-                lda people.yl,y
-                sbc \mc
-                tax
-                lda people.yh,y
-.else
+                lda t0
+                sta dl
+                sec                     ; ... and across in t0
                 lda people.xl,y
-                sbc \mc
-                tax
+                sbc ax
+                sta t0
                 lda people.xh,y
-.endif
-                sbc \mc + 1
-                cpx #256 - P_SIDE
-                adc #0
-                bne p_next
-                txa
-                clc
-                adc #P_SIDE
+                sbc ax + 1
+                jsr within
+                bcs p_next
+                ldx i                   ; A = along its lane, t0 = to the side
+                lda dir,x
+                tax
+                lsr
+                lda dl
+                bcs +
+                lda t0
+                pha
+                lda dl
+                sta t0
+                pla
++               cpx #2                  ; (backwards)
+                bcc +
+                eor #$ff
+                adc #0                  ; (C set)
++               sec                     ; 1 to P_AHEAD in front?
+                sbc #1
+                cmp #P_AHEAD
+                bcs p_next
+                lda t0
+                adc #P_SIDE             ; (C clear)
                 cmp #2 * P_SIDE + 1
-                bcs p_next
-                lda #1
-                rts
+                bcc in_the_way
 p_next          dey
                 bpl p_loop
-p_none
-                lda #0
+p_none          lda #0
                 rts
-                .endm
+in_the_way      lda #1
+                rts
+                .cerror P_AHEAD > NEAR_BOX || P_SIDE > NEAR_BOX, "within is too near for look_people"
 
 ; ---------- at a crossing ----------
-; A = the tile of position Y in the tables: the pixel / 16.
+; Car i (and Y), a wreck, has slid into another tile, or has just been hit: if the next one that way is a wall, water
+; or off the city, it stops here. A tile's worth of pavement is between them then, so its picture stays off the wall.
+slide           jsr tile_at
+                ldy i
+                ldx dir,y
+                clc
+                adc steps + 1,x
+                sta car.tx0
+                jsr tile_down
+                ldy i
+                ldx dir,y
+                clc
+                adc steps,x
+                tax
+                cmp #MAP_SIZE           ; (off the west or north edge: 255)
+                bcs stop
+                lda car.tx0
+                cmp #MAP_SIZE
+                bcs stop
+                jsr car.one_tile
+                bcs stop
+                cmp #WATER_KIND
+                bne +
+stop            ldx i
+                lda #0
+                sta sp,x
++               rts
+steps           .char 0, 1, 0, -1, 0    ; a tile on, down; and from the second, across: east, south, west, north
+
+; A = the tile car i is in, down; and below, of position Y in the tables: the pixel / 16. X not kept.
+tile_down       lda i
+                clc
+                adc #N1
+                tay
 tile_at         lda pl,y
-                lsr
-                lsr
-                lsr
-                lsr
-                sta t0
-                lda ph,y
-                asl
-                asl
-                asl
-                asl
-                ora t0
-                rts
+                ldx ph,y
+                jmp car.tile_of
 
 ; Car i has moved into another tile on its way. If that is the first tile of a crossing, decide which way to
 ; go from it: on, left or right, never back and never off the city. It goes straight on half the time if it can,
 ; and otherwise any way it can go, straight on included. A turn is only noted here, with where its lane is (turn,
 ; tal, tah), and along makes it when the car gets there. A police car after the player decides otherwise
 ; (police.chasing).
-enter           ldy i                   ; its tile along its axis: the tables' index for that
-                lda dir,y
+enter           ldy i
+                lda wreck,y
+                bne slide
+                lda dir,y               ; its tile along its axis: the tables' index for that
                 lsr
                 tya
                 bcc +
@@ -631,15 +649,10 @@ enter           ldy i                   ; its tile along its axis: the tables' i
                 eor mod12,x
                 beq +
                 rts
-+               ldy i                   ; which crossing, across and down ...
-                jsr tile_at
++               jsr tile_at             ; which crossing, across and down ...
                 jsr div12
                 sta ix
-                lda i
-                clc
-                adc #N1
-                tay
-                jsr tile_at
+                jsr tile_down
                 jsr div12
                 sta iy
                 ldy i                   ; ... and its number along the way
@@ -749,17 +762,9 @@ full            rts
                 sta t0
                 lda ph,y
                 adc #0
-                asl
-                asl
-                asl
-                asl
-                sta t1
+                tax
                 lda t0
-                lsr
-                lsr
-                lsr
-                lsr
-                ora t1
+                jsr car.tile_of
                 jsr div12
                 lda r1
                 lsr
@@ -833,17 +838,9 @@ full            rts
                 sbc #>(MAP_PIXELS - 80 + 1)
                 bcc +
                 rts
-+               lda dh                  ; not near a crossing: 48-175 pixels into a block
-                sta t1
-                lda dl
-                lsr t1
-                ror
-                lsr t1
-                ror
-                lsr t1
-                ror
-                lsr t1
-                ror
++               lda dl                  ; not near a crossing: 48-175 pixels into a block
+                ldx dh
+                jsr car.tile_of
                 tax
                 lda mod12,x
                 sec
@@ -977,13 +974,15 @@ place_new       ldx slot
                 rts
 
 ; ---------- the player's car running into traffic ----------
-; As in the browser game, a traffic car is solid and does not give way: the player's car bounces off it as
-; off a wall (car.axis_move asks bump), and one hit hard (HARD or faster on the axis that hits) becomes a
-; wreck that rolls to a stop and stays put. A traffic car is a box BOX_LONG pixels from its centre along its
-; lane and BOX_SHORT across; the player's car is its three points with a 9 by 9 box each, as against walls.
-; Only a move that takes the player's car nearer counts, so where traffic has driven into it, it can always
-; drive out. One hit at RAM or faster is a crime (the design's ramming): 9 for a police car with an officer in
-; it, 2 for a car with a driver, 0.5 for one with none.
+; A traffic car is solid (car.axis_move asks bump). By the design's "Car against car", a soft touch does not move
+; it, and the player's car bounces off it as off a wall. One hit hard (HARD or faster on the axis that hits) is knocked
+; off its lane: a wreck, sliding the way it was hit (push), as it lies, till it has rolled to a stop or a wall is
+; next (slide). The player's car goes on after it, slower. HARD goes by the player's own speed, not by the two cars'.
+;
+; A traffic car is a box BOX_LONG pixels from its centre along the way it lies and BOX_SHORT across; the player's car
+; is its three points with a 9 by 9 box each, as against walls. Only a move that takes the player's car nearer
+; counts, so where traffic has driven into it, it can always drive out. One hit at RAM or faster is a crime (the
+; design's ramming): 9 for a police car with an officer in it, 2 for a car with a driver, 0.5 for one with none.
 
 HARD            = 180                   ; 0.7 pixels a frame
 RAM             = 205                   ; 0.8 pixels a frame: the browser game's 40 a second
@@ -1050,7 +1049,11 @@ bump            lda n_close
                 sta dh                  ; which of the list
 bump_each       ldy dh
                 ldx close_by,y
-                lda dir,x               ; how far it reaches along the axis moving and across it
+                lda face,x              ; how far it reaches along the axis moving and across it, by how it lies: a
+                clc                     ; wreck may be sliding sideways
+                adc #2
+                lsr
+                lsr
                 ldy car.pos_off
                 beq +
                 eor #1
@@ -1105,8 +1108,9 @@ bump_each       ldy dh
 bump_next       inc dh
                 lda dh
                 cmp n_close
-                bne bump_each
-                clc
+                beq +
+                jmp bump_each
++                clc
                 rts
 bumped          sec
                 rts
@@ -1120,9 +1124,10 @@ abs8            bpl +
 reach_a         .byte 4 + BOX_LONG + 1, 4 + BOX_SHORT + 1       ; lying along the axis moving, or across it, + 1
 reach_c         .byte 4 + BOX_SHORT + 1, 4 + BOX_LONG + 1
 
-; The player's car has run into car X, moving along vel_off: a wreck if that was hard, and a crime harder still.
-; Out: car.mv = v, for car.spin_hit.
-hit             ldy car.vel_off         ; |v|
+; The player's car has run into car X, moving along vel_off. If that was hard, it is a wreck and slides the way it was
+; hit, and harder still it is a crime. Out: car.mv = v, for car.spin_hit, and knocked, for how car.axis_move leaves the
+; player's car.
+hit             ldy car.vel_off         ; t1:t0 = |v|
                 lda car.vel_x,y
                 sta car.mv
                 sta t0
@@ -1136,41 +1141,81 @@ hit             ldy car.vel_off         ; |v|
                 lda #0
                 sbc car.vel_x + 1,y
 +               sta t1
-                jsr who                 ; (before it is a wreck)
                 lda t0
                 cmp #<HARD
                 lda t1
                 sbc #>HARD
-                bcc +
-                lda #1
+                lda #0
+                rol
+                sta knocked
+                beq soft
+                ldy #1                  ; Y: the heat for ramming it, in halves, by who is in it: none ...
+                lda wreck,x
+                bne +
+                ldy #2 * 2              ; ... a driver ...
+                lda police.cop,x
+                beq +
+                ldy #2 * 9              ; ... or an officer
++               lda #1
                 sta wreck,x
-                lda #$ff
-                sta turn,x
                 lda #0
                 sta ghost,x
                 sta blocked,x
-+               jmp rammed
-                .section low_more       ; (where there is room, and not in what waits after the map)
-; Y: the heat for ramming car X, in halves, by who was in it.
-who             ldy #1                  ; none
-                lda wreck,x
-                bne +
-                ldy #2 * 2              ; a driver
-                lda police.cop,x
-                beq +
-                ldy #2 * 9              ; an officer
-+               rts
-                .send
-                .section low_code       ; (where there is room, and not in what waits after the map)
-rammed          lda t0                  ; harder still: a crime (car.axis_move bounces next, from vel_off)
+                lda #$ff
+                sta turn,x
+                lda car.vel_off         ; the way it was hit: bit 0 down, bit 1 west or north
+                lsr
+                bit car.mv + 1
+                bpl +
+                ora #2
++               sta dir,x
+                lda t0                  ; harder still: a crime
                 cmp #<RAM
                 lda t1
                 sbc #>RAM
-                bcc +
-                tya
+                bcs +
+                ldy #0
++               tya
+                pha
+                jsr push
+                stx i                   ; (and nowhere, if a wall is next)
+                txa
+                tay
+                jsr slide
+                pla
+                beq soft
                 jmp status.add_heat
-+               rts
-                .send
+soft            rts
+
+; How fast car X slides off, hit at t1:t0, by its weight against the player's car's, which is a sports car's (0.85).
+; The design gives it 1.3 * 0.85 / (0.85 + its own) of that; sp is half the pixels a frame, so half as much, in shifts:
+;   an ordinary car   (1)     0.30    1/4 + 1/16
+;   a police car      (1.1)   0.28    1/4 + 1/32
+;   the job's limo    (1.5)   0.24    1/4
+push            lda t1                  ; from 4 pixels a frame, all sp can hold
+                cmp #4
+                bcs fastest
+                lsr
+                ror t0
+                lsr
+                ror t0
+                lda t0
+                lsr
+                lsr
+                ldy police.cop,x
+                bne +
+                ldy police.patrol,x
+                beq ++
++               lsr
++               cpx jobs.limo
+                bne +
+                lda #0
++               clc
+                adc t0
+                bcc +
+fastest         lda #$ff
++               sta sp,x
+                rts
 
 ; ---------- on the screen ----------
 ; List the cars on screen for the multiplexer, starting with a different one each frame. Called after the window

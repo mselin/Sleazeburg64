@@ -505,7 +505,11 @@ next_car        stx car_no
                 lda traffic.ph + N1,x
                 sta by + 1
                 ldy #CAR_SHORT          ; its body along its way
-                lda traffic.dir,x
+                lda traffic.face,x      ; (as it lies: a wreck may slide sideways)
+                clc
+                adc #2
+                lsr
+                lsr
                 lsr
                 lda #CAR_LONG
                 bcc +

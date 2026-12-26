@@ -7,18 +7,19 @@
 // and a crossing, where two meet, comes every 192. Cars keep to the right, each way in its own lane. A car drives
 // straight along its lane, decides where to go as it drives into a crossing, and turns as it reaches the lane it is
 // turning into. It stops for what is in front of it in its lane, a car or someone on foot. Traffic cars do not
-// collide with each other; the player's car bounces off them, and one it hits hard becomes a wreck.
+// collide with each other; the player's car bounces off them, and one it hits hard becomes a wreck, knocked the way
+// it was hit.
 //
 // Units: a position is in 1/256 pixel, a speed in 1/128 pixel a frame. Directions are 0 east, 1 south, 2 west,
 // 3 north, so bit 0 is the axis (0 x, 1 y) and bit 1 the sign.
 //
 // Start at Traffic.step, a frame of it all. The parts then come in this order:
 //
-//   Driving                     move, speed, along
+//   Driving                     move, speed, along, and a wreck's stop (slide)
 //   At a crossing               enter, chase
 //   What is in the way          look
 //   Coming and going            farAway, trySpawn
-//   The player's car hits one   nearby, bump, hit
+//   The player's car hits one   nearby, bump, hit, push
 //   The police's cars           patrols, watch, and their lights: litSwitch, ownSwitch, makeLit
 //   What is seen                show
 //   The random numbers          Rnd
@@ -26,7 +27,7 @@
 //
 // Whoever steps the models sets `heat` (heat-model.mjs) and `people` (people-model.mjs); play.mjs's World has the
 // rest of the police.
-import { CAR_SPRITE, MAP_PIXELS, assets, barBitmap } from './game.mjs';
+import { CAR_SPRITE, MAP_PIXELS, MAP_SIZE, assets, barBitmap } from './game.mjs';
 
 /**
  * How the cars drive: what they gain and lose a frame (ACCEL, BRAKE), and CRUISE_MIN, the least one cruises at (120
@@ -57,10 +58,24 @@ const COLOURS = [4, 5, 8, 10, 13, 14, 3, 7];
 /** The crossing a tile's row or column belongs to, and where road k starts, in pixels. */
 const div12 = (t) => Math.floor(t / 12);
 const road = (k) => k * 192;
+/** The kinds of tile (tools/assets.mjs) a wreck does not slide onto: walls and water. */
+const STOPS = [1, 3];
 const w16 = (v) => v & 0xffff;
 
 /** A car that flooded (water.asm): the last frame it is awash, under the water, and going down at all. */
 export const SINK = { AWASH: 60, UNDER: 150, DONE: 200 };
+
+/** A car's kind by its mass, against the player's, which is a sports car: `share` of the push is what it takes. */
+const PLAYER_MASS = 0.85;
+const share = (mass) => (1.3 * PLAYER_MASS) / (PLAYER_MASS + mass);
+/** What the C64 takes of |v| for a car's sp, which is half its pixels a frame, in shifts: near half the share. */
+export const PUSH = {
+  car: { by: (q) => q + (q >> 2), half: share(1) / 2 },
+  police: { by: (q) => q + (q >> 3), half: share(1.1) / 2 },
+  limo: { by: (q) => q, half: share(1.5) / 2 },
+};
+/** Whether car `c` lies north to south, nearer than east to west: a wreck may slide sideways. */
+export const lies = (c) => ((c.face + 2) & 4) !== 0;
 
 // ---------- the traffic ----------
 
@@ -136,9 +151,10 @@ export class Traffic {
     this.turns = (this.turns + 1) & 255;
     this.cars.forEach((c, i) => {
       if (!c.on) return;
-      if (c.entered && !c.wreck) {
+      if (c.entered) {
         c.entered = 0;
-        this.enter(c);
+        if (c.wreck) this.slide(c);
+        else this.enter(c);
       }
       if (((i + this.turns) & 3) === 0) {
         if (!c.ghost && !c.wreck) this.look(c);
@@ -210,10 +226,18 @@ export class Traffic {
         c.turn = 0xff;
       }
     } else if (((pixel & 255) ^ old) & 0xf0) c.entered = 1;
-    if (!(this.tick & 1)) {
+    if (!(this.tick & 1) && !c.wreck) {
       const diff = (c.dir * 4 - c.face) & 15;
       if (diff) c.face = (diff < 8 ? c.face + 1 : c.face - 1) & 15;
     }
+  }
+
+  /** A wreck in another tile, or just hit: it stops there if the next tile on is a wall, water or off the city. */
+  slide(c) {
+    const [dx, dy] = [[1, 0], [0, 1], [-1, 0], [0, -1]][c.dir];
+    const tx = (c.px >> 4) + dx, ty = (c.py >> 4) + dy;
+    const off = tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE;
+    if (off || STOPS.includes(assets.tiles[5 * 256 + assets.map[ty * MAP_SIZE + tx]])) c.sp = 0;
   }
 
   // ---------- at a crossing ----------
@@ -363,7 +387,7 @@ export class Traffic {
   bump(isX, mo, mn, oth, along, across) {
     for (const k of this.near) {
       const c = this.cars[k];
-      const long = ((c.dir ^ (isX ? 0 : 1)) & 1) === 0; // lying along the axis moving
+      const long = lies(c) !== isX; // lying along the axis moving
       const reachA = 4 + (long ? T.BOX_LONG : T.BOX_SHORT), reachC = 4 + (long ? T.BOX_SHORT : T.BOX_LONG);
       const ka = isX ? c.px : c.py, kc = isX ? c.py : c.px;
       const dn = ka - mn, dc = kc - oth;
@@ -378,13 +402,19 @@ export class Traffic {
     return -1;
   }
   /**
-   * traffic.hit: the player's car ran into car k at velocity v (1/256 pixel a frame) on that axis. A wreck from
-   * HARD; from RAM, ramming: 9 for a police car with an officer in it, 2 for one with a driver, 0.5 for none.
+   * traffic.hit: the player's car ran into car k at velocity v (1/256 pixel a frame) on an axis (x if `isX`). From
+   * HARD it is a wreck, pushed the way it was hit, and this gives back true; from RAM, ramming: 9 for a police car
+   * with an officer in it, 2 for one with a driver, 0.5 for none.
    */
-  hit(k, v) {
-    const c = this.cars[k], halves = c.wreck ? 1 : c.cop ? 2 * 9 : 2 * 2;
-    if (Math.abs(v) >= T.HARD) Object.assign(c, { wreck: 1, turn: 0xff, ghost: 0, blocked: 0 });
-    if (Math.abs(v) >= T.RAM) this.heat?.add(halves);
+  hit(k, v, isX) {
+    const c = this.cars[k], halves = c.wreck ? 1 : c.cop ? 2 * 9 : 2 * 2, speed = Math.abs(v);
+    if (speed < T.HARD) return false;
+    const kind = k === this.limo ? 'limo' : c.cop || c.patrol ? 'police' : 'car';
+    const dir = (isX ? 0 : 1) + (v < 0 ? 2 : 0), sp = Math.min(255, PUSH[kind].by(speed >> 2));
+    Object.assign(c, { wreck: 1, turn: 0xff, ghost: 0, blocked: 0, dir, sp });
+    this.slide(c);
+    if (speed >= T.RAM) this.heat?.add(halves);
+    return true;
   }
 
   // ---------- the police's cars ----------

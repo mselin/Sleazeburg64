@@ -262,20 +262,27 @@ export class Car {
 
   /**
    * Move an axis at a time, so that the car slides along a wall. An axis that would put it into a wall, or into a
-   * car, bounces back at a quarter of the speed. In a wall already, nothing stops it. `c`, `s`: the direction this
-   * frame worked out, for a crash's spin.
+   * car, bounces back at a quarter of the speed. A car hit hard goes off ahead of it, and it goes on at a quarter:
+   * the design's push leaves a sports car 1 - 1.3 * m / (0.85 + m) of its speed after a car of mass m, 0.30 for an
+   * ordinary one. In a wall already, nothing stops it. `c`, `s`: the direction this frame worked out, for a crash's
+   * spin.
    */
   move(traffic, inside, c, s) {
     traffic?.nearby(this.px, this.py);
     for (const [p, v, isX] of [['x', 'vx', true], ['y', 'vy', false]]) {
       const n = this[p] + this[v], pixel = n >> 8;
       const intoWall = !inside && hits(isX ? pixel : this.px, isX ? this.py : pixel, this.angle >> 8);
-      if (intoWall || (!inside && traffic && this.crash(traffic, isX, pixel, c, s))) {
+      const crash = !intoWall && !inside && traffic && this.crash(traffic, isX, pixel, c, s);
+      if (crash === 'hard') this[v] >>= 2;
+      else if (intoWall || crash) {
         this[v] = -(this[v] >> 2) | 0;
       } else this[p] = pixel < C.EDGE ? C.EDGE * 256 : pixel >= MAP_PIXELS - C.FAR ? (MAP_PIXELS - C.FAR) * 256 : n;
     }
   }
-  /** Whether moving to `pixel` on an axis (x if `isX`) runs into a car of `traffic`: then what it does to both. */
+  /**
+   * Whether moving to `pixel` on an axis (x if `isX`) runs into a car of `traffic`, 'hard' or 'soft' if so: then what
+   * it does to both, but for this car's speed.
+   */
   crash(traffic, isX, pixel, c, s) {
     const [ox, oy] = axisOf(this.angle >> 8);
     // The three points' offsets along the axis moving and across it: middle, back, front.
@@ -284,21 +291,22 @@ export class Car {
     const hit = traffic.bump(isX, from, pixel, other, along, across);
     if (hit < 0) return false;
     const v = isX ? this.vx : this.vy;
-    traffic.hit(hit, v);
-    this.spinHit(traffic.point, isX, v, c, s);
-    return true;
+    const hard = traffic.hit(hit, v, isX);
+    this.spinHit(traffic.point, isX, v, c, s, hard);
+    return hard ? 'hard' : 'soft';
   }
   /**
    * car.spin_hit: the car ran into another at velocity v along the axis moving, at `point` (0 the middle, 1 the
    * back, 2 the front). Not at the middle, it spins by the design's "Spin": by |v x across| / 2, the way the
-   * push swings it (c, s: the direction this frame worked out).
+   * push swings it (c, s: the direction this frame worked out). A hard hit takes 3/4 of v off it against a bounce's
+   * 5/4, so it spins by / 4.
    */
-  spinHit(point, isX, v, c, s) {
+  spinHit(point, isX, v, c, s, hard) {
     if (!point) return;
     const mr = isX ? mul(v, s) : mul(v, c);
     const flip = (point ^ (isX ? 0 : 3)) & 1;
     this.spinWay = flip ^ (mr < 0 ? 1 : 0) ? 0x80 : 0;
-    const h = mr >> 1;
+    const h = mr >> (hard ? 2 : 1);
     this.spin = h >= 0 && h < 256 ? h : h < 0 && h >= -256 ? ~h & 255 : 255;
   }
 }

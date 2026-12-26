@@ -91,7 +91,7 @@ AXIS_Y          = game.BRAKES_AXIS_Y
 T_ON            = game.BRAKES_T_ON      ; traffic's
 T_PL            = game.BRAKES_T_PL
 T_PH            = game.BRAKES_T_PH
-T_DIR           = game.BRAKES_T_DIR
+T_FACE          = game.BRAKES_T_FACE
 T_DLO           = game.BRAKES_T_DLO
 T_DHI           = game.BRAKES_T_DHI
 T_SINK          = game.BRAKES_T_SINK
@@ -139,7 +139,7 @@ MSG_LIFT        = assist.MSG_LIFT
 ; Everything of the game's that is used here is in the common RAM.
 COMMON_BYTES    = (WAY_ON, BRAKE, LATCH, RELEASED, TELL, SPEED_LO, LOOK_DIR, POS_X, POS_X + 2, POS_Y, POS_Y + 2)
 COMMON_CAR      = (SINE, AXIS_X, AXIS_X + 15, AXIS_Y, AXIS_Y + 15)
-COMMON_TRAFFIC  = (T_ON, T_ON + N1 - 1, T_PL, T_PL + 2 * N1 - 1, T_PH, T_PH + 2 * N1 - 1, T_DIR, T_DIR + SLOTS - 1)
+COMMON_TRAFFIC  = (T_ON, T_ON + N1 - 1, T_PL, T_PL + 2 * N1 - 1, T_PH, T_PH + 2 * N1 - 1, T_FACE, T_FACE + SLOTS - 1)
 COMMON_MOVES    = (T_DLO, T_DLO + SLOTS - 1, T_DHI, T_DHI + SLOTS - 1, T_SINK, T_SINK + SLOTS - 1)
 COMMON_PEOPLE   = (P_ON, P_ON + CROWD - 1, P_DOWN, P_DOWN + CROWD - 1, P_XL, P_XL + CROWD - 1, P_XH, P_XH + CROWD - 1)
 COMMON_PEOPLE2  = (P_YL, P_YL + CROWD - 1, P_YH, P_YH + CROWD - 1, P_STALL, P_STALL + CROWD - 1)
@@ -986,7 +986,11 @@ each_car        lda T_ON,x              ; (X the car's place, in idx_car once it
 +               cpy near_r
                 bcs to_next
 +               sty cy
-                lda T_DIR,x             ; (bit 0: south or north)
+                lda T_FACE,x            ; (how it lies, 0-15 from east: nearer south or north?)
+                clc
+                adc #2
+                lsr a
+                lsr a
                 lsr a
                 lda #11                 ; along the street 11 each way, across 6
                 ldy #6
