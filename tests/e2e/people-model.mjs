@@ -39,6 +39,7 @@
 // (PUNCH_LIM), and the frames the arm stays out. Those within SCARE of the one hit run for FLEE_TURNS turns.
 //
 // Their frames are at SPRITE, way * 5 + pose, and DOWN_FRAME is the one lying down.
+import { hurt, shotTakes } from './damage-model.mjs';
 import { MAP_PIXELS, VIEW_H, VIEW_W, assets, MAP_SIZE } from './game.mjs';
 import { direction16 } from './car-model.mjs';
 import { LOWEST } from './traffic-model.mjs';
@@ -447,9 +448,13 @@ export class People {
   }
   /** A car at (x, y) is hit: 1 heat, or 5 for a police car. True if there was one. */
   shootCar(traffic, x, y) {
-    const c = traffic?.cars.findLast((o) => o.on && isNear(o.px - x, o.py - y, G.HIT_CAR));
-    if (c) this.heat?.add(c.cop ? 2 * 5 : 2 * 1);
-    return !!c;
+    const hit = (o) => o.on && o.hp && isNear(o.px - x, o.py - y, G.HIT_CAR); // (one past harming stops no bullet)
+    const k = traffic?.cars.findLastIndex(hit) ?? -1;
+    if (k < 0) return false;
+    const c = traffic.cars[k];
+    hurt(c, shotTakes(traffic.kind(k)));
+    this.heat?.add(c.cop ? 2 * 5 : 2 * 1);
+    return true;
   }
 
   // ---------- the player's car on them ----------

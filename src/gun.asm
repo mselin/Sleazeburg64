@@ -200,6 +200,8 @@ next_person     dex
                 ldx #SLOTS - 1          ; a car
 -               lda traffic.on,x
                 beq +
+                lda traffic.hp,x        ; (one burnt out or flooded stops no bullet)
+                beq +
                 lda #HIT_CAR
                 jsr near_car
                 bcc car_hit
@@ -215,7 +217,8 @@ spent           ldx who
                 lda #OFF
                 sta ticks,x
 spent_rts       rts
-car_hit         lda #2 * 1              ; 1 heat, 5 for a police car (any: empty or a wreck too)
+car_hit         jsr damage.shot_car
+                lda #2 * 1              ; 1 heat, 5 for a police car (any: empty or a wreck too)
                 ldy police.cop,x
                 beq +
                 lda #2 * 5

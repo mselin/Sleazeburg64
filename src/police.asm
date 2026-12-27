@@ -224,7 +224,11 @@ watch           lda chase_wait
 +               ldx status.heat         ; (with no heat, nothing more: whether they are near matters only with it,
                 bne with_heat           ; but for a patrol car that sees a stolen police car, or driving on the
                 stx around              ; pavement: car.ground is the last the car was on; none around)
-                lda stolen
+                lda traffic.hp + SLOTS  ; (and the paint shop, for a damaged car)
+                cmp #damage.WHOLE
+                beq +
+                jsr damage.mend_look
++               lda stolen
                 bne +
                 lda car.ground
                 cmp #PAVEMENT
@@ -499,7 +503,8 @@ shove           lda patrol,x            ; (a car on patrol does not)
                 eor rm
                 cmp #RAM_REACH
                 bcs no_shove
-                lda #0                  ; and knocks them: it stops dead, and the player's car goes KNOCK faster
+                jsr damage.rammed       ; and knocks them (which hurts both cars, if it is fast enough): it
+                lda #0                  ; stops dead, and the player's car goes KNOCK faster
                 sta traffic.sp,x        ; its way, along it (car.vel_x, then vel_y; going back, -KNOCK - 1)
                 clc
                 lda #<KNOCK
@@ -1479,7 +1484,7 @@ pave_io         lda #PAVE_AGAIN
                 .send
 
 ; ---------- the paint shop ----------
-; PAINT & PRAY: driving up to it with heat, $200 buys the heat away, and a new colour.
+; PAINT & PRAY: driving up to it with heat, or in a damaged car, $200 buys the heat away, a repair and a new colour.
 PAINT_X         = (1 * 12 + 7) * 16     ; where the browser game has it (its PAINT)
 PAINT_Y         = (6 * 12 + 2) * 16 + 8
 PAINT_NEAR      = 16                    ; driving this near it either way with heat ...
@@ -1487,8 +1492,8 @@ PAINT_COST      = $0200                 ; ... costs $200 (binary-coded decimal) 
 PAINT_AGAIN     = 200                   ; ... at most every 4 seconds
 
                 .section tile_room6     ; (where there is room: main.asm)
-; Once a frame with heat (watch): at the wheel within PAINT_NEAR of the paint shop, no sooner than PAINT_AGAIN
-; frames after the last time, the paint shop (paint_io).
+; Once a frame with heat, or in a car that needs it (watch; damage.mend_look): at the wheel within PAINT_NEAR of the
+; paint shop, no sooner than PAINT_AGAIN frames after the last time, the paint shop (paint_io).
 paint_look      lda paint_wait
                 beq +
                 dec paint_wait
@@ -1523,8 +1528,8 @@ paint_heli      jsr paint_look
                 jmp heli.update
                 .send
                 .section io_code
-; The paint shop (paint_look, the gate): with $200 or more, $200 less, no heat, and a new colour, at random,
-; unless the car is a police car; else nothing but the line that says so.
+; The paint shop (paint_look, the gate): with $200 or more, $200 less, no heat, the car repaired, and a new colour,
+; at random, unless the car is a police car; else nothing but the line that says so.
 paint_io        lda #PAINT_AGAIN
                 sta paint_wait
                 lda #>PAINT_COST        ; $200 or more? Then $200 less
@@ -1545,7 +1550,9 @@ paint_io        lda #PAINT_AGAIN
                 txa
                 bcs -                   ; (always)
 +               sta car.colour
-painted         ldx #status.MSG_PAINTED
+painted         lda #damage.WHOLE       ; and as good as new, any fire out
+                sta traffic.hp + SLOTS
+                ldx #status.MSG_PAINTED
                 jmp status.say
                 .send
 
@@ -1699,8 +1706,8 @@ hurt            .byte 0
                 .send
                 .section low_code       ; (where there is room: main.asm)
 ; Bullet gun.who, an officer's, not spent on a wall (gun.hits): it hits the player if it is within
-; gun.HIT_PERSON of their middle either way, in a car or on foot: SHOT_HURT, and wasted by it, the police take
-; the weapons.
+; gun.HIT_PERSON of their middle either way: on foot, SHOT_HURT, and wasted by it, the police take the weapons; at
+; the wheel, their car takes it (damage.shot_at).
 cop_bullet      lda #gun.HIT_PERSON
                 sta reach
                 ldx gun.who
@@ -1721,12 +1728,7 @@ cop_bullet      lda #gun.HIT_PERSON
                 sbc player_at + 3
                 jsr close
                 bcs +
-                lda #1
-                sta shot
-                lda #SHOT_HURT
-                jsr harm
-                lda #0
-                sta shot
+                jsr damage.shot_at
                 jmp gun.spent
 +               rts
                 .send
@@ -1742,7 +1744,8 @@ R_BOXED         = 1                     ; ... boxed in,
 R_JAIL          = 2                     ; ... jailed (the jail ending's lines: down_kind 2 too, down_io),
 R_CAR           = 3                     ; ... hit by a car,
 R_SHOT          = 4                     ; ... shot,
-R_WINDOW        = 5                     ; ... arrested in the car
+R_WINDOW        = 5                     ; ... arrested in the car,
+R_BOOM          = 6                     ; ... blown up in the car
 
                 .section tile_room2     ; (where there is room: main.asm)
 ; Busted, or wasted, for the reason A (R_...).
@@ -1854,12 +1857,8 @@ spent           rts
 ; gone.
 step_out        lda foot.on
                 bne spent
-                ldx #SLOTS - 1
--               lda traffic.on,x
-                beq +
-                dex
-                bpl -
-+               bmi spent
+                jsr water.free_place
+                bmi spent
                 stx foot.slot
                 lda car.angle + 1
                 clc
@@ -2060,7 +2059,9 @@ car_start       .byte 0, <WAKE_CAR_X, >WAKE_CAR_X, 0, <HOSPITAL_Y, >HOSPITAL_Y, 
 ; driver assistance (jail_io; radio.init at the start), and the car the player left (traffic.mine); and Big Honk
 ; back where he starts (honk.init), facing south. In the car first (foot.on 0: jail_io, foot.init), which step_out
 ; gets them out of.
-fresh_city      ldx #START_BYTES - 1
+fresh_city      lda #damage.WHOLE
+                sta traffic.hp + SLOTS
+                ldx #START_BYTES - 1
 -               lda car_start,x
                 sta car.pos_x,x
   .if WITH_HONK
@@ -2239,8 +2240,8 @@ title_n         .byte 4, 6, 0                   ; sprites: 16 pixels a letter, 2
 ; The lines of the band, by reason (R_...): each its text and its row under the blank one, centred there; in reasons,
 ; where it starts and ends in the band, then its text packed as the panel's messages are (status.packed). A
 ; reason's lines go down the band, and the next reason's first starts before its last ends (make_banner).
-BAND_LINES      = ((("you have the right to remain broke", 3),), (("boxed in. like your career prospects.", 3),), (("busted and broke", 0), ("no money. no bail. no lawyer.", 2), ("the system works. for somebody.", 3), ("fire: new game", 4)), (("a pedestrian. in this economy?", 3),), (("resisting arrest. allegedly.", 3),), (("please step out of the stolen vehicle", 3),))
-                .cerror len(BAND_LINES) != 6 || R_JAIL != 2, "a reason's lines for each R_"
+BAND_LINES      = ((("you have the right to remain broke", 3),), (("boxed in. like your career prospects.", 3),), (("busted and broke", 0), ("no money. no bail. no lawyer.", 2), ("the system works. for somebody.", 3), ("fire: new game", 4)), (("a pedestrian. in this economy?", 3),), (("resisting arrest. allegedly.", 3),), (("please step out of the stolen vehicle", 3),), (("your no-claims bonus is gone. so are you.", 3),))
+                .cerror len(BAND_LINES) != 7 || R_JAIL != 2, "a reason's lines for each R_"
 from_of         .function l                     ; where line l starts in the band
                 .endf (l[1] + 1) * 40 + (40 - len(l[0])) / 2
 reason_at                                       ; where each reason's lines are in reasons

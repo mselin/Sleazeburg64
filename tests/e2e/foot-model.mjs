@@ -125,7 +125,7 @@ export class Player {
     let best = -1, bestQ = F.REACH;
     for (let i = traffic.n - 1; i >= 0; i--) {
       const c = traffic.cars[i];
-      if (!c.on || c.sink) continue; // nobody can get into a car that flooded
+      if (!c.on || !c.hp) continue; // nobody can get into a car that flooded or burnt out
       const dx = Math.abs(c.px - this.px), dy = Math.abs(c.py - this.py);
       if (dx >= 20 || dy >= 20) continue;
       const q = ((dx * dx) >> 2) + ((dy * dy) >> 2);
@@ -150,7 +150,7 @@ export class Player {
     if (c.cruise) this.theft(traffic.stolen);
     const v = (c.dir & 2 ? -c.sp * 2 : c.sp * 2) || 0; // (never -0)
     const along = c.dir & 1 ? { vx: 0, vy: v } : { vx: v, vy: 0 };
-    Object.assign(car, { x: c.x, y: c.y, angle: c.face << 12, ...along, colour: c.col, spin: 0 });
+    Object.assign(car, { x: c.x, y: c.y, angle: c.face << 12, ...along, colour: c.col, spin: 0, hp: c.hp });
     traffic.cars[i] = new TrafficCar({ on: 0 });
     if (traffic.mine === i) traffic.mine = 0xff;
     car.assist = traffic.assist[i];
@@ -217,8 +217,9 @@ export class Player {
     const cop = traffic.stolen ?? 0, heat = this.heat?.level ?? 0;
     traffic.cars[slot] = new TrafficCar({
       x: car.x, y: car.y, dir: ((k + 2) >> 2) & 3, sp: 0, cruise: 0, face: k, col: car.colour,
-      wreck: 1 + cop, sink, cop, lit: cop && heat ? traffic.mineOn : 0,
+      wreck: 1 + cop, sink, cop, lit: cop && heat ? traffic.mineOn : 0, hp: sink ? 0 : car.hp,
     });
+    car.hp = 0; // (on foot, no car of theirs: damage.got_out)
     traffic.assist[slot] = car.assist;
     if (traffic.alarmCar === traffic.n) traffic.alarmCar = slot;
     if (cop && !heat) traffic.wail = traffic.tone = 0;

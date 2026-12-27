@@ -81,11 +81,11 @@ SCROLL_FRAMES   = 6                     ; ... then moves a character every 6 fra
 ; First the values, which others read and write; then how they are shown.
                 .section status         ; (the variables are full in a build with sixteen cars)
 money           .fill 3                 ; binary-coded decimal, the lowest two digits first
+car_hp          = traffic.hp + SLOTS    ; the car's health, 0-100, or more on fire (damage.asm)
 heat            .byte ?                 ; the level, 0-5
 points          .word ?                 ; heat in half points, at most 2 * 230
 cool            .word ?                 ; frames before it drops a level
 hp              .byte ?                 ; the player's health, 0-100
-car_hp          .byte ?                 ; the car's, 0-100
 ammo            .byte ?                 ; binary-coded decimal, 0-99
 knife           .byte ?                 ; 1 with a knife
                 .send
@@ -408,12 +408,14 @@ draw_car        lda #0
                 sta PANEL + CAR_AT,x
                 dex
                 bpl -
-                lda car_hp
-                ldx #24
+                lda car_hp              ; (none left, for one on fire)
+                cmp #damage.BURNT_OUT + 1
+                bcc +
+                lda #0
++               ldx #24
                 jsr scale
                 ldy #CYAN
-                ldx car_hp
-                cpx #40
+                cmp #10                 ; (fewer pixels: under 40)
                 bcs +
                 ldy #RED
 +               sty ink
@@ -714,9 +716,11 @@ MSG_JOB_6       = 33                    ; ... GNARLY AUDIT's ...
 MSG_JOB_7       = 34                    ; ... and ASSET RELOCATION's
 MSG_JOB_9       = 35                    ; THE CULT OF 6-7's words ...
 MSG_WELCOME     = 36                    ; ... and the cult found (its pay written in, as in MSG_DONE)
-MSG_JOB_3       = 37                    ; on Sleazeburg128's modern, SCOOTER SEASON's words (title-page.asm) ...
-MSG_JOB_8       = 38                    ; ... and MICROMOBILITY AUDIT's
-MESSAGES        = ("fire: handbrake. standing still: get out", "stand by a car and press fire to get in", "the car is gone. swim for it. the warranty does not cover this.", "a stern letter is being drafted", "police dispatched. eventually.", "shoot first, paperwork never", "overtime has been approved", "the homeowners association has been notified", 'busted. your weapons are now evidence', "the cops know that cruiser. they do not know you.", "st. invoice hospital: ambulance ride (out of network)", "ambulance ride billed. the police kept your weapons", "officer: that is a sidewalk, not a shortcut.", "police: sidewalks are for pedestrians and parking tickets.", "the cops saw that. the pavement is not a lane.", "driving on the sidewalk. in front of the police. bold.", "paint & pray: new colour, same sins. -$200", "paint & pray: no cash, no absolution.", "radio: officer down. all units, all of them.", "siren on. traffic laws are now more of a suggestion.", "siren off. back to being a regular criminal.", "radio: foot pursuit. requesting backup.", "police helicopter overhead. smile, you are on the evening news.", "you wake up outside st. invoice hospital", 'deliver the "pizza". do not open the "pizza".', "bring the envelope to the drop. no, the other envelope.", "job done. +$0000 (undeclared)", "job botched. time is money and you have neither.", "flatten 3 skater dudes. the pavement thanks you.", "borrow the mayor's limo. bring it to the chop shop.", "nice limo. now the chop shop, before he notices.", "job botched. the limo is now a submarine.", "a streamer wants content: hold heat 2+ for 30 seconds.", "5 more skater dudes. they respawn faster than potholes.", "the mayor bought a new limo. you know what to do.", "find the numerology cult. no arrow: avenue 6 crosses street 7.", "6+7 = 13. +$0000. the cult of 6-7 welcomes you.") .. (C128 != 0 ? ("flatten 3 e-scooter bros. the pavement thanks you.", "5 more scooter bros. they respawn faster than potholes.") : ())
+MSG_FIRE        = 37                    ; the player's car on fire (damage.hurt)
+MSG_ART         = 38                    ; the job's limo blown up (damage.blow_up)
+MSG_JOB_3       = 39                    ; on Sleazeburg128's modern, SCOOTER SEASON's words (title-page.asm) ...
+MSG_JOB_8       = 40                    ; ... and MICROMOBILITY AUDIT's
+MESSAGES        = ("fire: handbrake. standing still: get out", "stand by a car and press fire to get in", "the car is gone. swim for it. the warranty does not cover this.", "a stern letter is being drafted", "police dispatched. eventually.", "shoot first, paperwork never", "overtime has been approved", "the homeowners association has been notified", 'busted. your weapons are now evidence', "the cops know that cruiser. they do not know you.", "st. invoice hospital: ambulance ride (out of network)", "ambulance ride billed. the police kept your weapons", "officer: that is a sidewalk, not a shortcut.", "police: sidewalks are for pedestrians and parking tickets.", "the cops saw that. the pavement is not a lane.", "driving on the sidewalk. in front of the police. bold.", "paint & pray: new colour, same sins. -$200", "paint & pray: no cash, no absolution.", "radio: officer down. all units, all of them.", "siren on. traffic laws are now more of a suggestion.", "siren off. back to being a regular criminal.", "radio: foot pursuit. requesting backup.", "police helicopter overhead. smile, you are on the evening news.", "you wake up outside st. invoice hospital", 'deliver the "pizza". do not open the "pizza".', "bring the envelope to the drop. no, the other envelope.", "job done. +$0000 (undeclared)", "job botched. time is money and you have neither.", "flatten 3 skater dudes. the pavement thanks you.", "borrow the mayor's limo. bring it to the chop shop.", "nice limo. now the chop shop, before he notices.", "job botched. the limo is now a submarine.", "a streamer wants content: hold heat 2+ for 30 seconds.", "5 more skater dudes. they respawn faster than potholes.", "the mayor bought a new limo. you know what to do.", "find the numerology cult. no arrow: avenue 6 crosses street 7.", "6+7 = 13. +$0000. the cult of 6-7 welcomes you.", "your car is on fire. this is fine.", "job botched. the limo is now abstract art.") .. (C128 != 0 ? ("flatten 3 e-scooter bros. the pavement thanks you.", "5 more scooter bros. they respawn faster than potholes.") : ())
                 .send                   ; (the messages: in the room the tables by tile leave, main.asm)
 ; Each message packed: six bits a code, four codes in three bytes (said unpacks them). 0-42 are characters, letters
 ; and then the space and punctuation, by their screen codes with the five unused between them left out. 43-63 are the
@@ -836,12 +840,12 @@ texts_say       .bfor n in SAY_TEXTS
 at              #packed MESSAGES[n]
                 .next
                 .send
-IO_TEXTS        = (0, 1, 2, 3, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 28, 32) .. (C128 != 0 ? (38,) : ())
+IO_TEXTS        = (0, 1, 2, 3, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 28, 32) .. (C128 != 0 ? (40,) : ())
 FONT_TEXTS      = (4,)
 MORE_TEXTS      = (24, 25, 26, 27, 29, 34)
-LOW_TEXTS       = C128 != 0 ? (37,) : ()
+LOW_TEXTS       = C128 != 0 ? (39,) : ()
 LATE_TEXTS      = (6,)
-GAP_TEXTS       = (33, 35, 36)
+GAP_TEXTS       = (33, 35, 36, 37, 38)
 SAY_TEXTS       = (30, 31)
 PLACES          = ((IO_TEXTS, texts_io), (FONT_TEXTS, texts_font), (MORE_TEXTS, texts_more), (LOW_TEXTS, texts_low), (LATE_TEXTS, texts_late), (SAY_TEXTS, texts_say), (GAP_TEXTS, texts_gap))
 text_of         .function n             ; where message n is (0: nowhere)

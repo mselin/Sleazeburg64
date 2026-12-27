@@ -353,8 +353,8 @@ enter           lda #REACH
                 ldx #SLOTS - 1
 -               lda traffic.on,x
                 beq not_this
-                lda traffic.sink,x      ; nobody can get into a car that flooded
-                bne not_this
+                lda traffic.hp,x        ; nobody can get into a car that flooded or burnt out
+                beq not_this
                 sec
                 lda traffic.pl,x
                 sbc pos + 1
@@ -520,11 +520,8 @@ leave           lda #0                  ; (left, not flooded)
 +               dey
                 dey
                 bpl -
-                ldx #SLOTS - 1          ; a place in the traffic's tables for the car
--               lda traffic.on,x
-                beq +
-                dex
-                bpl -
+                jsr water.free_place    ; a place in the traffic's tables for the car
+                bpl +
 no              rts
 +               stx slot
                 jsr way16               ; the car's picture: 0-15
@@ -625,7 +622,7 @@ out_here        lda #0
                 sta traffic.on,x
                 sta traffic.wreck,x
                 sta on
-                jsr jobs.car_left           ; (traffic.mine X; and the limo: jobs.asm)
+                jsr damage.got_out      ; (traffic.mine X; how it is; and the limo: jobs.car_left)
                 jsr police.left_car     ; (a police car: empty, and its switch)
 ; The panel's message says what fire does now, or that the car is gone; and it shows the car's bar or not. (out_here
 ; runs on into this, and take_io calls it.)

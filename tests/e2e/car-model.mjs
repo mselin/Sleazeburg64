@@ -29,13 +29,17 @@
 // How near the edge of the city the car's middle goes: EDGE west and north, and FAR east and south, where its sprite
 // must stay off the black band under the city. WALL and GRASS are a tile's kinds (tools/assets.mjs).
 import { MAP_PIXELS, MAP_SIZE, assets } from './game.mjs';
+import { hurt, isSlow, wallTakes } from './damage-model.mjs';
 
 export const C = {
   ACCEL: 18, BRAKE: 40, REVERSE: 11, HANDBRAKE: 22, COAST: 5, TOP: 1024, TOP_BACK: 410, BRAKING: 26,
   GRIP: 50, GRIP_BRAKING: 30, GRIP_HAND: 14, TURN_SPEED: 280,
   SETTLE_NEAR: 0x800, SETTLE_SLOW: 58, SETTLE_LEAST: 17, SETTLE_MOST: 104, EDGE: 8, FAR: 11, WALL: 1, GRASS: 2 };
-/** In the water, by thirds of the car in it (water.asm): acceleration, top speed, and top speed backwards. */
-export const WADE = { ACCEL: [18, 14, 11, 7], TOP: [1024, 785, 546, 307] };
+/**
+ * In the water, by thirds of the car in it (water.asm): acceleration, top speed, and top speed backwards; then the
+ * same for a car on its last legs, 0.85 of the acceleration and 0.7 of the speed (damage.going).
+ */
+export const WADE = { ACCEL: [18, 14, 11, 7, 15, 12, 9, 6], TOP: [1024, 785, 546, 307, 717, 550, 382, 215] };
 WADE.BACK = WADE.TOP.map((t) => Math.floor((t * 2) / 5));
 
 // ---------- the sums ----------
@@ -92,6 +96,7 @@ export class Car {
     Object.assign(this, { x: x * 256, y: y * 256, vx: 0, vy: 0, angle: 0, colour: 2 });
     // wet: thirds of it in the water, as water-model.mjs last found (water.wet).
     this.wet = 0;
+    this.hp = 100; // (damage-model.mjs)
     // spin: how fast it spins after a crash (car.spin); spinWay: anticlockwise if bit 7 is set (car.spin_way).
     Object.assign(this, { spin: 0, spinWay: 0 });
     // owed: the last frame was busy, so had no steering or tyres, and this one has both twice (car.owed).
@@ -246,16 +251,16 @@ export class Car {
    * drag, 1/128 of it a frame, coasting, and what the water and the grass take.
    */
   throttle(go, braked, hand, fwd) {
-    const wet = this.wet;
+    const wet = this.wet, going = wet + (isSlow(this) ? 4 : 0);
     let f = braked ?? fwd;
-    if (braked === null && go > 0) f += WADE.ACCEL[wet];
+    if (braked === null && go > 0) f += WADE.ACCEL[going];
     else if (braked === null && go < 0) f -= fwd > C.BRAKING ? C.BRAKE : C.REVERSE;
     if (hand) f = shrink(f, C.HANDBRAKE);
     f -= f >> 7;
     if (!go) f = shrink(f, C.COAST);
     f -= wet * (f >> 5);
     if (this.ground === C.GRASS) f -= f >> 6; // grass is hard going
-    return Math.max(-WADE.BACK[wet], Math.min(WADE.TOP[wet], f));
+    return Math.max(-WADE.BACK[going], Math.min(WADE.TOP[going], f));
   }
 
   // ---------- moving, and what is in the way ----------
@@ -272,6 +277,7 @@ export class Car {
     for (const [p, v, isX] of [['x', 'vx', true], ['y', 'vy', false]]) {
       const n = this[p] + this[v], pixel = n >> 8;
       const intoWall = !inside && hits(isX ? pixel : this.px, isX ? this.py : pixel, this.angle >> 8);
+      if (intoWall && hurt(this, wallTakes(this[v]))) this.onFire?.();
       const crash = !intoWall && !inside && traffic && this.crash(traffic, isX, pixel, c, s);
       if (crash === 'hard') this[v] >>= 2;
       else if (intoWall || crash) {
@@ -291,7 +297,7 @@ export class Car {
     const hit = traffic.bump(isX, from, pixel, other, along, across);
     if (hit < 0) return false;
     const v = isX ? this.vx : this.vy;
-    const hard = traffic.hit(hit, v, isX);
+    const hard = traffic.hit(hit, v, isX, this);
     this.spinHit(traffic.point, isX, v, c, s, hard);
     return hard ? 'hard' : 'soft';
   }

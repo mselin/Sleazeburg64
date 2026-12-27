@@ -99,7 +99,7 @@ async function putTrafficCar(vice, m, i, { x, y, dir, cruise, col = 5 }) {
   await write('on', i, [1]);
   for (const [name, at, value] of [['pf', i, 0], ['pf', n1 + i, 0], ['pl', i, x & 255], ['ph', i, x >> 8], ['pl', n1 + i, y & 255], ['ph', n1 + i, y >> 8]])
     await write(name, at, [value]);
-  for (const [name, value] of Object.entries({ dir, sp: cruise, cruise, face: car.face, col, turn: 0xff, held: 0, ghost: 0, blocked: 0, entered: 0, wreck: 0, sink: 0 }))
+  for (const [name, value] of Object.entries({ dir, sp: cruise, cruise, face: car.face, col, turn: 0xff, held: 0, ghost: 0, blocked: 0, entered: 0, wreck: 0, sink: 0, hp: 100 }))
     await write(name, i, [value]);
   await write('dlo', i, [(cruise * 2) & 255]);
   await write('dhi', i, [(cruise * 2) >> 8]);

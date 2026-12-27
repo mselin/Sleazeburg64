@@ -111,6 +111,7 @@ extra_image
                 .include "video.asm"    ; (up here to leave room for the passers-by's frames lower down)
                 .include "status.asm"
                 .include "people.asm"
+                .include "damage.asm"   ; (after video.asm: its tables in gap_code want a page of their own)
                 .dsection status
                 .dsection police_extra
 extra_end
@@ -155,7 +156,7 @@ EXTRA_PAGES     = (extra_end - EXTRA_CODE + 255) / 256
                                         ; place too, before car.init makes the table)
                 .cerror top_end > $fffa, format("%d over: ", top_end - $fffa) .. "the code at TOP_CODE runs into the interrupt vectors"
                 .cerror MORE_CODE < video.COPIES + 9 * video.COPY_SIZE, "MORE_CODE is in the screen copies"
-                .cerror more_end > $d000, "the code at MORE_CODE runs into the I/O area"
+                .cerror more_end > $d000, format("%d over: ", more_end - $d000) .. "the code at MORE_CODE runs into the I/O area"
                 .cerror EXTRA_CODE + EXTRA_PAGES * 256 > TOP_CODE, "the code at EXTRA_CODE runs into TOP_CODE"
 ; ---------- what start runs once ----------
 ; What start runs once, from where the multiplications' table goes, which car.init makes last of all (video.init

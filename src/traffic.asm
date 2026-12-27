@@ -105,6 +105,9 @@ cx              .word ?                 ; show: the window's corner moved by whe
 cy              .word ?
                 .send
                 .cerror ny != nx + 2, "try_spawn wants ny after nx"
+                .section extra_late     ; (where there is room: waiting.asm)
+hp              .fill N1, 0             ; how each car is (damage.asm), and the player's last
+                .send
 
                 .section bss
 on              .fill N1                ; 1: a car is in this place (and the player always, after them)
@@ -292,11 +295,17 @@ next_car        inx
 ; Then the rest, in any frame but one that works out colour memory (which has the least time to spare): deciding
 ; which way to go at a crossing, looking ahead and going when far away, in turn, and one try at a new car. A frame
 ; that works out colour memory always comes straight after one that moves the screen and before one that does not,
-; so a car at a crossing never waits more than a frame for its decision.
+; so a car at a crossing never waits more than a frame for its decision. The cars on fire are first (damage.fires).
 rest            lda busy                ; colour memory this frame: the rest waits
                 beq +
+                inc damage.since
                 rts
-+               inc turns
++               lda damage.any
+                beq +
+                jsr damage.fires
++               lda #1
+                sta damage.since
+                inc turns
                 ldx #0
 upkeep          stx i
                 lda on,x
@@ -963,6 +972,8 @@ place_new       ldx slot
                 sta pf + N1,x
                 sta sink,x
                 sta entered,x
+                lda #damage.WHOLE
+                sta hp,x
                 lda nx
                 sta pl,x
                 lda nx + 1
@@ -1127,20 +1138,8 @@ reach_c         .byte 4 + BOX_SHORT + 1, 4 + BOX_LONG + 1
 ; The player's car has run into car X, moving along vel_off. If that was hard, it is a wreck and slides the way it was
 ; hit, and harder still it is a crime. Out: car.mv = v, for car.spin_hit, and knocked, for how car.axis_move leaves the
 ; player's car.
-hit             ldy car.vel_off         ; t1:t0 = |v|
-                lda car.vel_x,y
-                sta car.mv
-                sta t0
-                lda car.vel_x + 1,y
-                sta car.mv + 1
-                bpl +
-                lda #0
-                sec
-                sbc t0
-                sta t0
-                lda #0
-                sbc car.vel_x + 1,y
-+               sta t1
+hit             ldy car.vel_off
+                jsr how_fast
                 lda t0
                 cmp #<HARD
                 lda t1
@@ -1156,13 +1155,7 @@ hit             ldy car.vel_off         ; t1:t0 = |v|
                 lda police.cop,x
                 beq +
                 ldy #2 * 9              ; ... or an officer
-+               lda #1
-                sta wreck,x
-                lda #0
-                sta ghost,x
-                sta blocked,x
-                lda #$ff
-                sta turn,x
++               jsr damage.off_lane
                 lda car.vel_off         ; the way it was hit: bit 0 down, bit 1 west or north
                 lsr
                 bit car.mv + 1
@@ -1177,6 +1170,7 @@ hit             ldy car.vel_off         ; t1:t0 = |v|
                 ldy #0
 +               tya
                 pha
+                jsr damage.crash        ; (and what it does to both)
                 jsr push
                 stx i                   ; (and nowhere, if a wall is next)
                 txa
@@ -1186,6 +1180,22 @@ hit             ldy car.vel_off         ; t1:t0 = |v|
                 beq soft
                 jmp status.add_heat
 soft            rts
+
+; car.mv = the speed of the player's car on axis Y (0 across, 2 down), and t1:t0 = |car.mv|. X, Y kept.
+how_fast        lda car.vel_x,y
+                sta car.mv
+                sta t0
+                lda car.vel_x + 1,y
+                sta car.mv + 1
+                bpl +
+                lda #0
+                sec
+                sbc t0
+                sta t0
+                lda #0
+                sbc car.vel_x + 1,y
++               sta t1
+                rts
 
 ; How fast car X slides off, hit at t1:t0, by its weight against the player's car's, which is a sports car's (0.85).
 ; The design gives it 1.3 * 0.85 / (0.85 + its own) of that; sp is half the pixels a frame, so half as much, in shifts:

@@ -92,6 +92,8 @@ export const AMMO = 0, CASH = 1, DONUT = 2, BANDAGE = 3, KNIFE = 4;
 const PAVEMENT = 4, GRASS = 2;
 /** The message that ends a job when the limo floods (status.MSG_SUBMARINE), as endAs has it. */
 const SUBMARINE = 0x1f;
+/** And the one for when it blows up (status.MSG_ART). */
+export const ART = 0x26;
 const kindOfTile = (col, row) => assets.tiles[1280 + assets.map[row * MAP_SIZE + col]];
 const w16 = (v) => v & 0xffff;
 /** jobs.cult_sign's distance along an axis (one less the other way), and the two together: big + small / 2. */
@@ -123,7 +125,7 @@ export class Pickups {
     this.people = null;
     this.pCol = 0; // (pickups.p_col, p_row: the player's tile, as show last had it)
     this.pRow = 0;
-    this.said = []; // the jobs' messages, in order: 'job', 'done', 'botched', 'limo' (NICE LIMO), 'submarine'
+    this.said = []; // the jobs' messages, in order: 'job', 'done', 'botched', 'limo' (NICE LIMO), 'submarine', 'art'
     this.paid = []; // what the X's paid, in BCD
     this.resetJobs();
     [this.lastCol, this.lastRow] = Pickups.tileOf(cam);
@@ -620,7 +622,7 @@ export class Pickups {
    */
   chop(a) {
     if (a < 0x80) {
-      this.said.push('submarine');
+      this.said.push(a === ART ? 'art' : 'submarine');
       return this.ended();
     }
     const car = this.player.car, t = this.traffic;

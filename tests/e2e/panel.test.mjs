@@ -169,6 +169,7 @@ test('the money, heat, health and ammo as they change: digits, lit stars that fl
       [39, [BAR, BAR_PART(1), BAR], [RED, RED, DARK_GREY]],
       [100, [BAR, BAR, BAR], [CYAN, CYAN, CYAN]],
     ]) {
+      w.car.hp = hp;
       await set(vice, w, { car_hp: [hp] }, `the car at ${hp}`);
       assert.deepEqual(columns((await readRows(vice))[0], 30, 32), { codes, colours }, `the car's bar at ${hp}`);
     }
