@@ -997,7 +997,8 @@ What was tried and failed in earlier work, so nobody retries it:
   following code going up. Check the carry on both ways.
 - The title with the game (`make music`) must end by $d000 (LOAD stops there): watch it when the program file grows; check with `src/title.asm`'s `.cerror` turned to a `.warn` of `*`. The helicopter's rows
   ($3748-$37f1) now wait in the title screen's room below its tune (about 1.4 KB left). Skipping zero runs
-  instead fails: the music test compares the moved game whole, and `ARROW_FRAME` relies on its zeros.
+  fails: the music test compares the moved game whole, and `ARROW_FRAME` relies on its zeros. So since car damage
+  (#267) the two longest runs are made again as the game is moved (`ZEROS` there).
 - 64tass `--labels` writes only labels outside blocks: `src/title.asm` cannot see `heli.*`, so main.asm has
   `heli_rows` (and the viewer build its own).
 - Room in `low_more`: data costs the same anywhere, so a table moved to `low_code` frees its bytes (PR 6).
