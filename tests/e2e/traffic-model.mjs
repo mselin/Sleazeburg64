@@ -27,8 +27,8 @@
 //
 // Whoever steps the models sets `heat` (heat-model.mjs) and `people` (people-model.mjs); play.mjs's World has the
 // rest of the police.
-import { CAR_SPRITE, MAP_PIXELS, assets, barBitmap } from './game.mjs';
 import { DAMAGE, crashTakes, hurt, tint } from './damage-model.mjs';
+import { CAR_SPRITE, MAP_PIXELS, assets, barBitmap } from './game.mjs';
 
 /**
  * How the cars drive: what they gain and lose a frame (ACCEL, BRAKE), and CRUISE_MIN, the least one cruises at (120

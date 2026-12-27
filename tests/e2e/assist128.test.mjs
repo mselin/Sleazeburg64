@@ -25,7 +25,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
 import { CAR_SPRITE, assemble, readPanel, withProgram } from './game.mjs';
-import { World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
+import { World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar, putTrafficHealth } from './play.mjs';
 import { P, putPerson, setRiders } from './people-model.mjs';
 import { HAZARD, Rnd, hazardBitmap } from './traffic-model.mjs';
 import { SOUND, pitch } from './assist-model.mjs';
@@ -590,19 +590,17 @@ test("a stolen police car's alarm has its own word; a car alarm ends when its ca
 
 test('a car alarm ends when its car blows up', () =>
   run(quiet, false, async (vice, w, L) => {
-    await press(vice, L, w, 'getting out');
-    await hold(vice, L, w, JOY.LEFT, 60, 'west, away from their own car');
-    await putLeftCar(vice, L, w, 1, { x: w.player.px - 9, y: w.player.py - 8, dir: 2 }, 2);
+    await putOnFoot(vice, L, w, 200, 216);
+    await hold(vice, L, w, 0, 3, 'put on foot');
+    await putLeftCar(vice, L, w, 1, { x: 200, y: 208, dir: 2 }, 2);
     await press(vice, L, w, 'getting in');
     for (let i = 1; w.car.assist > 1 && i <= 40; i++) await pass(vice, L, w, 0, `sitting in it, ${i}`);
     await press(vice, L, w, 'getting out');
-    const i = w.traffic.mine;
-    assert.deepEqual([w.player.on, w.traffic.alarmCar], [1, i], 'the alarm with the car left');
-    await vice.write(L['traffic.hp'] + i, [DAMAGE.WHOLE + 1]);
-    await vice.write(L['damage.any'], [255]);
-    w.traffic.cars[i].hp = DAMAGE.WHOLE + 1;
+    const left = w.traffic.mine;
+    assert.deepEqual([w.player.on, w.traffic.alarmCar], [1, left], 'the alarm with the car left');
+    await putTrafficHealth(vice, L, w, left, DAMAGE.WHOLE + 1);
     await hold(vice, L, w, 0, 3, 'blown up');
-    assert.deepEqual([w.traffic.cars[i].hp, w.traffic.alarmCar, w.assist.sound.busy], [0, 0xff, 0], 'the alarm over');
+    assert.deepEqual([w.traffic.cars[left].hp, w.traffic.alarmCar, w.assist.sound.busy], [0, 0xff, 0], 'the alarm over');
   }));
 
 test("an alarmed car's hazard lights: yellow at its four corners with each high note, drawn for the way it faces; the player's car's on sprite 0 over it, the car listed with the traffic then, and a car left's listed after it", () =>

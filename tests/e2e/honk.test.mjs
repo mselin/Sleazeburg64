@@ -14,7 +14,8 @@ import { Car, direction16 } from './car-model.mjs';
 import {
   CENTRE_X, CENTRE_Y, Camera, MAP_SIZE, assemble, assets, camera, pictureMismatches, planned, withProgram,
 } from './game.mjs';
-import { Traffic, TrafficCar, plan } from './traffic-model.mjs';
+import { missed, putTrafficCar } from './play.mjs';
+import { Traffic, plan } from './traffic-model.mjs';
 import { Player } from './foot-model.mjs';
 import { waterStep } from './water-model.mjs';
 import { H, Honk, putHonk, readHonk, rowMod12 } from './honk-model.mjs';
@@ -90,29 +91,10 @@ async function putCar(vice, m, x, y, angle = 0) {
   await vice.write(L.busy, [0]);
 }
 
-/** Put a traffic car into the program and the model: { x, y, dir, cruise }, in place `i`. */
-async function putTrafficCar(vice, m, i, { x, y, dir, cruise, col = 5 }) {
-  const n1 = m.traffic.n + 1;
-  const car = new TrafficCar({ x: x << 8, y: y << 8, dir, sp: cruise, cruise, face: dir * 4, col });
-  m.traffic.cars[i] = car;
-  const write = (name, at, bytes) => vice.write(L[`traffic.${name}`] + at, bytes);
-  await write('on', i, [1]);
-  for (const [name, at, value] of [['pf', i, 0], ['pf', n1 + i, 0], ['pl', i, x & 255], ['ph', i, x >> 8], ['pl', n1 + i, y & 255], ['ph', n1 + i, y >> 8]])
-    await write(name, at, [value]);
-  for (const [name, value] of Object.entries({ dir, sp: cruise, cruise, face: car.face, col, turn: 0xff, held: 0, ghost: 0, blocked: 0, entered: 0, wreck: 0, sink: 0, hp: 100 }))
-    await write(name, i, [value]);
-  await write('dlo', i, [(cruise * 2) & 255]);
-  await write('dhi', i, [(cruise * 2) >> 8]);
-  return car;
-}
-
-/** How many frames have been late so far. */
-const missed = async (vice) => (await vice.read(L['frame.missed'], 2)).readUInt16LE(0);
-
 /** From now on: a function that says how many frames have been late since. */
 async function lateFrom(vice) {
-  const before = await missed(vice);
-  return async () => (await missed(vice)) - before;
+  const before = await missed(vice, L);
+  return async () => (await missed(vice, L)) - before;
 }
 
 const run = (body) =>
@@ -238,7 +220,7 @@ test('a traffic car that runs into him on a bridge ruffles him too, and drives o
     const late = await settleAt(vice, m, 784, 840);
     // Big Honk crossing the bridge in the eastbound lane, and a car coming up behind him in it.
     await putHonk(vice, L, m.honk, { x: 860 << 8, y: 792 << 8, way: 0, wait: 250, flap: 0, jay: 0 });
-    const c = await putTrafficCar(vice, m, 0, { x: 806, y: 792, dir: 0, cruise: 150 });
+    const c = await putTrafficCar(vice, L, m, 0, { x: 806, y: 792, dir: 0, cruise: 150 });
     let frame = 0;
     while (!m.honk.flap && frame < 120) await pass(vice, m, 0, `the car coming, ${++frame} frames`);
     assert.equal(m.honk.flap, H.FLAP - 1, 'he flaps');

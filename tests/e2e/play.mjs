@@ -19,7 +19,7 @@
 import assert from 'node:assert/strict';
 import { Car, direction16 } from './car-model.mjs';
 import {
-  ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assets, camera, pictureMismatches, planned,
+  ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assets, camera, pictureMismatches, planned, withProgram,
 } from './game.mjs';
 import { HAZARD, Traffic, TrafficCar, hazardBitmap, plan } from './traffic-model.mjs';
 import { DAMAGE, blastTakes, hurt, isSlow, shotTakes, tint } from './damage-model.mjs';
@@ -755,6 +755,7 @@ export async function pass(vice, L, w, bits, what) {
   if (after) w.step(bits, (await missed(vice, L)) - was);
   assert.deepEqual(await readPlayer(vice, L), w.player.state, `the player ${what}`);
   assert.deepEqual(await readCar(vice, L), carState(w.car), `the player's car ${what}`);
+  assert.equal((await vice.read(L['status.car_hp'], 1))[0], w.car.hp, `the player's car's health ${what}`);
   assert.deepEqual(await camera(vice, L), [w.cam.x, w.cam.y], `the window ${what}`);
   assert.deepEqual(await readTraffic(vice, L, w.traffic.n), modelTraffic(w.traffic), `the traffic ${what}`);
   if (w.honk) assert.deepEqual(await readHonk(vice, L), w.honk.state, `Big Honk ${what}`);
@@ -865,11 +866,11 @@ async function readCar(vice, L) {
     vx: signed(b[6], b[7]), vy: signed(b[8], b[9]), angle: b[10] | (b[11] << 8), colour: b[13],
     wet: (await vice.read(L['water.wet'], 1))[0],
     spin: spin[0], spinWay: spin[1] & 0x80, // (only its top bit is the way)
-    owed: (await vice.read(L['car.owed'], 1))[0], hp: (await vice.read(L['status.car_hp'], 1))[0],
+    owed: (await vice.read(L['car.owed'], 1))[0],
   };
 }
 const carState = (c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, angle: c.angle, colour: c.colour, wet: c.wet,
-  spin: c.spin, spinWay: c.spinWay, owed: c.owed, hp: c.hp });
+  spin: c.spin, spinWay: c.spinWay, owed: c.owed });
 
 /**
  * The lights' state (police.lit_dir, and lit_want to lit_blink, and whether traffic.show calls lit_shade), as the
@@ -911,12 +912,44 @@ export async function putCar(vice, L, w, x, y, angle = 0) {
   if (!w.player.on) await putWindow(vice, L, w, x, y);
 }
 
+/**
+ * For the tests of a build with nothing that drives or walks by itself (SPAWN=0, HONK=0): run, which gives a test's
+ * body the program at its second frame and the World with it, after `setUp`; hold, `frames` passes with the joystick
+ * held; and until, passes until `done()`, `most` at most, which gives back how many it took.
+ */
+export function quiet({ prg, labels }, setUp = null) {
+  const hold = async (vice, w, bits, frames, what) => {
+    for (let i = 1; i <= frames; i++) await pass(vice, labels, w, bits, `${what}, frame ${i}`);
+  };
+  const until = async (vice, w, bits, done, most, what) => {
+    let i = 0;
+    while (!done() && i < most) await pass(vice, labels, w, bits, `${what}, frame ${++i}`);
+    assert.ok(done(), `${what}: within ${most} frames`);
+    return i;
+  };
+  const start = async (vice) => {
+    const w = new World({ honk: false, traffic: { spawn: false } });
+    await vice.runTo(labels.ready);
+    await pass(vice, labels, w, 0, 'first'); // (the first frame after start can be missed: count from the second)
+    await setUp?.(vice, w);
+    return w;
+  };
+  return { hold, until, run: (body) => withProgram(prg, async (vice) => body(vice, await start(vice))) };
+}
+
 /** Put the player's car's health (damage-model.mjs) in the program and the model. */
 export async function putHealth(vice, L, w, hp) {
   w.car.hp = hp;
   await vice.write(L['status.car_hp'], [hp]);
   await vice.write(L['damage.any'], [255]); // (it may be on fire, or slow)
   await vice.write(L['damage.slowed'], [hp && isSlow(w.car) ? 4 : 0]);
+}
+
+/** The same for the traffic's car in place `i`. */
+export async function putTrafficHealth(vice, L, w, i, hp) {
+  w.traffic.cars[i].hp = hp;
+  await vice.write(L['traffic.hp'] + i, [hp]);
+  await vice.write(L['damage.any'], [255]);
 }
 
 /** Put the player on foot at pixel (x, y), facing `face`, with the window on them. Their car stays where it is. */

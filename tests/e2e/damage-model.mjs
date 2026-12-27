@@ -11,7 +11,7 @@ export const DAMAGE = {
   WHOLE: 100, BURNS: 130, SMOKES: 45, BLACK_SMOKE: 20, SLOW: 40, WHITE_HOT: 10, BLAST: 28, BLAST_HURTS: 60, WORTH: 5,
 };
 /** What each kind of car can take in the design's points (js/config.js there), and its weight. The player's is sports. */
-export const KINDS = {
+const KINDS = {
   car: { hp: 100, m: 1 }, police: { hp: 140, m: 1.1 }, limo: { hp: 170, m: 1.5 }, own: { hp: 80, m: 0.85 },
 };
 /** `points` of the design's damage to a car of `kind`, in hundredths of its health. */

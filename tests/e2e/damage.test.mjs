@@ -6,40 +6,24 @@
 // play.mjs for the explosion). The numbers here are the design's (specs/design.md in mselin/gta-c64), in hundredths of
 // what the kind of car can take. Nothing drives or walks by itself, so that each test has only what it puts there.
 
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { JOY } from './vice.mjs';
-import { CAR_SPRITE, PANEL_SCREEN, ROWS, assemble, readPanel, screenText, withProgram } from './game.mjs';
-import { PAINT, World, assertPicture, missed, pass, putCar, putHealth, putOnFoot, putTrafficCar } from './play.mjs';
+import { test } from 'node:test';
 import { DAMAGE } from './damage-model.mjs';
-import { G, P, putPerson } from './people-model.mjs';
+import { CAR_SPRITE, PANEL_SCREEN, ROWS, assemble, readPanel, screenText } from './game.mjs';
 import { putHeat } from './heat-model.mjs';
+import { G, putPerson } from './people-model.mjs';
 import { K } from './pickups-model.mjs';
+import {
+  PAINT, assertPicture, missed, pass, putCar, putHealth, putOnFoot, putTrafficCar, putTrafficHealth, quiet,
+} from './play.mjs';
+import { JOY } from './vice.mjs';
 
 // ---------- the set-up ----------
 
 const game = assemble('damage', { defs: { SPAWN: 0, HONK: 0 } });
 const L = game.labels;
 
-const run = (body) =>
-  withProgram(game.prg, async (vice) => {
-    await vice.runTo(L.ready);
-    const w = new World({ honk: false, traffic: { spawn: false } });
-    await pass(vice, L, w, 0, 'first');
-    await body(vice, w);
-  });
-
-async function hold(vice, w, bits, frames, what) {
-  for (let i = 1; i <= frames; i++) await pass(vice, L, w, bits, `${what}, frame ${i}`);
-}
-/** Pass by pass until `done()`, `most` frames at most; the frames it took. */
-async function until(vice, w, bits, done, most, what) {
-  let i = 0;
-  while (!done() && i < most) await pass(vice, L, w, bits, `${what}, frame ${++i}`);
-  assert.ok(done(), `${what}: within ${most} frames`);
-  return i;
-}
-
+const { run, hold, until } = quiet(game);
 const NORTH = 0xc000;
 /** The top street, which runs the whole way across: a car at rest there, facing east, and one ahead of it. */
 const STREET = { x: 200, y: 24 };
@@ -47,6 +31,12 @@ const STREET = { x: 200, y: 24 };
 const PAVEMENT = { x: 40, y: 150 };
 
 const message = async (vice) => screenText(await vice.read(L.msg_buf, 64));
+const bcd = (n) => ((n / 10) << 4) | n % 10;
+/** `hundreds` of dollars for the player, in the program and the model. */
+async function putMoney(vice, w, hundreds) {
+  w.money = 100 * hundreds;
+  await vice.write(L['status.money'], [0, bcd(hundreds), 0]);
+}
 const heat = (w) => w.heat.points;
 
 /** The player's car put on the top street. */
@@ -54,8 +44,10 @@ async function onStreet(vice, w) {
   await putCar(vice, L, w, STREET.x, STREET.y);
   await hold(vice, w, 0, 3, 'put on the street');
 }
-/** The player put on foot on the pavement. */
-async function onPavement(vice, w) {
+/** The player put on foot on the pavement, with `ammo` rounds. */
+async function onPavement(vice, w, ammo = 0) {
+  w.pickups.ammo = ammo;
+  await vice.write(L['status.ammo'], [bcd(ammo)]);
   await putOnFoot(vice, L, w, PAVEMENT.x, PAVEMENT.y, 6);
   await hold(vice, w, 0, 3, 'put on the pavement');
 }
@@ -143,9 +135,7 @@ test('from heat 3, a police car that rams the player hurts both', () =>
 
 test('shots: 20 hundredths of an ordinary car, 14 of a police car, till it burns', () =>
   run(async (vice, w) => {
-    await onPavement(vice, w);
-    await vice.write(L['status.ammo'], [0x20]);
-    w.pickups.ammo = 20;
+    await onPavement(vice, w, 20);
     const shoot = async (what) => {
       await until(vice, w, 0, () => w.people.bullets.every((b) => !b.ticks) && !w.player.arm, 60, 'ready');
       await hold(vice, w, 0, G.WAIT, 'ready');
@@ -228,9 +218,7 @@ test('a car on fire blows up after 2.6 seconds: people near die, which is no cri
     const near = await putPerson(vice, L, w.people, 3, { x: x + 6, y: y - 30, spd: 0, wait: 255 });
     const away = await putPerson(vice, L, w.people, 2, { x, y: y + 60, spd: 0, wait: 255 });
     const late = await missed(vice, L), points = heat(w), { hp } = w;
-    c.hp = DAMAGE.WHOLE + DAMAGE.BURNS;
-    await vice.write(L['traffic.hp'], [c.hp]);
-    await vice.write(L['damage.any'], [255]);
+    await putTrafficHealth(vice, L, w, 0, DAMAGE.WHOLE + DAMAGE.BURNS);
     const frames = await until(vice, w, 0, () => c.hp === 0, 140, 'burning');
     assert.ok(frames >= DAMAGE.BURNS - 1 && frames <= DAMAGE.BURNS + 1, `2.6 seconds (${frames} frames)`);
     assert.ok(near.down > 0 && !near.ko, 'dead');
@@ -248,16 +236,14 @@ test('a car on fire blows up after 2.6 seconds: people near die, which is no cri
     await until(vice, w, 0, () => weak.hp === 0, 140, 'the next');
     await putOnFoot(vice, L, w, x, y - 26 + 14, 6);
     await hold(vice, w, 0, 3, 'beside the wreck');
-    await pass(vice, L, w, JOY.FIRE, 'fire');
-    assert.equal(w.player.on, 1, 'not into that');
+    await hold(vice, w, JOY.FIRE, 2, 'fire');
     await hold(vice, w, 0, 3, 'let go');
+    assert.equal(w.player.on, 1, 'not into that');
   }));
 
 test('a bullet flies over a burnt-out car', () =>
   run(async (vice, w) => {
-    await onPavement(vice, w);
-    await vice.write(L['status.ammo'], [0x03]);
-    w.pickups.ammo = 3;
+    await onPavement(vice, w, 3);
     await parked(vice, w, 1, 40, 110, { dir: 3, hp: 0 });
     const c = await parked(vice, w, 2, 40, 70, { dir: 3 });
     await pass(vice, L, w, 0, 'a wreck between');
@@ -292,8 +278,7 @@ test('at the wheel of a car on fire the panel says so; got out of in time, the p
 test('at the wheel when it blows up: wasted, and at the hospital after it, their burnt-out car left behind', () =>
   run(async (vice, w) => {
     await onStreet(vice, w);
-    w.money = 9000;
-    await vice.write(L['status.money'], [0, 0x90, 0]);
+    await putMoney(vice, w, 90);
     await putHealth(vice, L, w, DAMAGE.WHOLE + 5);
     await until(vice, w, 0, () => w.paused, 10, 'the last frames');
     assert.equal(w.downKind, 'wasted');
@@ -312,13 +297,11 @@ test('the job\'s limo blown up: the job is botched, and the limo is art', () =>
     await until(vice, w, 0, () => w.pickups.job.on, 6, 'at a J');
     await onPavement(vice, w); // (off the J, or it starts the job again)
     const slot = w.pickups.job.limo;
-    w.traffic.cars[slot].hp = DAMAGE.WHOLE + 3;
-    await vice.write(L['traffic.hp'] + slot, [DAMAGE.WHOLE + 3]);
-    await vice.write(L['damage.any'], [255]);
+    await putTrafficHealth(vice, L, w, slot, DAMAGE.WHOLE + 3);
     await until(vice, w, 0, () => !w.pickups.job.on, 60, 'the limo burning');
+    await hold(vice, w, 0, 2, 'botched');
     assert.match(await message(vice), /^JOB BOTCHED\. THE LIMO IS NOW ABSTRACT ART\./);
     assert.equal(w.pickups.job.next, 2, 'the same job next');
-    await hold(vice, w, 0, 2, 'botched');
   }));
 
 // ---------- repairs ----------
@@ -326,8 +309,7 @@ test('the job\'s limo blown up: the job is botched, and the limo is art', () =>
 test('the paint shop repairs a car, with no heat too: $200, and as good as new; one with a scratch it leaves alone', () =>
   run(async (vice, w) => {
     const [x, y] = PAINT.AT;
-    w.money = 500;
-    await vice.write(L['status.money'], [0, 5, 0]);
+    await putMoney(vice, w, 5);
     await putCar(vice, L, w, x, y);
     await putHealth(vice, L, w, 95);
     await hold(vice, w, 0, 10, 'with a scratch');

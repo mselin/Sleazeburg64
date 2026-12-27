@@ -28,8 +28,8 @@
 //
 // How near the edge of the city the car's middle goes: EDGE west and north, and FAR east and south, where its sprite
 // must stay off the black band under the city. WALL and GRASS are a tile's kinds (tools/assets.mjs).
-import { MAP_PIXELS, MAP_SIZE, assets } from './game.mjs';
 import { hurt, isSlow, wallTakes } from './damage-model.mjs';
+import { MAP_PIXELS, MAP_SIZE, assets } from './game.mjs';
 
 export const C = {
   ACCEL: 18, BRAKE: 40, REVERSE: 11, HANDBRAKE: 22, COAST: 5, TOP: 1024, TOP_BACK: 410, BRAKING: 26,
