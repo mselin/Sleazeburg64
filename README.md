@@ -151,6 +151,7 @@ game started directly, and that both tunes produce sound. It cannot judge how th
 | `src/input.asm` | The joystick. |
 | `src/music.asm` | Music test builds: the tune that plays in the game, and its credits in the panel. |
 | `src/gun.asm` | The gun: shots, and the bullets in flight. |
+| `src/damage.asm` | What cars take: health, smoke, fire and explosions. |
 | `src/police.asm` | The police: police cars chasing with heat, and the siren. |
 | `src/title-page.asm` | The title page: the sunset picture and its tune, until fire. |
 | `src/player.asm` | The player for our own tunes. |

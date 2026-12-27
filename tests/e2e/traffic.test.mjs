@@ -49,6 +49,7 @@ function models(traffic) {
   const pickups = new Pickups(cam);
   people.onKill = (p) => p.rider || pickups.drop(p.px, p.py); // (what someone killed drops: a rider, nothing)
   const heat = people.heat = pickups.heat = traffic.heat = new Heat(); // (which the police come by)
+  traffic.own = () => car;
   return { car, player: new Player(car), cam, traffic, honk: new Honk(), people, pickups, heat, list: [] };
 }
 
@@ -188,7 +189,7 @@ async function putTraffic(vice, m, cars, L = P) {
     await write('ph', i, [c.x >> 8]);
     await write('pl', n1 + i, [c.y & 255]);
     await write('ph', n1 + i, [c.y >> 8]);
-    for (const [name, value] of Object.entries({ dir: car.dir, sp: car.sp, cruise: car.cruise, face: car.face, col: car.col, turn: 0xff, held: 0, ghost: 0, blocked: 0, entered: 0, wreck: 0, sink: 0 }))
+    for (const [name, value] of Object.entries({ dir: car.dir, sp: car.sp, cruise: car.cruise, face: car.face, col: car.col, turn: 0xff, held: 0, ghost: 0, blocked: 0, entered: 0, wreck: 0, sink: 0, hp: 100 }))
       await write(name, i, [value]);
     await write('dlo', i, [(car.sp * 2) & 255]);
     await write('dhi', i, [(car.sp * 2) >> 8]);

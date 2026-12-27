@@ -932,7 +932,7 @@ IO_PAGES        = (io_end - IO_CODE + 255) / 256
                 .include "frames.asm"
                 .dsection low_more
 low_end
-                .cerror * > SCREEN_A, "the code after the player's frames has run into the screens"
+                .cerror * > SCREEN_A, format("%d over: ", * - SCREEN_A) .. "the code after the player's frames has run into the screens"
 
 ; What start runs once (boot), in the program file where the screens will be: video.init draws them over it.
 ; Nothing writes there before: the title page's picture goes to $c000, the unpacking from city_map up.
@@ -1091,7 +1091,7 @@ title_end
 ; file after the title picture; in the build that is not, it is only where it would be, and that build's title page
 ; is never shown. It is done before start moves the packed copy up over it (PACK_HOME). It does not go at the end
 ; of what is unpacked, which a smaller program would move down a page while the packed title's end hardly moves.
-TITLE_ROOM      = C128 != 0 ? $6c0 : $460 ; (what its code takes, rounded up to 16: the title_end check holds it)
+TITLE_ROOM      = C128 != 0 ? $6b0 : $460 ; (what its code takes, rounded up to 16: the title_end check holds it)
 TITLE_HOME      = $be00 - TITLE_ROOM    ; (under the loader, src/loader.asm, at $be00-$bfff)
 .if PACKED == 0
                 .virtual TITLE_HOME

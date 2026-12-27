@@ -41,7 +41,7 @@
 ; so it is only noted there (end_next_tick), and tick does it.
 ;
 ; Where the C64 differs from the browser game:
-;   - PARKING DISPUTE, which needs car damage, is skipped, so a lap is eight jobs;
+;   - PARKING DISPUTE is still to come, so a lap is eight jobs;
 ;   - a job pays at most $9999, as the message has four digits for it (the cult's $6700 would pass it on lap 2);
 ;   - the cult has four members (people.CROWD), not seven, in passers-by's figures in purple, on the four tiles round
 ;     the middle of the meeting; a member killed is replaced once out of sight;
@@ -56,7 +56,7 @@
 ;   - a drop's distance is big + small / 2, within about 6 % of the true one, and it is on pavement or plaza;
 ;   - markers are at a tile's middle, so a J is 8 pixels east of the browser's;
 ;   - the limo is a car like any other, white, as the C64 has one picture for every car; its ! is a tile north of
-;     it, it is delivered within 11 pixels, not 18, and with no car damage yet it cannot blow up;
+;     it, and it is delivered within 11 pixels, not 18;
 ;   - JOB DONE and JOB BOTCHED are messages on the message row (the banners along the top are #187), and there are
 ;     no sounds yet.
 jobs            .block
@@ -468,7 +468,8 @@ show_letter     cmp shown
 +               rts
 
 ; Where the arrow points when it is not to the paint shop (pickups.arrow_round). With a job, its marker, white and
-; yellow by turns; with none, the nearest J, white; on a job with no marker, or the cult's, there is none, and this returns past its caller.
+; yellow by turns; with none, the nearest J, white; on a job with no marker, or the cult's, there is none, and this
+; returns past its caller.
 ; C clear, A the arrow's colour, and pickups.t_lo + 2 on the place.
 target          lda on
                 beq nearest
@@ -484,11 +485,11 @@ no_arrow        pla
                 lda flip
                 eor #1
                 sta flip
-                beq +
+                lsr
+                lda #WHITE
+                bcc aim
                 lda #YELLOW
-                .byte $2c
-+               lda #WHITE
-                bne aim
+                bcs aim                 ; (always)
 nearest         lda #$ff
                 sta dist
                 ldx #J_FIRST + 4
@@ -535,7 +536,8 @@ far_j           lda pickups.col,x
                 .section io_more
 ; The player gets into car X (foot.take_io, under the I/O area). If it is the limo, it is being driven from now.
 ; The first time that is a crime, the X goes to the chop shop, and NICE LIMO waits to be said (said_got). X kept.
-car_taken       lda #0
+car_taken       jsr damage.got_in
+                lda #0
                 cpx limo
                 bne +
                 lda #$ff                ; (the player's car now, not in the tables)
@@ -631,14 +633,12 @@ said_got        lsr got                 ; (1: to 0)
                 .send
 
                 .section low_more       ; where there is room: main.asm
-; The player leaves a car in place X (foot.out_here), which the traffic keeps for them. If it is the limo, it is
-; still the limo there; and if it flooded, the job is botched in the next tick.
-car_left        stx traffic.mine
-                lda in_limo
-                beq +
+; The player has left a car in place X (damage.got_out), Y foot.sinking. If it is the limo, it is still the limo
+; there; and if it flooded, the job is botched in the next tick. X kept.
+car_left        lsr in_limo             ; (1: to 0)
+                bcc +
                 stx limo
-                lsr in_limo             ; (1: to 0)
-                lda foot.sinking
+                tya
                 beq +
                 lda #status.MSG_SUBMARINE
                 jmp end_next_tick

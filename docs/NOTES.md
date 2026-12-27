@@ -409,6 +409,20 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     four runs in `status.PAIRS`. The jobs' tables, the letters, the pay and the texts that no longer fitted are in
     `gap_code`, with 744 bytes left there on the C64 and 201 on the C128. Not `j_msg`: Sleazeburg128's title page
     writes it, before `gap_code` is unpacked, and in there that broke the packed program and hung the start on modern.
+  - Car damage (27 December 2026, #267; `src/damage.asm`). One byte a car, `traffic.hp`, is its health in hundredths,
+    then the frames left of its fire, then 0; the player's car is place `SLOTS` of it, which is also what the panel's
+    CAR bar shows. What a later change has to know:
+    - It costs next to nothing while no car is hurt, and has to: the long drive in the traffic test ends some passes
+      a few lines before the deadline. So the fires' loop runs only when `damage.any` says there may be one,
+      `water.shade` and `mine_tint` have a way past for a car as good as new, and `hurt` returns at once for 0. A
+      test that puts a car on fire by writing `traffic.hp` has to write `damage.any` too (`play.mjs` does).
+    - An explosion's frame is long but was not late in the tests, with three cars and two people near it.
+    - The arrow's colour in `jobs.target` was chosen by `.byte $2c` (a `bit` past the next `lda`) with a `bne` after
+      it. A `bit` sets Z from the memory it reads, here `$01a9`, so the arrow to a job's marker went out half the
+      time once this change had moved the code there. A `bit` used to skip can't have a branch on Z, N or V after it.
+    - Room left (C64): `gap_code` 608, extra_late 51, MORE_CODE 26, low_code 39, TOP 18, io_code 3, what waits 1416;
+      on Sleazeburg128 65, 49, 23, 6, 16, 8 and 833, and 4 bytes between the title page's code and the loader
+      (`TITLE_ROOM`, which is now `$6b0` there). PARKING DISPUTE has little room on Sleazeburg128.
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area
     through a gate (`status.heat_io`, in `io_late`; code already under the I/O area calls `status.heat_a`
@@ -983,7 +997,9 @@ What was tried and failed in earlier work, so nobody retries it:
   following code going up. Check the carry on both ways.
 - The title with the game (`make music`) must end by $d000 (LOAD stops there): watch it when the program file grows; check with `src/title.asm`'s `.cerror` turned to a `.warn` of `*`. The helicopter's rows
   ($3748-$37f1) now wait in the title screen's room below its tune (about 1.4 KB left). Skipping zero runs
-  instead fails: the music test compares the moved game whole, and `ARROW_FRAME` relies on its zeros.
+  fails: the music test compares the moved game whole, and `ARROW_FRAME` relies on its zeros. So since car damage
+  (#267) the code's and the frames' zeros wait there as counts (`squeezed`) and are written again as the game is
+  moved, which saves about 1000 bytes. 555 bytes are left with the whole game.
 - 64tass `--labels` writes only labels outside blocks: `src/title.asm` cannot see `heli.*`, so main.asm has
   `heli_rows` (and the viewer build its own).
 - Room in `low_more`: data costs the same anywhere, so a table moved to `low_code` frees its bytes (PR 6).

@@ -27,6 +27,7 @@
 //
 // Whoever steps the models sets `heat` (heat-model.mjs) and `people` (people-model.mjs); play.mjs's World has the
 // rest of the police.
+import { DAMAGE, crashTakes, hurt, tint } from './damage-model.mjs';
 import { CAR_SPRITE, MAP_PIXELS, assets, barBitmap } from './game.mjs';
 
 /**
@@ -85,9 +86,9 @@ export class TrafficCar {
     // it is in another tile. blocked: something is in its way; held: how long it has been held up; ghost: the frames
     // it goes without looking. wreck: 1 a wreck, or any car with no driver; 2 a police car its officer got out of.
     // sink: 0, or for a car that flooded the frames since, from 1 (water.asm). The police's: cop, chasing; patrol;
-    // and lit, the switch for its lights and siren (police.lit_on).
+    // and lit, the switch for its lights and siren (police.lit_on). hp: how it is (damage-model.mjs).
     const drive = { on: 1, x: 0, y: 0, dir: 0, sp: 0, cruise: 0, face: 0, col: 0, turn: 0xff, ta: 0, entered: 0 };
-    const state = { blocked: 0, held: 0, ghost: 0, wreck: 0, sink: 0, cop: 0, patrol: 0, lit: 0 };
+    const state = { blocked: 0, held: 0, ghost: 0, wreck: 0, sink: 0, cop: 0, patrol: 0, lit: 0, hp: 100 };
     Object.assign(this, drive, state, fields);
   }
   get px() {
@@ -121,6 +122,9 @@ export class Traffic {
     // before a new car may be tried for.
     this.rnd = new Rnd();
     Object.assign(this, { tick: 0, turns: 0, rot: 0, spawnWait: 0 });
+    // since: the frames the fires have to count (damage.since). Whoever steps the models sets own, the player's car,
+    // and blowUp, what becomes of the car in place k (n the player's), true if the player is down (play.mjs).
+    Object.assign(this, { since: 1, own: null, blowUp: null });
     // The police (src/police.asm): the heat (none: no heat), the frames before another can appear, whether one is
     // near the player this frame, and whether a patrol car is; the siren's sound (wail, tone).
     Object.assign(this, { heat: null, chaseWait: 0, around: 0, patrolNear: 0, wail: 0, tone: 0 });
@@ -149,7 +153,11 @@ export class Traffic {
     this.tick = (this.tick + 1) & 255;
     this.player = { px, py };
     for (const c of this.cars) if (c.on) this.move(c);
-    if (busy) return;
+    if (busy) {
+      this.since++;
+      return;
+    }
+    this.fires();
     this.turns = (this.turns + 1) & 255;
     this.cars.forEach((c, i) => {
       if (!c.on) return;
@@ -169,6 +177,17 @@ export class Traffic {
       return;
     }
     if ((this.turns & 3) === 2) this.trySpawn(cam);
+  }
+
+  /** damage.fires: each fire has `since` frames less to go, and at none the car blows up. */
+  fires() {
+    for (let k = this.n; k >= 0; k--) {
+      const c = k === this.n ? this.own?.() : this.cars[k];
+      if (!c || c.on === 0 || c.hp <= DAMAGE.WHOLE) continue;
+      c.hp -= this.since;
+      if (c.hp <= DAMAGE.WHOLE && this.blowUp?.(k)) break;
+    }
+    this.since = 1;
   }
 
   // ---------- driving ----------
@@ -408,15 +427,25 @@ export class Traffic {
    * HARD it is a wreck, pushed the way it was hit, and this gives back true; from RAM, ramming: 9 for a police car
    * with an officer in it, 2 for one with a driver, 0.5 for none.
    */
-  hit(k, v, isX) {
+  hit(k, v, isX, own) {
     const c = this.cars[k], halves = c.wreck ? 1 : c.cop ? 2 * 9 : 2 * 2, speed = Math.abs(v);
     if (speed < T.HARD) return false;
-    const kind = k === this.limo ? 'limo' : c.cop || c.patrol ? 'police' : 'car';
+    const kind = this.kind(k);
     const dir = (isX ? 0 : 1) + (v < 0 ? 2 : 0), sp = Math.min(255, PUSH[kind].by(speed >> 2));
     Object.assign(c, { wreck: 1, turn: 0xff, ghost: 0, blocked: 0, dir, sp });
+    if (speed >= T.RAM) this.crash(k, v, own);
     this.slide(c);
     if (speed >= T.RAM) this.heat?.add(halves);
     return true;
+  }
+  /** What the car in place k is: an ordinary car, a police car or the job's limo (damage.kind). */
+  kind(k) {
+    return k === this.limo ? 'limo' : this.cars[k].cop || this.cars[k].patrol ? 'police' : 'car';
+  }
+  /** damage.crash: the player's car `own` and the one in place k, closing at v, are both the worse for it. */
+  crash(k, v, own) {
+    hurt(this.cars[k], crashTakes(v, this.kind(k)));
+    if (hurt(own, crashTakes(v, 'own'))) own.onFire?.();
   }
 
   // ---------- the police's cars ----------
@@ -521,7 +550,7 @@ export class Traffic {
       const t = w16(c.py - (cam.y - 10)), u = w16(c.px - (cam.x - 11));
       if (t > LOWEST || u > 326) continue;
       const at = { y: t + 34, x: u + 8 }, bar = this.bar(c);
-      list.push({ ...at, pointer: CAR_SPRITE + c.face, colour: shade(c) });
+      list.push({ ...at, pointer: CAR_SPRITE + c.face, colour: shade(c, this.tick) });
       if (bar) list.push({ ...at, ...bar });
       if (hazard && slot === this.alarmCar) {
         list.push({ ...at, pointer: HAZARD.SPRITE, colour: HAZARD.YELLOW | OVER });
@@ -555,8 +584,14 @@ export class Traffic {
 
 /** The lowest a car's sprite can be listed (traffic.LOWEST): all of it above the black band under the city. */
 export const LOWEST = 160;
-/** The colour a car is shown in: its own, or light blue (14) and then black (0) as it goes down. */
-export const shade = (c) => (!c.sink || c.sink <= SINK.AWASH ? c.col : c.sink <= SINK.UNDER ? 14 : 0);
+/**
+ * The colour a car is shown in: its own, unless it is hurt (damage-model.mjs's tint), or light blue (14) and then
+ * black (0) as it goes down.
+ */
+export function shade(c, tick = 0) {
+  if (!c.sink) return tint(c.hp, c.col, tick);
+  return c.sink <= SINK.AWASH ? c.col : c.sink <= SINK.UNDER ? 14 : 0;
+}
 /** The colours of a lit police car's bar, and the sprites the bar's three frames are made in (police.lit_pointer). */
 export const LIGHT_RED = 10, LIGHT_BLUE = 14;
 export const LIT_SPRITES = [0x0800 / 64, 0x0f80 / 64, 0x0fc0 / 64];

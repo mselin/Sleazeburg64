@@ -250,7 +250,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     the browser game has it, its PAINT) with heat, at most every 4 seconds: with $200 or more, $200 less, no
     heat, and a new colour at random (from the traffic's eight; a police car stays white), PAINT & PRAY: NEW
     COLOUR, SAME SINS. -$200; with less, PAINT & PRAY: NO CASH, NO ABSOLUTION. The design's other reason to
-    stop there, a damaged car, waits for the car's damage. The P on the map (done): the browser game's `marker`,
+    stop there, a damaged car, holds here too (#267, below). The P on the map (done): the browser game's `marker`,
     a square with its edge and letter flashing cyan and white (each 16 frames, about a third of a second, near
     the browser's quarter) and black inside, always shown, heat or not, after the pickups and drops; looked
     for once a round of the pickups' nearness checks, and costing nothing in a frame while it is far. The
@@ -274,8 +274,8 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     to the player's, at the gun's 240 pixels a second (the design's officers shoot at 200, straight at the
     player, with a little scatter: neither
     is done here). It hits only the player, in a car or on foot, within 3 pixels: 11 health. Shot dead, the
-    police keep the weapons. Still to come: the FLATLINED banner and the pause, a car blowing up with the
-    player in it, the officer's arm out as they shoot.
+    police keep the weapons. A car blowing up with the player in it wastes them too (#267, below). Still to come: the
+    officer's arm out as they shoot.
   - **The siren and the flashing border.** The border flashes red and blue (`$D020`, every 25 frames) only while
     the siren sounds: the police near, in play. It never flashes with nobody about, on the busted screen or
     while paused. The browser game got this wrong and kept flashing as long as there was any heat
@@ -460,6 +460,22 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   (see "The modern difficulty" under What will not carry over, below). Anti-theft (#120) and lane assist (#121)
   had been built here, and #123 took both out again, with their status lines and the assist bytes in the
   traffic's tables and the car.
+- **Car damage** (done, not yet tried on real hardware, #267; `src/damage.asm`), by the design's
+  [Walls](https://github.com/mselin/gta-c64/blob/main/specs/design.md#walls) and
+  [Car against car](https://github.com/mselin/gta-c64/blob/main/specs/design.md#car-against-car). Walls, crashes,
+  a police car's rams and shots wear a car down, each kind by what it can take; the CAR bar shows the player's. Under
+  40 a car is slow. With nothing left it burns for 2.6 seconds, and the panel says YOUR CAR IS ON FIRE. THIS IS FINE.
+  Then it blows up: people near die, which is no crime, cars near are hurt and may burn in turn, and the player loses
+  60 health on foot, or at the wheel is wasted. What is left is a black wreck nobody can get into, and bullets fly
+  over it. PAINT & PRAY repairs a damaged car, with no heat too.
+  Where the C64 differs:
+  - smoke and fire are the car's own colours, as no sprites are free for them: grey, then black, 4 frames in 16;
+    then yellow, orange and red, and white just before the end;
+  - health is in hundredths of what the kind of car can take, so smoke and slowness start at the same part of it for
+    all, where the design has the same points;
+  - in a crash the speed that counts is the player's own, and in a ram how much faster the police car goes;
+  - an explosion reaches 28 pixels either way, a square, for all;
+  - Big Honk minds no explosion; and there is no sound of one yet (#12).
 - Jobs, starting with deliveries and the cult of 6-7.
   - **Written down in the browser game's design: the jobs** (mselin/gta-c64#117, by mselin/gta-c64#158). The
     jobs were only in the browser game's code; the design now has a section for them, describing the game as it
@@ -484,7 +500,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     shop, as the P, J and X share one sprite frame whose letter is written in when another is wanted; city hall
     if no tile is found in 255 tries; the markers are at a tile's middle (a J 8 pixels east of the browser's);
     JOB DONE and JOB BOTCHED are messages, not banners (#187); no sounds yet. One of the nine jobs is
-    still to come, under #9: PARKING DISPUTE, which needs cars that blow up.
+    still to come, under #9: PARKING DISPUTE, which waited for cars that blow up (#267).
   - **SKATE OR DIE, the first rider job** (#9, `src/jobs.asm`): the design's job 2, now between the two
     deliveries, so the order is PIZZA? SURE., SKATE OR DIE, CONSULTING FEE, and a lap is once round the three.
     1:50 to flatten 3 skaters, for $2000 ($1000 more each lap); its words "FLATTEN 3 SKATER DUDES. THE PAVEMENT
@@ -508,8 +524,7 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     in the water, it is JOB BOTCHED, "THE LIMO IS NOW A SUBMARINE."
     Where the C64 differs: the limo is a car like any other, white, as the C64 has one picture for every car;
     its ! is a marker a tile north of it, flashing yellow and black; the X is reached within 11 pixels, as any
-    marker, not 18; and with no car damage yet it cannot blow up, so THE LIMO IS NOW ABSTRACT ART is still to
-    come.
+    marker, not 18. Blown up, it is JOB BOTCHED, "THE LIMO IS NOW ABSTRACT ART." (#267).
   - **GOING VIRAL, GNARLY AUDIT and ASSET RELOCATION** (#9, `src/jobs.asm`): the design's jobs 7, 8 and 9, after
     CONSULTING FEE in its order, so a lap is once round the seven. Each pays half as much again each lap, as the
     others do.

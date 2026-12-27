@@ -25,11 +25,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
 import { CAR_SPRITE, assemble, readPanel, withProgram } from './game.mjs';
-import { World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
+import { World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar, putTrafficHealth } from './play.mjs';
 import { P, putPerson, setRiders } from './people-model.mjs';
 import { HAZARD, Rnd, hazardBitmap } from './traffic-model.mjs';
 import { SOUND, pitch } from './assist-model.mjs';
 import { B } from './brakes-model.mjs';
+import { DAMAGE } from './damage-model.mjs';
 import { C, box, direction16 } from './car-model.mjs';
 import { readPng, title128 } from '../../tools/picture.mjs';
 
@@ -585,6 +586,21 @@ test("a stolen police car's alarm has its own word; a car alarm ends when its ca
     w.traffic.cars[i].sink = 1;
     await pass(vice, L, w, 0, 'flooded');
     assert.deepEqual([w.traffic.alarmCar, w.assist.sound.left, w.assist.sound.busy], [0xff, 0, 0], 'the alarm over');
+  }));
+
+test('a car alarm ends when its car blows up', () =>
+  run(quiet, false, async (vice, w, L) => {
+    await putOnFoot(vice, L, w, 200, 216);
+    await hold(vice, L, w, 0, 3, 'put on foot');
+    await putLeftCar(vice, L, w, 1, { x: 200, y: 208, dir: 2 }, 2);
+    await press(vice, L, w, 'getting in');
+    for (let i = 1; w.car.assist > 1 && i <= 40; i++) await pass(vice, L, w, 0, `sitting in it, ${i}`);
+    await press(vice, L, w, 'getting out');
+    const left = w.traffic.mine;
+    assert.deepEqual([w.player.on, w.traffic.alarmCar], [1, left], 'the alarm with the car left');
+    await putTrafficHealth(vice, L, w, left, DAMAGE.WHOLE + 1);
+    await hold(vice, L, w, 0, 3, 'blown up');
+    assert.deepEqual([w.traffic.cars[left].hp, w.traffic.alarmCar, w.assist.sound.busy], [0, 0xff, 0], 'the alarm over');
   }));
 
 test("an alarmed car's hazard lights: yellow at its four corners with each high note, drawn for the way it faces; the player's car's on sprite 0 over it, the car listed with the traffic then, and a car left's listed after it", () =>

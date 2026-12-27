@@ -132,12 +132,22 @@ test('the title screen credits both tunes, says the build is not for distributio
     assert.ok(end > 0xa000 && end <= 0xd000, `the program ends at ${end.toString(16)}, past a000 and before d000`);
   }));
 
+/** The game built with `defs`, and the title screen with it, in a directory of their own. */
+function withTheGame(name, defs) {
+  const dir = `${OUT}/${name}`;
+  const plain = assemble(`${name}/sleazeburg64-ingame`, { defs });
+  execFileSync('cp', [plain.labelFile, `${dir}/labels-ingame.txt`], { cwd: ROOT });
+  return { plain, wrapped: assemble(`${name}/title`, { source: 'src/title.asm', include: [dir, TUNES] }) };
+}
+
+test('the whole game, traffic and all, fits behind the title screen, as `make music` builds it', () => {
+  const { wrapped } = withTheGame('music-whole', {}); // (src/title.asm checks its own length)
+  assert.ok(wrapped.bytes.length + 0x0801 - 2 <= 0xd000);
+});
+
 test('with the game itself, which has no tune: the title says so, and fire starts the game, moved into place whole', () => {
   // The game as `make music` carries it: with its code at $e000, where a tune would play from.
-  const dir = `${OUT}/music-plain`;
-  const plain = assemble('music-plain/sleazeburg64-ingame', { defs: { SPAWN: 0 } });
-  execFileSync('cp', [plain.labelFile, `${dir}/labels-ingame.txt`], { cwd: ROOT });
-  const wrapped = assemble('music-plain/title', { source: 'src/title.asm', include: [dir, TUNES] });
+  const { plain, wrapped } = withTheGame('music-plain', { SPAWN: 0 });
   const P = plain.labels, W = wrapped.labels;
   return withProgram(wrapped.prg, async (vice) => {
     await vice.runTo(W.wait_fire);

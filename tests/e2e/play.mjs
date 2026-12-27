@@ -19,14 +19,15 @@
 import assert from 'node:assert/strict';
 import { Car, direction16 } from './car-model.mjs';
 import {
-  ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assets, camera, pictureMismatches, planned,
+  ARROW_SPRITE, CAR_SPRITE, CENTRE_X, CENTRE_Y, Camera, MAX_X, MAX_Y, assets, camera, pictureMismatches, planned, withProgram,
 } from './game.mjs';
 import { HAZARD, Traffic, TrafficCar, hazardBitmap, plan } from './traffic-model.mjs';
+import { DAMAGE, blastTakes, hurt, isSlow, shotTakes, tint } from './damage-model.mjs';
 import { Honk, readHonk } from './honk-model.mjs';
 import { F, Player, readPlayer } from './foot-model.mjs';
 import { waterStep } from './water-model.mjs';
 import { G, P, People, inSight, readPeople, WALL } from './people-model.mjs';
-import { K as PICKUPS, Pickups, readPickups } from './pickups-model.mjs';
+import { ART, K as PICKUPS, Pickups, readPickups } from './pickups-model.mjs';
 import { H, Heat, readHeat } from './heat-model.mjs';
 import { Heli, readHeli } from './heli-model.mjs';
 import { Assist, assistState, readAssist } from './assist-model.mjs';
@@ -136,6 +137,9 @@ export class World {
   introduce() {
     const { people, player, traffic, pickups, cams } = this;
     traffic.people = people; // (which traffic stops for)
+    traffic.own = () => this.car;
+    this.car.onFire = () => this.cams?.said(); // (MSG_FIRE)
+    traffic.blowUp = (k) => this.blowUp(k);
     this.heat = people.heat = player.heat = traffic.heat = new Heat(); // (which the crimes in the models add to)
     if (pickups) {
       // (Killed, a rider drops nothing, but may be one for a kill job. people.odds: jobs.asm writes it.)
@@ -146,7 +150,7 @@ export class World {
     }
     people.items = pickups; // (the ammo, for the gun)
     people.playerAt = () => this.at; // (officers' bullets hit the player)
-    people.onShot = () => this.harm(OFFICERS.SHOT_HURT, true);
+    people.onShot = () => (player.on ? this.harm(OFFICERS.SHOT_HURT, true) : this.hurtOwn(shotTakes('own')));
     people.onOfficerDown = (p) => this.officerDown(p);
     if (cams) {
       cams.traffic = traffic; // (boost hurries the police)
@@ -289,8 +293,9 @@ export class World {
    * sounds the siren (police.own_alone).
    */
   noHeat(space) {
-    const t = this.traffic;
+    const t = this.traffic, { hp } = this.car;
     t.watch();
+    if (hp > DAMAGE.WHOLE || hp < DAMAGE.WHOLE - DAMAGE.WORTH) this.paintLook(); // (a repair: damage.mend_look)
     if (t.stolen || this.car.ground === PAVE.KIND) {
       t.patrols();
       this.cruiser();
@@ -342,9 +347,12 @@ export class World {
     if (f & 0x80) return;
     c.blocked = 0;
     if (f >= RAM.REACH) return;
-    c.d = c.sp * 2; // (traffic.dlo, how far it goes a frame, stays until its next new_speed: brakes-model.mjs)
+    const { sp } = c, t = this.traffic;
+    c.d = sp * 2; // (traffic.dlo, how far it goes a frame, stays until its next new_speed: brakes-model.mjs)
     c.sp = 0;
     const v = c.dir & 1 ? 'vy' : 'vx';
+    const closing = sp * 2 - s16(car[v] ^ (back ? 0xffff : 0)); // (damage.rammed)
+    if (closing > 0) t.crash(t.cars.indexOf(c), closing, car);
     car[v] = s16(car[v] + (back ? -RAM.KNOCK - 1 : RAM.KNOCK));
   }
 
@@ -496,11 +504,39 @@ export class World {
     this.cams?.said(); // (MSG_NO_CASH or MSG_PAINTED)
     if (this.money < 200) return;
     this.money -= 200;
+    this.car.hp = DAMAGE.WHOLE;
     Object.assign(this.heat, { level: 0, points: 0 });
     if (this.traffic.stolen) return;
     let i = this.people.rnd() & 7;
     if (TRAFFIC_COLOURS[i] === this.car.colour) i = (i + 1) & 7;
     this.car.colour = TRAFFIC_COLOURS[i];
+  }
+
+  // ---------- what the player's car takes, and explosions ----------
+
+  /** damage.hurt, for the player's car, which says if it is on fire (introduce). */
+  hurtOwn(n) {
+    if (hurt(this.car, n)) this.car.onFire?.();
+  }
+  /**
+   * damage.blow_up: the car in place k of the traffic's tables, or with k their number the player's, blows up. The
+   * player's becomes one of the traffic's first, with them on foot in the middle of it. Within BLAST either way of
+   * its middle, people die (which is nobody's crime, and counts for no job), cars are hurt, which may set them on
+   * fire, and the player on foot loses BLAST_HURTS; at the wheel they are wasted. True if the player is down.
+   */
+  blowUp(k) {
+    const { traffic: t, player, car } = this, fatal = k === t.n, near = World.near;
+    if (fatal) player.out(t, (k = Player.place(t)), [car.px, car.py], 0);
+    const c = t.cars[k], by = ([x, y]) => near(x - c.px, DAMAGE.BLAST) && near(y - c.py, DAMAGE.BLAST);
+    Object.assign(c, { hp: 0, wreck: 1, turn: 0xff, ghost: 0, blocked: 0 });
+    t.assist[k] = 0; // (and its alarm with it, on Sleazeburg128)
+    if (k === t.limo) this.pickups.endNextTick(ART);
+    for (const p of this.people.people) if (p.on && by([p.px, p.py])) Object.assign(p, { down: P.DOWN_TIME, ko: 0 });
+    if (by(this.at)) this.hurtOwn(blastTakes('own'));
+    t.cars.forEach((o, i) => o.on && by([o.px, o.py]) && hurt(o, blastTakes(t.kind(i))));
+    if (fatal) this.wasted();
+    else if (player.on && by(this.at)) this.harm(DAMAGE.BLAST_HURTS);
+    return !!this.paused;
   }
 
   // ---------- hurt, and arrested ----------
@@ -664,7 +700,7 @@ export class World {
   wake(early) {
     const { traffic, player, car } = this;
     const start = new Car(...WAKE_CAR.at);
-    for (const k of ['x', 'y', 'vx', 'vy', 'angle', 'spin', 'assist', 'hold', 'flip', 'fast']) car[k] = start[k];
+    for (const k of ['x', 'y', 'vx', 'vy', 'angle', 'spin', 'hp', 'assist', 'hold', 'flip', 'fast']) car[k] = start[k];
     car.colour = WAKE_CAR.colour;
     player.on = 0; // (in it first: jail_io, foot.init)
     player.out(traffic, Player.place(traffic), [car.px, car.py], 0);
@@ -689,7 +725,7 @@ export class World {
     return player.on
       ? { x: player.px - cam.x + 31 - 12, y: player.py - cam.y + 55 - 10 - 1, colour: F.COLOUR & 15,
         multicolour: true, bitmap: player.drawn }
-      : { x: car.px - cam.x + 31 - 12, y: car.py - cam.y + 55 - 10 - 1, colour: car.colour,
+      : { x: car.px - cam.x + 31 - 12, y: car.py - cam.y + 55 - 10 - 1, colour: tint(car.hp, car.colour, this.traffic.tick),
         bitmap: assets.car.subarray(direction16(car.angle) * 64, direction16(car.angle) * 64 + 63) };
   }
 }
@@ -719,6 +755,7 @@ export async function pass(vice, L, w, bits, what) {
   if (after) w.step(bits, (await missed(vice, L)) - was);
   assert.deepEqual(await readPlayer(vice, L), w.player.state, `the player ${what}`);
   assert.deepEqual(await readCar(vice, L), carState(w.car), `the player's car ${what}`);
+  assert.equal((await vice.read(L['status.car_hp'], 1))[0], w.car.hp, `the player's car's health ${what}`);
   assert.deepEqual(await camera(vice, L), [w.cam.x, w.cam.y], `the window ${what}`);
   assert.deepEqual(await readTraffic(vice, L, w.traffic.n), modelTraffic(w.traffic), `the traffic ${what}`);
   if (w.honk) assert.deepEqual(await readHonk(vice, L), w.honk.state, `Big Honk ${what}`);
@@ -765,7 +802,7 @@ export const missed = async (vice, L) => (await vice.read(L['frame.missed'], 2))
 // Each as the program has it, and as the models have it, in the same shape.
 
 const TRAFFIC_FIELDS = ['dir', 'sp', 'cruise', 'face', 'col', 'turn', 'held', 'ghost', 'blocked', 'entered', 'wreck',
-  'sink'];
+  'sink', 'hp'];
 /** Read the program's traffic: every car, and the counters and random seed that decide what comes next. */
 export async function readTraffic(vice, L, n) {
   const n1 = n + 1;
@@ -875,10 +912,51 @@ export async function putCar(vice, L, w, x, y, angle = 0) {
   if (!w.player.on) await putWindow(vice, L, w, x, y);
 }
 
+/**
+ * For the tests of a build with nothing that drives or walks by itself (SPAWN=0, HONK=0): run, which gives a test's
+ * body the program at its second frame and the World with it, after `setUp`; hold, `frames` passes with the joystick
+ * held; and until, passes until `done()`, `most` at most, which gives back how many it took.
+ */
+export function quiet({ prg, labels }, setUp = null) {
+  const hold = async (vice, w, bits, frames, what) => {
+    for (let i = 1; i <= frames; i++) await pass(vice, labels, w, bits, `${what}, frame ${i}`);
+  };
+  const until = async (vice, w, bits, done, most, what) => {
+    let i = 0;
+    while (!done() && i < most) await pass(vice, labels, w, bits, `${what}, frame ${++i}`);
+    assert.ok(done(), `${what}: within ${most} frames`);
+    return i;
+  };
+  const start = async (vice) => {
+    const w = new World({ honk: false, traffic: { spawn: false } });
+    await vice.runTo(labels.ready);
+    await pass(vice, labels, w, 0, 'first'); // (the first frame after start can be missed: count from the second)
+    await setUp?.(vice, w);
+    return w;
+  };
+  return { hold, until, run: (body) => withProgram(prg, async (vice) => body(vice, await start(vice))) };
+}
+
+/** Put the player's car's health (damage-model.mjs) in the program and the model. */
+export async function putHealth(vice, L, w, hp) {
+  w.car.hp = hp;
+  await vice.write(L['status.car_hp'], [hp]);
+  await vice.write(L['damage.any'], [255]); // (it may be on fire, or slow)
+  await vice.write(L['damage.slowed'], [hp && isSlow(w.car) ? 4 : 0]);
+}
+
+/** The same for the traffic's car in place `i`. */
+export async function putTrafficHealth(vice, L, w, i, hp) {
+  w.traffic.cars[i].hp = hp;
+  await vice.write(L['traffic.hp'] + i, [hp]);
+  await vice.write(L['damage.any'], [255]);
+}
+
 /** Put the player on foot at pixel (x, y), facing `face`, with the window on them. Their car stays where it is. */
 export async function putOnFoot(vice, L, w, x, y, face = 0) {
   Object.assign(w.player, { on: 1, x: x << 8, y: y << 8, face, phase: 0, swim: 0 });
   await vice.write(L['foot.on'], [1, 0, x & 255, x >> 8, 0, y & 255, y >> 8, face, 0, 0, 0]);
+  await putHealth(vice, L, w, 0); // (they have no car)
   await putWindow(vice, L, w, x, y);
 }
 
@@ -896,9 +974,9 @@ export async function withKnife(vice, L, w) {
  * driver, as the player leaves one (and a police car that shows no lights; `wreck: 2`, one its officer got out of).
  */
 export async function putTrafficCar(vice, L, w, i, { x, y, dir, cruise, col = 5, face = dir * 4, wreck = 0,
-  sink = 0 }) {
+  sink = 0, hp = sink ? 0 : 100 }) {
   const n1 = w.traffic.n + 1;
-  const car = new TrafficCar({ x: x << 8, y: y << 8, dir, sp: cruise, cruise, face, col, wreck, sink });
+  const car = new TrafficCar({ x: x << 8, y: y << 8, dir, sp: cruise, cruise, face, col, wreck, sink, hp });
   w.traffic.cars[i] = car;
   const write = (name, at, bytes) => vice.write(L[`traffic.${name}`] + at, bytes);
   await write('on', i, [1]);
@@ -906,8 +984,9 @@ export async function putTrafficCar(vice, L, w, i, { x, y, dir, cruise, col = 5,
     ['pl', n1 + i, y & 255], ['ph', n1 + i, y >> 8]])
     await write(name, at, [value]);
   for (const [name, value] of Object.entries({ dir, sp: cruise, cruise, face, col, turn: 0xff, held: 0, ghost: 0,
-    blocked: 0, entered: 0, wreck, sink }))
+    blocked: 0, entered: 0, wreck, sink, hp }))
     await write(name, i, [value]);
+  await vice.write(L['damage.any'], [255]); // (it may be on fire)
   await write('dlo', i, [(cruise * 2) & 255]);
   await write('dhi', i, [(cruise * 2) >> 8]);
   if (L['police.lit_on'] !== undefined) await vice.write(L['police.lit_on'] + i, [0]); // (its lights off, as new)

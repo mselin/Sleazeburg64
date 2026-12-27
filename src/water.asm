@@ -97,13 +97,9 @@ dry             rts
 ; ---------- flooding ----------
 ; Wholly in the water (update runs on into this): the car floods. The player is out at its middle, and it goes into
 ; the traffic's tables where it is.
-flood           ldx #SLOTS - 1          ; a place for it (there always is one while the player is in a car)
--               lda traffic.on,x
-                beq +
-                dex
-                bpl -
-                rts
-+               stx foot.slot
+flood           jsr free_place
+                bmi dry
+                stx foot.slot
                 lda dir
                 sta foot.k
                 lda #1                  ; swimming, and the car going down
@@ -121,6 +117,15 @@ at_car          ldy #1
                 dey
                 bpl -
                 jmp foot.out_here
+
+; X: a free place in the traffic's tables for the player's car (there always is one while they are in it), or N set.
+free_place      ldx #SLOTS - 1
+-               lda traffic.on,x
+                beq +
+                dex
+                bpl -
++               txa
+                rts
 
 ; ---------- its points ----------
 ; wet + 1 if the point car.px, car.py is over water.
@@ -150,10 +155,11 @@ nudge           ldy #0
                 rts
 
 ; ---------- wading ----------
-; By wet, for car.engine: the acceleration, and the top speeds forwards and backwards. Then the drag, which it calls,
-; and the grip, which car.grip_of ends in.
-accel           .byte 18, 14, 11, 7
-TOPS            = [1024, 785, 546, 307]
+; By wet, for car.engine: the acceleration, and the top speeds forwards and backwards; and by wet again for a car on
+; its last legs (damage.slowed), 0.85 of the acceleration and 0.7 of the speed. Then the drag, which it calls, and the
+; grip, which car.grip_of ends in.
+accel           .byte 18, 14, 11, 7, 15, 12, 9, 6
+TOPS            = [1024, 785, 546, 307, 717, 550, 382, 215]
 top_lo          .byte <TOPS
 top_hi          .byte >TOPS
 back_lo         .byte <($10000 - TOPS * 2 / 5)
@@ -203,9 +209,9 @@ grip            ldy wet
 +               rts
 
 ; ---------- sinking ----------
-; The colour of traffic car X: its own, or how far down it is if it flooded.
+; The colour of traffic car X: its own, unless it is hurt (damage.tint), or how far down it is if it flooded.
 shade           lda traffic.sink,x
-                beq own
+                beq dry_land
                 cmp #SINK_AWASH + 1
                 bcc own
                 cmp #SINK_UNDER + 1
@@ -215,5 +221,10 @@ shade           lda traffic.sink,x
 +               rts
 own             lda traffic.col,x
                 rts
+dry_land        lda traffic.hp,x        ; (as good as new, as most are: no more to it)
+                cmp #damage.WHOLE
+                beq own
+                lda traffic.col,x
+                jmp damage.tint
 
                 .bend

@@ -644,7 +644,9 @@ engine          #mov16 fwd, nf
                 lda thr
                 beq coasting
                 bmi down
-                ldy water.wet           ; accelerate: less in the water
+                lda water.wet           ; accelerate: less in the water, or badly hurt
+                ora damage.slowed
+                tay
                 clc
                 lda nf
                 adc water.accel,y
@@ -688,7 +690,9 @@ drag            lda hand
                 ldx #0
                 jsr less_6
 +
-                ldy water.wet           ; no faster than TOP forwards or TOP_BACK backwards, less in the water
+                lda water.wet           ; no faster than TOP forwards or TOP_BACK backwards, or less, as above
+                ora damage.slowed
+                tay
                 lda nf + 1
                 bmi backwards
                 lda water.top_lo,y
@@ -910,7 +914,8 @@ look            jsr lead
                 bcc go
                 jsr spin_hit            ; a wreck, if that was hard, and a spin
                 jmp quarter
-bounce          lda #0                  ; (off a wall)
+bounce          jsr damage.wall_hit
+                lda #0                  ; (off a wall)
                 sta traffic.knocked
 quarter         ldx vel_off             ; bounce: v = -(v >> 2), or on after a car hit hard: v >> 2
                 ldy #2
@@ -1645,7 +1650,7 @@ show            sec                     ; x: 31 is the window's left edge, the c
                 clc
                 adc #CAR_SPRITE
                 sta frame.next_sp
-                lda colour
+                jsr damage.mine_tint    ; (its colour, or how badly hurt it is)
                 sta frame.next_sc
                 lda #1
                 sta frame.next_d015
