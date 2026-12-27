@@ -50,6 +50,8 @@ LOAD_LIMIT      = $d000                                 ; LOAD stops at the I/O 
 ;                 before the tune; and where the data starts right after them (JOINED), as much of the data as fits
 ;                 there waits with them (EARLY bytes; the few between the two are in the file anyway)
 ;   image_data    the rest of the data
+; The code and the frames are full of zeros, so those two pieces are squeezed (the macro below): in turns, how many
+; bytes follow and the bytes, then how many zeros come after them, until both counts are 0.
 CODE_SIZE       = game.code_end - GAME_CODE
 LOW_SIZE        = game.heli_rows - game.PLAYER_FRAMES
 ROWS_SIZE       = ROWS_END - game.heli_rows
@@ -59,26 +61,28 @@ ROOM            = title_load - image_rows - (game.charset - game.heli_rows)
 EARLY           = JOINED && ROOM > 0 ? ROOM : 0
 DATA_FROM       = game.charset + EARLY
 ROWS_END        = JOINED ? DATA_FROM : game.boot_end
-; And the two longest runs of zeros in the game are not carried: the one that ends with the arrow's empty frame, and
-; the one before the helicopter's rows. Only the first zero of each is, and move_game copies it on along the run,
-; each byte from the one before it. (The city viewer has neither, and has the room.)
-ZEROS           = game.VIEWER == 0
-.if ZEROS
+
 image           = binary(GAME_FILE, 2)
-arrow_from      := game.ARROW_FRAME - LOAD              ; where the runs start in the file, looked for from there down
-                .while image[arrow_from - 1] == 0
-arrow_from      := arrow_from - 1
+squeezed        .macro address, bytes
+at_byte         := \address - LOAD
+end_byte        = at_byte + \bytes
+                .while at_byte < end_byte
+zeros_at        := at_byte              ; (shorter runs than 4 are not worth their two counts)
+                .while zeros_at < end_byte && zeros_at - at_byte < 255 && image[zeros_at:zeros_at + 4] != x"00000000"
+zeros_at        := zeros_at + 1
                 .endwhile
-rows_from       := game.heli_rows - 1 - LOAD
-                .while image[rows_from - 1] == 0
-rows_from       := rows_from - 1
+more_at         := zeros_at
+                .while more_at < end_byte && more_at - zeros_at < 255 && image[more_at] == 0
+more_at         := more_at + 1
                 .endwhile
-ARROW_ZEROS     = LOAD + arrow_from
-ARROW_END       = game.ARROW_FRAME + 64
-ROWS_ZEROS      = LOAD + rows_from
-                .cerror image[game.ARROW_FRAME - LOAD:ARROW_END - LOAD] != x"00" x 64, "the arrow's frame is not empty"
-                .cerror image[game.heli_rows - 1 - LOAD] != 0, "there are no zeros before the helicopter's rows"
-.endif
+                .byte zeros_at - at_byte
+                .text image[at_byte:zeros_at]
+                .byte more_at - zeros_at
+at_byte         := more_at
+                .endwhile
+                .byte 0, 0
+                .endmacro
+COUNTED         = $ffff                 ; in place of its size, for move_game
 
 ; ---------- the title screen's own ----------
 PAL_FLAG        = $02a6         ; set by the KERNAL at power-on: 1 on a PAL machine. The tune reads it too.
@@ -247,14 +251,8 @@ image_rows      .binary GAME_FILE, 2 + game.heli_rows - LOAD, ROWS_SIZE
                 .binary "tune-title.bin"
 
 ; ---------- the rest of the game, waiting to be moved down ----------
-.if ZEROS
-image_code      .binary GAME_FILE, 2 + GAME_CODE - LOAD, ARROW_ZEROS + 1 - GAME_CODE
-image_code2     .binary GAME_FILE, 2 + ARROW_END - LOAD, game.code_end - ARROW_END
-image_low       .binary GAME_FILE, 2 + game.PLAYER_FRAMES - LOAD, ROWS_ZEROS + 1 - game.PLAYER_FRAMES
-.else
-image_code      .binary GAME_FILE, 2 + GAME_CODE - LOAD, CODE_SIZE
-image_low       .binary GAME_FILE, 2 + game.PLAYER_FRAMES - LOAD, LOW_SIZE
-.endif
+image_code      #squeezed GAME_CODE, CODE_SIZE
+image_low       #squeezed game.PLAYER_FRAMES, LOW_SIZE
 image_data      .binary GAME_FILE, 2 + DATA_FROM - LOAD, DATA_SIZE
                 ; The copies run upwards, which is safe only when each part moves down in memory.
                 .cerror image_low < game.PLAYER_FRAMES, "the frames would be overwritten while they are moved"
@@ -285,25 +283,20 @@ piece           ldy #0                  ; from, to and the size, of the next of 
                 bne piece
                 jmp game.start
 
-; The pieces, in the order they are moved: where each waits, where it goes, and its size. A run of zeros is one
-; that waits a byte below where it goes.
+; The four, in the order they are moved: where each waits, where it goes, and its size.
+                .cerror DATA_SIZE >= $ff00 || ROWS_SIZE >= $ff00, "a piece's size looks like COUNTED"
 pieces          .word image_rows, game.heli_rows, ROWS_SIZE
-.if ZEROS
-                .word image_code, GAME_CODE, ARROW_ZEROS + 1 - GAME_CODE
-                .word ARROW_ZEROS, ARROW_ZEROS + 1, ARROW_END - ARROW_ZEROS - 1
-                .word image_code2, ARROW_END, game.code_end - ARROW_END
-                .word image_low, game.PLAYER_FRAMES, ROWS_ZEROS + 1 - game.PLAYER_FRAMES
-                .word ROWS_ZEROS, ROWS_ZEROS + 1, game.heli_rows - ROWS_ZEROS - 1
-.else
-                .word image_code, GAME_CODE, CODE_SIZE
-                .word image_low, game.PLAYER_FRAMES, LOW_SIZE
-.endif
+                .word image_code, GAME_CODE, COUNTED
+                .word image_low, game.PLAYER_FRAMES, COUNTED
                 .word image_data, DATA_FROM, DATA_SIZE
 at              .byte 0                 ; the next one's place in pieces
                 .cerror to != from + 2, "from and to are filled as four bytes"
 
 ; Copy X * 256 + last bytes from (from) to (to), lowest address first: whole pages, then what is left.
+; Or if it is COUNTED, expand it.
 copy            ldy #0
+                cpx #>COUNTED
+                beq expand
                 cpx #0
                 beq rest
 -               lda (from),y            ; whole pages
@@ -321,5 +314,48 @@ rest            cpy last                ; and what is left
                 iny
                 bne rest
 +               rts
+; A squeezed piece (above). It waits far above where it goes, so the bytes of a turn can go last first.
+expand          lda (from),y            ; the bytes
+                sta last
+                tay
+                beq +
+-               lda (from),y
+                dey
+                sta (to),y
+                bne -                   ; (Z is dey's)
++               lda last
+                jsr past
+                ldy #0                  ; the zeros
+                lda (from),y
+                sta zeros
+                tay
+                beq +
+                lda #0
+-               dey
+                sta (to),y
+                bne -
++               lda last
+                ora zeros
+                beq +                   ; (neither: the end)
+                sty last
+                lda zeros
+                jsr past
+                jmp expand
++               rts
+; to goes on by A bytes, and from past a count and `last` bytes. Y is left 0.
+past            clc
+                adc to
+                sta to
+                bcc +
+                inc to + 1
++               sec
+                lda last
+                adc from
+                sta from
+                bcc +
+                inc from + 1
++               ldy #0
+                rts
 last            .byte 0
+zeros           .byte 0
                 .cerror * > LOAD_LIMIT, "too long to LOAD: the I/O area starts at $d000"
