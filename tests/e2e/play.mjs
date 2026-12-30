@@ -536,6 +536,7 @@ export class World {
     t.cars.forEach((o, i) => o.on && by([o.px, o.py]) && hurt(o, blastTakes(t.kind(i))));
     if (fatal) this.wasted();
     else if (player.on && by(this.at)) this.harm(DAMAGE.BLAST_HURTS);
+    if (!this.paused) this.pickups?.wrecked(); // (wasted by it, the job is lost before the car would count)
     return !!this.paused;
   }
 

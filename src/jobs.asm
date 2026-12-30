@@ -1,10 +1,11 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; The jobs: what there is to do in the city for money, by the browser game's design (specs/design.md there,
-; "Jobs"). Eight of its nine so far, and they come in turn:
+; "Jobs"). There are nine, and they come in turn:
 ;
 ;   PIZZA? SURE.          a delivery: reach the X, a pavement tile across town, in time
 ;   SKATE OR DIE          a kill job: kill 3 skaters in time
 ;   EXECUTIVE TRANSPORT   take the limo that is parked somewhere, and bring it to the chop shop
+;   PARKING DISPUTE       blow up 3 cars, or have them blow up
 ;   THE CULT OF 6-7       find where a cult meets, by counting streets
 ;   CONSULTING FEE        another delivery
 ;   GOING VIRAL           have heat 2 or more for 30 seconds in all
@@ -12,7 +13,7 @@
 ;   ASSET RELOCATION      another limo
 ;
 ; With no job on, five J markers stand in the city, and any of them starts the next one. Doing it pays, more on
-; every lap of the eight; running out of time, or being busted or wasted, loses the job, and it is next again.
+; every lap of the nine; running out of time, or being busted or wasted, loses the job, and it is next again.
 ;
 ; The idea is that a job is mostly made of what the game has already. Its markers are pickups (pickups.asm): the
 ; J's are the slots from J_FIRST and the job's own marker is the slot after them, DROP, so the pickups' code finds
@@ -41,7 +42,6 @@
 ; so it is only noted there (end_next_tick), and tick does it.
 ;
 ; Where the C64 differs from the browser game:
-;   - PARKING DISPUTE is still to come, so a lap is eight jobs;
 ;   - a job pays at most $9999, as the message has four digits for it (the cult's $6700 would pass it on lap 2);
 ;   - the cult has four members (people.CROWD), not seven, in passers-by's figures in purple, on the four tiles round
 ;     the middle of the meeting; a member killed is replaced once out of sight;
@@ -51,7 +51,7 @@
 ;   - when the meeting breaks up they run from the player, not from the middle;
 ;   - the player's own crossing on row 2 is looked at every half second;
 ;   - the skaters killed are counted on row 2 (0/3, 1/3 ...), 7 characters left of the browser's place, and not above
-;     where each fell;
+;     where each fell; the cars of PARKING DISPUTE too;
 ;   - GOING VIRAL counts whole seconds: each at whose end the heat is 2 or more;
 ;   - a drop's distance is big + small / 2, within about 6 % of the true one, and it is on pavement or plaza;
 ;   - markers are at a tile's middle, so a J is 8 pixels east of the browser's;
@@ -66,16 +66,17 @@ KIND_J          = 5                     ; (pickups' kinds 0-4 are what can be pi
 KIND_X          = 6
 KIND_LIMO       = 7                     ; the ! over the limo, which is not reached: the limo is got into
 KIND_CULT       = 8                     ; the sign in the middle of the cult's meeting, a 6 or a 7
-JOB_COUNT       = 8
+JOB_COUNT       = 9
 KILL_ODDS       = 128                   ; a kill job: a random byte below this, someone new is a skater (half)
 COUNT_AT        = 20                    ; row 2: the skaters counted, after the title (0/3), or the seconds of
                                         ; GOING VIRAL (" 0/30s"), or the player's own
                                         ; crossing, for the cult ("6-7")
 KILL_JOB        = 1                     ; SKATE OR DIE and GNARLY AUDIT: their words and titles are swapped for the
-AUDIT_JOB       = 6                     ; scooter riders' on Sleazeburg128's modern (title-page.asm)
-CULT_JOB        = 3                     ; THE CULT OF 6-7: found within CULT_REACH pixels of the middle of the meeting
+AUDIT_JOB       = 7                     ; scooter riders' on Sleazeburg128's modern (title-page.asm)
+WRECK_JOB       = 3                     ; PARKING DISPUTE: cars that blow up count (damage.count_wreck)
+CULT_JOB        = 4                     ; THE CULT OF 6-7: found within CULT_REACH pixels of the middle of the meeting
 CULT_REACH      = 44
-VIRAL_JOB       = 5                     ; GOING VIRAL: heat 2 or more, for 30 seconds in all
+VIRAL_JOB       = 6                     ; GOING VIRAL: heat 2 or more, for 30 seconds in all
 VIRAL_HEAT      = 2
 
 ; ---------- what is remembered ----------
@@ -335,7 +336,7 @@ end_next_tick   sta end_as
                 sta ticks
                 sta half
 nothing         rts
-; Done: from x_reached, pickups.rider (the last skater), chop and cult_sign. The player is paid (settle), and the next
+; Done: from x_reached, pickups.counted (the last skater or car), chop and cult_sign. The player is paid (settle), and the next
 ; job is next.
 done            jsr settle
                 inc next
@@ -849,22 +850,22 @@ glyphs          .byte $a9, $96, $96, $a9, $95, $95, $95, $55    ; P
                 .send
 
 ; ---------- the tables ----------
-; A job in each column: PIZZA? SURE., SKATE OR DIE, EXECUTIVE TRANSPORT, THE CULT OF 6-7, CONSULTING FEE, GOING VIRAL,
-; GNARLY AUDIT, ASSET RELOCATION.
+; A job in each column: PIZZA? SURE., SKATE OR DIE, EXECUTIVE TRANSPORT, PARKING DISPUTE, THE CULT OF 6-7, CONSULTING
+; FEE, GOING VIRAL, GNARLY AUDIT, ASSET RELOCATION.
                 .section gap_code
-j_mins          .byte 1, 1, 2, 2, 1, 2, 2, 2            ; the time: minutes ...
-j_secs          .byte $10, $50, $40, $47, $00, $40, $20, $30 ; ... and seconds, in decimal
-j_pay_hi        .byte $15, $20, $40, $67, $25, $35, $35, $45 ; the pay, in whole hundreds: $1500 is $15 ...
-j_half_lo       .byte $50, $00, $00, $50, $50, $50, $50, $50 ; ... and half of it, for each lap ...
-j_half_hi       .byte $07, $10, $20, $33, $12, $17, $17, $22
+j_mins          .byte 1, 1, 2, 2, 2, 1, 2, 2, 2         ; the time: minutes ...
+j_secs          .byte $10, $50, $40, $10, $47, $00, $40, $20, $30 ; ... and seconds, in decimal
+j_pay_hi        .byte $15, $20, $40, $30, $67, $25, $35, $35, $45 ; the pay, in whole hundreds: $1500 is $15 ...
+j_half_lo       .byte $50, $00, $00, $00, $50, $50, $50, $50, $50 ; ... and half of it, for each lap ...
+j_half_hi       .byte $07, $10, $20, $15, $33, $12, $17, $17, $22
 ; What row 2 says while it runs.
-j_title         .byte title_0 - words, title_2 - words, title_3 - words, title_7 - words, title_1 - words
-                .byte title_4 - words, title_5 - words, title_6 - words
+j_title         .byte title_0 - words, title_2 - words, title_3 - words, title_8 - words, title_7 - words
+                .byte title_1 - words, title_4 - words, title_5 - words, title_6 - words
 ; Its marker: 0 a delivery's X, 1 the limo's !, $ff none (or the cult's, which clock_on puts down).
-j_steal         .byte 0, $ff, 1, $ff, 0, $ff, $ff, 1
+j_steal         .byte 0, $ff, 1, $ff, $ff, 0, $ff, $ff, 1
 ; Who comes as a skater: a random byte below this. Bit 7 set makes it a kill job.
 j_odds          .byte people.RIDER_ODDS, KILL_ODDS, people.RIDER_ODDS, people.RIDER_ODDS, people.RIDER_ODDS
-                .byte people.RIDER_ODDS, KILL_ODDS, people.RIDER_ODDS
+                .byte people.RIDER_ODDS, people.RIDER_ODDS, KILL_ODDS, people.RIDER_ODDS
                 .send
                 .section car_more
 ; How far off each marker is (by j_steal), from and to (the byte after), in tiles.
@@ -873,8 +874,8 @@ far_by          .byte FAR + 1, FAR_LIMO + 1
                 .send
                 .section low_code       ; in the main code, which is not packed: the title page changes these
 ; The message it starts with.
-j_msg           .byte status.MSG_JOB_0, status.MSG_JOB_2, status.MSG_JOB_4, status.MSG_JOB_9, status.MSG_JOB_1
-                .byte status.MSG_JOB_5, status.MSG_JOB_6, status.MSG_JOB_7
+j_msg           .byte status.MSG_JOB_0, status.MSG_JOB_2, status.MSG_JOB_4, status.MSG_JOB_10, status.MSG_JOB_9
+                .byte status.MSG_JOB_1, status.MSG_JOB_5, status.MSG_JOB_6, status.MSG_JOB_7
                 .cerror * - j_msg != JOB_COUNT, "a message for each job"
                 .enc "screen"
 ; The texts of row 2, packed as the panel's messages are, each after its length. The kill jobs' two, with their
@@ -904,6 +905,7 @@ title_3         #row_text "executive transport"
 title_4         #row_text "going viral          0/30s"
 title_6         #row_text "asset relocation"
 title_7         #row_text "the cult of 6-7      -"
+title_8         #row_text "parking dispute     0/3"
                 .cerror * - words > 256, "words is read by X"
                 .enc "none"
                 .send

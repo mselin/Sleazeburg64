@@ -253,14 +253,14 @@ blow_up         lda #0
                 lda #police.R_BOOM
                 jmp police.wasted
 +               lda foot.on             ; ... or on foot
-                beq +
+                beq survived
                 ldx #SLOTS
                 lda #BLAST
                 jsr gun.near_car
-                bcs +
+                bcs survived
                 lda #BLAST_HURTS
-                jmp police.harm
-+               rts
+                jsr police.harm
+survived        jmp count_wreck         ; (if that wasted them, there is no job any more)
 
                 .send
 
@@ -299,6 +299,15 @@ got_out         stx traffic.mine
                 sta traffic.hp + SLOTS
                 jmp jobs.car_left
                 .section gap_code       ; (and here: after the map, waiting.asm)
+; A car has blown up, whoever wrecked it, and the player has lived through it: on the job PARKING DISPUTE that is one
+; more on row 2. (Through a gate, as pickups.counted is under the I/O area.)
+count_wreck     lda jobs.on
+                beq +
+                lda jobs.next
+                cmp #jobs.WRECK_JOB
+                bne +
+                #io_gate pickups.counted
++               rts
 ; Every car near an explosion (people.cx, cy) is hurt, the player's too.
 hurt_near       ldx #SLOTS
 -               lda traffic.on,x

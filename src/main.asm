@@ -53,6 +53,7 @@
 ; ---------- the build ----------
         .cpu "6502"
         .include "c64.inc"
+        .include "unpack.asm"           ; (a macro: unpack_tokens)
 
                 .weak                   ; defaults, overridden by -D
 START_X         = 9
@@ -666,39 +667,7 @@ ref             = $fc
                 sta dst + 1
 ; Unpack from src to dst, with all RAM in ($34): the title page's picture comes here too (title-page.asm).
 stream          ldy #0
-next            jsr get
-                cmp #$ff
-                beq done
-                cmp #$80
-                bcs match
-                tax                     ; n + 1 bytes as they are
-                inx
--               jsr get
-                jsr put
-                dex
-                bne -
-                beq next
-match           sbc #$80 - 3            ; (C is set) n - $80 + 3 bytes from earlier
-                tax
-                jsr get
-                sta ref
-                jsr get
-                sta ref + 1
-                sec
-                lda dst
-                sbc ref
-                sta ref
-                lda dst + 1
-                sbc ref + 1
-                sta ref + 1
--               lda (ref),y
-                jsr put
-                inc ref
-                bne +
-                inc ref + 1
-+               dex
-                bne -
-                beq next
+                #unpack_tokens
 done            #io_in
                 rts
 get             lda (src),y

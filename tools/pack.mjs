@@ -12,8 +12,8 @@
 // The packed stream is a run of tokens:
 //
 //   $00-$7f  n + 1 bytes as they are follow;
-//   $80-$fe  copy n - $80 + 3 bytes (3 to 129) from earlier in what has been unpacked: the two bytes after
-//            the token say how far back, low byte first;
+//   $80-$fe  copy n - $80 + 3 bytes (3 to 129) from earlier in what has been unpacked. How far back comes after
+//            the token: one byte for 1 to 127, or two for up to 32767, the high one first, with its bit 7 set;
 //   $ff      the end.
 //
 // Sleazeburg128's bank 1 has a tighter packing of its own, tools/bitpack.mjs, which shares this module's command
@@ -39,24 +39,25 @@ export function packProgram(name, { packer, unpacker }, [prgPath, labelPath, out
 // ---------- packing ----------
 // Taking the longest copy at each place is not the best: a copy of three bytes, in the middle of bytes as they are,
 // costs more than leaving it. So this works out the fewest bytes from each place to the end, from the end back: a
-// copy's token costs three, and a run of bytes as they are one more than its length.
+// copy costs two from near and three from far, and a run of bytes as they are one more than its length.
 
-const MIN = 3, MAX = 129, FAR = 0xffff, RUN = 128;
+const MIN = 3, MAX = 129, NEAR = 0x7f, FAR = 0x7fff, RUN = 128;
 const TRIES = 256; // how many places are looked at for the longest copy, the nearest first
 
 /** Pack bytes into the token stream described above. */
 export function pack(bytes) {
   const copies = longestCopies(bytes), steps = cheapest(copies), out = [];
-  for (let i = 0; i < bytes.length; i += Math.abs(steps[i])) {
-    const n = steps[i], back = i - copies[i].from;
-    if (n < 0) out.push(0x80 - n - MIN, back & 255, back >> 8);
-    else out.push(n - 1, ...bytes.subarray(i, i + n));
+  for (let i = 0; i < bytes.length; i += steps[i].n) {
+    const { n, back } = steps[i];
+    if (!back) out.push(n - 1, ...bytes.subarray(i, i + n));
+    else if (back <= NEAR) out.push(0x80 + n - MIN, back);
+    else out.push(0x80 + n - MIN, 0x80 | (back >> 8), back & 255);
   }
   out.push(0xff);
   return Uint8Array.from(out);
 }
 
-/** The longest copy there is from each place, { length, from }. */
+/** The longest copies there are from each place, near and far: { near, far }, each { length, back }. */
 function longestCopies(bytes) {
   const places = placesIn(bytes);
   return Array.from(bytes, (_, i) => {
@@ -66,26 +67,29 @@ function longestCopies(bytes) {
   });
 }
 
-/** The token each place starts in the shortest packing: n bytes as they are, or -n a copy of n. */
+/** The token each place starts in the shortest packing: { n, back }, n bytes from `back` earlier, or 0: as they are. */
 function cheapest(copies) {
-  const size = copies.length, steps = new Int16Array(size), cost = new Int32Array(size + 1);
+  const size = copies.length, steps = new Array(size), cost = new Int32Array(size + 1);
   for (let i = size - 1; i >= 0; i--) {
     let best = Infinity;
-    const token = (step, c) => {
-      if (c < best) [best, steps[i]] = [c, step];
+    const token = (n, back, own) => {
+      const c = own + cost[i + n];
+      if (c < best) [best, steps[i]] = [c, { n, back }];
     };
     // (A copy can be shorter than the longest there is; the longest of those that cost the same.)
-    for (let n = copies[i].length; n >= MIN; n--) token(-n, 3 + cost[i + n]);
-    for (let n = Math.min(RUN, size - i); n > 0; n--) token(n, 1 + n + cost[i + n]);
+    const { near, far } = copies[i];
+    for (let n = near.length; n >= MIN; n--) token(n, near.back, 2);
+    for (let n = far.length; n >= MIN; n--) token(n, far.back, 3);
+    for (let n = Math.min(RUN, size - i); n > 0; n--) token(n, 0, 1 + n);
     cost[i] = best;
   }
   return steps;
 }
 
 /**
- * The places gone through so far, to copy from: remember(i) adds one, and longest(i) is the longest stretch that is
- * the same at i and at one of them, { length, from }, or length 0. They are found by their first MIN bytes: the
- * newest place with those, and before each place the one with the same.
+ * The places gone through so far, to copy from: remember(i) adds one, and longest(i) is the longest stretches that are
+ * the same at i and at one of them, { near, far }: within NEAR bytes and at all, each { length, back }, or length 0.
+ * They are found by their first MIN bytes: the newest place with those, and before each place the one with the same.
  */
 function placesIn(bytes) {
   const newest = new Map(), before = new Int32Array(bytes.length).fill(-1);
@@ -98,15 +102,16 @@ function placesIn(bytes) {
       newest.set(key(i), i);
     },
     longest(i) {
-      let best = { length: 0, from: 0 };
-      if (atEnd(i)) return best;
+      let near = { length: 0, back: 0 }, far = near;
+      if (atEnd(i)) return { near, far };
       let j = newest.get(key(i)) ?? -1;
-      for (let tries = 0; j >= 0 && i - j <= FAR && tries < TRIES && best.length < MAX; tries++) {
+      for (let tries = 0; j >= 0 && i - j <= FAR && tries < TRIES && far.length < MAX; tries++) {
         const length = alike(bytes, j, i, MAX);
-        if (length > best.length) best = { length, from: j };
+        if (length > far.length) far = { length, back: i - j };
+        if (i - j <= NEAR) near = far;
         j = before[j];
       }
-      return best;
+      return { near, far };
     },
   };
 }
@@ -126,8 +131,8 @@ export function unpack(packed) {
     if (t === 0xff) return Uint8Array.from(out);
     if (t < 0x80) for (let n = t + 1; n > 0; n--) out.push(packed[at++]);
     else {
-      const back = packed[at] | (packed[at + 1] << 8);
-      at += 2;
+      let back = packed[at++];
+      if (back > NEAR) back = ((back & NEAR) << 8) | packed[at++];
       for (let n = t - 0x80 + MIN; n > 0; n--) out.push(out[out.length - back]);
     }
   }

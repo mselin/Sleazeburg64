@@ -495,12 +495,11 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     job (the same one after a failure). With no job the arrow points to the nearest J, white; with one, to the X,
     flashing white and yellow; with heat, at the wheel, to the paint shop as before, cyan with its S. The two
     jobs so far: PIZZA? SURE. (1:10, $1500) and CONSULTING FEE (1:00, $2500).
-    Where the C64 differs: the jobs take turns (the eight so far, below), so a lap is once round them; the X's
+    Where the C64 differs: the jobs take turns (all nine, below), and a lap is once round them; the X's
     distance is big + small / 2 in tiles (41 to 81, within about 6 %), and it is never put in sight of the paint
     shop, as the P, J and X share one sprite frame whose letter is written in when another is wanted; city hall
     if no tile is found in 255 tries; the markers are at a tile's middle (a J 8 pixels east of the browser's);
-    JOB DONE and JOB BOTCHED are messages, not banners (#187); no sounds yet. One of the nine jobs is
-    still to come, under #9: PARKING DISPUTE, which waited for cars that blow up (#267).
+    JOB DONE and JOB BOTCHED are messages, not banners (#187); no sounds yet.
   - **SKATE OR DIE, the first rider job** (#9, `src/jobs.asm`): the design's job 2, now between the two
     deliveries, so the order is PIZZA? SURE., SKATE OR DIE, CONSULTING FEE, and a lap is once round the three.
     1:50 to flatten 3 skaters, for $2000 ($1000 more each lap); its words "FLATTEN 3 SKATER DUDES. THE PAVEMENT
@@ -549,6 +548,12 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
     south-east of the browser's. They run from the player, not from the middle. The words are shorter, as a message
     has 63 characters at most, and so is the pay: any job pays $9999 at most, which the cult would pass on its
     second lap.
+  - **PARKING DISPUTE** (#9, `src/damage.asm`, `src/jobs.asm`): the design's job 4, between EXECUTIVE TRANSPORT and THE
+    CULT OF 6-7, and the last of the nine. 2:10, $3000: "BLOW UP 3 CARS. THE INSURANCE LOBBY SENDS REGARDS." Every car
+    that blows up counts, whoever wrecked it, police cars and cars set off by another included, and the third pays.
+    No X, no arrow. At the wheel of a car that blows up the player is wasted, and the job is lost, that car being the
+    third or not, as in the browser game.
+    Where the C64 differs: the count is on the panel's row 2 (`1/3`), as the skaters' is, not above each wreck.
 - Pickups, money, getting arrested, the hospital. Pickups include the knife (a **K**, also dropped now and then
   by someone the player kills), and ammo stops at 99 so the panel always shows two digits.
   - **Pickups on the C64** (started, `src/pickups.asm`): twelve at once rather than the design's 34, the

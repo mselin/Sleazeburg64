@@ -156,6 +156,7 @@ game started directly, and that both tunes produce sound. It cannot judge how th
 | `src/title-page.asm` | The title page: the sunset picture and its tune, until fire. |
 | `src/player.asm` | The player for our own tunes. |
 | `src/loader.asm` | The disk's loader: the picture saying LOADING while it loads the game. |
+| `src/unpack.asm` | Unpacking, the part that the game and the loader both do. |
 | `src/title.asm` | Music test builds: the title screen, its tune, and starting the game from it. |
 | `src/c64.inc` | Hardware addresses and colour names. |
 | `tools/city.mjs` | The city generator, identical to the browser game's. |
