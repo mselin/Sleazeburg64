@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // End-to-end tests of the jobs (src/jobs.asm): the deliveries, SKATE OR DIE and GNARLY AUDIT, EXECUTIVE TRANSPORT and
-// ASSET RELOCATION, GOING VIRAL, and THE CULT OF 6-7.
+// ASSET RELOCATION, PARKING DISPUTE, GOING VIRAL, and THE CULT OF 6-7.
 //
 // The real program runs in VICE, held frame by frame to the model (pickups-model.mjs, whose slots after the pickups
 // are the J's and the X), with what the panel's second row says, what the message says, and the money.
 //
 // The deliveries come first, with what every job has: a J starts it, the panel's second row counts it down, it is
 // paid or botched, and the J's come back. SKATE OR DIE has no X but skaters to kill, and EXECUTIVE TRANSPORT a limo to
-// steal first; the later job of each kind is held only to what differs. GOING VIRAL has neither: only the heat counts.
-// THE CULT OF 6-7 has a place to find, which nothing points to.
+// steal first; the later job of each kind is held only to what differs. PARKING DISPUTE counts cars that blow up, and GOING VIRAL
+// seconds with heat. THE CULT OF 6-7 has a place to find, which nothing points to.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOY } from './vice.mjs';
 import { ARROW_SPRITE, SIGN_SPRITE, assemble, readPanel, screenText, withProgram } from './game.mjs';
-import { World, assertPicture, pass, putCar, putOnFoot, withKnife } from './play.mjs';
+import {
+  World, assertPicture, missed, pass, putCar, putHealth, putOnFoot, putTrafficCar, putTrafficHealth, withKnife,
+} from './play.mjs';
+import { DAMAGE } from './damage-model.mjs';
 import { K } from './pickups-model.mjs';
 import { P, putPerson } from './people-model.mjs';
 import { putHeat } from './heat-model.mjs';
@@ -148,8 +151,8 @@ test('the X reached in time pays the job, says so, and the J\'s come back with t
     assert.equal(await row2(vice), 'NO JOB. FOLLOW THE ARROW TO A "J".');
     assert.equal(w.pickups.job.next, 1, 'SKATE OR DIE next (its own test, below)');
     // Past it, consulting, $2500.
-    await putNext(vice, w, 4);
-    await startJob(vice, w, 'the fifth');
+    await putNext(vice, w, 5);
+    await startJob(vice, w, 'the sixth');
     assert.match(await message(vice), /^BRING THE ENVELOPE TO THE DROP\./);
     await hold(vice, w, 0, 2, 'started');
     assert.equal(await row2(vice), 'CONSULTING FEE                     1:00');
@@ -208,8 +211,9 @@ async function stabSkaters(vice, w, goal, title) {
  */
 const UNMARKED = {
   1: [K.KILL_ODDS, 'FLATTEN 3 SKATER DUDES. THE PAVEMENT THANKS YOU.', 'SKATE OR DIE        0/3            1:50'],
-  5: [K.RIDER_ODDS, 'A STREAMER WANTS CONTENT: HOLD HEAT 2+ FOR 30 SECONDS.', 'GOING VIRAL          0/30S         2:40'],
-  6: [K.KILL_ODDS, '5 MORE SKATER DUDES. THEY RESPAWN FASTER THAN POTHOLES.', 'GNARLY AUDIT        0/5            2:20'],
+  3: [K.RIDER_ODDS, 'BLOW UP 3 CARS. THE INSURANCE LOBBY SENDS REGARDS.', 'PARKING DISPUTE     0/3            2:10'],
+  6: [K.RIDER_ODDS, 'A STREAMER WANTS CONTENT: HOLD HEAT 2+ FOR 30 SECONDS.', 'GOING VIRAL          0/30S         2:40'],
+  7: [K.KILL_ODDS, '5 MORE SKATER DUDES. THEY RESPAWN FASTER THAN POTHOLES.', 'GNARLY AUDIT        0/5            2:20'],
 };
 /** Job n of them started at the first J. */
 async function startUnmarked(vice, w, n) {
@@ -260,18 +264,103 @@ test('SKATE OR DIE: no X and no arrow, half the passers-by who come are skaters,
 
 test('GNARLY AUDIT: five skaters, 2:20, $3500', () =>
   run(async (vice, w) => {
-    await startUnmarked(vice, w, 6);
+    await startUnmarked(vice, w, 7);
     await withKnife(vice, L, w);
     const before = await money(vice);
     await stabSkaters(vice, w, 5, 'GNARLY AUDIT');
-    await assertDone(vice, w, before + 3500, 7);
+    await assertDone(vice, w, before + 3500, 8);
+  }));
+
+// ---------- PARKING DISPUTE ----------
+
+const WRECK_JOB = 3;
+/** On the pavement down the west side of the first block, and the street north of it. */
+const WATCHING = { x: 40, y: 150 };
+/** Car i standing at x, y, about to blow up; `more` as putTrafficCar's. */
+const burning = (vice, w, i, x, y, more = {}) =>
+  putTrafficCar(vice, L, w, i, { x, y, dir: 0, cruise: 0, wreck: 1, hp: DAMAGE.WHOLE + 3, ...more });
+/** Until car c has blown up, and row 2 shown again. */
+async function blownUp(vice, w, c, what) {
+  for (let i = 1; i <= DAMAGE.BURNS + 10 && c.hp; i++) await pass(vice, L, w, 0, `${what}, ${i} frames`);
+  assert.equal(c.hp, 0, `${what}: blown up`);
+}
+/** What row 2 has counted: "n/3". */
+const counted = async (vice) => (await row2(vice)).slice(K.COUNT_AT, K.COUNT_AT + 3);
+
+test('PARKING DISPUTE: no X and no arrow; any car that blows up counts, one set off by another and a police car too, and the third pays $3000; a skater does not count', () =>
+  run(async (vice, w) => {
+    await startUnmarked(vice, w, WRECK_JOB);
+    await hold(vice, w, 0, 18, 'a round');
+    assert.equal(w.pickups.arrow, null, 'no arrow');
+    await withKnife(vice, L, w);
+    await stabOne(vice, w, P.SKATER, 'a skater');
+    assert.equal(await counted(vice), '0/3', 'a skater is not a car');
+    const { x, y } = WATCHING, before = await money(vice);
+    await putOnFoot(vice, L, w, x, y, 6);
+    await blownUp(vice, w, await burning(vice, w, 0, x, y - 70), 'a car');
+    assert.equal(await counted(vice), '1/3');
+    const next = await burning(vice, w, 2, x + 95, y, { hp: 30 });
+    const cop = await burning(vice, w, 1, x + 70, y);
+    cop.cop = 1;
+    await vice.write(L['police.cop'] + 1, [1]);
+    await blownUp(vice, w, cop, 'a police car');
+    assert.equal(await counted(vice), '2/3');
+    assert.ok(next.hp > DAMAGE.WHOLE, 'the car beside it on fire in turn');
+    const late = await missed(vice, L);
+    await blownUp(vice, w, next, 'the car beside it');
+    assert.match(await message(vice), /^JOB DONE\. \+\$3000 \(UNDECLARED\)/);
+    await hold(vice, w, 0, 2, 'done');
+    assert.equal(await missed(vice, L) - late, 0, 'no frame was late');
+    await assertDone(vice, w, before + 3000, WRECK_JOB + 1);
+  }));
+
+test('PARKING DISPUTE: the player\'s own car counts if they are out of it; at the wheel they are wasted, and the job is lost even if it was the third', () =>
+  run(async (vice, w) => {
+    await startUnmarked(vice, w, WRECK_JOB);
+    const { x, y } = WATCHING, before = await money(vice);
+    const atTheWheel = async (hp) => {
+      await putTrafficCar(vice, L, w, 0, { x: 200, y: 24, dir: 0, cruise: 0, wreck: 1 });
+      await getIn(vice, w, 0);
+      await putHealth(vice, L, w, hp);
+    };
+    await atTheWheel(DAMAGE.WHOLE + DAMAGE.BURNS);
+    await pass(vice, L, w, JOY.FIRE, 'out');
+    await pass(vice, L, w, 0, 'let go');
+    const own = w.traffic.cars[w.traffic.mine];
+    await putOnFoot(vice, L, w, x, y, 6);
+    await blownUp(vice, w, own, 'their own');
+    assert.equal(await counted(vice), '1/3');
+    await blownUp(vice, w, await burning(vice, w, 1, x + 70, y), 'another');
+    assert.equal(await counted(vice), '2/3');
+    await atTheWheel(DAMAGE.WHOLE + 3);
+    for (let i = 1; i <= 10 && !w.paused; i++) await pass(vice, L, w, 0, `at the wheel, ${i} frames`);
+    assert.ok(w.paused, 'wasted');
+    assert.deepEqual([w.pickups.job.on, w.pickups.job.next], [0, WRECK_JOB], 'no job, the same one next');
+    assert.deepEqual(w.pickups.paid, [], 'nothing paid');
+    assert.ok(await money(vice) <= before, 'nor in the program');
+    assert.equal(await row2(vice), 'NO JOB. FOLLOW THE ARROW TO A "J".');
+  }));
+
+test('a car that blows up counts on no other job, and with none', () =>
+  run(async (vice, w) => {
+    const { x, y } = WATCHING;
+    const wreck = async (what) => {
+      await putOnFoot(vice, L, w, x, y, 6);
+      await blownUp(vice, w, await burning(vice, w, 0, x, y - 70), what);
+    };
+    await putNext(vice, w, WRECK_JOB);
+    await wreck('with no job');
+    assert.equal(await row2(vice), 'NO JOB. FOLLOW THE ARROW TO A "J".');
+    await startUnmarked(vice, w, 1);
+    await wreck('on SKATE OR DIE');
+    assert.equal(await counted(vice), '0/3');
   }));
 
 // ---------- GOING VIRAL ----------
 
 test('GOING VIRAL: no X and no arrow; each second with heat 2 or more counts, below it none does, and the thirtieth pays $3500', () =>
   run(async (vice, w) => {
-    await startUnmarked(vice, w, 5);
+    await startUnmarked(vice, w, 6);
     const before = await money(vice), [x, y] = middle(K.J_FIRST, w);
     await putOnFoot(vice, L, w, x, y + 40, 6); // (off the J: there, a J that comes back is reached again)
     // A heat, set again each time so that it has not cooled by then, for how long, and what the row says after it.
@@ -288,7 +377,7 @@ test('GOING VIRAL: no X and no arrow; each second with heat 2 or more counts, be
       assert.equal(w.pickups.arrow, null, 'no arrow');
     }
     await wanted(3, 1);
-    await assertDone(vice, w, before + 3500, 6);
+    await assertDone(vice, w, before + 3500, 7);
   }));
 
 // ---------- EXECUTIVE TRANSPORT and ASSET RELOCATION ----------
@@ -366,13 +455,13 @@ test('EXECUTIVE TRANSPORT: the chop shop reached on foot is nothing; at the whee
     assert.equal(w.traffic.mine, 0xff);
     assert.equal(await money(vice), before + 4000, 'paid $4000');
     assert.match(await message(vice), /^JOB DONE\. \+\$4000 \(UNDECLARED\)/);
-    assert.equal(w.pickups.job.next, 3, 'THE CULT OF 6-7 next');
+    assert.equal(w.pickups.job.next, 3, 'PARKING DISPUTE next');
     await hold(vice, w, 0, 2, 'done');
   }));
 
 test('ASSET RELOCATION: another limo, 2:30, $4500; the last job, and the first pays half as much again after it', () =>
   run(async (vice, w) => {
-    const before = await money(vice), slot = await startLimo(vice, w, 7);
+    const before = await money(vice), slot = await startLimo(vice, w, 8);
     await assertSaid(vice, w, 'THE MAYOR BOUGHT A NEW LIMO. YOU KNOW WHAT TO DO.', 'ASSET RELOCATION                   2:30');
     assert.equal(w.pickups.items[K.DROP].kind, K.KIND_LIMO, 'the !');
     await getIn(vice, w, slot);
@@ -404,7 +493,7 @@ test('EXECUTIVE TRANSPORT: the limo driven into the canal botches the job, and i
 
 // ---------- THE CULT OF 6-7 ----------
 
-const CULT_JOB = 3;
+const CULT_JOB = 4;
 const [CULT_X, CULT_Y] = K.CULT.map((v) => v * 16 + 8);
 const members = (w) => w.people.people.filter((p) => p.on && p.spd === P.CULTIST);
 

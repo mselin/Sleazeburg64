@@ -420,9 +420,18 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     - The arrow's colour in `jobs.target` was chosen by `.byte $2c` (a `bit` past the next `lda`) with a `bne` after
       it. A `bit` sets Z from the memory it reads, here `$01a9`, so the arrow to a job's marker went out half the
       time once this change had moved the code there. A `bit` used to skip can't have a branch on Z, N or V after it.
-    - Room left (C64): `gap_code` 608, extra_late 51, MORE_CODE 26, low_code 39, TOP 18, io_code 3, what waits 1416;
-      on Sleazeburg128 65, 49, 23, 6, 16, 8 and 833, and 4 bytes between the title page's code and the loader
-      (`TITLE_ROOM`, which is now `$6b0` there). PARKING DISPUTE has little room on Sleazeburg128.
+  - PARKING DISPUTE (30 December 2026, #9). `damage.count_wreck` ends `damage.blow_up`, after the player has been
+    hurt: if that wasted them, `jobs.on` is 0 by then and the wreck does not count, as in the browser game. It adds
+    to the skaters' count on row 2 (`pickups.counted`), through a gate.
+    - What did not fit was Sleazeburg128's program file, 84 bytes over with the job in it. `tools/pack.mjs` now says
+      how far back a copy is in one byte when that is 127 or less, and in two, the high one first with its bit 7 set,
+      up to 32767. That took about 700 bytes off the packed code and 400 off each picture, for 8 bytes more of
+      unpacker. There are two of those to keep the same: `unpack` in `src/main.asm`, and the loader's.
+    - `video.row_lo` is on a page of its own in `gap_code`: code put before it there can cost a whole page, so
+      `count_wreck` is in `src/damage.asm`, which is assembled after it.
+    - Room left (C64): `gap_code` 552, extra_late 23, MORE_CODE 24, low_code 46, TOP 18, io_code 3, what waits 1355;
+      on Sleazeburg128 1, 21, 21, 13, 16, 8 and 764, and 4 bytes between the title page's code and the loader
+      (`TITLE_ROOM`, `$6b0` there).
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area
     through a gate (`status.heat_io`, in `io_late`; code already under the I/O area calls `status.heat_a`

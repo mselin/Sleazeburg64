@@ -692,7 +692,8 @@ DROP_KNIFE_ODDS = 123                   ; ... else below this, a knife: 8 %
 ; its goal. X kept.
 rider           bit people.odds + 1
                 bpl +
-                inc status.PANEL + status.ROW2 + jobs.COUNT_AT
+; One more counted on row 2 (damage.count_wreck too).
+counted         inc status.PANEL + status.ROW2 + jobs.COUNT_AT
                 lda status.PANEL + status.ROW2 + jobs.COUNT_AT
                 cmp status.PANEL + status.ROW2 + jobs.COUNT_AT + 2
                 bne +

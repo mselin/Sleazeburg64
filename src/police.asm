@@ -1277,7 +1277,7 @@ aimed           ldx bullet
 BACKUP_CARS     = 2                     ; backup: an officer on foot calls this many police cars ...
 RADIO_WAIT      = 750                   ; ... and none calls again for this many frames (15 seconds)
 
-                .section low_code       ; (where there is room: main.asm)
+                .section extra_late     ; (where there is room: waiting.asm)
 ; C clear if car X is a police car with an officer at the wheel: on, cop or patrol, not a wreck, not going down.
 ; X kept.
 unit            lda traffic.on,x

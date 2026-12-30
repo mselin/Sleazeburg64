@@ -57,13 +57,15 @@ export const K = {
   // Each job: its time (minutes, and seconds in BCD), its pay and half of it (BCD), its title, the odds of a rider
   // among the passers-by who come while it runs (a kill job's half), and how far off its marker or the limo is, in
   // tiles (big + small / 2). steal: the limo is parked there, its ! a tile north of it, and then the X at the chop
-  // shop. find: the cult, its sign at CULT. survive: how many seconds of heat 2 or more it takes. A job without a distance has no arrow, and
+  // shop. find: the cult, its sign at CULT. survive: how many seconds of heat 2 or more it takes.
+  // wreck: cars that blow up count. A job without a distance has no arrow, and
   // no marker but the cult's sign.
   JOBS: [
     { mins: 1, secs: 0x10, pay: 0x1500, half: 0x750, title: 'PIZZA? SURE.', odds: 36, near: 41, far: 81 },
     { mins: 1, secs: 0x50, pay: 0x2000, half: 0x1000, title: 'SKATE OR DIE        0/3', odds: 128 },
     { mins: 2, secs: 0x40, pay: 0x4000, half: 0x2000, title: 'EXECUTIVE TRANSPORT', odds: 36, near: 31, far: 69,
       steal: 1 },
+    { mins: 2, secs: 0x10, pay: 0x3000, half: 0x1500, title: 'PARKING DISPUTE     0/3', odds: 36, wreck: 1 },
     { mins: 2, secs: 0x47, pay: 0x6700, half: 0x3350, title: 'THE CULT OF 6-7      -', odds: 36, find: 1 },
     { mins: 1, secs: 0x00, pay: 0x2500, half: 0x1250, title: 'CONSULTING FEE', odds: 36, near: 41, far: 81 },
     { mins: 2, secs: 0x40, pay: 0x3500, half: 0x1750, title: 'GOING VIRAL          0/30S', odds: 36, survive: 30 },
@@ -72,7 +74,7 @@ export const K = {
       steal: 1 },
   ],
   RIDER_ODDS: 36, KILL_ODDS: 128, // with no kill job, and with one
-  COUNT_AT: 20, // where row 2 counts a kill job's riders, or the seconds of GOING VIRAL (two digits), in its title;
+  COUNT_AT: 20, // where row 2 counts a kill job's riders or PARKING DISPUTE's cars, or the seconds of GOING VIRAL (two digits), in its title;
   // or the player's crossing, for the cult
   VIRAL_HEAT: 2, // the heat a second of it counts from
   NEAR: 41, FAR: 81, // a delivery's distance
@@ -513,9 +515,16 @@ export class Pickups {
     if (!this.job.steal) this.done();
     else if (this.job.inLimo) this.endNextTick(0xff);
   }
-  /** pickups.rider: a rider the player kills; with a kill job, one more counted on row 2, and done at its goal. */
+  /** pickups.rider: a rider the player kills, counted with a kill job. */
   rider() {
-    if (this.job.odds < 0x80) return;
+    if (this.job.odds >= 0x80) this.counted();
+  }
+  /** damage.count_wreck: a car that has blown up, whoever wrecked it, counted on PARKING DISPUTE. */
+  wrecked() {
+    if (this.job.on && K.JOBS[this.job.next].wreck) this.counted();
+  }
+  /** pickups.counted: one more on row 2, and the job done at its goal. */
+  counted() {
     const t = this.row2.text, n = t.charCodeAt(K.COUNT_AT) + 1;
     this.row2 = { ...this.row2, text: t.slice(0, K.COUNT_AT) + String.fromCharCode(n) + t.slice(K.COUNT_AT + 1) };
     if (n === t.charCodeAt(K.COUNT_AT + 2)) this.done();
