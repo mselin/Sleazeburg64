@@ -426,7 +426,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     - What did not fit was Sleazeburg128's program file, 84 bytes over with the job in it. `tools/pack.mjs` now says
       how far back a copy is in one byte when that is 127 or less, and in two, the high one first with its bit 7 set,
       up to 32767. That took about 700 bytes off the packed code and 400 off each picture, for 8 bytes more of
-      unpacker. There are two of those to keep the same: `unpack` in `src/main.asm`, and the loader's.
+      unpacker, which the game and the loader now share as source (`src/unpack.asm`).
     - `video.row_lo` is on a page of its own in `gap_code`: code put before it there can cost a whole page, so
       `count_wreck` is in `src/damage.asm`, which is assembled after it.
     - Room left (C64): `gap_code` 552, extra_late 23, MORE_CODE 24, low_code 46, TOP 18, io_code 3, what waits 1355;

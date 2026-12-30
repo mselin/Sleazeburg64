@@ -15,6 +15,7 @@
 
         .cpu "6502"
         .include "c64.inc"
+        .include "unpack.asm"           ; (a macro: unpack_tokens)
 
 game            .block                  ; where things are in the game: its start, and where its file ends
                 .include "labels.txt"
@@ -60,7 +61,7 @@ start           sei
 home_image
                 .logical HOME
 ; ---------- the picture ----------
-; Unpacked to $c000-$ff3f, by the same code as the game's own unpack (main.asm), which is not in memory yet.
+; Unpacked to $c000-$ff3f, as the game's own unpack does it (main.asm), which is not in memory yet.
 show            lda #<packed_picture
                 sta src
                 lda #>packed_picture
@@ -72,43 +73,7 @@ show            lda #<packed_picture
                 lda #$34                ; all RAM: it runs under the I/O area and the ROMs
                 sta CPU_PORT
                 ldy #0
-next            jsr get                 ; tools/pack.mjs's tokens, as unpack in main.asm reads them
-                cmp #$ff
-                beq unpacked
-                cmp #$80
-                bcs match
-                tax                     ; n + 1 bytes as they are
-                inx
--               jsr get
-                jsr put
-                dex
-                bne -
-                beq next
-match           sbc #$80 - 3            ; (C is set) n - $80 + 3 bytes from earlier
-                tax
-                jsr get                 ; how far back: one byte, or two if bit 7 is set, the high one first
-                sty ref + 1
-                cmp #$80
-                bcc +
-                and #$7f
-                sta ref + 1
-                jsr get
-+               sta ref
-                sec
-                lda dst
-                sbc ref
-                sta ref
-                lda dst + 1
-                sbc ref + 1
-                sta ref + 1
--               lda (ref),y
-                jsr put
-                inc ref
-                bne +
-                inc ref + 1
-+               dex
-                bne -
-                beq next
+                #unpack_tokens          ; (unpack.asm)
 unpacked        lda #$36                ; the KERNAL back, for its LOAD (BASIC stays out: this is under it)
                 sta CPU_PORT
                 ldx #0
