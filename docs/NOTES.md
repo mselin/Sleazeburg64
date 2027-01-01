@@ -364,7 +364,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     pass, or Sleazeburg128's texts in bank 1.
   - GOING VIRAL, GNARLY AUDIT and ASSET RELOCATION (26 December 2026, #9). The room came from packing the texts
     tighter, not from a size pass: of the 64 codes six bits have, the texts used 38, so the rest stand for the
-    commonest runs (`PAIRS` in `src/status.asm`): a character, then a character or another run. That took the texts,
+    commonest runs (`PAIRS` in `src/status.asm`, `RUNS` since 1 January 2027): a character, then a character or another run. That took the texts,
     row 2's included, from 1635 bytes to 1344, with about 75 more for the table and the code (`one_more`). A first
     version let both halves of a run be runs, by a routine that called itself: 8 bytes less, but 20 raster lines
     more for a long message, which made frames late in the foot and water tests. This one takes as long as before.
@@ -432,6 +432,17 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     - Room left (C64): `gap_code` 552, extra_late 23, MORE_CODE 24, low_code 46, TOP 18, io_code 3, what waits 1355;
       on Sleazeburg128 1, 21, 21, 13, 16, 8 and 764, and 4 bytes between the title page's code and the loader
       (`TITLE_ROOM`, `$6b0` there).
+  - The winning end (1 January 2027, #11). `status.update` looks at the money in every frame with time, after row 1 is
+    drawn, and calls `police.game_won`: `go_down` with `down_kind` 4 (`WON`). `downed` and `back_io` tell the two ends
+    (2 and 4) from busted and wasted by bits, so a new kind's number matters. `jail_io` clears the money, the ammo, the
+    knife and the heat in the traffic's loop: they have to stay next to each other in `status`.
+    - The texts' packing changed for the room: letters are codes 0-25, then `SINGLES`, a character each, then 16 `RUNS`
+      (11 before, in `PAIRS`), as no code is spent on a character that no text uses. That took about 80 bytes off the
+      texts. A new character in a text needs an entry in `SINGLES`, which costs a run.
+    - `police.reasons` is read by X and is nearly 256 bytes long: the two ends share `fire_line` for that reason.
+    - Room left (C64): `gap_code` 537, extra_late 21 (12 with the traffic tests' 16 cars, which `make
+      check-builds` does not build), MORE_CODE 3, low_code 41, TOP 18, io_code 0, io_more 16, the texts
+      39, what waits 1299; on Sleazeburg128 2, 3, 0, 9, 16, 5, 16, 3 and 724. Both need a size pass before anything new.
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area
     through a gate (`status.heat_io`, in `io_late`; code already under the I/O area calls `status.heat_a`

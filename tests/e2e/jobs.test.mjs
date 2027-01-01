@@ -161,6 +161,19 @@ test('the X reached in time pays the job, says so, and the J\'s come back with t
     assert.deepEqual(w.pickups.paid, [0x1500, 0x2500]);
   }));
 
+test('a job whose pay brings the money to $25000 wins the game', () =>
+  run(async (vice, w) => {
+    await vice.write(L['status.money'], [0x50, 0x35, 0x02]); // ($1450 short)
+    await startJob(vice, w);
+    await hold(vice, w, 0, 30, 'on the way');
+    await reach(vice, w, K.DROP, 'at the X');
+    w.money = await money(vice); // (the model's is only what a test puts in it)
+    assert.equal(w.money, 25050, 'paid');
+    await hold(vice, w, 0, 3, 'the end');
+    assert.equal(w.downKind, 'won', 'pass holds the program to it');
+    assert.equal((await readPanel(vice))[0].slice(0, 7), '$025050');
+  }));
+
 test('out of time, the job is botched: the J\'s come back, the same job next; the time goes red under 15 seconds', () =>
   run(async (vice, w) => {
     await startJob(vice, w);

@@ -635,6 +635,13 @@ If 1b and 1c feel right on real hardware, the rest is a long list of known work.
   then a new game: $0, full health, no weapons, no heat, in a fresh city (below), started as a game starts
   (below, #225). Where the C64 differs: the behind-bars picture is #11
   (below).
+- **The winning end** (#11, done, in text; not yet tried on real hardware): with $25,000 the game is won, from a job's
+  pay or any other money, as in the browser game (the design's
+  [Jobs](https://github.com/mselin/gta-c64/blob/main/specs/design.md#jobs), "Done"). A job that runs ends with it. The
+  screen is the jail ending's (above), with other words: `ELECTION PURCHASED`, `YOU ARE NOW MAYOR OF SLEAZEBURG.`,
+  `NOTHING WILL CHANGE. CHEERS.` and `FIRE: NEW GAME`, over the city standing still, with the money on the panel. Then
+  fire starts a new game, as after jail. Where the C64 differs: the mayor's office picture is still to come (#11), the
+  border stays black, and `FIRE: NEW GAME` does not blink.
 - **A fresh city for the new game** (#219, done): after the jail ending, the city is set up again as at the
   start, as the browser game does: no traffic and no one about (they come as ever), no car left, nothing
   dropped, and the pickups placed again in the order start places them (`police.jail_io`, `fresh_city`,

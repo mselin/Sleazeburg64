@@ -81,13 +81,13 @@ SCROLL_FRAMES   = 6                     ; ... then moves a character every 6 fra
 ; First the values, which others read and write; then how they are shown.
                 .section status         ; (the variables are full in a build with sixteen cars)
 money           .fill 3                 ; binary-coded decimal, the lowest two digits first
+ammo            .byte ?                 ; binary-coded decimal, 0-99
+knife           .byte ?                 ; 1 with a knife
 car_hp          = traffic.hp + SLOTS    ; the car's health, 0-100, or more on fire (damage.asm)
 heat            .byte ?                 ; the level, 0-5
 points          .word ?                 ; heat in half points, at most 2 * 230
 cool            .word ?                 ; frames before it drops a level
 hp              .byte ?                 ; the player's health, 0-100
-ammo            .byte ?                 ; binary-coded decimal, 0-99
-knife           .byte ?                 ; 1 with a knife
                 .send
                 .section bss
 changed         .byte ?                 ; 1: draw row 1 again
@@ -117,7 +117,7 @@ lead            = sum                   ; fund: 0 while the money's digits are l
 ; Show message X (MSG_...) in row 3, from the next frame that has the time, in place of any there. From the main code
 ; or from under the I/O area. A = 1 after it (foot.asm and others count on it).
 ;
-; The messages are packed, six bits for a character or a run of them (PAIRS), and most wait under the I/O area, so
+; The messages are packed, six bits for a character or a run of them (RUNS), and most wait under the I/O area, so
 ; the one to be shown is unpacked to msg_buf, which draw_row3 reads.
 say             = C128 != 0 ? said128 : said    ; (said128 goes on to said)
 ; Message X (msg_lo, msg_hi) to be unpacked: where it waits, for unpack. X kept.
@@ -277,6 +277,14 @@ no_cooling
                 lda changed
                 beq +
                 jsr draw_row1
++               lda money + 1           ; with $25000 the game is won ...
+                cmp #<GOAL
+                lda money + 2
+                sbc #>GOAL
+                bcc +
+                lda police.paused       ; ... unless the player went down in this very frame
+                bne +
+                jsr police.game_won
 +               lda car_shown
                 beq +
                 jsr draw_car
@@ -609,6 +617,7 @@ put             sta PANEL,x
                 rts
 
 ; ---------- row 3's parts ----------
+GOAL            = $0250                 ; the money that wins the game, in hundreds of dollars, binary-coded decimal
 ; With no message and no radio: the election fund, how far the money is on the way to $25000.
 fund            lda #DARK_GREY
                 jsr row3_colour
@@ -723,24 +732,29 @@ MSG_JOB_3       = 40                    ; on Sleazeburg128's modern, SCOOTER SEA
 MSG_JOB_8       = 41                    ; ... and MICROMOBILITY AUDIT's
 MESSAGES        = ("fire: handbrake. standing still: get out", "stand by a car and press fire to get in", "the car is gone. swim for it. the warranty does not cover this.", "a stern letter is being drafted", "police dispatched. eventually.", "shoot first, paperwork never", "overtime has been approved", "the homeowners association has been notified", 'busted. your weapons are now evidence', "the cops know that cruiser. they do not know you.", "st. invoice hospital: ambulance ride (out of network)", "ambulance ride billed. the police kept your weapons", "officer: that is a sidewalk, not a shortcut.", "police: sidewalks are for pedestrians and parking tickets.", "the cops saw that. the pavement is not a lane.", "driving on the sidewalk. in front of the police. bold.", "paint & pray: new colour, same sins. -$200", "paint & pray: no cash, no absolution.", "radio: officer down. all units, all of them.", "siren on. traffic laws are now more of a suggestion.", "siren off. back to being a regular criminal.", "radio: foot pursuit. requesting backup.", "police helicopter overhead. smile, you are on the evening news.", "you wake up outside st. invoice hospital", 'deliver the "pizza". do not open the "pizza".', "bring the envelope to the drop. no, the other envelope.", "job done. +$0000 (undeclared)", "job botched. time is money and you have neither.", "flatten 3 skater dudes. the pavement thanks you.", "borrow the mayor's limo. bring it to the chop shop.", "nice limo. now the chop shop, before he notices.", "job botched. the limo is now a submarine.", "a streamer wants content: hold heat 2+ for 30 seconds.", "5 more skater dudes. they respawn faster than potholes.", "the mayor bought a new limo. you know what to do.", "find the numerology cult. no arrow: avenue 6 crosses street 7.", "6+7 = 13. +$0000. the cult of 6-7 welcomes you.", "your car is on fire. this is fine.", "job botched. the limo is now abstract art.", "blow up 3 cars. the insurance lobby sends regards.") .. (C128 != 0 ? ("flatten 3 e-scooter bros. the pavement thanks you.", "5 more scooter bros. they respawn faster than potholes.") : ())
                 .send                   ; (the messages: in the room the tables by tile leave, main.asm)
-; Each message packed: six bits a code, four codes in three bytes (said unpacks them). 0-42 are characters, letters
-; and then the space and punctuation, by their screen codes with the five unused between them left out. 43-63 are the
-; entries of PAIRS: ten characters more, then runs, each a character and a character or run after it, so that " the "
-; is two codes. It takes a fifth off the texts. The runs are those that saved most, found by trying them on the
-; texts there are; one with no use left can make way for another.
-PAIRS           = (("0", ""), ("2", ""), ("3", ""), ("5", ""), (":", ""), ("?", ""), ("6", ""), ("7", ""), ("1", ""), ("=", ""), ("e", " "), ("t", "h"), (".", " "), ("t", " "), ("i", "n"), ("n", "o"), ("s", " "), ("a", "n"), ("o", "n"), (" ", "th"), ("e", "r"))
-                .cerror len(PAIRS) != 21, "an entry for each code that is not a character's"
-PAIR_CODE       = 43                    ; the first's code
-code_of         .function chars         ; the code of a character, or of a run that PAIRS has ($100, neither: packed)
+; Each message packed: six bits a code, four codes in three bytes (said unpacks them). 0-25 are the letters, then come
+; the characters of SINGLES, and then the entries of RUNS, each a character and a character or run after it, so that
+; " the " is two codes. It takes a quarter off the texts. The runs are those that saved most, found by trying them on
+; the texts there are; one with no use left can make way for another. A character no text uses has no code, as each
+; code is worth a run.
+SINGLES         = (" ", '"', "$", "&", "'", "(", ")", "+", ",", "-", ".", "/", "0", "1", "2", "3", "5", "6", "7", ":", "=", "?")
+RUNS            = (("o", "n"), ("t", "h"), ("i", "n"), ("r", "e"), (".", " "), ("e", " "), ("e", "r"), ("o", "u"), ("n", "o"), ("s", " "), ("t", " "), (" ", "th"), ("y", "ou"), (" ", "a"), ("s", "t"), ("e", "d"))
+SINGLE_CODE     = 26                    ; the first's code ...
+RUN_CODE        = SINGLE_CODE + len(SINGLES) ; ... and the first run's
+                .cerror RUN_CODE + len(RUNS) != 64, "a single or a run for each code that is not a letter's"
+code_of         .function chars         ; the code of a character, or of a run that RUNS has ($100, neither: packed)
 c               := $100
-                .if len(chars) == 1 && (chars & 63) < 27
-c               := chars & 63
-                .elsif len(chars) == 1 && (chars & 63) >= 32 && (chars & 63) < 48
-c               := (chars & 63) - 5
+                .if len(chars) == 1 && (chars & 63) > 0 && (chars & 63) < 27
+c               := (chars & 63) - 1
                 .endif
-                .for j = 0, j < len(PAIRS), j += 1
-                .if PAIRS[j][0] .. PAIRS[j][1] == chars
-c               := PAIR_CODE + j
+                .for j = 0, j < len(SINGLES), j += 1
+                .if SINGLES[j] == chars
+c               := SINGLE_CODE + j
+                .endif
+                .next
+                .for j = 0, j < len(RUNS), j += 1
+                .if RUNS[j][0] .. RUNS[j][1] == chars
+c               := RUN_CODE + j
                 .endif
                 .next
                 .endf c
@@ -749,7 +763,7 @@ codes           := ()
 i               := 0
                 .while i < len(m)
 n               := 1
-                .for a_pair in PAIRS
+                .for a_pair in RUNS
 run             := a_pair[0] .. a_pair[1]
                 .if len(run) > n && m[i:i + len(run)] == run
 n               := len(run)
@@ -763,7 +777,7 @@ packed_len      .function m             ; the bytes a text takes
                 .endf (len(codes_of(m)) * 3 + 3) / 4
 packed          .macro m
 codes           = status.codes_of(\m) .. (0, 0, 0)
-                .cerror $100 in codes, "a character with no code: give it an entry in PAIRS"
+                .cerror $100 in codes, "a character with no code: give it an entry in SINGLES"
                 .for i = 0, i < len(codes) - 3, i += 4
                 .byte codes[i] << 2 | codes[i + 1] >> 4
                 .if i + 1 < len(codes) - 3
@@ -775,16 +789,14 @@ codes           = status.codes_of(\m) .. (0, 0, 0)
                 .next
                 .endm
                 .section io_text        ; (under the I/O area: say unpacks one to msg_buf; main.asm)
-; A code more, in A: the character it is, or its entry in PAIRS, the first of it and then the second as this does a
+; A code more, in A: the letter it is, or its entry in SINGLES or RUNS, and of a run then the second as this does a
 ; code. It is here, not with unpack, for the room (keep_at can be written here only as unpack has all RAM in; up_to,
 ; which others write, cannot be). It is made for the time, as the frame a message comes in has little: X is kept only
 ; round an entry, and nothing calls itself. The longest message takes about 60 raster lines, as it did unpaired.
-one_more        cmp #PAIR_CODE
+one_more        cmp #SINGLE_CODE
                 bcs entry
-                cmp #27
-                bcc +
-                adc #5 - 1              ; (the carry is set) 27-42: the space and on
-+               sta (to),y
+                adc #1                  ; (the carry is clear) a letter, from 1
+                sta (to),y
                 iny
 count_out       cpy up_to
                 bcs +
@@ -792,19 +804,22 @@ count_out       cpy up_to
 +               jmp unpacked
 entry           stx keep_at + 1
                 tax
-                lda pair_first - PAIR_CODE,x
+                lda chars - SINGLE_CODE,x
                 sta (to),y
                 iny
-                lda pair_then - PAIR_CODE,x
+                cpx #RUN_CODE
+                lda run_then - RUN_CODE,x ; (nothing of use for a single)
 keep_at         ldx #0
-                cmp #1
                 bcs one_more
-                bcc count_out           ; (0, none)
-pair_first      .for pair in PAIRS
-                .byte pair[0] & 63
+                bcc count_out           ; (a single)
+chars           .for single in SINGLES
+                .byte single & 63
                 .next
-pair_then       .for pair in PAIRS
-                .byte len(pair[1]) == 0 ? 0 : code_of(pair[1])
+                .for run in RUNS
+                .byte run[0] & 63
+                .next
+run_then        .for run in RUNS
+                .byte code_of(run[1])
                 .next
 ; Then the messages, by their numbers, in each place that has room for some.
 texts_io        .bfor n in IO_TEXTS
@@ -841,13 +856,13 @@ texts_say       .bfor n in SAY_TEXTS
 at              #packed MESSAGES[n]
                 .next
                 .send
-IO_TEXTS        = (0, 1, 2, 3, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 28, 32) .. (C128 != 0 ? (41,) : ())
+IO_TEXTS        = (0, 1, 2, 3, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 28, 31, 32, 34, 37) .. (C128 != 0 ? (41,) : ())
 FONT_TEXTS      = (4,)
-MORE_TEXTS      = (24, 25, 26, 27, 29, 34)
+MORE_TEXTS      = (10, 26, 27, 29)
 LOW_TEXTS       = C128 != 0 ? (40,) : ()
-LATE_TEXTS      = (6,)
-GAP_TEXTS       = (33, 35, 36, 37, 38, 39)
-SAY_TEXTS       = (30, 31)
+LATE_TEXTS      = C128 != 0 ? (6,) : ()
+GAP_TEXTS       = (7, 33, 35, 36, 38, 39) .. (C128 != 0 ? () : (6,))
+SAY_TEXTS       = (5, 25, 30)
 PLACES          = ((IO_TEXTS, texts_io), (FONT_TEXTS, texts_font), (MORE_TEXTS, texts_more), (LOW_TEXTS, texts_low), (LATE_TEXTS, texts_late), (SAY_TEXTS, texts_say), (GAP_TEXTS, texts_gap))
 text_of         .function n             ; where message n is (0: nowhere)
 found           := 0
