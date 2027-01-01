@@ -42,7 +42,7 @@ import { JOY, inARow } from './vice.mjs';
  * Busted (police.boxed_in, police.busted): slower than SLOW, a police car within BOXED, for AFTER frames. Then DOWN
  * frames with everything still (wasted too), the FINE, by the heat at the arrest, and the police STATION's door.
  */
-export const GOAL = 25000; // (the money that wins the game)
+const GOAL = 25000; // (the money that wins the game)
 export const BUSTED = {
   FINE: [100, 100, 250, 500, 750, 1000], STATION: [(6 * 12 + 7) * 16, (2 * 12 + 2) * 16 + 8],
   SLOW: 61, BOXED: 24, AFTER: 100, DOWN: 160,

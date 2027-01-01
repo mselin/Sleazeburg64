@@ -29,6 +29,7 @@
 //   The pavement
 //   The paint shop
 //   The helicopter             at heat 5
+//   The game won               with $25000: the last words, and a new game
 //
 // The stage is mostly the street along the top of the city, at y 24: the player at x 200, facing east, put there
 // with putOnFoot or putCar, and three passes, as the window jumps; the police further along it, facing west at them
@@ -161,7 +162,7 @@ const boxedIn = (gap, body) =>
     await putHeat(vice, Q, w.heat, { level: 1, points: 2 * 8, cool: 60000 });
     w.money = 12345;
     await vice.write(Q['status.money'], bcd(w.money));
-    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is the knife)
+    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
     await vice.write(Q['status.knife'], [1]);
     Object.assign(w.pickups, { ammo: 7, knife: 1 });
     await body(vice, w, cop);
@@ -959,7 +960,7 @@ test('with no health left the player is wasted: at the hospital, healed, billed 
     await vice.write(Q['status.hp'], [20]);
     w.money = 1234;
     await vice.write(Q['status.money'], bcd(1234));
-    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is the knife)
+    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
     await vice.write(Q['status.knife'], [1]);
     Object.assign(w.pickups, { ammo: 7, knife: 1 });
     await carOnThem(vice, w);
@@ -993,7 +994,7 @@ test('wasted with the police about: the police take the weapons, and go', () =>
     await vice.write(Q['status.hp'], [10]);
     w.money = 620;
     await vice.write(Q['status.money'], bcd(620));
-    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is the knife)
+    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
     await vice.write(Q['status.knife'], [1]);
     Object.assign(w.pickups, { ammo: 7, knife: 1 });
     await carOnThem(vice, w);
@@ -1022,7 +1023,7 @@ for (const [heat, left] of [[0, 495 - 100], [2, 495 - 250]]) {
       await vice.write(Q['status.hp'], [10]);
       w.money = 495;
       await vice.write(Q['status.money'], bcd(495));
-      await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is the knife)
+      await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
       await vice.write(Q['status.knife'], [1]);
       Object.assign(w.pickups, { ammo: 7, knife: 1 });
       await carOnThem(vice, w);
@@ -1052,7 +1053,7 @@ test('wasted with less than the bill at heat 5 and less than its $1000 fine: jai
     await vice.write(Q['status.hp'], [10]);
     w.money = 495;
     await vice.write(Q['status.money'], bcd(495));
-    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is the knife)
+    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
     await vice.write(Q['status.knife'], [1]);
     Object.assign(w.pickups, { ammo: 7, knife: 1 });
     await carOnThem(vice, w);
@@ -1075,30 +1076,6 @@ for (const [money, jail] of [[99, true], [100, false]]) {
       assert.equal(unbcd([...(await vice.read(Q['status.money'], 3))]), 0, 'the $100 paid');
     }));
 }
-
-// ---------- the game won ----------
-
-test('with $25000 the game is won, heat or not, and with a dollar less it is not; still, with the last words, till fire for a new game with nothing', () =>
-  quietRun(async (vice, w) => {
-    const put = async (money) => {
-      w.money = money;
-      await vice.write(Q['status.money'], bcd(money));
-      await vice.write(Q['status.changed'], [1]);
-    };
-    await putCar(vice, Q, w, 200, 24);
-    await putHeat(vice, Q, w.heat, { level: 3, points: H.LEVELS[3], cool: 60000 });
-    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is the knife)
-    await vice.write(Q['status.knife'], [1]);
-    Object.assign(w.pickups, { ammo: 7, knife: 1 });
-    await put(24999);
-    for (let i = 1; i <= 10; i++) await pass(vice, Q, w, 0, `a dollar short, ${i} frames`);
-    assert.equal(w.paused, 0, 'on');
-    await put(25000);
-    for (let i = 1; i <= 3 && !w.paused; i++) await pass(vice, Q, w, 0, `enough, ${i} frames`);
-    assert.equal(w.downKind, 'won');
-    assert.ok((await readPanel(vice))[0].startsWith('$025000'), 'the panel has the money');
-    await overTillFire(vice, w, WON, 25000);
-  }));
 
 // Big Honk in the new game (mselin/Sleazeburg64#225): the other jail tests' build leaves him out.
 const honking = assemble('busted-honk', { defs: { SPAWN: 0 } });
@@ -1196,7 +1173,7 @@ test('shot dead by an officer, the player is wasted and the police keep the weap
     await vice.write(Q['status.hp'], [5]);
     w.money = 1234; // (enough for the bill: at the hospital)
     await vice.write(Q['status.money'], bcd(1234));
-    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is the knife)
+    await vice.write(Q['status.ammo'], bcd(7).slice(0, 1)); // (one byte: what follows is code)
     await vice.write(Q['status.knife'], [1]);
     Object.assign(w.pickups, { ammo: 7, knife: 1 });
     let i = 0;
@@ -1535,4 +1512,29 @@ test('wasted with the helicopter overhead, it is gone at once', () =>
     await bannerAndPause(vice, w, 'FLATLINED', 'A PEDESTRIAN. IN THIS ECONOMY?');
     for (let i = 1; i <= 3; i++) await pass(vice, Q, w, 0, `at the hospital, ${i} frames`);
     assert.ok(!w.heli.about, 'and stays gone');
+  }));
+
+// ---------- the game won ----------
+
+test('with $25000 the game is won, heat or not, and with a dollar less it is not; still, with the last words, till fire for a new game with nothing', () =>
+  quietRun(async (vice, w) => {
+    const put = async (money) => {
+      w.money = money;
+      await vice.write(Q['status.money'], bcd(money));
+      await vice.write(Q['status.changed'], [1]);
+    };
+    await putCar(vice, Q, w, 200, 24);
+    await putHeat(vice, Q, w.heat, { level: 3, points: H.LEVELS[3], cool: 60000 });
+    for (const [name, v] of Object.entries({ ammo: 7, knife: 1 })) {
+      w.pickups[name] = v;
+      await vice.write(Q[`status.${name}`], [v]);
+    }
+    await put(24999);
+    for (let i = 1; i <= 10; i++) await pass(vice, Q, w, 0, `a dollar short, ${i} frames`);
+    assert.equal(w.paused, 0, 'on');
+    await put(25000);
+    for (let i = 1; i <= 3 && !w.paused; i++) await pass(vice, Q, w, 0, `enough, ${i} frames`);
+    assert.equal(w.downKind, 'won');
+    assert.ok((await readPanel(vice))[0].startsWith('$025000'), 'the panel has the money');
+    await overTillFire(vice, w, WON, 25000);
   }));
