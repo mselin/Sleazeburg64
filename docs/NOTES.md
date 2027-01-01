@@ -440,8 +440,9 @@ A briefing for whoever picks this project up next, person or assistant. Written 
       (11 before, in `PAIRS`), as no code is spent on a character that no text uses. That took about 80 bytes off the
       texts. A new character in a text needs an entry in `SINGLES`, which costs a run.
     - `police.reasons` is read by X and is nearly 256 bytes long: the two ends share `fire_line` for that reason.
-    - Room left (C64): `gap_code` 553, extra_late 5, MORE_CODE 3, low_code 41, TOP 18, io_code 0, io_more 16, the texts
-      39, what waits 1315; on Sleazeburg128 2, 3, 0, 9, 16, 5, 16, 3 and 724. Both need a size pass before anything new.
+    - Room left (C64): `gap_code` 537, extra_late 21 (12 with the traffic tests' 16 cars, which `make
+      check-builds` does not build), MORE_CODE 3, low_code 41, TOP 18, io_code 0, io_more 16, the texts
+      39, what waits 1299; on Sleazeburg128 2, 3, 0, 9, 16, 5, 16, 3 and 724. Both need a size pass before anything new.
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area
     through a gate (`status.heat_io`, in `io_late`; code already under the I/O area calls `status.heat_a`
