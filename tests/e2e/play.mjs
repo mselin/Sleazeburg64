@@ -42,6 +42,7 @@ import { JOY, inARow } from './vice.mjs';
  * Busted (police.boxed_in, police.busted): slower than SLOW, a police car within BOXED, for AFTER frames. Then DOWN
  * frames with everything still (wasted too), the FINE, by the heat at the arrest, and the police STATION's door.
  */
+export const GOAL = 25000; // (the money that wins the game)
 export const BUSTED = {
   FINE: [100, 100, 250, 500, 750, 1000], STATION: [(6 * 12 + 7) * 16, (2 * 12 + 2) * 16 + 8],
   SLOW: 61, BOXED: 24, AFTER: 100, DOWN: 160,
@@ -116,7 +117,7 @@ export class World {
     this.list = []; // what the multiplexer is given to show
     this.zeroHazard = 0; // (Sleazeburg128: sprite 0 shows the player's car's hazard lights, which list the car)
     this.hp = 100; // (status.hp: only hits and wasted change it here)
-    this.money = 0; // (only for what the police take: the tests that use it put it in)
+    this.money = 0; // (only for what the police take, and for the end: the tests that use it put it in)
     // The counts to an arrest: frames boxed in by the police, and frames with an officer at the window.
     this.boxed = 0;
     this.window = 0;
@@ -128,7 +129,7 @@ export class World {
     this.paveWait = 0;
     this.paintWait = 0;
     this.backupWait = 0;
-    // Down: the frames left of the pause (police.paused), and busted, wasted or in jail.
+    // Down: the frames left of the pause (police.paused), and busted, wasted, in jail, or the game won.
     this.paused = 0;
     this.downKind = null;
     if (wake) this.wake(true); // (main.asm's inits, at the end: police.fresh_city)
@@ -210,8 +211,9 @@ export class World {
     waterStep(this, cell);
     if (this.honk) this.honk.step(this.car, traffic, this.cam, cell);
     this.heat.tick(traffic.around); // (status.update)
-    pickups?.tick(); // (jobs.tick)
     const quiet = !moves() && !busy;
+    if (quiet && !this.paused && this.money >= GOAL) this.won();
+    pickups?.tick(); // (jobs.tick)
     people.step(quiet, this.at, this.cam, traffic, player.on ? null : this.car, moves() && !busy);
     people.shoot(traffic);
     const level = this.heat.level;
@@ -578,7 +580,7 @@ export class World {
   // Both go the same way: goDown takes what is taken, everything stands still for a while under a banner (isDown),
   // and back puts the player on foot somewhere. Busted, that is the police station, less the fine; wasted, the
   // hospital, less its bill, or with too little for it, as busted. With less than the fine it is jail: the game is
-  // over, and fire starts a new one.
+  // over, and fire starts a new one. And the game won, with $25000, ends the same way, but takes nothing until then.
 
   /** police.busted: the weapons taken, and the fine, by the heat. */
   busted() {
@@ -591,12 +593,16 @@ export class World {
   wasted(shot = false) {
     this.goDown('wasted', !!(this.money < 500 || this.traffic.around || this.traffic.patrolNear || shot));
   }
+  /** police.game_won: with the police about the weapons go at once, as wasted (down_io), and else with the new game. */
+  won() {
+    this.goDown('won', !!(this.traffic.around || this.traffic.patrolNear));
+  }
   /**
    * police.go_down and down_io: busted, or wasted; the weapons taken if `seized`; the police and the heat gone; no
    * siren; and DOWN frames with everything still (police.downed), the banner over it all, then back().
    */
   goDown(kind, seized) {
-    if (kind === 'busted' || this.money < 500) { // (police.fined: busted, or wasted short of the bill)
+    if (kind === 'busted' || (kind === 'wasted' && this.money < 500)) { // (police.fined: busted, or wasted short of the bill)
       const fine = BUSTED.FINE[this.heat.level]; // (by the heat at the arrest)
       if (this.money < fine) [this.money, kind] = [0, 'jail']; // (game over)
       else this.money -= fine;
@@ -615,10 +621,14 @@ export class World {
     Object.assign(this.heat, { level: 0, points: 0 });
     this.heli.gone();
   }
-  /** Whether this pass is one of the pause: in jail it lasts till fire. In the pass it ends in, back() first. */
+  /** Whether the game is over: in jail, or won. */
+  get over() {
+    return this.downKind === 'jail' || this.downKind === 'won';
+  }
+  /** Whether this pass is one of the pause: with the game over it lasts till fire. In the pass it ends in, back() first. */
   isDown(bits) {
     if (this.paused && --this.paused) return true;
-    if (this.downKind === 'jail' && !(bits & JOY.FIRE)) {
+    if (this.over && !(bits & JOY.FIRE)) {
       this.paused = 1;
       return true;
     }
@@ -629,17 +639,17 @@ export class World {
   /**
    * police.back_io, at the start of the pass the pause ends in (before foot.update): busted, out of the car
    * where it is, at the police station; wasted, full health and the hospital's bill, at the hospital, or with
-   * less than the bill, full health and as busted; in jail, after fire, a new game: full health, as busted (the
-   * money, the weapons and the heat went at the arrest).
+   * less than the bill, full health and as busted; in jail or with the game won, after fire, a new game: full
+   * health, as busted, and no money and no weapons.
    */
   back() {
     const { traffic, player, car } = this;
     // (a new game; the hospital hands them to the police)
-    if (this.downKind === 'jail' || (this.downKind === 'wasted' && this.money < 500)) this.hp = 100;
+    if (this.over || (this.downKind === 'wasted' && this.money < 500)) this.hp = 100;
     else if (this.downKind === 'wasted') return this.billed();
     if (!player.on) player.out(traffic, Player.place(traffic), [car.px, car.py], 0);
     this.putAt(BUSTED.STATION, true);
-    if (this.downKind === 'jail') this.freshCity();
+    if (this.over) this.freshCity();
   }
   /** police.back_io, wasted with the bill paid: full health, $500 less, at the hospital. */
   billed() {
@@ -675,10 +685,12 @@ export class World {
    */
   freshCity() {
     const { traffic, people, pickups, player } = this;
+    this.money = 0;
     for (const c of traffic.cars) c.on = 0;
     for (const p of people?.people ?? []) p.on = 0;
     this.cams?.renew();
     if (pickups) {
+      Object.assign(pickups, { ammo: 0, knife: 0 });
       for (const d of pickups.drops) d.kind = PICKUPS.AWAY;
       for (let i = PICKUPS.COUNT - 1; i >= 0; i--) pickups.place(i);
       pickups.resetJobs(); // (and the jobs, as at start)

@@ -1737,6 +1737,8 @@ cop_bullet      lda #gun.HIT_PERSON
 ; Busted, or wasted: the police take what they take at once, the banner says what happened, and everything stands
 ; still for DOWN_TIME frames. Then the player is back on foot somewhere: at the police station, or at the hospital,
 ; which bills them. Without the money for the fine it is jail, where the game is over, and fire starts a new one.
+; With $25000 the game is won (status.update), and ends the same way: everything stands still under the last words,
+; till fire starts a new game.
 ; During the pause the main loop's `ready` calls downed in place of input.read.
 DOWN_TIME       = 160                   ; the pause, frames (the design's 3.2 seconds)
 R_BUSTED        = 0                     ; the reasons under the banner's title, by what happened: arrested on foot,
@@ -1745,8 +1747,16 @@ R_JAIL          = 2                     ; ... jailed (the jail ending's lines: d
 R_CAR           = 3                     ; ... hit by a car,
 R_SHOT          = 4                     ; ... shot,
 R_WINDOW        = 5                     ; ... arrested in the car,
-R_BOOM          = 6                     ; ... blown up in the car
+R_BOOM          = 6                     ; ... blown up in the car;
+R_WON           = 7                     ; and not down at all: the game won (the winning end's lines)
+WON             = 4                     ; (down_kind then: status.update)
 
+                .section low_code       ; (where there is room: main.asm)
+; The game is won (status.update).
+game_won        lda #R_WON
+                ldx #WON
+                jmp go_down
+                .send
                 .section tile_room2     ; (where there is room: main.asm)
 ; Busted, or wasted, for the reason A (R_...).
 busted          ldx #0
@@ -1771,7 +1781,7 @@ go_down         sta down_reason
                 .send
                 .section tile_room3     ; (where there is room: main.asm)
 ; A frame of the pause (from ready): only the banner's sprites, the picture still; at the end, back (back_io),
-; and on with the frame as ever. In jail (down_kind 2), the end waits for fire: a new game.
+; and on with the frame as ever. In jail or with the game won (down_kind 2 or 4), the end waits for fire: a new game.
 downed          dec paused
                 bne +
                 lda down_kind
@@ -1820,7 +1830,7 @@ planned         jsr sprites.plan
 paused          .byte 0                 ; frames of the pause left; 0: playing
                 .send
                 .section bss            ; (set by go_down and make_banner before they are read)
-down_kind       .byte ?                 ; 0 busted, 1 wasted, 2 jail (less than the fine: down_io)
+down_kind       .byte ?                 ; 0 busted, 1 wasted, 2 jail (less than the fine: down_io), 4 won
 down_reason     .byte ?                 ; R_...
 banner_x        .byte ?                 ; the title: its left edge (sprite x) ...
 banner_n        .byte ?                 ; ... how many sprites ...
@@ -1878,14 +1888,15 @@ awake           jsr step_out
 billed          ldx said
 hospital        ldy #10
                 bne put_at              ; (always)
-; In jail, after fire, a new game in a fresh city, as a game starts (back_io): busted (out of the car, which
-; then goes with the rest), then no traffic and no one about (they come as ever), and the rest in io_late
-; (fresh_city).
+; In jail, or with the game won, after fire, a new game in a fresh city, as a game starts (back_io): busted (out of
+; the car, which then goes with the rest), then no money, no weapons, no traffic and no one about (they come as ever),
+; and the rest in io_late (fresh_city).
 jail_io         jsr busted_io
                 lda #0
 .if people.on + SLOTS <= people.yf
                 ldx #SLOTS - 1
 -               sta traffic.on,x
+                sta status.money,x      ; (the money, the ammo, the knife, and the heat)
                 sta people.on,x         ; (and past them, people.down: no one lies anywhere now; with more cars,
                                         ; where they are across too, which set_up sets for someone new)
                 dex
@@ -1920,8 +1931,8 @@ jail_io         jsr busted_io
                 jmp fresh_city
 ; Back from the pause (downed, the gate): busted, at the police station; wasted, full health, and the
 ; hospital's bill of $500, at the hospital, or with less than the bill, at the police station, the hospital
-; having handed them to the police; and in jail, after fire, a new game: full health, at the hospital (the
-; money, the weapons and the heat are gone already: down_io). First, ready as it was (jsr input.read), which
+; having handed them to the police; and in jail or with the game won, after fire, a new game: full health, at
+; the hospital (jail_io). First, ready as it was (jsr input.read), which
 ; the pause had call downed (go_down); on with the frame as ever after it (downed's back).
 back_io         lda #<input.read
                 sta ready + 1
@@ -1932,7 +1943,7 @@ back_io         lda #<input.read
                 ldx #100
                 stx status.hp
                 lsr
-                bcc jail_io             ; (jail)
+                bcc jail_io             ; (jail, or won)
                 lda #>BILL
                 jsr spend
                 bcs billed
@@ -1973,7 +1984,8 @@ cool_off        lda #0
 ; Busted, the police take the ammo, the knife and the fine (the design's "civil asset forfeiture"), by the heat at
 ; the arrest (mselin/gta-c64#144). The car is left where it is, as when the player gets out.
                 .section io_code
-; Going down (go_down, the gate), busted or wasted. Busted, or wasted with less than the hospital's bill: the
+; Going down (go_down, the gate), busted or wasted; or the game won, which costs nothing (it goes as wasted with the
+; bill paid does). Busted, or wasted with less than the hospital's bill: the
 ; fine, by the heat; with less than that, jail, with no money (down_kind 2: the game is over). The police take the
 ; weapons (busted, always; wasted, with the police about, a patrol car near, or shot by an officer); the police
 ; and the heat go; and the banner.
@@ -2137,10 +2149,13 @@ each_line       ldy reasons,x           ; where in the band it starts ...
                 inx
                 inx
                 jsr status.unpack       ; (X: past its text)
-                lda reasons,x           ; on to the next if it starts past this one's end (the next reason's
-                cmp status.up_to        ; first starts before it)
-                bcs each_line
-                ldx down_kind           ; the title (none in jail)
+                lda reasons,x           ; after the last of an end's, 0: fire's line
+                bne +
+                ldx #fire_line - reasons
+                bne each_line           ; (always)
++               cmp status.up_to        ; on to the next if it starts past this one's end (the next reason's
+                bcs each_line           ; first starts before it)
+                ldx down_kind           ; the title (none in jail, nor for the game won)
                 lda title_n,x
                 sta banner_n
                 bne +
@@ -2236,25 +2251,29 @@ glyph           lda $ffff               ; (written above)
                 .enc "screen"
 title_flat      .text "flatlined"
 title_busted    .text "busted"
-title_n         .byte 4, 6, 0                   ; sprites: 16 pixels a letter, 24 a sprite (none in jail)
+title_n         .byte 4, 6, 0, 0, 0             ; sprites: 16 pixels a letter, 24 a sprite (none in jail, nor won)
 ; The lines of the band, by reason (R_...): each its text and its row under the blank one, centred there; in reasons,
 ; where it starts and ends in the band, then its text packed as the panel's messages are (status.packed). A
 ; reason's lines go down the band, and the next reason's first starts before its last ends (make_banner).
-BAND_LINES      = ((("you have the right to remain broke", 3),), (("boxed in. like your career prospects.", 3),), (("busted and broke", 0), ("no money. no bail. no lawyer.", 2), ("the system works. for somebody.", 3), ("fire: new game", 4)), (("a pedestrian. in this economy?", 3),), (("resisting arrest. allegedly.", 3),), (("please step out of the stolen vehicle", 3),), (("your no-claims bonus is gone. so are you.", 3),))
-                .cerror len(BAND_LINES) != 7 || R_JAIL != 2, "a reason's lines for each R_"
+BAND_LINES      = ((("you have the right to remain broke", 3),), (("boxed in. like your career prospects.", 3),), (("busted and broke", 0), ("no money. no bail. no lawyer.", 2), ("the system works. for somebody.", 3)), (("a pedestrian. in this economy?", 3),), (("resisting arrest. allegedly.", 3),), (("please step out of the stolen vehicle", 3),), (("your no-claims bonus is gone. so are you.", 3),), (("election purchased", 0), ("you are now mayor of sleazeburg.", 2), ("nothing will change. cheers.", 3)))
+LAST_LINE       = ("fire: new game", 4)        ; (and after the two ends', this, which both share)
+ENDS            = (R_JAIL, R_WON)
+                .cerror len(BAND_LINES) != 8 || R_JAIL != 2 || R_WON != 7, "a reason's lines for each R_"
 from_of         .function l                     ; where line l starts in the band
                 .endf (l[1] + 1) * 40 + (40 - len(l[0])) / 2
 reason_at                                       ; where each reason's lines are in reasons
 o               := 0
-                .for r in BAND_LINES
+                .for i = 0, i < len(BAND_LINES), i += 1
                 .byte o
-                .for l in r
+                .for l in BAND_LINES[i]
 o               := o + 2 + status.packed_len(l[0])
                 .next
+o               += i in ENDS ? 1 : 0
                 .next
 reasons
 ended           := 256
-                .for r in BAND_LINES
+                .for i = 0, i < len(BAND_LINES), i += 1
+r               := BAND_LINES[i]
                 .cerror from_of(r[0]) >= ended, "a reason's first line starts before the last reason's ends"
                 .for j = 0, j < len(r), j += 1
                 .cerror j != 0 && from_of(r[j]) < ended, "a reason's lines go down the band"
@@ -2262,10 +2281,15 @@ ended           := 256
                 #status.packed r[j][0]
 ended           := from_of(r[j]) + len(r[j][0])
                 .next
+                .if i in ENDS
+                .byte 0                         ; (fire's line next)
+                .endif
                 .next
-                .byte 0                         ; (after the last line: a line that starts before it ends)
-                .cerror * - reasons > 256, "reasons is read by X"
-                .cerror * - reasons != o + 1, "reason_at"
+fire_line       .byte from_of(LAST_LINE), from_of(LAST_LINE) + len(LAST_LINE[0])
+                #status.packed LAST_LINE[0]
+                .byte 1                         ; (after the last line: a line that starts before it ends)
+                .cerror * - reasons > 256, format("%d over: ", * - reasons - 256) .. "reasons is read by X"
+                .cerror fire_line - reasons != o, "reason_at"
                 .enc "none"
                 .send
                 .section heli_font      ; (the rest of the title's, where there is room: main.asm; make_banner
