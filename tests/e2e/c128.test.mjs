@@ -17,6 +17,7 @@ import { JOY, ROOT } from './vice.mjs';
 import { assemble, readPanel, withProgram } from './game.mjs';
 import { HURT, WAKE_CAR, World, pass, putCar, putTrafficCar } from './play.mjs';
 import { putPerson } from './people-model.mjs';
+import { everyText } from './texts.mjs';
 import { HEIGHT, LINE_ROW, PALETTE, WIDTH, readPng, title128, writePng } from '../../tools/picture.mjs';
 import { region } from '../../tools/pack.mjs';
 import { bitunpack } from '../../tools/bitpack.mjs';
@@ -44,6 +45,13 @@ const RIDER_COL = 0xff; // people.RIDER_COL: the riders' colour, zero page
 const SKATER = 15, SCOOTER = 13, SKATE_SPEED = 235, SCOOT_SPEED = 255; // src/people.asm
 const LINE_TIME = 20, CREDIT_TIME = 16; // blinks of 25 frames: 10 and 8 seconds
 const skaters = () => readFileSync(join(ROOT, 'build/skaters.bin')), scooters = () => readFileSync(join(ROOT, 'build/scooters.bin'));
+
+/** From the title page into the game, fire still held. */
+async function toTheGame(vice) {
+  await vice.runTo(L['title_page.frame_up']); // fire seen let go (src/title-page.asm), so a press starts
+  await vice.joystick(JOY.FIRE);
+  await vice.runTo(L.ready);
+}
 
 /** From the start at the hospital, east to the car beside it, and in (pass compares the player and the car). */
 async function intoTheCar(vice, w) {
@@ -257,6 +265,12 @@ test('Sleazeburg128\'s title page: D turns CLASSIC and MODERN, its line on the t
     assert.deepEqual(await vice.read(L.RIDER_FRAMES, 5 * 64), scooters(), 'and frames');
   }, { machine: 'c128' }));
 
+test('the texts in RAM bank 1: every message and every text of row 2 comes to the panel as it was written', () =>
+  withProgram(file.prg, async (vice) => {
+    await toTheGame(vice);
+    await everyText(vice, L, { c128: true });
+  }, { machine: 'c128' }));
+
 // ---------- the two speeds ----------
 // Sleazeburg128's two speeds (#207): 2 MHz in the border, for the main loop as well as the bottom interrupt, and
 // 1 MHz while the video chip draws the city and the panel, from radio.top on line 40, before the city's first bad
@@ -264,9 +278,7 @@ test('Sleazeburg128\'s title page: D turns CLASSIC and MODERN, its line on the t
 // under another down the screen, more than the seven sprites, so that the multiplexer's interrupt comes after top.
 test('Sleazeburg128 runs at 2 MHz in the border, the main loop too, and at 1 MHz from line 40 to the bottom interrupt', () =>
   withProgram(file.prg, async (vice) => {
-    await vice.runTo(L['title_page.frame_up']); // fire seen let go (src/title-page.asm), so a press starts
-    await vice.joystick(JOY.FIRE);
-    await vice.runTo(L.ready);
+    await toTheGame(vice);
     const w = new World({ wake: true });
     await pass(vice, L, w, 0, 'first');
     await intoTheCar(vice, w);

@@ -259,11 +259,11 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     is switched on by writing a `jmp` over the `jsr input.read` at `ready`, so it costs other frames nothing.
   - The panel's messages are under the I/O area too (`.section io_text`, at `IO_TEXT`, `$dc00`, waiting with
     what start runs once), since 27 November 2026: `status.say` copies the one it is to show to `msg_buf` (64 bytes, in
-    tile room 1), switching the I/O area out round the copy and putting the port back as it was, so that code
+    tile room 1, since 2 January 2027 with the panel's code), switching the I/O area out round the copy and putting the port back as it was, so that code
     under the I/O area can call it too. A message is at most 63 characters.
     Since 18 December 2026 (room for the jobs, #9) every message is packed six bits a character, its screen
     code 0-63, four characters in three bytes (`status.packed`, a macro, so the texts stay readable in
-    `MESSAGES`), and `status.said` unpacks it into `msg_buf`, three bytes to four characters at a time: a bit at
+    `MESSAGES`, in `src/words.asm` since 2 January 2027), and `texts.said` unpacks it into `msg_buf`, three bytes to four characters at a time: a bit at
     a time was eight times the old copy's time and made frames late in the tests; this is about twice it. All are in `io_text` but `m4` (the font's spare
     room). That gave back, on the C64: `io_more` 26 bytes, the texts 20, `extra_late` 48 (`m19`-`m21`, less the
     unpacking), `TOP` 44 (`m18`).
@@ -439,10 +439,34 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     - The texts' packing changed for the room: letters are codes 0-25, then `SINGLES`, a character each, then 16 `RUNS`
       (11 before, in `PAIRS`), as no code is spent on a character that no text uses. That took about 80 bytes off the
       texts. A new character in a text needs an entry in `SINGLES`, which costs a run.
-    - `police.reasons` is read by X and is nearly 256 bytes long: the two ends share `fire_line` for that reason.
+    - `texts.lines` (then `police.reasons`) is read by X and is nearly 256 bytes long: the two ends share `fire_line` for that reason.
     - Room left (C64): `gap_code` 537, extra_late 21 (12 with the traffic tests' 16 cars, which `make
       check-builds` does not build), MORE_CODE 3, low_code 41, TOP 18, io_code 0, io_more 16, the texts
-      39, what waits 1299; on Sleazeburg128 2, 3, 0, 9, 16, 5, 16, 3 and 724. Both need a size pass before anything new.
+      39, what waits 1299; on Sleazeburg128 2, 3, 0, 9, 16, 5, 16, 3 and 724. The fourth size pass, next, made the
+      room on Sleazeburg128.
+  - The fourth size pass (2 January 2027), which is Sleazeburg128's: everything the game says is in RAM bank 1 there,
+    the messages, row 2's texts and the banners' lines, packed as before, with their tables and the code that unpacks
+    them. That gave bank 0 back about 1950 bytes. Nothing is given up, and the C64 runs the same code from where it was.
+    What a later change has to know:
+    - `src/words.asm` has the texts as written and the packing, and makes no bytes; `src/texts.asm` has the packed bytes
+      and the code. The C64 includes both in the game, `src/bank1.asm` includes both for Sleazeburg128, whose bank 0 has
+      only `words`, for the numbers. A new message goes in `words.MESSAGES`, and for the C64 its number in a list in
+      `texts.asm`; on Sleazeburg128 they are all together.
+    - `status.ask` is the one way to them: Y an entry of `status.asks`, X what is wanted. It is at `$e000` and up,
+      which both banks see, and puts bank 1 in for the call, interrupts off, as they were off for unpacking before. The
+      banner's lines are asked for one at a time, so that interrupts come between them.
+    - What `texts.asm` writes has to be in the common RAM: so `msg_buf` is with the panel's code now, not in tile room 1.
+      The banner is on the game's screen, and `bank1.asm` has `RCR_16K` in for it.
+    - Modern's two rider jobs have row 2 texts of their own, and the title page changes their entries in `jobs.j_title`,
+      no longer the texts.
+    - Sleazeburg128's title page code is lower (`TITLE_TOP`, `$b800`): up to `$be00` the program file had only empty
+      bytes, and bank 1's part, 2000 bytes longer, needs them. Braking's shifts and walls moved below bank 1's code
+      (`brakes.LOW`), as the tables above it had reached `$d000`.
+    - The C64 has nothing of the kind left: repeated code comes to about 20 bytes, and no memory lies empty but 46 bytes
+      before `video.row_lo`. What is left there is listed under the second pass, and each costs time.
+    - Room left (C64): `gap_code` 311, low_code 187, extra_late 28 (19 with 16 cars), MORE_CODE 18, TOP 42, io_code 0,
+      io_more 41, the texts 7, what waits 1063. Sleazeburg128: 196, 186, 240, 93, 40, 5, 416, 832 and 1176; its program
+      file has 672 bytes to `$ff00`, and the packed part 430 to `TITLE_HOME`, which is what a new feature counts against.
   - The whole-body run-over (28 November 2026, mselin/gta-c64#110) took about 85 bytes of `EXTRA_CODE` (its
     cosines, `people.turns`, are in tile room 1 now). To make room, `status.add_heat` runs under the I/O area
     through a gate (`status.heat_io`, in `io_late`; code already under the I/O area calls `status.heat_a`

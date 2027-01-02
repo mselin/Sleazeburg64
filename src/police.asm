@@ -2130,8 +2130,8 @@ make_banner     ldx video.front         ; the band, across the screen shown: bla
                 clc
                 adc #>(BAND * 40)
                 sta band_at + 2
-                sta text_at + 1         ; (and where the lines go: status.unpack's `to`)
-                .cerror status.to != text_at, "make_banner unpacks its lines to text_at"
+                sta text_at + 1         ; (and where the lines go: status.to)
+                .cerror status.to != text_at, "the banner's lines go to text_at"
                 lda #<(BAND * 40)
                 sta text_at
                 ldx #BAND_ROWS * 40
@@ -2139,22 +2139,13 @@ make_banner     ldx video.front         ; the band, across the screen shown: bla
 -               dex
 band_at         sta @w BAND * 40,x      ; (on the screen: the high byte is written above, so never the short form)
                 bne -                   ; (dex's: sta leaves the flags)
-                ldx #status.MSG_LINES   ; the lines (reasons, below), unpacked as the panel's messages are
-                jsr status.aim
-                ldy down_reason
-                ldx reason_at,y
-each_line       ldy reasons,x           ; where in the band it starts ...
-                lda reasons + 1,x       ; ... and ends
-                sta status.up_to
-                inx
-                inx
-                jsr status.unpack       ; (X: past its text)
-                lda reasons,x           ; after the last of an end's, 0: fire's line
-                bne +
-                ldx #fire_line - reasons
-                bne each_line           ; (always)
-+               cmp status.up_to        ; on to the next if it starts past this one's end (the next reason's
-                bcs each_line           ; first starts before it)
+                ldx down_reason         ; the lines (texts.asm)
+                ldy #<status.asks.reason
+-               jsr status.ask
+                beq +
+                ldy #<status.asks.line
+                bne -                   ; (always)
++
                 ldx down_kind           ; the title (none in jail, nor for the game won)
                 lda title_n,x
                 sta banner_n
@@ -2252,44 +2243,7 @@ glyph           lda $ffff               ; (written above)
 title_flat      .text "flatlined"
 title_busted    .text "busted"
 title_n         .byte 4, 6, 0, 0, 0             ; sprites: 16 pixels a letter, 24 a sprite (none in jail, nor won)
-; The lines of the band, by reason (R_...): each its text and its row under the blank one, centred there; in reasons,
-; where it starts and ends in the band, then its text packed as the panel's messages are (status.packed). A
-; reason's lines go down the band, and the next reason's first starts before its last ends (make_banner).
-BAND_LINES      = ((("you have the right to remain broke", 3),), (("boxed in. like your career prospects.", 3),), (("busted and broke", 0), ("no money. no bail. no lawyer.", 2), ("the system works. for somebody.", 3)), (("a pedestrian. in this economy?", 3),), (("resisting arrest. allegedly.", 3),), (("please step out of the stolen vehicle", 3),), (("your no-claims bonus is gone. so are you.", 3),), (("election purchased", 0), ("you are now mayor of sleazeburg.", 2), ("nothing will change. cheers.", 3)))
-LAST_LINE       = ("fire: new game", 4)        ; (and after the two ends', this, which both share)
-ENDS            = (R_JAIL, R_WON)
-                .cerror len(BAND_LINES) != 8 || R_JAIL != 2 || R_WON != 7, "a reason's lines for each R_"
-from_of         .function l                     ; where line l starts in the band
-                .endf (l[1] + 1) * 40 + (40 - len(l[0])) / 2
-reason_at                                       ; where each reason's lines are in reasons
-o               := 0
-                .for i = 0, i < len(BAND_LINES), i += 1
-                .byte o
-                .for l in BAND_LINES[i]
-o               := o + 2 + status.packed_len(l[0])
-                .next
-o               += i in ENDS ? 1 : 0
-                .next
-reasons
-ended           := 256
-                .for i = 0, i < len(BAND_LINES), i += 1
-r               := BAND_LINES[i]
-                .cerror from_of(r[0]) >= ended, "a reason's first line starts before the last reason's ends"
-                .for j = 0, j < len(r), j += 1
-                .cerror j != 0 && from_of(r[j]) < ended, "a reason's lines go down the band"
-                .byte from_of(r[j]), from_of(r[j]) + len(r[j][0])
-                #status.packed r[j][0]
-ended           := from_of(r[j]) + len(r[j][0])
-                .next
-                .if i in ENDS
-                .byte 0                         ; (fire's line next)
-                .endif
-                .next
-fire_line       .byte from_of(LAST_LINE), from_of(LAST_LINE) + len(LAST_LINE[0])
-                #status.packed LAST_LINE[0]
-                .byte 1                         ; (after the last line: a line that starts before it ends)
-                .cerror * - reasons > 256, format("%d over: ", * - reasons - 256) .. "reasons is read by X"
-                .cerror fire_line - reasons != o, "reason_at"
+                .cerror words.ENDS[0] != R_JAIL || words.ENDS[1] != R_WON || len(words.BAND_LINES) != 8, "a reason's lines for each R_"
                 .enc "none"
                 .send
                 .section heli_font      ; (the rest of the title's, where there is room: main.asm; make_banner

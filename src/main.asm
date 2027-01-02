@@ -19,14 +19,15 @@
 ; little of what comes later:
 ;
 ;   The screen     irq (the interrupts, and the handshake with this loop), video (the city, scrolled), sprites
-;                  (more things than there are sprites), status (the panel under the city)
+;                  (more things than there are sprites), status (the panel under the city), words and texts (what
+;                  the game says)
 ;   The player     input, car, water, foot, frames (the player on foot's pictures)
 ;   The city       traffic, honk (Big Honk), people (the passers-by), gun, pickups, jobs
 ;   The police     police, heli
 ;   The sound      radio and radio-player (in a car), player (tunes on the title page)
 ;   Around it      title-page, loader (from disk), waiting (what the program file carries, and where it goes)
 ;   Sleazeburg128  c128 (its program file), dial (its half in this bank), then bank1 and what it includes: assist,
-;                  brakes, alarm, cams
+;                  brakes, alarm, cams, and words and texts
 ;   Test builds    panel, digits, music, title
 ;
 ; Assemble with 64tass (see the Makefile). Build options, set with -D on the command line:
@@ -408,13 +409,8 @@ target          .word ?
                 .section bss
 player_at       .word ?, ?              ; the player's middle in the city, in a car or on foot: x, then y
                 .send
-                .section tile_room1     ; (where there is room)
-; The message being shown, copied here by status.say. Till the first (status.init), code start runs once after
-; video.init (traffic.init and frames.init).
-msg_buf
-                .dsection once_msg
-                .cerror * > msg_buf + 64, "what start runs once runs past the panel's message"
-                .fill msg_buf + 64 - *, 0
+                .section status         ; (where RAM bank 1, which writes it on Sleazeburg128, sees it)
+msg_buf         .fill 64, 0             ; the message being shown, unpacked here by status.say
                 .send
 .endif
 
@@ -792,6 +788,9 @@ STATUS_MOST     = status.most
 STATUS_LEFT     = status.left
 STATUS_REDRAW3  = status.redraw3        ; (and for its dial)
 STATUS_OFFSET   = status.offset
+STATUS_WAIT     = status.scroll_wait    ; (and for its texts, src/texts.asm)
+STATUS_TO       = status.to
+STATUS_ASKS     = status.asks.said
 STATUS_WANT_INK = status.want_ink
 STATUS_ROW3_INK = status.row3_ink
 STATUS_INK_DUE  = status.ink_due
@@ -1049,7 +1048,7 @@ packed_title_end
                 .fill TITLE_HOME - *    ; (nothing, up to it)
                 .dsection title_code
 title_end
-                .cerror title_end > $be00, format("%d over: ", title_end - $be00) .. "it runs into the loader's home"
+                .cerror title_end > TITLE_TOP, format("%d over: ", title_end - TITLE_TOP) .. "it runs past TITLE_TOP"
 .endif
 .endif
 
@@ -1060,8 +1059,10 @@ title_end
 ; file after the title picture; in the build that is not, it is only where it would be, and that build's title page
 ; is never shown. It is done before start moves the packed copy up over it (PACK_HOME). It does not go at the end
 ; of what is unpacked, which a smaller program would move down a page while the packed title's end hardly moves.
-TITLE_ROOM      = C128 != 0 ? $6b0 : $460 ; (what its code takes, rounded up to 16: the title_end check holds it)
-TITLE_HOME      = $be00 - TITLE_ROOM    ; (under the loader, src/loader.asm, at $be00-$bfff)
+TITLE_ROOM      = C128 != 0 ? $690 : $460 ; (what its code takes, rounded up to 16: the title_end check holds it)
+TITLE_TOP       = C128 != 0 ? $b800 : $be00 ; the C64's is under the loader (src/loader.asm, at $be00-$bfff). Sleazeburg128
+TITLE_HOME      = TITLE_TOP - TITLE_ROOM ; has none, and its program file, with RAM bank 1's part after this, has no
+                                        ; room for more empty bytes before TITLE_HOME than these
 .if PACKED == 0
                 .virtual TITLE_HOME
                 .dsection title_code

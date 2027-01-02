@@ -8,6 +8,7 @@
 ;   assist       the cursed driver assistance (src/assist.asm), and brakes, its emergency braking (src/brakes.asm)
 ;   sounds       the car alarms and the other sounds (src/alarm.asm)
 ;   cams         the GAGGLE cameras (src/cams.asm)
+;   texts        what the game says, packed (src/texts.asm): the one part that the main loop calls
 ;
 ; Start with entry: it calls all the rest. src/c128.asm unpacks this to where it runs before the game starts. The
 ; radio's half in RAM bank 0 (the keys, the interrupt, the panel's row) is src/dial.asm, and tools/radio.mjs has
@@ -41,6 +42,11 @@ HONK_AD         = game.RADIO_HONK_AD    ; (src/honk.asm's VOICE_AD)
 
                 jsr entry               ; (at bridge + 3: the bridge's other half)
                 sta MMU_LOAD_A          ; and back to bank 0, at bridge + 9
+                .cerror * != game.STATUS_ASKS, "the texts are not where status.ask calls them"
+                jmp texts.said          ; (status.asks, its order)
+                jmp texts.row
+                jmp reason
+                jmp line
 
 ; ---------- once a frame ----------
 ; In: A = the keys and KEY_ROW, X = the flags. Out: A = 1 if the music is off, else 0.
@@ -224,6 +230,48 @@ tune            .byte 0                 ; the tune it plays (of all, in music/st
 off             .byte 0                 ; 1: the music off (M)
                 .include "radio128-dial.inc" ; (first, now: each station's tune, and the words)
                 .bend
+
+; ---------- the game's texts ----------
+; Sleazeburg 64's too (src/texts.asm), which bank 0 asks for by the jumps at the start of this file (status.ask). The
+; game's names it uses, all but the banner in the common RAM; then its parts, one after the other.
+C128            = 1
+msg_buf         = game.msg_buf
+status          .block
+ROW2            = 40
+SCROLL_START    = 50                    ; (status.asm's)
+text            = game.STATUS_TEXT
+most            = game.STATUS_MOST
+left            = game.STATUS_LEFT
+offset          = game.STATUS_OFFSET
+scroll_wait     = game.STATUS_WAIT
+redraw3         = game.STATUS_REDRAW3
+to              = game.STATUS_TO
+PANEL           = game.STATUS_ROW3 - 80
+                .for where in (text + 1, most, left + 1, offset, scroll_wait, redraw3, msg_buf, msg_buf + 63, PANEL)
+                .cerror !assist.common(where), format("the texts use $%04x, outside the common RAM", where)
+                .next
+                .bend
+                .include "words.asm"
+                .include "texts.asm"
+texts_start     .dsection status
+                .dsection tile_room1
+                .dsection gap_code
+                .dsection io_more
+                .dsection io_text
+                .dsection heli_font
+                .dsection say_more
+; The banner is on the game's screen, in bank 0's RAM below $4000.
+in_16k          .macro routine
+                lda #sounds.RCR_16K
+                sta MMU_RCR
+                jsr \routine
+                lda #sounds.RCR_8K
+                sta MMU_RCR
+                rts
+                .endm
+reason          #in_16k texts.reason
+line            #in_16k texts.line
+                .cerror texts_start < $4000 || * > $c000, "the texts are out of reach while bank 0's first 16K are in"
 
 ; ---------- the rest ----------
                 .include "assist.asm"

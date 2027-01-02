@@ -8,7 +8,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { everyText } from './texts.mjs';
 import { JOY } from './vice.mjs';
 import { COLOUR_RAM, PANEL_SCREEN, ROWS, assemble, readPanel, screenText, withProgram } from './game.mjs';
 import { World, assertPicture, missed, pass, putCar } from './play.mjs';
@@ -232,17 +232,5 @@ test('flat out east with traffic and Big Honk while the first message goes: no f
     assert.equal(await missed(vice, F) - before, 0, 'no frame was late');
   }));
 
-test('every message comes out of its packing as it was written (PAIRS in src/status.asm)', () =>
-  withProgram(game.prg, async (vice) => {
-    const list = /^MESSAGES +=(.*?)\.\. \(C128/m.exec(readFileSync(new URL('../../src/status.asm', import.meta.url), 'utf8'))[1];
-    const texts = [...list.matchAll(/"([^"]*)"|'([^']*)'/g)].map((m) => (m[1] ?? m[2]).toUpperCase());
-    assert.ok(texts.length >= 35, `${texts.length} messages`);
-    await vice.runTo(L.ready);
-    const sp = (await vice.registers()).SP;
-    for (const [x, text] of texts.entries()) { // (say called with X, to come back to L.ready)
-      await vice.write(0x100 + sp - 1, [(L.ready - 1) & 255, (L.ready - 1) >> 8]);
-      for (const [r, v] of [['SP', sp - 2], ['X', x], ['PC', L['status.say']]]) await vice.setRegister(r, v);
-      await vice.runTo(L.ready);
-      assert.equal(screenText(await vice.read(L.msg_buf, Math.max(40, text.length))).trimEnd(), text);
-    }
-  }));
+test('every message and every text of row 2 comes out of its packing as it was written (src/words.asm)', () =>
+  withProgram(game.prg, (vice) => everyText(vice, L, { c128: false })));
