@@ -259,7 +259,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     is switched on by writing a `jmp` over the `jsr input.read` at `ready`, so it costs other frames nothing.
   - The panel's messages are under the I/O area too (`.section io_text`, at `IO_TEXT`, `$dc00`, waiting with
     what start runs once), since 27 November 2026: `status.say` copies the one it is to show to `msg_buf` (64 bytes, in
-    tile room 1), switching the I/O area out round the copy and putting the port back as it was, so that code
+    tile room 1, since 2 January 2027 with the panel's code), switching the I/O area out round the copy and putting the port back as it was, so that code
     under the I/O area can call it too. A message is at most 63 characters.
     Since 18 December 2026 (room for the jobs, #9) every message is packed six bits a character, its screen
     code 0-63, four characters in three bytes (`status.packed`, a macro, so the texts stay readable in
@@ -439,7 +439,7 @@ A briefing for whoever picks this project up next, person or assistant. Written 
     - The texts' packing changed for the room: letters are codes 0-25, then `SINGLES`, a character each, then 16 `RUNS`
       (11 before, in `PAIRS`), as no code is spent on a character that no text uses. That took about 80 bytes off the
       texts. A new character in a text needs an entry in `SINGLES`, which costs a run.
-    - `police.reasons` is read by X and is nearly 256 bytes long: the two ends share `fire_line` for that reason.
+    - `texts.lines` (then `police.reasons`) is read by X and is nearly 256 bytes long: the two ends share `fire_line` for that reason.
     - Room left (C64): `gap_code` 537, extra_late 21 (12 with the traffic tests' 16 cars, which `make
       check-builds` does not build), MORE_CODE 3, low_code 41, TOP 18, io_code 0, io_more 16, the texts
       39, what waits 1299; on Sleazeburg128 2, 3, 0, 9, 16, 5, 16, 3 and 724. The fourth size pass, next, made the

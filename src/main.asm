@@ -19,14 +19,15 @@
 ; little of what comes later:
 ;
 ;   The screen     irq (the interrupts, and the handshake with this loop), video (the city, scrolled), sprites
-;                  (more things than there are sprites), status (the panel under the city)
+;                  (more things than there are sprites), status (the panel under the city), words and texts (what
+;                  the game says)
 ;   The player     input, car, water, foot, frames (the player on foot's pictures)
 ;   The city       traffic, honk (Big Honk), people (the passers-by), gun, pickups, jobs
 ;   The police     police, heli
 ;   The sound      radio and radio-player (in a car), player (tunes on the title page)
 ;   Around it      title-page, loader (from disk), waiting (what the program file carries, and where it goes)
 ;   Sleazeburg128  c128 (its program file), dial (its half in this bank), then bank1 and what it includes: assist,
-;                  brakes, alarm, cams
+;                  brakes, alarm, cams, and words and texts
 ;   Test builds    panel, digits, music, title
 ;
 ; Assemble with 64tass (see the Makefile). Build options, set with -D on the command line:
