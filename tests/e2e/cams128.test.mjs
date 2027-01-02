@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOY, ROOT } from './vice.mjs';
-import { MAP_PIXELS, MAP_SIZE, ROWS, assemble, assets, assets128, frontScreen, pictureMismatches, readPanel, screenMismatches, withProgram } from './game.mjs';
+import { MAP_PIXELS, MAP_SIZE, ROWS, assemble, assets, assets128, frontScreen, pictureMismatches, readPanel, screenMismatches, screenText, withProgram } from './game.mjs';
 import { BUSTED, HURT, WAKE_CAR, World, assertPicture, missed, pass, putCar, putOnFoot, putTrafficCar } from './play.mjs';
 import { CAMS, CAM_AT, camSeeing } from './cams-model.mjs';
 import { SOUND } from './assist-model.mjs';
@@ -399,6 +399,9 @@ test('modern: a new game after jail puts every camera back up, as the browser pl
     let i = 0;
     while (w.downKind !== 'jail' && i < 400) await pass(vice, L, w, 0, `the officer comes, ${++i} frames`);
     assert.equal(w.downKind, 'jail', `busted, and jail (${i} frames)`);
+    // The banner's lines, which bank 1 writes on the screen shown.
+    const shown = screenText(await vice.read((await vice.read(L['video.front'], 1))[0] ? L.SCREEN_B : L.SCREEN_A, 6 * 40));
+    for (const line of ['BUSTED AND BROKE', 'NO MONEY. NO BAIL. NO LAWYER.', 'THE SYSTEM WORKS. FOR SOMEBODY.', 'FIRE: NEW GAME']) assert.ok(shown.includes(line), `${line} in ${shown}`);
     for (i = 1; i <= BUSTED.DOWN + 10; i++) await pass(vice, L, w, 0, `in jail, ${i} frames`);
     assert.equal((await vice.read(L['police.paused'], 1))[0], 1, 'waiting for fire');
     assert.deepEqual(w.cams.troubles, [SEER, OTHER], 'two down');

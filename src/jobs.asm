@@ -144,25 +144,12 @@ ended           jsr break_up
                 lda #KIND_J
                 jsr j_kinds
                 lda #GREY
-                ldx #no_job - words
-; Row 2 says text X of words in colour A, blank after it. The text shows at once, and the colour in the next tick:
+                ldx #words.row_at(words.NO_JOB)
+; Row 2 says text X (words.row_at) in colour A, blank after it. The text shows at once, and the colour in the next tick:
 ; colour memory is a chip's, and this is called under the I/O area too.
 row2            sta ink
-                txa
-                pha
-                ldx #status.MSG_WORDS   ; (packed as the messages are: a text's length, then its codes)
-                jsr status.aim
-                lda #<(status.PANEL + status.ROW2)
-                sta status.to
-                lda #>(status.PANEL + status.ROW2)
-                sta status.to + 1
-                pla
-                tax
-                lda words,x
-                sta status.up_to
-                inx
-                ldy #0
-                jmp status.unpack_row
+                ldy #<status.asks.row
+                jmp status.ask
 
 ; Busted or wasted (police.down_io, under the I/O area). The job is lost, and it is the next one again.
 lost            jsr ended
@@ -858,9 +845,6 @@ j_secs          .byte $10, $50, $40, $10, $47, $00, $40, $20, $30 ; ... and seco
 j_pay_hi        .byte $15, $20, $40, $30, $67, $25, $35, $35, $45 ; the pay, in whole hundreds: $1500 is $15 ...
 j_half_lo       .byte $50, $00, $00, $00, $50, $50, $50, $50, $50 ; ... and half of it, for each lap ...
 j_half_hi       .byte $07, $10, $20, $15, $33, $12, $17, $17, $22
-; What row 2 says while it runs.
-j_title         .byte title_0 - words, title_2 - words, title_3 - words, title_8 - words, title_7 - words
-                .byte title_1 - words, title_4 - words, title_5 - words, title_6 - words
 ; Its marker: 0 a delivery's X, 1 the limo's !, $ff none (or the cult's, which clock_on puts down).
 j_steal         .byte 0, $ff, 1, $ff, $ff, 0, $ff, $ff, 1
 ; Who comes as a skater: a random byte below this. Bit 7 set makes it a kill job.
@@ -877,36 +861,10 @@ far_by          .byte FAR + 1, FAR_LIMO + 1
 j_msg           .byte status.MSG_JOB_0, status.MSG_JOB_2, status.MSG_JOB_4, status.MSG_JOB_10, status.MSG_JOB_9
                 .byte status.MSG_JOB_1, status.MSG_JOB_5, status.MSG_JOB_6, status.MSG_JOB_7
                 .cerror * - j_msg != JOB_COUNT, "a message for each job"
-                .enc "screen"
-; The texts of row 2, packed as the panel's messages are, each after its length. The kill jobs' two, with their
-; counts at COUNT_AT, are in one piece, which Sleazeburg128's title page swaps for modern's (title-page.asm): there
-; each has the room of the longer of the two.
-KILL_TEXTS      = (("skate or die        0/3", "scooter season      0/3"), ("gnarly audit        0/5", "micromobility audit 0/5"))
-row_text        .macro m
-                .byte len(\m)
-                #status.packed \m
-                .endm
-kill_text       .macro of, which        ; kill job `of`'s, classic's (0) or modern's (1)
-                #jobs.row_text jobs.KILL_TEXTS[\of][\which]
-.if C128 != 0
-room            := status.packed_len(jobs.KILL_TEXTS[\of][0]) >? status.packed_len(jobs.KILL_TEXTS[\of][1])
-                .fill room - status.packed_len(jobs.KILL_TEXTS[\of][\which]), 0
-.endif
-                .endm
-words
-no_job          #row_text 'no job. follow the arrow to a "j".'
-title_0         #row_text "pizza? sure."
-title_1         #row_text "consulting fee"
-kill_titles
-title_2         #kill_text 0, 0
-title_5         #kill_text 1, 0
-KILL_SIZE       = * - kill_titles
-title_3         #row_text "executive transport"
-title_4         #row_text "going viral          0/30s"
-title_6         #row_text "asset relocation"
-title_7         #row_text "the cult of 6-7      -"
-title_8         #row_text "parking dispute     0/3"
-                .cerror * - words > 256, "words is read by X"
-                .enc "none"
+; What row 2 says while it runs.
+j_title         .for n in words.PIZZA, words.SKATE, words.TRANSPORT, words.PARKING, words.CULT, words.CONSULTING, words.VIRAL, words.GNARLY, words.ASSETS
+                .byte words.row_at(n)
+                .next
+                .cerror * - j_title != JOB_COUNT, "row 2's text for each job"
                 .send
                 .bend

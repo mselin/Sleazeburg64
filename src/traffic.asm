@@ -136,7 +136,7 @@ mine            .byte ?                 ; the car the player left last, which st
 
 ; An empty city, at start, with the random numbers from the same place every time.
                 .section tile_room1     ; (run once, at start, from where the panel's message goes: main.asm)
-                .section once_msg
+                .section once_sq
 init            ldx #SLOTS - 1
                 lda #0
 -               sta on,x

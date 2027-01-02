@@ -2461,11 +2461,16 @@ r1              .byte 0
 qt              .byte 0
 
 ; ---------- the tables init makes ----------
-                .virtual LOW            ; the quarter squares (init), in bank 1's own RAM below its code (LOW's)
+                .virtual LOW            ; the quarter squares, the shifts and the walls (init), in bank 1's own RAM below its code
 q_lo            .fill 512
 q_hi            .fill 512
 qs_lo           .fill 768               ; q(n) for n from -384 (n + 384), for g_mul and h_mul
 qs_hi           .fill 768
+shr3            .fill 256               ; the shifts, by the byte (from a page)
+shr5            .fill 256
+shl3            .fill 256
+shl5            .fill 256
+wall_bits       .fill 13 * MAP_SIZE     ; the tiles' walls (unpacked from walls_rle)
 low_end
                 .endv
                 .virtual (* + 255) & $ff00 ; the rest (init), past what src/c128.asm copies
@@ -2476,13 +2481,7 @@ cells           .fill CELL_PAGES * 256  ; (from a page)
 five            .fill MAP_SIZE + 1
 qx_page         .fill CELLS_ACROSS      ; by the cell across: its page of the cells ...
 qx_bit          .fill CELLS_ACROSS      ; ... and its bit
-                .fill (256 - (* & 255)) & 255
-shr3            .fill 256               ; the shifts, by the byte (from a page)
-shr5            .fill 256
-shl3            .fill 256
-shl5            .fill 256
-wall_bits       .fill 13 * MAP_SIZE     ; the tiles' walls (unpacked from walls_rle)
 virtual_end
                 .endv
-                .cerror virtual_end > $d000, "the quarter squares, the cells, the shifts and the walls run into I/O"
+                .cerror virtual_end > $d000, "the directions' tables and the cells run into I/O"
                 .bend

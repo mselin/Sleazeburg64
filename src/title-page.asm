@@ -171,8 +171,8 @@ frame_up        ldx #1
 
 ; ---------- Sleazeburg128: the difficulty ----------
 ; D pressed: the other difficulty, its riders (colour, speed and frames) and the jobs about them (their words and
-; titles: jobs.asm), and its line on the top row. There is one copy of the riders' frames and of the jobs' titles in
-; use, and one of the other difficulty's here, so turning swaps the two. X, Y kept.
+; titles: jobs.asm), and its line on the top row. There is one copy of the riders' frames in use,
+; and one of the other difficulty's here, so turning swaps the two. X, Y kept.
 turn            txa
                 pha
                 tya
@@ -189,14 +189,10 @@ turn            txa
                 sta jobs.j_msg + jobs.KILL_JOB
                 lda audit_msgs,x
                 sta jobs.j_msg + jobs.AUDIT_JOB
-                ldx #jobs.KILL_SIZE - 1
--               lda jobs.kill_titles,x
-                ldy job_titles,x
-                sta job_titles,x
-                tya
-                sta jobs.kill_titles,x
-                dex
-                bpl -
+                lda job_titles,x
+                sta jobs.j_title + jobs.KILL_JOB
+                lda audit_titles,x
+                sta jobs.j_title + jobs.AUDIT_JOB
                 lda #0                  ; the line, first: as next_row, in time to be whole when it is shown
                 jsr show_row
                 ldx #160                ; the riders' frames for the others (in two halves of 160)
@@ -269,11 +265,8 @@ d_was           .byte 0                 ; D's bit when last read (0, held: a D h
 rider_cols      .byte people.SKATER, people.SCOOTER
 job_msgs        .byte status.MSG_JOB_2, status.MSG_JOB_3 ; the two rider jobs' words ...
 audit_msgs      .byte status.MSG_JOB_6, status.MSG_JOB_8
-                .enc "screen"           ; ... and their titles for the other (swapped with jobs.kill_titles)
-job_titles      #jobs.kill_text 0, 1
-                #jobs.kill_text 1, 1
-                .cerror * - job_titles != jobs.KILL_SIZE, "the titles swapped are not as long as the others"
-                .enc "none"
+job_titles      .byte words.row_at(words.SKATE), words.row_at(words.SCOOTER) ; ... and what row 2 says
+audit_titles    .byte words.row_at(words.GNARLY), words.row_at(words.MICROMOBILITY)
 rider_spds      .byte people.SKATE_SPEED, people.SCOOT_SPEED
 row_cols        .byte 12 << 4, 7 << 4, 15 << 4 ; classic's grey, modern's yellow, the credit's light grey
 row_lo          .byte <(STASH - 1), <(STASH + 320 - 1), <(STASH + 640 - 1)

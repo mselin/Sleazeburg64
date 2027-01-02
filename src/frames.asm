@@ -141,7 +141,7 @@ player_made     .binary "player-made.bin"
 ; ---------- at start ----------
 ; Nothing made yet.
                 .section tile_room1     ; (run once, at start, from where the panel's message goes: main.asm)
-                .section once_msg
+                .section once_sq
 init            lda #$ff
                 sta held
                 sta held + 1
